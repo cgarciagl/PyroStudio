@@ -247,3 +247,116 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
         errors,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::backup::manifest::{
+        BackupStatus, BackupType, ChunkManifest, CompressionFormat, TableBackupManifest,
+    };
+    use flate2::write::GzEncoder;
+    use flate2::Compression;
+    use std::fs;
+    use std::io::Write;
+
+    #[test]
+    fn verify_backup_handles_differential_compression_and_blocks_traversal() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base_dir = tmp.path().join("base_full");
+        let diff_dir = tmp.path().join("diff_inc");
+        fs::create_dir_all(base_dir.join("data")).unwrap();
+        fs::create_dir_all(diff_dir.join("schema")).unwrap();
+
+        // Create a Gzip-compressed chunk in the base backup
+        let chunk_rel = "data/users.00001.sql.gz";
+        let chunk_path = base_dir.join(chunk_rel);
+        {
+            let f = fs::File::create(&chunk_path).unwrap();
+            let mut enc = GzEncoder::new(f, Compression::default());
+            enc.write_all(b"INSERT INTO `users` VALUES (1);\n").unwrap();
+            enc.finish().unwrap();
+        }
+        let chunk_sha = calculate_file_sha256(&chunk_path).unwrap();
+
+        let mut base_manifest = BackupManifest::new(
+            "base-1".into(),
+            BackupType::Full,
+            CompressionFormat::Gzip,
+            "8.0.36".into(),
+            "app".into(),
+        );
+        base_manifest.status = BackupStatus::Completed;
+        fs::write(
+            base_dir.join("manifest.json"),
+            serde_json::to_string(&base_manifest).unwrap(),
+        )
+        .unwrap();
+
+        // Create a Zstd differential backup referencing the Gzip base backup
+        let schema_rel = "schema/users.sql";
+        let schema_path = diff_dir.join(schema_rel);
+        fs::write(&schema_path, "CREATE TABLE `users` (id INT);").unwrap();
+        let schema_sha = calculate_file_sha256(&schema_path).unwrap();
+
+        let mut diff_manifest = BackupManifest::new(
+            "diff-1".into(),
+            BackupType::Differential,
+            CompressionFormat::Zstd,
+            "8.0.36".into(),
+            "app".into(),
+        );
+        diff_manifest.status = BackupStatus::Completed;
+        diff_manifest.base_backup_dir = Some(base_dir.to_string_lossy().to_string());
+        diff_manifest.tables.push(TableBackupManifest {
+            name: "users".into(),
+            table_type: "BASE TABLE".into(),
+            engine: Some("InnoDB".into()),
+            is_transactional: true,
+            schema_file: schema_rel.into(),
+            schema_sha256: schema_sha,
+            is_differential_unchanged: true,
+            chunks: vec![ChunkManifest {
+                chunk_index: 1,
+                file_name: chunk_rel.into(),
+                first_key: None,
+                last_key: None,
+                rows: 1,
+                uncompressed_bytes: 32,
+                compressed_bytes: fs::metadata(&chunk_path).unwrap().len(),
+                sha256: chunk_sha,
+                completed: true,
+            }],
+            total_rows: 1,
+            total_uncompressed_bytes: 32,
+            total_compressed_bytes: fs::metadata(&chunk_path).unwrap().len(),
+            completed: true,
+            checksum: None,
+        });
+        fs::write(
+            diff_dir.join("manifest.json"),
+            serde_json::to_string(&diff_manifest).unwrap(),
+        )
+        .unwrap();
+
+        // Grant base_dir as if chosen via dialog and verify differential passes with base Gzip compression
+        crate::file_grants::grant(&base_dir);
+        let res = verify_backup(&diff_dir).unwrap();
+        assert!(
+            res.valid,
+            "Expected valid differential backup, got errors: {:?}",
+            res.errors
+        );
+        assert_eq!(res.verified_files, 2);
+
+        // Now inject a path traversal in schema_file and verify it is rejected
+        diff_manifest.tables[0].schema_file = "../outside.sql".into();
+        fs::write(
+            diff_dir.join("manifest.json"),
+            serde_json::to_string(&diff_manifest).unwrap(),
+        )
+        .unwrap();
+        let bad = verify_backup(&diff_dir).unwrap();
+        assert!(!bad.valid);
+        assert!(bad.corrupted_files.contains(&"../outside.sql".to_string()));
+    }
+}

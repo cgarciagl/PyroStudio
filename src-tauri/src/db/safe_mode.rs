@@ -1628,5 +1628,12 @@ mod tests {
         assert_eq!(sqlite_res.danger_level, DangerLevel::Critical);
         assert!(sqlite_res.is_destructive);
         assert!(sqlite_res.requires_explicit_confirmation);
+
+        let cleaned = clean_sql_statement_for_engine(
+            r"SELECT * FROM logs WHERE path = 'C:\' -- trailing comment",
+            crate::db::engine::DbEngine::Sqlite,
+        );
+        assert!(!cleaned.contains("trailing comment"), "{cleaned}");
+        assert!(cleaned.contains(r"'C:\'"), "{cleaned}");
     }
 }

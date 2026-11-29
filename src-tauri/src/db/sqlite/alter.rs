@@ -773,4 +773,23 @@ mod tests {
         assert_eq!(default_expression(Some("O'Reilly")).unwrap(), "'O''Reilly'");
         assert_eq!(default_expression(Some("  ")), None);
     }
+
+    #[test]
+    fn rewrite_preserves_inline_fk_set_null_and_set_default() {
+        let item =
+            "parent_id INTEGER NULL REFERENCES parent(id) ON DELETE SET NULL ON UPDATE CASCADE";
+        let rewritten = rewrite_column_item(item, &change("parent_id", "BIGINT", true, None));
+        assert_eq!(
+            rewritten,
+            "\"parent_id\" BIGINT REFERENCES parent(id) ON DELETE SET NULL ON UPDATE CASCADE"
+        );
+
+        let item_def = "cat_id INTEGER DEFAULT 0 REFERENCES cats(id) ON DELETE SET DEFAULT";
+        let rewritten_def =
+            rewrite_column_item(item_def, &change("cat_id", "INTEGER", false, Some("1")));
+        assert_eq!(
+            rewritten_def,
+            "\"cat_id\" INTEGER REFERENCES cats(id) ON DELETE SET DEFAULT NOT NULL DEFAULT 1"
+        );
+    }
 }

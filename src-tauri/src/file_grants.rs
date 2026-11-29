@@ -72,4 +72,33 @@ mod tests {
             .join("pyro-grant-test-other.xlsx");
         assert!(require(&sneaky.to_string_lossy()).is_err());
     }
+
+    #[test]
+    fn only_native_dialogs_call_file_grants_grant() {
+        // Security contract: non-dialog Tauri commands must never grant arbitrary
+        // frontend-supplied paths. Only native file/folder dialog commands may call `grant(`.
+        let src = include_str!("db/mod.rs");
+        let mut current_fn = String::new();
+        for (idx, line) in src.lines().enumerate() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("pub async fn ") {
+                if let Some(name) = rest.split('(').next() {
+                    current_fn = name.trim().to_string();
+                }
+            } else if let Some(rest) = trimmed.strip_prefix("pub fn ") {
+                if let Some(name) = rest.split('(').next() {
+                    current_fn = name.trim().to_string();
+                }
+            }
+            if trimmed.contains("file_grants::grant(") {
+                let allowed = current_fn.contains("dialog") || current_fn == "create_demo_database";
+                assert!(
+                    allowed,
+                    "db/mod.rs:{} calls file_grants::grant inside non-dialog command '{}'",
+                    idx + 1,
+                    current_fn
+                );
+            }
+        }
+    }
 }

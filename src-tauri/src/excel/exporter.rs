@@ -907,4 +907,47 @@ mod keyset_binary_pk_tests {
         let key = keyset_cursor_from_row(&columns, &row, &pk, &types).unwrap();
         assert_eq!(key, vec![json!("0xAB")]);
     }
+
+    #[test]
+    fn keyset_chunk_size_stays_below_interactive_row_limit() {
+        assert!(
+            KEYSET_CHUNK_SIZE < crate::db::query::DEFAULT_MAX_INTERACTIVE_ROWS,
+            "KEYSET_CHUNK_SIZE ({}) must stay strictly below DEFAULT_MAX_INTERACTIVE_ROWS ({})",
+            KEYSET_CHUNK_SIZE,
+            crate::db::query::DEFAULT_MAX_INTERACTIVE_ROWS
+        );
+    }
+
+    #[tokio::test]
+    async fn keyset_export_streams_past_interactive_5000_row_limit() {
+        use crate::db::sqlite::connect::{create_database_file, open_backend};
+        use crate::db::state::{SessionBackend, SessionTransport};
+
+        let path =
+            std::env::temp_dir().join(format!("pyrostudio-export-5500-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        create_database_file(path.to_str().unwrap()).await.unwrap();
+        let (sqlite, _) = open_backend(path.to_str().unwrap(), false).await.unwrap();
+        sqlite
+            .execute_query(
+                "CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT); \
+                 WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM cnt WHERE x < 5500) \
+                 INSERT INTO items (id, label) SELECT x, 'row-' || x FROM cnt;",
+                None,
+            )
+            .await
+            .unwrap();
+
+        let session = SessionBackend::new(SessionTransport::Sqlite(sqlite), false, "test".into());
+        let mut stream = spawn_keyset_row_stream(session, None, "items".into(), vec!["id".into()]);
+        let mut row_count = 0usize;
+        while let Some(item) = stream.next().await {
+            match item.unwrap() {
+                RowStreamItem::Columns(_) => {}
+                RowStreamItem::Row(_) => row_count += 1,
+            }
+        }
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(row_count, 5500);
+    }
 }

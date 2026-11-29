@@ -365,4 +365,12 @@ mod tests {
             " ON CONFLICT DO UPDATE SET \"name\" = excluded.\"name\""
         );
     }
+
+    #[test]
+    fn hex_literals_pad_odd_length_in_sqlite() {
+        assert_eq!(MYSQL_DIALECT.hex_literal("A"), "0xA");
+        assert_eq!(SQLITE_DIALECT.hex_literal("A"), "X'0A'");
+        assert_eq!(SQLITE_DIALECT.hex_literal("ABCD"), "X'ABCD'");
+        assert_eq!(SQLITE_DIALECT.hex_literal(""), "''");
+    }
 }

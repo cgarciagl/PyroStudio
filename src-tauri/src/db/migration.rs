@@ -615,4 +615,73 @@ mod tests {
             "`uid` char(36) NULL DEFAULT (uuid())"
         );
     }
+
+    #[test]
+    fn migration_handles_primary_key_drop_modified_fk_and_cross_schema_views() {
+        use crate::db::models::{
+            ForeignKeyDiff, ForeignKeyMetadata, IndexDiff, SchemaDiffResult, TableDiff, ViewDiff,
+        };
+
+        let diff = SchemaDiffResult {
+            source_schema: "prod_db".into(),
+            target_schema: "staging_db".into(),
+            tables: vec![TableDiff {
+                table_name: "orders".into(),
+                diff_type: DiffType::Modified,
+                columns: vec![],
+                indexes: vec![IndexDiff {
+                    name: "PRIMARY".into(),
+                    diff_type: DiffType::Removed,
+                    source_index: None,
+                    target_index: None,
+                    change_details: vec![],
+                }],
+                foreign_keys: vec![ForeignKeyDiff {
+                    name: "fk_orders_user".into(),
+                    diff_type: DiffType::Modified,
+                    source_fk: Some(ForeignKeyMetadata {
+                        name: "fk_orders_user".into(),
+                        column_name: "user_id".into(),
+                        referenced_table: "users".into(),
+                        referenced_column: "id".into(),
+                        update_rule: "CASCADE".into(),
+                        delete_rule: "SET NULL".into(),
+                    }),
+                    target_fk: None,
+                    change_details: vec![],
+                }],
+                source_engine: None,
+                target_engine: None,
+                source_collation: None,
+                target_collation: None,
+                change_details: vec![],
+            }],
+            views: vec![ViewDiff {
+                name: "v_active_orders".into(),
+                diff_type: DiffType::Modified,
+                source_definition: Some("select * from `prod_db`.`orders`".into()),
+                target_definition: None,
+            }],
+            routines: vec![],
+            triggers: vec![],
+            total_differences: 3,
+        };
+
+        let plan = generate_migration_plan(&diff);
+        let sqls: Vec<&str> = plan.statements.iter().map(|s| s.sql.as_str()).collect();
+        assert!(sqls
+            .iter()
+            .any(|s| *s == "ALTER TABLE `orders` DROP PRIMARY KEY;"));
+        assert!(!sqls.iter().any(|s| s.contains("DROP INDEX `PRIMARY`")));
+        // InnoDB requires separate DROP FOREIGN KEY and ADD CONSTRAINT when reusing the same name.
+        assert!(sqls
+            .iter()
+            .any(|s| *s == "ALTER TABLE `orders` DROP FOREIGN KEY `fk_orders_user`;"));
+        assert!(sqls
+            .iter()
+            .any(|s| s.starts_with("ALTER TABLE `orders` ADD CONSTRAINT `fk_orders_user`")));
+        assert!(sqls
+            .iter()
+            .any(|s| s.contains("`staging_db`.`orders`") && !s.contains("`prod_db`.`orders`")));
+    }
 }

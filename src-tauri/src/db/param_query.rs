@@ -122,4 +122,10 @@ mod tests {
         assert_eq!(query.sql(), "INSERT INTO t (a, b) VALUES (?, ?), (?, ?)");
         assert_eq!(query.params().len(), 4);
     }
+
+    #[test]
+    fn preserves_u64_above_i64_max() {
+        let max_u64 = serde_json::json!(u64::MAX);
+        assert_eq!(SqlParam::from_json(&max_u64), SqlParam::UInt(u64::MAX));
+    }
 }
