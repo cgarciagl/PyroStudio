@@ -515,9 +515,20 @@ if (!function_exists('pyro_sql_contains_attach')) {
     {
         $len = strlen($sql);
         $i = 0;
+        $atStatementStart = true;
         while ($i < $len) {
             $ch = $sql[$i];
-            if ($ch === "'" || $ch === '"') {
+            if (ctype_space($ch)) {
+                $i++;
+                continue;
+            }
+            if ($ch === ';') {
+                $atStatementStart = true;
+                $i++;
+                continue;
+            }
+            if ($ch === "'" || $ch === '"' || $ch === '`') {
+                $atStatementStart = false;
                 $quote = $ch;
                 $i++;
                 while ($i < $len) {
@@ -531,6 +542,15 @@ if (!function_exists('pyro_sql_contains_attach')) {
                     }
                     $i++;
                 }
+                continue;
+            }
+            if ($ch === '[') {
+                $atStatementStart = false;
+                $i++;
+                while ($i < $len && $sql[$i] !== ']') {
+                    $i++;
+                }
+                $i++;
                 continue;
             }
             if ($ch === '-' && $i + 1 < $len && $sql[$i + 1] === '-') {
@@ -554,11 +574,13 @@ if (!function_exists('pyro_sql_contains_attach')) {
                     $i++;
                 }
                 $word = strtoupper(substr($sql, $start, $i - $start));
-                if ($word === 'ATTACH' || $word === 'DETACH') {
+                if ($atStatementStart && ($word === 'ATTACH' || $word === 'DETACH')) {
                     return true;
                 }
+                $atStatementStart = false;
                 continue;
             }
+            $atStatementStart = false;
             $i++;
         }
         return false;

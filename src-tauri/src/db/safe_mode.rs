@@ -332,6 +332,12 @@ pub fn split_statements(tokens: &[Token]) -> Vec<Vec<Token>> {
 /// Cleans SQL comments and trims whitespace to analyze the primary statement.
 /// Preserved for backwards compatibility with modules calling clean_sql_statement.
 pub fn clean_sql_statement(sql: &str) -> String {
+    clean_sql_statement_for_engine(sql, crate::db::engine::DbEngine::MySql)
+}
+
+/// Engine-aware comment stripper: in SQLite, `\` never escapes quote delimiters.
+pub fn clean_sql_statement_for_engine(sql: &str, engine: crate::db::engine::DbEngine) -> String {
+    let backslash_escapes = !matches!(engine, crate::db::engine::DbEngine::Sqlite);
     let mut cleaned = String::new();
     let chars: Vec<char> = sql.chars().collect();
     let len = chars.len();
@@ -347,7 +353,7 @@ pub fn clean_sql_statement(sql: &str) -> String {
                 let ch = chars[i];
                 cleaned.push(ch);
                 i += 1;
-                if ch == '\\' && quote != '`' && i < len {
+                if backslash_escapes && ch == '\\' && quote != '`' && i < len {
                     cleaned.push(chars[i]);
                     i += 1;
                 } else if ch == quote {

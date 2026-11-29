@@ -112,7 +112,18 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
     for table in &manifest.tables {
         if !table.schema_file.is_empty() {
             total_files += 1;
-            let schema_path = backup_dir.join(&table.schema_file);
+            let schema_path =
+                match super::restore::resolve_contained_path(backup_dir, &table.schema_file) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        corrupted_files.push(table.schema_file.clone());
+                        errors.push(format!(
+                            "Ruta de esquema inválida '{}': {e}",
+                            table.schema_file
+                        ));
+                        continue;
+                    }
+                };
             if !schema_path.exists() {
                 corrupted_files.push(table.schema_file.clone());
                 errors.push(format!(
@@ -148,25 +159,47 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
             std::path::PathBuf,
             super::manifest::CompressionFormat,
         )> = if table.is_differential_unchanged {
-            manifest.base_backup_dir.as_deref().map(|base_str| {
+            if let Some(base_str) = manifest.base_backup_dir.as_deref() {
+                if crate::file_grants::require(base_str).is_err() {
+                    errors.push(format!(
+                        "La tabla '{}' depende del respaldo base '{}', que no está autorizado en esta sesión. Seleccione el respaldo base con el diálogo de PyroStudio.",
+                        table.name, base_str
+                    ));
+                    for chunk in &table.chunks {
+                        total_files += 1;
+                        corrupted_files.push(chunk.file_name.clone());
+                    }
+                    continue;
+                }
                 let base_path = std::path::PathBuf::from(base_str);
                 let base_comp = std::fs::read_to_string(base_path.join("manifest.json"))
                     .ok()
                     .and_then(|s| serde_json::from_str::<BackupManifest>(&s).ok())
                     .map(|m| m.compression)
                     .unwrap_or(manifest.compression);
-                (base_path, base_comp)
-            })
+                Some((base_path, base_comp))
+            } else {
+                None
+            }
         } else {
             None
         };
 
         for chunk in &table.chunks {
             total_files += 1;
-            let (chunk_path, chunk_compression) = match &base_dir_and_compression {
-                Some((base_dir, base_comp)) => (base_dir.join(&chunk.file_name), *base_comp),
-                None => (backup_dir.join(&chunk.file_name), manifest.compression),
+            let (base_for_chunk, chunk_compression) = match &base_dir_and_compression {
+                Some((base_dir, base_comp)) => (base_dir.as_path(), *base_comp),
+                None => (backup_dir, manifest.compression),
             };
+            let chunk_path =
+                match super::restore::resolve_contained_path(base_for_chunk, &chunk.file_name) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        corrupted_files.push(chunk.file_name.clone());
+                        errors.push(format!("Ruta de chunk inválida '{}': {e}", chunk.file_name));
+                        continue;
+                    }
+                };
             if !chunk_path.exists() {
                 corrupted_files.push(chunk.file_name.clone());
                 errors.push(format!("Falta el archivo de chunk '{}'.", chunk.file_name));

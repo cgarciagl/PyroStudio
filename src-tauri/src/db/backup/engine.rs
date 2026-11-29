@@ -638,12 +638,7 @@ pub async fn execute_backup(
                 .await
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|col| {
-                    let extra = col.extra.to_ascii_uppercase();
-                    !extra.contains("VIRTUAL GENERATED")
-                        && !extra.contains("STORED GENERATED")
-                        && !extra.contains("GENERATED")
-                })
+                .filter(|col| !crate::db::schema_design::is_generated_extra(&col.extra))
                 .collect();
         let is_sqlite = dump_backend.engine() == DbEngine::Sqlite;
 

@@ -330,9 +330,22 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                             if let Some(ref fk) = fk_diff.source_fk {
                                 statements.push(MigrationStatement {
                                     sql: format!(
-                                        "ALTER TABLE {} DROP FOREIGN KEY {}, ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {};",
+                                        "ALTER TABLE {} DROP FOREIGN KEY {};",
                                         quote_ident_mysql(&tbl.table_name),
                                         quote_ident_mysql(&fk.name),
+                                    ),
+                                    description: format!(
+                                        "Eliminar Foreign Key `{}` previa en `{}` para recrearla",
+                                        fk.name, tbl.table_name
+                                    ),
+                                    is_destructive: false,
+                                    danger_level: DangerLevel::Medium,
+                                    target_object: tbl.table_name.clone(),
+                                });
+                                statements.push(MigrationStatement {
+                                    sql: format!(
+                                        "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {};",
+                                        quote_ident_mysql(&tbl.table_name),
                                         quote_ident_mysql(&fk.name),
                                         quote_ident_mysql(&fk.column_name),
                                         quote_ident_mysql(&fk.referenced_table),
@@ -340,9 +353,12 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         fk.delete_rule,
                                         fk.update_rule
                                     ),
-                                    description: format!("Actualizar Foreign Key `{}` en `{}`", fk.name, tbl.table_name),
+                                    description: format!(
+                                        "Recrear Foreign Key modificada `{}` en `{}`",
+                                        fk.name, tbl.table_name
+                                    ),
                                     is_destructive: false,
-                                    danger_level: DangerLevel::Medium,
+                                    danger_level: DangerLevel::Safe,
                                     target_object: tbl.table_name.clone(),
                                 });
                             }

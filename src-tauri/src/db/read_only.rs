@@ -34,6 +34,9 @@ const READ_ONLY_PRAGMAS: &[&str] = &[
     "DATABASE_LIST",
     "COLLATION_LIST",
     "COMPILE_OPTIONS",
+    "FUNCTION_LIST",
+    "MODULE_LIST",
+    "PRAGMA_LIST",
     "INTEGRITY_CHECK",
     "QUICK_CHECK",
     "ENCODING",
@@ -62,6 +65,7 @@ const READ_ONLY_PRAGMAS: &[&str] = &[
 const INTROSPECTION_PRAGMAS_WITH_ARG: &[&str] = &[
     "TABLE_INFO",
     "TABLE_XINFO",
+    "TABLE_LIST",
     "INDEX_LIST",
     "INDEX_INFO",
     "INDEX_XINFO",

@@ -58,8 +58,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   connect: async (config) => {
     set({ isConnecting: true });
     try {
-      useStagedChangesStore.getState().clearAll();
       const serverInfo = await dbService.connect(config);
+      useStagedChangesStore.getState().clearAll();
       // Capabilities decide which panels exist (e.g. SQLite has no routines),
       // so they load before the session is shown. Failures are not fatal.
       await useCapabilitiesStore.getState().loadCapabilities();

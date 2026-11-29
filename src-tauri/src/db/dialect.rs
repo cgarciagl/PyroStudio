@@ -178,6 +178,8 @@ impl Dialect for SqliteDialect {
     fn hex_literal(&self, hex: &str) -> String {
         if hex.is_empty() {
             "''".to_string()
+        } else if hex.len() % 2 != 0 {
+            format!("X'0{hex}'")
         } else {
             format!("X'{hex}'")
         }

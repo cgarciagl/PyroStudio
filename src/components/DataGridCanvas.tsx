@@ -337,12 +337,14 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     toggleFreezeColumn,
   });
 
-  const initialFilterAppliedRef = useRef(false);
+  const prevTargetTableRef = useRef<string | null>(null);
   useEffect(() => {
     if (externalData) return;
-    const isInitialMount = !initialFilterAppliedRef.current;
-    initialFilterAppliedRef.current = true;
-    const nextFilter = isInitialMount ? (initialServerFilter ?? "") : "";
+    const currentKey = `${database}.${table}`;
+    const isSameInitialTable =
+      prevTargetTableRef.current === null || prevTargetTableRef.current === currentKey;
+    prevTargetTableRef.current = currentKey;
+    const nextFilter = isSameInitialTable ? (initialServerFilter ?? "") : "";
     const hasFilter = nextFilter.trim().length > 0;
     setPageOffset(0);
     setSelectedRowIndex(null);
@@ -430,6 +432,24 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     activePkColumns,
   });
 
+  // Overlay pending staged cell updates for read-only consumers (modals, detail panel, copy)
+  // while keeping displayRows pristine for primary-key and original-value tracking.
+  const effectiveDisplayRows = useMemo(() => {
+    if (!dataResult || stagedUpdatesMap.size === 0) return displayRows;
+    return displayRows.map((rowData) => {
+      const rk = rowKeyOf(rowData, dataResult.columns, activePkColumns);
+      let copy: any[] | null = null;
+      for (let c = 0; c < dataResult.columns.length; c++) {
+        const staged = stagedUpdatesMap.get(`${dataResult.columns[c]}:${rk}`);
+        if (staged) {
+          if (!copy) copy = [...rowData];
+          copy[c] = staged.stagedValue;
+        }
+      }
+      return copy ?? rowData;
+    });
+  }, [displayRows, dataResult, activePkColumns, stagedUpdatesMap]);
+
   const {
     onCellEdited,
     getSelectedCells,
@@ -453,6 +473,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     dataResult,
     setDataResult,
     displayRows,
+    effectiveDisplayRows,
     effectiveColumnNames,
     getRawColIndex,
     activePkColumns,
@@ -757,7 +778,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
           dataResult,
           database,
           dialect,
-          displayRows,
+          displayRows: effectiveDisplayRows,
           generateSqlForTable,
           getSelectedCells,
           handleApplyStagedChanges,
@@ -797,7 +818,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
           getSelectedDataMatrix,
           setSaveStatus,
           getRawColIndex,
-          displayRows,
+          displayRows: effectiveDisplayRows,
           isCopySubmenuOpen,
           setIsCopySubmenuOpen,
           handleSmartCopy,

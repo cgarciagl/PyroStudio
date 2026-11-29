@@ -170,11 +170,13 @@ export function resolveExecutionTarget({
   selectionText,
   cursorOffset,
   preferredMode = "auto",
+  backslashEscapes = true,
 }: {
   fullText: string;
   selectionText?: string | null;
   cursorOffset?: number | null;
   preferredMode?: ExecutionTargetMode;
+  backslashEscapes?: boolean;
 }): ExecutionTargetResult {
   const trimmedFull = (fullText || "").trim();
   const trimmedSelection = (selectionText || "").trim();
@@ -193,7 +195,7 @@ export function resolveExecutionTarget({
 
   // 2. Explicit "all" mode
   if (preferredMode === "all") {
-    const statements = extractSqlStatements(trimmedFull);
+    const statements = extractSqlStatements(trimmedFull, { backslashEscapes });
     return {
       sql: trimmedFull,
       mode: "all",
@@ -204,7 +206,7 @@ export function resolveExecutionTarget({
   }
 
   // 3. Statement mode (or auto without selection)
-  const statements = extractSqlStatements(fullText);
+  const statements = extractSqlStatements(fullText, { backslashEscapes });
 
   if (statements.length === 0) {
     return {

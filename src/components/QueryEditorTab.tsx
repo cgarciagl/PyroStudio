@@ -407,21 +407,25 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
         cursorOffset = sel.head;
       }
 
+      const backslashEscapes = connectionStatus.config?.engine !== "sqlite";
       return resolveExecutionTarget({
         fullText: query,
         selectionText,
         cursorOffset,
         preferredMode,
+        backslashEscapes,
       });
     },
-    [query, executionMode],
+    [query, executionMode, connectionStatus.config?.engine],
   );
 
   // Direct internal query executor (called after Safe Mode check passes)
   /** Select the statement that failed so the user sees where the script stopped. */
   const highlightStatement = (sqlText: string, index: number) => {
     try {
-      const segment = extractSqlStatements(sqlText)[index];
+      const segment = extractSqlStatements(sqlText, {
+        backslashEscapes: connectionStatus.config?.engine !== "sqlite",
+      })[index];
       const view = editorViewRef.current;
       if (!segment || !view) return;
       const len = view.state.doc.length;

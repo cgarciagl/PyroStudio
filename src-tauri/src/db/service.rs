@@ -1051,7 +1051,8 @@ pub async fn execute_transaction(
     }
     let session = get_session(state).await?;
     let combined_sql = statements.join("\n");
-    super::safe_mode_gate::enforce_for_engine(
+    super::safe_mode_gate::enforce_batch_for_engine(
+        &statements,
         &combined_sql,
         session.backend.engine(),
         guard.enabled,

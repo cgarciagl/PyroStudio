@@ -45,6 +45,7 @@ export interface GridEditingParams {
   dataResult: TableDataResult | null;
   setDataResult: React.Dispatch<React.SetStateAction<TableDataResult | null>>;
   displayRows: any[][];
+  effectiveDisplayRows?: any[][];
   effectiveColumnNames: string[];
   getRawColIndex: (visualCol: number) => number;
   activePkColumns: string[];
@@ -88,6 +89,7 @@ export function useGridEditing({
   table,
   dataResult,
   displayRows,
+  effectiveDisplayRows,
   effectiveColumnNames,
   getRawColIndex,
   activePkColumns,
@@ -281,7 +283,7 @@ export function useGridEditing({
       gridSelection,
       rawColumns: dataResult.columns,
       effectiveColumnNames,
-      displayRows,
+      displayRows: effectiveDisplayRows ?? displayRows,
       getRawColIndex,
       selectedCell,
       selectedRowIndex,
@@ -290,6 +292,7 @@ export function useGridEditing({
     dataResult,
     gridSelection,
     effectiveColumnNames,
+    effectiveDisplayRows,
     displayRows,
     getRawColIndex,
     selectedCell,

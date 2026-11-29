@@ -189,18 +189,26 @@ export function useRecordActions({
     }
 
     const rk = rowKeyOf(rowData, dataResult.columns, activePkColumns);
+    const existingStagedCols = new Set(
+      useStagedChangesStore
+        .getState()
+        .getTableChanges(database, table)
+        .filter((ch) => ch.type === "cell_update" && (ch.rowKey ?? `idx:${ch.rowIndex}`) === rk)
+        .map((ch) => (ch.type === "cell_update" ? ch.columnName : "")),
+    );
     const updates: Omit<StagedCellUpdate, "type">[] = [];
     for (let c = 0; c < dataResult.columns.length; c++) {
+      const colName = dataResult.columns[c];
       const oldVal = rowData[c];
       const newVal = updatedRow[c];
-      if (!areValuesEqual(oldVal, newVal)) {
+      if (!areValuesEqual(oldVal, newVal) || existingStagedCols.has(colName)) {
         updates.push({
           database,
           table,
           rowIndex: selectedRowIndex,
           rowKey: rk,
           colIndex: c,
-          columnName: dataResult.columns[c],
+          columnName: colName,
           originalValue: oldVal,
           stagedValue: newVal,
           primaryKeys,

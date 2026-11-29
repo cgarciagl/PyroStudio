@@ -7,9 +7,7 @@ use crate::db::error::PyroError;
 use crate::db::explain::analyze_slow_query;
 use crate::db::health::get_health_report;
 use crate::db::index::list_indexes;
-use crate::db::safe_mode::{
-    analyze_sql_safety, clean_sql_statement, split_statements, DangerLevel, Token,
-};
+use crate::db::safe_mode::{analyze_sql_safety, split_statements, DangerLevel, Token};
 use crate::db::table::list_tables;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -308,7 +306,7 @@ fn limit_sample_query_for_engine(
     engine: crate::db::engine::DbEngine,
 ) -> Result<String, PyroError> {
     // Comments are removed so a trailing `-- ...` cannot swallow the appended LIMIT.
-    let cleaned = clean_sql_statement(raw_sql);
+    let cleaned = crate::db::safe_mode::clean_sql_statement_for_engine(raw_sql, engine);
     let sql = cleaned.trim().trim_end_matches(';').trim_end();
     let tokens = crate::db::safe_mode::tokenize_sql_for_engine(sql, engine);
     let statements = split_statements(&tokens);

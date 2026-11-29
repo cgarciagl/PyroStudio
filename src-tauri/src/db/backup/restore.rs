@@ -417,7 +417,10 @@ pub async fn execute_directory_restore(
 
 /// Resolves a manifest-relative path strictly inside `base_dir`, rejecting
 /// absolute paths, `..` traversal components, and symlink escapes.
-fn resolve_contained_path(base_dir: &Path, rel_path: &str) -> Result<PathBuf, PyroError> {
+pub(super) fn resolve_contained_path(
+    base_dir: &Path,
+    rel_path: &str,
+) -> Result<PathBuf, PyroError> {
     let rel = Path::new(rel_path);
     if rel.is_absolute() {
         return Err(PyroError::InvalidOperation(format!(

@@ -109,6 +109,48 @@ pub fn enforce_for_engine(
     }
 }
 
+/// Enforces Safe Mode on a batch of statements executed sequentially in a transaction.
+/// Each statement is analyzed independently so missing semicolons or trailing comments
+/// cannot mask a destructive statement behind a preceding safe one.
+pub fn enforce_batch_for_engine(
+    statements: &[String],
+    combined_sql: &str,
+    engine: super::engine::DbEngine,
+    safe_mode: bool,
+    environment: Option<&str>,
+    token: Option<&str>,
+    store: &ConfirmationStore,
+) -> Result<(), PyroError> {
+    let production = is_production(environment);
+    if !safe_mode && !production {
+        return Ok(());
+    }
+
+    let mut blocking_operation: Option<String> = None;
+    for stmt in statements {
+        let analysis = super::safe_mode::analyze_sql_safety_for_engine(stmt, engine);
+        let needs_confirmation = analysis.requires_explicit_confirmation
+            || analysis.is_uncertain
+            || analysis.danger_level == DangerLevel::Critical
+            || (production && analysis.danger_level != DangerLevel::Safe);
+        if needs_confirmation {
+            blocking_operation = Some(analysis.operation);
+            if analysis.danger_level == DangerLevel::Critical {
+                break;
+            }
+        }
+    }
+
+    let Some(operation) = blocking_operation else {
+        return Ok(());
+    };
+
+    match token {
+        Some(token) if store.consume(token, combined_sql) => Ok(()),
+        _ => Err(PyroError::SafeModeConfirmationRequired(operation)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,5 +233,38 @@ mod tests {
             &store,
         )
         .unwrap();
+    }
+
+    #[test]
+    fn batch_checks_each_statement_independently() {
+        let store = ConfirmationStore::default();
+        let stmts = vec!["SELECT 1".to_string(), "DROP TABLE users".to_string()];
+        let combined = stmts.join("\n");
+        assert!(enforce_batch_for_engine(
+            &stmts,
+            &combined,
+            super::super::engine::DbEngine::MySql,
+            true,
+            None,
+            None,
+            &store,
+        )
+        .is_err());
+
+        let no_where = vec![
+            "DELETE FROM users".to_string(),
+            "SELECT 1 WHERE 1=1".to_string(),
+        ];
+        let combined_no_where = no_where.join("\n");
+        assert!(enforce_batch_for_engine(
+            &no_where,
+            &combined_no_where,
+            super::super::engine::DbEngine::MySql,
+            true,
+            None,
+            None,
+            &store,
+        )
+        .is_err());
     }
 }

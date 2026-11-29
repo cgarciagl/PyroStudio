@@ -841,12 +841,7 @@ async fn write_sql_dump_inner(
                 .await
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|col| {
-                    let extra = col.extra.to_ascii_uppercase();
-                    !extra.contains("VIRTUAL GENERATED")
-                        && !extra.contains("STORED GENERATED")
-                        && !extra.contains("GENERATED")
-                })
+                .filter(|col| !crate::db::schema_design::is_generated_extra(&col.extra))
                 .collect();
             let is_sqlite = backend.engine() == DbEngine::Sqlite;
 
