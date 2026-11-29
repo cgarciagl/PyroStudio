@@ -10,7 +10,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::error::PyroError;
-use super::safe_mode::{analyze_sql_safety, DangerLevel};
+use super::safe_mode::DangerLevel;
 
 /// How long a confirmation token stays valid.
 const TOKEN_TTL: Duration = Duration::from_secs(120);
@@ -70,12 +70,31 @@ pub fn enforce(
     token: Option<&str>,
     store: &ConfirmationStore,
 ) -> Result<(), PyroError> {
+    enforce_for_engine(
+        sql,
+        super::engine::DbEngine::MySql,
+        safe_mode,
+        environment,
+        token,
+        store,
+    )
+}
+
+/// Engine-aware Safe Mode enforcement so SQLite backslash literals cannot bypass parsing.
+pub fn enforce_for_engine(
+    sql: &str,
+    engine: super::engine::DbEngine,
+    safe_mode: bool,
+    environment: Option<&str>,
+    token: Option<&str>,
+    store: &ConfirmationStore,
+) -> Result<(), PyroError> {
     let production = is_production(environment);
     if !safe_mode && !production {
         return Ok(());
     }
 
-    let analysis = analyze_sql_safety(sql);
+    let analysis = super::safe_mode::analyze_sql_safety_for_engine(sql, engine);
     let needs_confirmation = analysis.requires_explicit_confirmation
         || analysis.is_uncertain
         || analysis.danger_level == DangerLevel::Critical

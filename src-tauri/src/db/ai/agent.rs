@@ -8,7 +8,7 @@ use crate::db::explain::analyze_slow_query;
 use crate::db::health::get_health_report;
 use crate::db::index::list_indexes;
 use crate::db::safe_mode::{
-    analyze_sql_safety, clean_sql_statement, split_statements, tokenize_sql, DangerLevel, Token,
+    analyze_sql_safety, clean_sql_statement, split_statements, DangerLevel, Token,
 };
 use crate::db::table::list_tables;
 use serde::{Deserialize, Serialize};
@@ -253,7 +253,16 @@ pub async fn execute_agent_tool(
                 .get("sql")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            let safety = analyze_sql_safety(raw_sql);
+            let engine = backend.engine();
+            crate::db::read_only::ensure_read_only_sql_for_engine(raw_sql, engine).map_err(
+                |_| {
+                    PyroError::InvalidOperation(
+                        "Operación bloqueada: El Agente solo puede ejecutar consultas SELECT de lectura segura."
+                            .into(),
+                    )
+                },
+            )?;
+            let safety = crate::db::safe_mode::analyze_sql_safety_for_engine(raw_sql, engine);
             if safety.is_destructive || !matches!(safety.danger_level, DangerLevel::Safe) {
                 return Err(PyroError::InvalidOperation(
                     "Operación bloqueada: El Agente solo puede ejecutar consultas SELECT de lectura segura."
@@ -261,7 +270,7 @@ pub async fn execute_agent_tool(
                 ));
             }
 
-            let limited_sql = limit_sample_query(raw_sql, AGENT_SAMPLE_ROWS)?;
+            let limited_sql = limit_sample_query_for_engine(raw_sql, AGENT_SAMPLE_ROWS, engine)?;
 
             let res = backend.execute_query(&limited_sql, Some(database)).await?;
             Ok(json!({
@@ -288,11 +297,20 @@ const AGENT_SAMPLE_ROWS: u32 = 20;
 /// comments or subqueries is ignored. A query without a top-level LIMIT gets
 /// one appended; a query that already has one (`LIMIT n`, `LIMIT o, n`,
 /// `LIMIT n OFFSET o`) is wrapped in a derived table with the outer limit.
+#[cfg_attr(not(test), allow(dead_code))]
 fn limit_sample_query(raw_sql: &str, max_rows: u32) -> Result<String, PyroError> {
+    limit_sample_query_for_engine(raw_sql, max_rows, crate::db::engine::DbEngine::MySql)
+}
+
+fn limit_sample_query_for_engine(
+    raw_sql: &str,
+    max_rows: u32,
+    engine: crate::db::engine::DbEngine,
+) -> Result<String, PyroError> {
     // Comments are removed so a trailing `-- ...` cannot swallow the appended LIMIT.
     let cleaned = clean_sql_statement(raw_sql);
     let sql = cleaned.trim().trim_end_matches(';').trim_end();
-    let tokens = tokenize_sql(sql);
+    let tokens = crate::db::safe_mode::tokenize_sql_for_engine(sql, engine);
     let statements = split_statements(&tokens);
     let [statement] = statements.as_slice() else {
         return Err(PyroError::InvalidOperation(

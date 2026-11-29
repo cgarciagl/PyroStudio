@@ -165,13 +165,47 @@ pub fn build_visual_explain_tree(rows: &[ExplainRow]) -> Vec<ExplainNode> {
     nodes
 }
 
-/// Analyzes an SQL query with EXPLAIN / EXPLAIN ANALYZE to detect bottlenecks and suggest fixes.
+fn validate_explain_target(sql: &str, engine: super::engine::DbEngine) -> Result<(), PyroError> {
+    if sql.is_empty() {
+        return Err(PyroError::InvalidOperation(
+            "La consulta SQL para EXPLAIN no puede estar vacía.".into(),
+        ));
+    }
+    super::read_only::ensure_read_only_sql_for_engine(sql, engine)?;
+    let tokens = super::safe_mode::tokenize_sql_for_engine(sql, engine);
+    let statements = super::safe_mode::split_statements(&tokens);
+    let [statement] = statements.as_slice() else {
+        return Err(PyroError::InvalidOperation(
+            "EXPLAIN solo permite analizar una única sentencia SELECT.".into(),
+        ));
+    };
+    let lead = statement.iter().find_map(|t| match t {
+        super::safe_mode::Token::Word(w) => Some(w.to_ascii_uppercase()),
+        _ => None,
+    });
+    if !matches!(
+        lead.as_deref(),
+        Some("SELECT" | "WITH" | "TABLE" | "VALUES")
+    ) {
+        return Err(PyroError::InvalidOperation(
+            "EXPLAIN solo permite analizar consultas SELECT/WITH de solo lectura.".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Analyzes an SQL query with EXPLAIN to detect bottlenecks and suggest fixes.
+///
+/// Validates that `sql` is a single read-only `SELECT`/`WITH`/`TABLE`/`VALUES`
+/// statement before prepending `EXPLAIN`, preventing multi-statement injection
+/// and `EXPLAIN ANALYZE` side-effect execution.
 pub async fn analyze_slow_query(
     backend: &dyn DatabaseBackend,
     database: Option<&str>,
     sql: &str,
 ) -> Result<SlowQueryAnalysis, PyroError> {
-    let trimmed = sql.trim().trim_end_matches(';');
+    let trimmed = sql.trim().trim_end_matches(';').trim();
+    validate_explain_target(trimmed, backend.engine())?;
     let explain_sql = format!("EXPLAIN {trimmed}");
 
     let res = backend.execute_query(&explain_sql, database).await?;
@@ -643,5 +677,30 @@ mod tests {
         assert_eq!(discrepancies[0].target, "orders");
         assert_eq!(discrepancies[0].severity, HealthSeverity::Critical);
         assert!(discrepancies[0].description.contains("150x"));
+    }
+
+    #[test]
+    fn validate_explain_target_blocks_side_effects_and_multi_statements() {
+        use super::super::engine::DbEngine;
+        assert!(
+            validate_explain_target("SELECT * FROM users WHERE id = 1", DbEngine::MySql).is_ok()
+        );
+        assert!(validate_explain_target(
+            "WITH cte AS (SELECT 1) SELECT * FROM cte",
+            DbEngine::MySql
+        )
+        .is_ok());
+        assert!(validate_explain_target("SELECT 1; DROP TABLE users", DbEngine::MySql).is_err());
+        assert!(validate_explain_target("ANALYZE SELECT 1", DbEngine::MySql).is_err());
+        assert!(validate_explain_target("DELETE FROM users", DbEngine::MySql).is_err());
+        assert!(validate_explain_target(
+            "SELECT * FROM users INTO OUTFILE '/tmp/x'",
+            DbEngine::MySql
+        )
+        .is_err());
+        assert!(
+            validate_explain_target(r"SELECT '\'; DROP TABLE users; --'", DbEngine::Sqlite)
+                .is_err()
+        );
     }
 }

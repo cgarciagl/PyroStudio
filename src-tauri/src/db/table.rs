@@ -688,7 +688,7 @@ pub fn build_keyset_chunk_query(
                 .enumerate()
                 .map(|(i, v)| {
                     let col_type = pk_column_types.get(i).map(|s| s.as_str()).unwrap_or("");
-                    crate::db::sql_dump::format_sql_value_typed(v, col_type)
+                    crate::db::sql_dump::format_sql_value_typed_with_dialect(v, col_type, dialect)
                 })
                 .collect::<Vec<_>>()
                 .join(", ");

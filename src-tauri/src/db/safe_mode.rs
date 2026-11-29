@@ -74,6 +74,18 @@ fn executable_comment_marker_len(chars: &[char], i: usize) -> Option<usize> {
 /// backtick identifiers, comments (-- and # and /* */), MySQL executable comments (/*! ... */),
 /// escape sequences, and DELIMITER client directives.
 pub fn tokenize_sql(sql: &str) -> Vec<Token> {
+    tokenize_sql_with_options(sql, true)
+}
+
+/// Tokenizes an SQL string using the quoting/escape rules of `engine`.
+///
+/// In SQLite, backslashes never escape string delimiters (`\'` closes the string).
+pub fn tokenize_sql_for_engine(sql: &str, engine: crate::db::engine::DbEngine) -> Vec<Token> {
+    let backslash_escapes = !matches!(engine, crate::db::engine::DbEngine::Sqlite);
+    tokenize_sql_with_options(sql, backslash_escapes)
+}
+
+fn tokenize_sql_with_options(sql: &str, backslash_escapes: bool) -> Vec<Token> {
     let mut tokens = Vec::new();
     let chars: Vec<char> = sql.chars().collect();
     let len = chars.len();
@@ -137,7 +149,7 @@ pub fn tokenize_sql(sql: &str) -> Vec<Token> {
                     break;
                 }
                 // Tokenize inner executable statements and append them
-                let inner_tokens = tokenize_sql(&inner_sql);
+                let inner_tokens = tokenize_sql_with_options(&inner_sql, backslash_escapes);
                 tokens.extend(inner_tokens);
                 continue;
             } else {
@@ -167,8 +179,8 @@ pub fn tokenize_sql(sql: &str) -> Vec<Token> {
             let mut closed = false;
             i += 1;
             while i < len {
-                if chars[i] == '\\' && i + 1 < len {
-                    // Escaped character
+                if backslash_escapes && chars[i] == '\\' && i + 1 < len {
+                    // Escaped character (MySQL/MariaDB default)
                     lit.push(chars[i + 1]);
                     i += 2;
                 } else if chars[i] == quote {
@@ -983,7 +995,15 @@ fn check_has_top_level_where(tokens: &[Token]) -> bool {
 /// Analyzes an SQL script (one or multiple statements) to assess destructive impact.
 /// Safe Mode is a defensive safeguard and not a guarantee of absolute safety.
 pub fn analyze_sql_safety(sql: &str) -> SqlSafetyAnalysis {
-    let tokens = tokenize_sql(sql);
+    analyze_sql_safety_for_engine(sql, crate::db::engine::DbEngine::MySql)
+}
+
+/// Engine-aware SQL safety analysis (SQLite does not treat `\` as a string escape).
+pub fn analyze_sql_safety_for_engine(
+    sql: &str,
+    engine: crate::db::engine::DbEngine,
+) -> SqlSafetyAnalysis {
+    let tokens = tokenize_sql_for_engine(sql, engine);
     let statements = split_statements(&tokens);
 
     if statements.is_empty() {
@@ -1592,5 +1612,15 @@ mod tests {
             analyze_sql_safety("PRAGMA main.table_info(users)").danger_level,
             DangerLevel::Safe
         );
+    }
+
+    #[test]
+    fn sqlite_backslash_does_not_escape_quotes_in_safe_mode() {
+        let payload = r"SELECT '\'; DROP TABLE users; --'";
+        let sqlite_res =
+            analyze_sql_safety_for_engine(payload, crate::db::engine::DbEngine::Sqlite);
+        assert_eq!(sqlite_res.danger_level, DangerLevel::Critical);
+        assert!(sqlite_res.is_destructive);
+        assert!(sqlite_res.requires_explicit_confirmation);
     }
 }

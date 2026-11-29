@@ -258,7 +258,7 @@ impl SessionBackend {
 
     fn guard_sql(&self, sql: &str) -> Result<(), PyroError> {
         if self.read_only {
-            read_only::ensure_read_only_sql(sql)?;
+            read_only::ensure_read_only_sql_for_engine(sql, self.active().engine())?;
         }
         Ok(())
     }

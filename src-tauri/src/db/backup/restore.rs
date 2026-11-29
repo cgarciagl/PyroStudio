@@ -114,11 +114,14 @@ pub async fn execute_directory_restore(
         ));
     }
 
-    let base_dir_buf: Option<PathBuf> = req
-        .base_backup_dir
-        .as_deref()
-        .or(manifest.base_backup_dir.as_deref())
-        .map(PathBuf::from);
+    let base_dir_buf: Option<PathBuf> = if let Some(ref req_base) = req.base_backup_dir {
+        Some(PathBuf::from(req_base))
+    } else if let Some(ref manifest_base) = manifest.base_backup_dir {
+        crate::file_grants::require(manifest_base).map_err(PyroError::InvalidOperation)?;
+        Some(PathBuf::from(manifest_base))
+    } else {
+        None
+    };
 
     // 1. Create target database if requested
     if req.create_database_if_not_exists {
@@ -151,7 +154,7 @@ pub async fn execute_directory_restore(
 
     // 3. Restore table schemas
     for tbl in &manifest.tables {
-        let schema_path = backup_dir.join(&tbl.schema_file);
+        let schema_path = resolve_contained_path(backup_dir, &tbl.schema_file)?;
         if schema_path.exists() {
             if let Ok(ddl) = std::fs::read_to_string(&schema_path) {
                 bytes_processed += ddl.len() as u64;
@@ -190,7 +193,7 @@ pub async fn execute_directory_restore(
 
     // 4. Restore views if present
     if let Some(ref views_file) = manifest.views_file {
-        let views_path = backup_dir.join(views_file);
+        let views_path = resolve_contained_path(backup_dir, views_file)?;
         if views_path.exists() {
             if let Ok(sql) = std::fs::read_to_string(&views_path) {
                 bytes_processed += sql.len() as u64;
@@ -206,7 +209,7 @@ pub async fn execute_directory_restore(
 
     // 5. Restore stored procedures and functions if present
     if let Some(ref routines_file) = manifest.routines_file {
-        let routines_path = backup_dir.join(routines_file);
+        let routines_path = resolve_contained_path(backup_dir, routines_file)?;
         if routines_path.exists() {
             if let Ok(sql) = std::fs::read_to_string(&routines_path) {
                 bytes_processed += sql.len() as u64;
@@ -227,12 +230,12 @@ pub async fn execute_directory_restore(
         for chunk in &tbl.chunks {
             let chunk_path = if is_differential_unchanged {
                 if let Some(ref base_dir) = base_dir_buf {
-                    base_dir.join(&chunk.file_name)
+                    resolve_contained_path(base_dir, &chunk.file_name)?
                 } else {
-                    backup_dir.join(&chunk.file_name)
+                    resolve_contained_path(backup_dir, &chunk.file_name)?
                 }
             } else {
-                backup_dir.join(&chunk.file_name)
+                resolve_contained_path(backup_dir, &chunk.file_name)?
             };
 
             if !chunk_path.exists() {
@@ -334,7 +337,7 @@ pub async fn execute_directory_restore(
 
     // 7. Restore triggers AFTER data is restored so triggers don't alter imported rows
     if let Some(ref triggers_file) = manifest.triggers_file {
-        let triggers_path = backup_dir.join(triggers_file);
+        let triggers_path = resolve_contained_path(backup_dir, triggers_file)?;
         if triggers_path.exists() {
             if let Ok(sql) = std::fs::read_to_string(&triggers_path) {
                 bytes_processed += sql.len() as u64;
@@ -387,4 +390,56 @@ pub async fn execute_directory_restore(
         duration_ms: start_time.elapsed().as_millis() as u64,
         bytes_processed,
     })
+}
+
+/// Resolves a manifest-relative path strictly inside `base_dir`, rejecting
+/// absolute paths, `..` traversal components, and symlink escapes.
+fn resolve_contained_path(base_dir: &Path, rel_path: &str) -> Result<PathBuf, PyroError> {
+    let rel = Path::new(rel_path);
+    if rel.is_absolute() {
+        return Err(PyroError::InvalidOperation(format!(
+            "Ruta inválida en manifiesto (absoluta no permitida): {rel_path}"
+        )));
+    }
+    for component in rel.components() {
+        match component {
+            std::path::Component::ParentDir
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => {
+                return Err(PyroError::InvalidOperation(format!(
+                    "Ruta inválida en manifiesto (traversal no permitido): {rel_path}"
+                )));
+            }
+            std::path::Component::CurDir | std::path::Component::Normal(_) => {}
+        }
+    }
+    let joined = base_dir.join(rel);
+    if joined.exists() {
+        let canon_base = base_dir.canonicalize().map_err(|e| {
+            PyroError::InvalidOperation(format!("No se pudo resolver el directorio base: {e}"))
+        })?;
+        let canon_target = joined.canonicalize().map_err(|e| {
+            PyroError::InvalidOperation(format!("No se pudo resolver la ruta '{rel_path}': {e}"))
+        })?;
+        if !canon_target.starts_with(&canon_base) {
+            return Err(PyroError::InvalidOperation(format!(
+                "La ruta '{rel_path}' escapa del directorio de respaldo."
+            )));
+        }
+    }
+    Ok(joined)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_contained_path_rejects_traversal_and_absolute_paths() {
+        let base = std::env::temp_dir();
+        assert!(resolve_contained_path(&base, "../etc/passwd").is_err());
+        assert!(resolve_contained_path(&base, "chunks/../../secret").is_err());
+        assert!(resolve_contained_path(&base, "/etc/passwd").is_err());
+        assert!(resolve_contained_path(&base, "chunks/users_0001.sql.gz").is_ok());
+    }
 }

@@ -11,6 +11,15 @@ pub trait Dialect: Send + Sync {
 
     fn string_literal(&self, text: &str) -> String;
 
+    /// Binary hexadecimal literal for the engine (`0xABCD` in MySQL, `X'ABCD'` in SQLite).
+    fn hex_literal(&self, hex: &str) -> String {
+        if hex.is_empty() {
+            "''".to_string()
+        } else {
+            format!("0x{hex}")
+        }
+    }
+
     /// Statement that opens an explicit transaction.
     fn begin_transaction(&self) -> &'static str;
 
@@ -164,6 +173,14 @@ impl Dialect for SqliteDialect {
     /// SQLite has no backslash escapes: only quotes are doubled.
     fn string_literal(&self, text: &str) -> String {
         format!("'{}'", text.replace('\'', "''"))
+    }
+
+    fn hex_literal(&self, hex: &str) -> String {
+        if hex.is_empty() {
+            "''".to_string()
+        } else {
+            format!("X'{hex}'")
+        }
     }
 
     fn begin_transaction(&self) -> &'static str {

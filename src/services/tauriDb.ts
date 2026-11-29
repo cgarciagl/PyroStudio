@@ -919,11 +919,24 @@ export const dbService = {
     });
   },
 
-  async executeTransaction(database: string, statements: string[]): Promise<number> {
+  async executeTransaction(
+    database: string,
+    statements: string[],
+    options?: { safeMode?: boolean; confirmationToken?: string },
+  ): Promise<number> {
     return await safeInvoke<number>("execute_transaction", {
       database,
       statements,
+      safeMode: options?.safeMode,
+      confirmationToken: options?.confirmationToken,
     });
+  },
+
+  /** Runs a UI-confirmed transaction batch (e.g. staged DataGrid changes) with a single-use Safe Mode token. */
+  async executeConfirmedTransaction(database: string, statements: string[]): Promise<number> {
+    const combinedSql = statements.join("\n");
+    const confirmationToken = await dbService.confirmSqlExecution(combinedSql);
+    return await dbService.executeTransaction(database, statements, { confirmationToken });
   },
 
   async planTestData(database: string, table: string): Promise<TestDataPlan> {

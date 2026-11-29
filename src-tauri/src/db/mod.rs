@@ -835,7 +835,20 @@ pub async fn get_backup_profiles() -> Result<Vec<crate::db::backup::BackupProfil
 pub async fn save_backup_profile(
     profile: crate::db::backup::BackupProfile,
 ) -> Result<(), PyroError> {
-    crate::file_grants::grant(std::path::Path::new(&profile.target_dir));
+    let granted = crate::file_grants::require(&profile.target_dir).is_ok();
+    if !granted {
+        // Allow editing an existing profile whose target_dir has not changed.
+        let existing_same_dir = service::get_backup_profiles()
+            .unwrap_or_default()
+            .into_iter()
+            .any(|p| p.id == profile.id && p.target_dir == profile.target_dir);
+        if !existing_same_dir {
+            return Err(PyroError::InvalidOperation(
+                "Ruta de destino no autorizada: seleccione la carpeta con el diálogo de PyroStudio."
+                    .into(),
+            ));
+        }
+    }
     service::save_backup_profile(profile)
 }
 
@@ -894,7 +907,8 @@ pub async fn execute_binlog_backup(
 ) -> Result<crate::db::backup::BinlogBackupSummary, PyroError> {
     let base_dir_str = options.base_backup_dir.to_string_lossy();
     crate::file_grants::require(&base_dir_str).map_err(PyroError::InvalidOperation)?;
-    crate::file_grants::grant(&options.output_dir);
+    let output_dir_str = options.output_dir.to_string_lossy();
+    crate::file_grants::require(&output_dir_str).map_err(PyroError::InvalidOperation)?;
     service::execute_binlog_backup(options, &state).await
 }
 
@@ -1196,9 +1210,15 @@ pub async fn list_local_ai_models(endpoint: Option<String>) -> Result<Vec<String
 pub async fn execute_transaction(
     database: String,
     statements: Vec<String>,
+    safe_mode: Option<bool>,
+    confirmation_token: Option<String>,
     state: State<'_, DbState>,
 ) -> Result<usize, PyroError> {
-    service::execute_transaction(database, statements, &state).await
+    let guard = service::SafeModeGuard {
+        enabled: safe_mode.unwrap_or(true),
+        confirmation_token,
+    };
+    service::execute_transaction(database, statements, guard, &state).await
 }
 
 #[tauri::command]

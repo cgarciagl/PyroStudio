@@ -331,15 +331,35 @@ fn read_key_file(key_path: &Path, vault_exists: bool) -> Result<Option<MasterKey
     Ok(None)
 }
 
+fn write_file_restricted(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(path, data)?;
+    }
+    set_restricted_permissions(path, false);
+    Ok(())
+}
+
 fn write_key_file(dir: &Path, key: &MasterKey) -> Result<(), PyroError> {
     ensure_dir(dir)?;
     let key_path = dir.join(KEY_FILE);
-    fs::write(&key_path, key).map_err(|e| {
+    write_file_restricted(&key_path, key).map_err(|e| {
         PyroError::Vault(format!(
             "Error al guardar la clave maestra del almacén: {e}"
         ))
     })?;
-    set_restricted_permissions(&key_path, false);
     Ok(())
 }
 
@@ -479,12 +499,11 @@ fn save_vault_map(
 
     let tmp_path = vault_dir.join(format!("{VAULT_FILE}.{}.tmp", std::process::id()));
 
-    fs::write(&tmp_path, &payload).map_err(|e| {
+    write_file_restricted(&tmp_path, &payload).map_err(|e| {
         PyroError::Vault(format!(
             "Error escribiendo archivo temporal del almacén: {e}"
         ))
     })?;
-    set_restricted_permissions(&tmp_path, false);
 
     // Atomic replace
     if let Err(e) = fs::rename(&tmp_path, vault_path) {

@@ -47,10 +47,22 @@ pub fn format_sql_value(val: &serde_json::Value) -> String {
     }
 }
 
-/// Formats a value using column type knowledge:
-/// - If the column is binary/blob/bit, formats as a hex literal `0x...` (or `''` if empty).
+/// Formats a value using column type knowledge (MySQL syntax):
+/// - If the column is binary/blob/bit and contains valid hex, formats as `0x...` (or `''` if empty).
 /// - Otherwise, formats using `format_sql_value` (strings are quoted).
 pub fn format_sql_value_typed(val: &serde_json::Value, column_type: &str) -> String {
+    format_sql_value_typed_with_dialect(val, column_type, &crate::db::dialect::MYSQL_DIALECT)
+}
+
+/// Formats a value using column type knowledge and the target `dialect`'s quoting rules.
+///
+/// Validates hex characters strictly before emitting `0x...` (MySQL) or `X'...'` (SQLite),
+/// falling back to an escaped string literal if the input is not valid hexadecimal.
+pub fn format_sql_value_typed_with_dialect(
+    val: &serde_json::Value,
+    column_type: &str,
+    dialect: &dyn crate::db::dialect::Dialect,
+) -> String {
     if val.is_null() {
         return "NULL".to_string();
     }
@@ -59,10 +71,16 @@ pub fn format_sql_value_typed(val: &serde_json::Value, column_type: &str) -> Str
             serde_json::Value::String(s) => {
                 if s.is_empty() {
                     "''".to_string()
-                } else if s.starts_with("0x") || s.starts_with("0X") {
-                    format!("0x{}", &s[2..])
                 } else {
-                    format!("0x{s}")
+                    let raw = s
+                        .strip_prefix("0x")
+                        .or_else(|| s.strip_prefix("0X"))
+                        .unwrap_or(s);
+                    if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        dialect.hex_literal(raw)
+                    } else {
+                        dialect.string_literal(s)
+                    }
                 }
             }
             serde_json::Value::Array(arr) => {
@@ -71,19 +89,18 @@ pub fn format_sql_value_typed(val: &serde_json::Value, column_type: &str) -> Str
                     .filter_map(|b| b.as_u64())
                     .map(|b| format!("{b:02X}"))
                     .collect();
-                if hex.is_empty() {
-                    "''".to_string()
-                } else {
-                    format!("0x{hex}")
-                }
+                dialect.hex_literal(&hex)
             }
-            serde_json::Value::Number(n) => {
-                format!("{n}")
-            }
-            _ => format_sql_value(val),
+            serde_json::Value::Number(n) => format!("{n}"),
+            _ => dialect.string_literal(&val.to_string()),
         }
     } else {
-        format_sql_value(val)
+        match val {
+            serde_json::Value::String(s) => dialect.string_literal(s),
+            serde_json::Value::Number(n) => n.to_string(),
+            serde_json::Value::Bool(b) => if *b { "1" } else { "0" }.to_string(),
+            _ => dialect.string_literal(&val.to_string()),
+        }
     }
 }
 

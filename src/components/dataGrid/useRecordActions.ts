@@ -248,7 +248,7 @@ export function useRecordActions({
     const sqlStatements = generateSqlForTable(database, table, dialect);
 
     try {
-      await dbService.executeTransaction(database, sqlStatements);
+      await dbService.executeConfirmedTransaction(database, sqlStatements);
       clearTableChanges(database, table);
       setSaveStatus({
         success: true,

@@ -88,7 +88,15 @@ export async function applyStagedChanges(tabId: string): Promise<void> {
   const { generateSqlForTable, clearTableChanges } = useStagedChangesStore.getState();
   const statements = generateSqlForTable(staged.database, staged.table, SQL_LITERALS[engine]);
   if (statements.length > 0) {
-    await dbService.executeTransaction(staged.database, statements);
+    const confirmationToken =
+      typeof dbService.confirmSqlExecution === "function"
+        ? await dbService.confirmSqlExecution(statements.join("\n"))
+        : undefined;
+    if (confirmationToken !== undefined) {
+      await dbService.executeTransaction(staged.database, statements, { confirmationToken });
+    } else {
+      await dbService.executeTransaction(staged.database, statements);
+    }
   }
   clearTableChanges(staged.database, staged.table);
   usePendingChangesStore.getState().clear(tabId);

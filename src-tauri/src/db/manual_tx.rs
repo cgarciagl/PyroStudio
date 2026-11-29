@@ -92,11 +92,13 @@ pub async fn execute(
     state: &DbState,
 ) -> Result<(QueryExecutionResult, ManualTxStatus), PyroError> {
     let session = get_session(state).await?;
+    let engine = session.backend.engine();
     if session.backend.read_only {
-        read_only::ensure_read_only_sql(&sql)?;
+        read_only::ensure_read_only_sql_for_engine(&sql, engine)?;
     }
-    safe_mode_gate::enforce(
+    safe_mode_gate::enforce_for_engine(
         &sql,
+        engine,
         guard.enabled,
         session.config.environment.as_deref(),
         guard.confirmation_token.as_deref(),
@@ -144,11 +146,13 @@ pub async fn execute_script(
     state: &DbState,
 ) -> Result<(ScriptExecutionResult, ManualTxStatus), PyroError> {
     let session = get_session(state).await?;
+    let engine = session.backend.engine();
     if session.backend.read_only {
-        read_only::ensure_read_only_sql(&sql)?;
+        read_only::ensure_read_only_sql_for_engine(&sql, engine)?;
     }
-    safe_mode_gate::enforce(
+    safe_mode_gate::enforce_for_engine(
         &sql,
+        engine,
         guard.enabled,
         session.config.environment.as_deref(),
         guard.confirmation_token.as_deref(),

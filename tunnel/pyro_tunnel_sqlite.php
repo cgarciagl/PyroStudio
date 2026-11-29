@@ -502,7 +502,70 @@ if (!class_exists('SQLite3')) {
     pyro_finish_response();
 }
 
-$resolvedPath = pyro_resolve_database_path((string) $dbPath, getenv('PYRO_TUNNEL_SQLITE_DIR'));
+$contentLength = isset($_SERVER['CONTENT_LENGTH']) ? (int) $_SERVER['CONTENT_LENGTH'] : 0;
+if ($contentLength > PYRO_MAX_REQUEST_BYTES) {
+    pyro_reject_request(205, 'Request payload exceeds 8 MiB.', 413);
+}
+
+$allowedDirEnv = getenv('PYRO_TUNNEL_SQLITE_DIR');
+$restrictSqliteDir = is_string($allowedDirEnv) && trim($allowedDirEnv) !== '';
+
+if (!function_exists('pyro_sql_contains_attach')) {
+    function pyro_sql_contains_attach(string $sql): bool
+    {
+        $len = strlen($sql);
+        $i = 0;
+        while ($i < $len) {
+            $ch = $sql[$i];
+            if ($ch === "'" || $ch === '"') {
+                $quote = $ch;
+                $i++;
+                while ($i < $len) {
+                    if ($sql[$i] === $quote) {
+                        if ($i + 1 < $len && $sql[$i + 1] === $quote) {
+                            $i += 2;
+                            continue;
+                        }
+                        $i++;
+                        break;
+                    }
+                    $i++;
+                }
+                continue;
+            }
+            if ($ch === '-' && $i + 1 < $len && $sql[$i + 1] === '-') {
+                $i += 2;
+                while ($i < $len && $sql[$i] !== "\n" && $sql[$i] !== "\r") {
+                    $i++;
+                }
+                continue;
+            }
+            if ($ch === '/' && $i + 1 < $len && $sql[$i + 1] === '*') {
+                $i += 2;
+                while ($i + 1 < $len && !($sql[$i] === '*' && $sql[$i + 1] === '/')) {
+                    $i++;
+                }
+                $i += 2;
+                continue;
+            }
+            if (ctype_alpha($ch) || $ch === '_') {
+                $start = $i;
+                while ($i < $len && (ctype_alnum($sql[$i]) || $sql[$i] === '_')) {
+                    $i++;
+                }
+                $word = strtoupper(substr($sql, $start, $i - $start));
+                if ($word === 'ATTACH' || $word === 'DETACH') {
+                    return true;
+                }
+                continue;
+            }
+            $i++;
+        }
+        return false;
+    }
+}
+
+$resolvedPath = pyro_resolve_database_path((string) $dbPath, $allowedDirEnv);
 if ($resolvedPath === null) {
     pyro_send_header(2002);
     echo pyro_pack_block('SQLite database file not found or not allowed: ' . $dbPath);
@@ -543,6 +606,14 @@ if ($action === 'Q') {
 
     $encodeBase64 = ($_POST['encodeBase64'] ?? '0') === '1';
     $queryCount = count($queries);
+    if ($queryCount > PYRO_MAX_QUERIES_PER_BATCH) {
+        echo pyro_pack_u32(205)
+            . pyro_pack_u64(0)
+            . pyro_pack_u64(0)
+            . pyro_pack_u32(0)
+            . pyro_pack_block('Batch exceeds maximum of ' . PYRO_MAX_QUERIES_PER_BATCH . ' queries.');
+        pyro_finish_response($db);
+    }
 
     for ($idx = 0; $idx < $queryCount; $idx++) {
         $sql = $queries[$idx];
@@ -558,6 +629,30 @@ if ($action === 'Q') {
             if ($decoded !== false) {
                 $sql = $decoded;
             }
+        }
+
+        if (strlen($sql) > PYRO_MAX_SINGLE_QUERY_BYTES) {
+            echo pyro_pack_u32(205)
+                . pyro_pack_u64(0)
+                . pyro_pack_u64(0)
+                . pyro_pack_u32(0)
+                . pyro_pack_block('Single query exceeds 4 MiB limit.');
+            if ($pyroStream) {
+                pyro_stream_flush();
+            }
+            break;
+        }
+
+        if ($restrictSqliteDir && pyro_sql_contains_attach($sql)) {
+            echo pyro_pack_u32(215)
+                . pyro_pack_u64(0)
+                . pyro_pack_u64(0)
+                . pyro_pack_u32(0)
+                . pyro_pack_block('ATTACH/DETACH is disabled when PYRO_TUNNEL_SQLITE_DIR is configured.');
+            if ($pyroStream) {
+                pyro_stream_flush();
+            }
+            break;
         }
 
         $errno = 0;

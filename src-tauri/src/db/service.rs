@@ -45,8 +45,9 @@ pub async fn execute_query(
     state: &DbState,
 ) -> Result<QueryExecutionResult, PyroError> {
     let session = get_session(state).await?;
-    super::safe_mode_gate::enforce(
+    super::safe_mode_gate::enforce_for_engine(
         &sql,
+        session.backend.engine(),
         guard.enabled,
         session.config.environment.as_deref(),
         guard.confirmation_token.as_deref(),
@@ -68,8 +69,9 @@ pub async fn execute_script(
     state: &DbState,
 ) -> Result<ScriptExecutionResult, PyroError> {
     let session = get_session(state).await?;
-    super::safe_mode_gate::enforce(
+    super::safe_mode_gate::enforce_for_engine(
         &sql,
+        session.backend.engine(),
         guard.enabled,
         session.config.environment.as_deref(),
         guard.confirmation_token.as_deref(),
@@ -1041,12 +1043,22 @@ pub async fn list_local_ai_models(endpoint: Option<String>) -> Result<Vec<String
 pub async fn execute_transaction(
     database: String,
     statements: Vec<String>,
+    guard: SafeModeGuard,
     state: &DbState,
 ) -> Result<usize, PyroError> {
     if statements.is_empty() {
         return Ok(0);
     }
     let session = get_session(state).await?;
+    let combined_sql = statements.join("\n");
+    super::safe_mode_gate::enforce_for_engine(
+        &combined_sql,
+        session.backend.engine(),
+        guard.enabled,
+        session.config.environment.as_deref(),
+        guard.confirmation_token.as_deref(),
+        super::safe_mode_gate::ConfirmationStore::global(),
+    )?;
     let db_arg = if database.trim().is_empty() {
         None
     } else {
@@ -1156,8 +1168,9 @@ pub async fn apply_schema_migration(
     let engine = session.backend.engine();
     let current = super::schema_design::fetch_design_schema(&session.backend, &database).await?;
     let migration = super::schema_design::build_migration(&database, engine, &current, &desired)?;
-    super::safe_mode_gate::enforce(
+    super::safe_mode_gate::enforce_for_engine(
         &migration.up_sql,
+        engine,
         true,
         session.config.environment.as_deref(),
         confirmation_token.as_deref(),
