@@ -1,6 +1,5 @@
 import { rowKeyOf } from "./rowIdentity";
 import {
-  GridCellKind,
   Item,
   EditableGridCell,
 } from "@glideapps/glide-data-grid";
@@ -10,8 +9,10 @@ import type {
 import { dbService } from "../../services/tauriDb";
 import { useUIStore } from "../../stores/uiStore";
 import {
+  type StagedCellUpdate,
   type StagedRowDelete,
   areValuesEqual,
+  useStagedChangesStore,
 } from "../../stores/stagedChangesStore";
 import {
   standardizeNumericString,
@@ -71,7 +72,6 @@ export function useRecordActions({
   hasPrimaryKey,
   isEditingAllowed,
   loadData,
-  onCellEdited,
   onRefresh,
   pageOffset,
   pageSize,
@@ -167,16 +167,48 @@ export function useRecordActions({
   // Save complete row from EditRecordModal
   const handleSaveRow = async (updatedRow: any[]) => {
     if (selectedRowIndex === null || !dataResult || !displayRows[selectedRowIndex]) return;
+    const rowData = displayRows[selectedRowIndex];
+    const lowerCols = dataResult.columns.map((c) => c.toLowerCase());
 
+    const primaryKeys: PrimaryKeyCondition[] = [];
+    if (hasPrimaryKey) {
+      for (const pkCol of activePkColumns) {
+        const pkIdx = lowerCols.indexOf(pkCol.toLowerCase());
+        if (pkIdx === -1 || rowData[pkIdx] === undefined || rowData[pkIdx] === null) {
+          return;
+        }
+        primaryKeys.push({ column: pkCol, value: rowData[pkIdx] });
+      }
+    } else {
+      for (let idx = 0; idx < dataResult.columns.length; idx++) {
+        primaryKeys.push({
+          column: dataResult.columns[idx],
+          value: rowData[idx] ?? null,
+        });
+      }
+    }
+
+    const rk = rowKeyOf(rowData, dataResult.columns, activePkColumns);
+    const updates: Omit<StagedCellUpdate, "type">[] = [];
     for (let c = 0; c < dataResult.columns.length; c++) {
-      const oldVal = displayRows[selectedRowIndex][c];
+      const oldVal = rowData[c];
       const newVal = updatedRow[c];
       if (!areValuesEqual(oldVal, newVal)) {
-        onCellEdited([c, selectedRowIndex], {
-          kind: GridCellKind.Text,
-          data: newVal === null ? "NULL" : String(newVal),
-        } as EditableGridCell);
+        updates.push({
+          database,
+          table,
+          rowIndex: selectedRowIndex,
+          rowKey: rk,
+          colIndex: c,
+          columnName: dataResult.columns[c],
+          originalValue: oldVal,
+          stagedValue: newVal,
+          primaryKeys,
+        });
       }
+    }
+    if (updates.length > 0) {
+      useStagedChangesStore.getState().stageBatchCellUpdates(updates);
     }
   };
 

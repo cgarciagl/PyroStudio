@@ -25,7 +25,11 @@ export interface ExecutionTargetResult {
 /**
  * Splits SQL script into discrete statements, respecting quotes and comments.
  */
-export function extractSqlStatements(sql: string): SqlStatementSegment[] {
+export function extractSqlStatements(
+  sql: string,
+  options?: { backslashEscapes?: boolean },
+): SqlStatementSegment[] {
+  const backslashEscapes = options?.backslashEscapes ?? true;
   const statements: SqlStatementSegment[] = [];
   if (!sql || !sql.trim()) return statements;
 
@@ -60,7 +64,7 @@ export function extractSqlStatements(sql: string): SqlStatementSegment[] {
 
     // 3. Inside single quote string
     if (inSingleQuote) {
-      if (ch === "\\") {
+      if (backslashEscapes && ch === "\\") {
         i++; // skip escaped char
       } else if (ch === "'") {
         if (nextCh === "'") {
@@ -74,7 +78,7 @@ export function extractSqlStatements(sql: string): SqlStatementSegment[] {
 
     // 4. Inside double quote string
     if (inDoubleQuote) {
-      if (ch === "\\") {
+      if (backslashEscapes && ch === "\\") {
         i++; // skip escaped char
       } else if (ch === '"') {
         if (nextCh === '"') {
@@ -86,11 +90,9 @@ export function extractSqlStatements(sql: string): SqlStatementSegment[] {
       continue;
     }
 
-    // 5. Inside backticks
+    // 5. Inside backticks (backslashes are literal in MySQL/MariaDB; only `` escapes)
     if (inBacktick) {
-      if (ch === "\\") {
-        i++; // skip escaped char
-      } else if (ch === "`") {
+      if (ch === "`") {
         if (nextCh === "`") {
           i++; // skip doubled backtick escape (``)
         } else {
@@ -229,11 +231,16 @@ export function resolveExecutionTarget({
   const offset = cursorOffset ?? 0;
   let matchedStatement = statements.find((s) => offset >= s.start && offset <= s.end);
 
-  // If cursor is outside boundaries (e.g. at end of file after whitespace), use last statement
+  // If cursor is outside boundaries (e.g. between statements or at end of file),
+  // prefer the nearest preceding statement instead of jumping back to statements[0].
   if (!matchedStatement) {
-    if (offset >= statements[statements.length - 1].end) {
-      matchedStatement = statements[statements.length - 1];
-    } else {
+    for (let i = statements.length - 1; i >= 0; i--) {
+      if (offset >= statements[i].end) {
+        matchedStatement = statements[i];
+        break;
+      }
+    }
+    if (!matchedStatement) {
       matchedStatement = statements[0];
     }
   }

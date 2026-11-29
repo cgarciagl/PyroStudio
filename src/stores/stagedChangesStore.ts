@@ -45,10 +45,17 @@ interface StagedChangesState {
   stageRowInsert: (change: Omit<StagedRowInsert, "type">) => void;
   stageRowDelete: (change: Omit<StagedRowDelete, "type">) => void;
   stageBatchRowDeletes: (changes: Omit<StagedRowDelete, "type">[]) => void;
-  unstageCellUpdate: (database: string, table: string, rowIndex: number, colIndex: number) => void;
-  unstageRowDelete: (database: string, table: string, rowIndex: number) => void;
+  unstageCellUpdate: (
+    database: string,
+    table: string,
+    rowIndex: number,
+    colIndex: number,
+    rowKey?: string,
+  ) => void;
+  unstageRowDelete: (database: string, table: string, rowIndex: number, rowKey?: string) => void;
   unstageRowInsert: (database: string, table: string, tempId: string) => void;
   clearTableChanges: (database: string, table: string) => void;
+  clearAll: () => void;
   getTableChanges: (database: string, table: string) => StagedChange[];
   hasPendingChanges: (database: string, table: string) => boolean;
   /** Statements that apply the staged changes, in the session's SQL syntax. */
@@ -83,43 +90,85 @@ export const areValuesEqual = (a: any, b: any): boolean => {
   if (a === b) return true;
   if ((a === null || a === undefined) && (b === null || b === undefined)) return true;
   if (a === null || a === undefined || b === null || b === undefined) return false;
+  if (typeof a === "object" && typeof b === "object") {
+    try {
+      return JSON.stringify(a) === JSON.stringify(b);
+    } catch {
+      return false;
+    }
+  }
   return String(a) === String(b);
 };
+
+function mergeCellUpdate(
+  currentList: StagedChange[],
+  change: Omit<StagedCellUpdate, "type">,
+): StagedChange[] {
+  const rk = stagedRowKey(change);
+  const priorCell = currentList.find(
+    (c): c is StagedCellUpdate =>
+      c.type === "cell_update" && stagedRowKey(c) === rk && c.columnName === change.columnName,
+  );
+  const priorRowChange = currentList.find(
+    (c): c is StagedCellUpdate | StagedRowDelete =>
+      (c.type === "cell_update" || c.type === "row_delete") && stagedRowKey(c) === rk,
+  );
+
+  const originalValue = priorCell ? priorCell.originalValue : change.originalValue;
+  const primaryKeys = priorRowChange ? priorRowChange.primaryKeys : change.primaryKeys;
+
+  // Remove any prior staged update for the exact same cell
+  const filtered = currentList.filter(
+    (c) =>
+      !(
+        c.type === "cell_update" &&
+        stagedRowKey(c) === rk &&
+        c.columnName === change.columnName
+      ),
+  );
+
+  // If reverting back to original value, simply unstage
+  if (areValuesEqual(change.stagedValue, originalValue)) {
+    return filtered;
+  }
+
+  return [
+    ...filtered,
+    { ...change, originalValue, primaryKeys, type: "cell_update" },
+  ];
+}
+
+function mergeRowDelete(
+  currentList: StagedChange[],
+  change: Omit<StagedRowDelete, "type">,
+): StagedChange[] {
+  const rk = stagedRowKey(change);
+  const priorRowChange = currentList.find(
+    (c): c is StagedCellUpdate | StagedRowDelete =>
+      (c.type === "cell_update" || c.type === "row_delete") && stagedRowKey(c) === rk,
+  );
+  const primaryKeys = priorRowChange ? priorRowChange.primaryKeys : change.primaryKeys;
+  const filtered = currentList.filter(
+    (c) =>
+      !(
+        (c.type === "cell_update" || c.type === "row_delete") &&
+        stagedRowKey(c) === rk
+      ),
+  );
+  return [...filtered, { ...change, primaryKeys, type: "row_delete" }];
+}
 
 export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
   changesByTable: {},
 
   stageCellUpdate: (change) => {
     const key = tableKey(change.database, change.table);
-    set((state) => {
-      const currentList = state.changesByTable[key] || [];
-      // Remove any prior staged update for the exact same cell
-      const filtered = currentList.filter(
-        (c) =>
-          !(
-            c.type === "cell_update" &&
-            stagedRowKey(c) === stagedRowKey(change) &&
-            c.colIndex === change.colIndex
-          ),
-      );
-
-      // If reverting back to original value, simply unstage
-      if (areValuesEqual(change.stagedValue, change.originalValue)) {
-        return {
-          changesByTable: {
-            ...state.changesByTable,
-            [key]: filtered,
-          },
-        };
-      }
-
-      return {
-        changesByTable: {
-          ...state.changesByTable,
-          [key]: [...filtered, { ...change, type: "cell_update" }],
-        },
-      };
-    });
+    set((state) => ({
+      changesByTable: {
+        ...state.changesByTable,
+        [key]: mergeCellUpdate(state.changesByTable[key] || [], change),
+      },
+    }));
   },
 
   stageBatchCellUpdates: (changes) => {
@@ -129,22 +178,7 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
 
       for (const change of changes) {
         const key = tableKey(change.database, change.table);
-        const currentList = newChangesByTable[key] || [];
-
-        const filtered = currentList.filter(
-          (c) =>
-            !(
-              c.type === "cell_update" &&
-              stagedRowKey(c) === stagedRowKey(change) &&
-              c.colIndex === change.colIndex
-            ),
-        );
-
-        if (areValuesEqual(change.stagedValue, change.originalValue)) {
-          newChangesByTable[key] = filtered;
-        } else {
-          newChangesByTable[key] = [...filtered, { ...change, type: "cell_update" }];
-        }
+        newChangesByTable[key] = mergeCellUpdate(newChangesByTable[key] || [], change);
       }
 
       return { changesByTable: newChangesByTable };
@@ -166,23 +200,12 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
 
   stageRowDelete: (change) => {
     const key = tableKey(change.database, change.table);
-    set((state) => {
-      const currentList = state.changesByTable[key] || [];
-      // Remove any cell updates or existing delete on this row
-      const filtered = currentList.filter(
-        (c) =>
-          !(
-            (c.type === "cell_update" || c.type === "row_delete") &&
-            stagedRowKey(c) === stagedRowKey(change)
-          ),
-      );
-      return {
-        changesByTable: {
-          ...state.changesByTable,
-          [key]: [...filtered, { ...change, type: "row_delete" }],
-        },
-      };
-    });
+    set((state) => ({
+      changesByTable: {
+        ...state.changesByTable,
+        [key]: mergeRowDelete(state.changesByTable[key] || [], change),
+      },
+    }));
   },
 
   stageBatchRowDeletes: (changes) => {
@@ -192,25 +215,14 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
 
       for (const change of changes) {
         const key = tableKey(change.database, change.table);
-        const currentList = newChangesByTable[key] || [];
-
-        // Remove any cell updates and any previous row_delete for this rowIndex
-        const filtered = currentList.filter(
-          (c) =>
-            !(
-              (c.type === "cell_update" || c.type === "row_delete") &&
-              stagedRowKey(c) === stagedRowKey(change)
-            ),
-        );
-
-        newChangesByTable[key] = [...filtered, { ...change, type: "row_delete" }];
+        newChangesByTable[key] = mergeRowDelete(newChangesByTable[key] || [], change);
       }
 
       return { changesByTable: newChangesByTable };
     });
   },
 
-  unstageCellUpdate: (database, table, rowIndex, colIndex) => {
+  unstageCellUpdate: (database, table, rowIndex, colIndex, rowKey) => {
     const key = tableKey(database, table);
     set((state) => {
       const list = state.changesByTable[key] || [];
@@ -218,21 +230,32 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
         changesByTable: {
           ...state.changesByTable,
           [key]: list.filter(
-            (c) => !(c.type === "cell_update" && c.rowIndex === rowIndex && c.colIndex === colIndex),
+            (c) =>
+              !(
+                c.type === "cell_update" &&
+                (rowKey !== undefined ? stagedRowKey(c) === rowKey : c.rowIndex === rowIndex) &&
+                c.colIndex === colIndex
+              ),
           ),
         },
       };
     });
   },
 
-  unstageRowDelete: (database, table, rowIndex) => {
+  unstageRowDelete: (database, table, rowIndex, rowKey) => {
     const key = tableKey(database, table);
     set((state) => {
       const list = state.changesByTable[key] || [];
       return {
         changesByTable: {
           ...state.changesByTable,
-          [key]: list.filter((c) => !(c.type === "row_delete" && c.rowIndex === rowIndex)),
+          [key]: list.filter(
+            (c) =>
+              !(
+                c.type === "row_delete" &&
+                (rowKey !== undefined ? stagedRowKey(c) === rowKey : c.rowIndex === rowIndex)
+              ),
+          ),
         },
       };
     });
@@ -258,6 +281,10 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
       delete next[key];
       return { changesByTable: next };
     });
+  },
+
+  clearAll: () => {
+    set({ changesByTable: {} });
   },
 
   getTableChanges: (database, table) => {
@@ -298,10 +325,13 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
     for (const updates of Object.values(updatesByRow)) {
       if (updates.length === 0) continue;
 
+      const filter = primaryKeyFilter(updates[0].primaryKeys, rules);
+      if (!filter) {
+        throw new Error(`Refusing to generate UPDATE without WHERE clause for ${target}.`);
+      }
       const setClauses = updates.map(
         (u) => `${rules.quoteIdentifier(u.columnName)} = ${formatSqlValue(u.stagedValue, rules)}`,
       );
-      const filter = primaryKeyFilter(updates[0].primaryKeys, rules);
       sqlStatements.push(
         `UPDATE ${target} SET ${setClauses.join(", ")}${filter}${rules.singleRowLimit};`,
       );
@@ -310,6 +340,9 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
     // 2. DELETE statements
     for (const del of deletes) {
       const filter = primaryKeyFilter(del.primaryKeys, rules);
+      if (!filter) {
+        throw new Error(`Refusing to generate DELETE without WHERE clause for ${target}.`);
+      }
       sqlStatements.push(`DELETE FROM ${target}${filter}${rules.singleRowLimit};`);
     }
 

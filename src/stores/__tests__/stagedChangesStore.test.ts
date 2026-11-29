@@ -86,4 +86,62 @@ describe("staged changes regression", () => {
     expect(state().getTableChanges("test_db", "users")).toEqual([]);
     expect(state().hasPendingChanges("test_db", "users")).toBe(false);
   });
+
+  it("preserves original primaryKeys and originalValue across repeated edits and deletes", () => {
+    state().stageCellUpdate({
+      database: "test_db",
+      table: "users",
+      rowIndex: 0,
+      rowKey: "pk:[1]",
+      colIndex: 0,
+      columnName: "id",
+      originalValue: 1,
+      stagedValue: 2,
+      primaryKeys: [{ column: "id", value: 1 }],
+    });
+    // Even if a second edit arrives with mutated PK/originalValue, original identity wins.
+    state().stageCellUpdate({
+      database: "test_db",
+      table: "users",
+      rowIndex: 0,
+      rowKey: "pk:[1]",
+      colIndex: 0,
+      columnName: "id",
+      originalValue: 2,
+      stagedValue: 3,
+      primaryKeys: [{ column: "id", value: 2 }],
+    });
+    const updateSql = state().generateSqlForTable("test_db", "users");
+    expect(updateSql[0]).toContain("SET `id` = 3");
+    expect(updateSql[0]).toContain("WHERE `id` = 1");
+
+    // Reverting to original value (1) unstages the change.
+    state().stageCellUpdate({
+      database: "test_db",
+      table: "users",
+      rowIndex: 0,
+      rowKey: "pk:[1]",
+      colIndex: 0,
+      columnName: "id",
+      originalValue: 3,
+      stagedValue: 1,
+      primaryKeys: [{ column: "id", value: 3 }],
+    });
+    expect(state().getTableChanges("test_db", "users")).toEqual([]);
+  });
+
+  it("clears all tables with clearAll and refuses UPDATE/DELETE without primaryKeys", () => {
+    state().stageCellUpdate(update("Bea"));
+    state().clearAll();
+    expect(state().changesByTable).toEqual({});
+
+    state().stageRowDelete({
+      database: "test_db",
+      table: "users",
+      rowIndex: 0,
+      originalRow: [7, "Ana"],
+      primaryKeys: [],
+    });
+    expect(() => state().generateSqlForTable("test_db", "users")).toThrow(/WHERE/);
+  });
 });

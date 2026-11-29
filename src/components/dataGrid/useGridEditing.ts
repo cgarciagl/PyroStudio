@@ -35,7 +35,7 @@ import { useSqlLiteralRules } from "../../services/sqlLiterals";
 
 import type { CellContextMenuState } from "./GridCellContextMenu";
 import { useRecordActions } from "./useRecordActions";
-import { inheritRowKey, rowKeyOf } from "./rowIdentity";
+import { rowKeyOf } from "./rowIdentity";
 
 type StagedTableChanges = ReturnType<typeof useStagedTableChanges>;
 
@@ -87,7 +87,6 @@ export function useGridEditing({
   database,
   table,
   dataResult,
-  setDataResult,
   displayRows,
   effectiveColumnNames,
   getRawColIndex,
@@ -232,7 +231,10 @@ export function useGridEditing({
 
       const originalVal = rawColIdx !== -1 ? rowData[rawColIdx] : null;
 
-      // Stage change without executing UPDATE immediately
+      // Stage change without executing UPDATE immediately.
+      // Do not mutate dataResult.rows in place: useCellContent renders staged values
+      // from stagedUpdatesMap, while keeping dataResult.rows pristine preserves original
+      // values and primary keys for subsequent edits, reverts, and deletes.
       stageCellUpdate({
         database,
         table,
@@ -244,16 +246,6 @@ export function useGridEditing({
         stagedValue: payloadValue,
         primaryKeys,
       });
-
-      // Update local view representation
-      const rowIndexInData = dataResult.rows.indexOf(rowData);
-      if (rowIndexInData !== -1 && rawColIdx !== -1) {
-        const newRows = [...dataResult.rows];
-        newRows[rowIndexInData] = [...newRows[rowIndexInData]];
-        inheritRowKey(rowData, newRows[rowIndexInData]);
-        newRows[rowIndexInData][rawColIdx] = payloadValue;
-        setDataResult((prev) => (prev ? { ...prev, rows: newRows } : prev));
-      }
     },
     [
       dataResult,
@@ -333,7 +325,6 @@ export function useGridEditing({
 
       const lowerCols = dataResult.columns.map((c) => c.toLowerCase());
       let modifiedCount = 0;
-      const newRows = [...dataResult.rows];
 
       for (const [col, row] of targetCells) {
         if (row < 0 || col < 0 || row >= displayRows.length || col >= effectiveColumnNames.length) {
@@ -400,18 +391,8 @@ export function useGridEditing({
           primaryKeys,
         });
 
-        const rowIndexInData = dataResult.rows.indexOf(rowData);
-        if (rowIndexInData !== -1 && rawColIdx !== -1) {
-          const prevRow = newRows[rowIndexInData];
-          newRows[rowIndexInData] = [...prevRow];
-          inheritRowKey(prevRow, newRows[rowIndexInData]);
-          newRows[rowIndexInData][rawColIdx] = cellPayloadValue;
-        }
-
         modifiedCount++;
       }
-
-      setDataResult((prev) => (prev ? { ...prev, rows: newRows } : prev));
 
       const valLabel = payloadValue === null ? "NULL" : `"${payloadValue}"`;
       setSaveStatus({
@@ -532,7 +513,7 @@ export function useGridEditing({
     ],
   );
 
-  // Apply validated block paste into Staged Changes and local grid view
+  // Apply validated block paste into Staged Changes
   const handleConfirmPaste = useCallback(() => {
     if (!pendingPasteValidation || !dataResult) return;
 
@@ -543,32 +524,15 @@ export function useGridEditing({
       rowKey: displayRows[ch.row]
         ? rowKeyOf(displayRows[ch.row], dataResult.columns, activePkColumns)
         : undefined,
-      colIndex: ch.col,
+      colIndex: getRawColIndex(ch.col),
       columnName: ch.columnName,
       originalValue: ch.originalValue,
       stagedValue: ch.proposedValue,
       primaryKeys: ch.primaryKeys,
     }));
 
-    // Stage in batch in Zustand store
+    // Stage in batch in Zustand store (useCellContent renders staged values directly)
     stageBatchCellUpdates(stagedUpdates);
-
-    // Apply immutable update to local rows state
-    const newRows = dataResult.rows.map((r) => {
-      const copy = [...r];
-      inheritRowKey(r, copy);
-      return copy;
-    });
-    for (const ch of pendingPasteValidation.changes) {
-      const rowData = displayRows[ch.row];
-      if (!rowData) continue;
-      const rowIndexInData = dataResult.rows.indexOf(rowData);
-      const rawIdx = dataResult.columns.indexOf(ch.columnName);
-      if (rowIndexInData !== -1 && newRows[rowIndexInData] && rawIdx !== -1) {
-        newRows[rowIndexInData][rawIdx] = ch.proposedValue;
-      }
-    }
-    setDataResult((prev) => (prev ? { ...prev, rows: newRows } : prev));
 
     setSaveStatus({
       success: true,
@@ -583,6 +547,8 @@ export function useGridEditing({
     database,
     table,
     displayRows,
+    activePkColumns,
+    getRawColIndex,
     stageBatchCellUpdates,
   ]);
 

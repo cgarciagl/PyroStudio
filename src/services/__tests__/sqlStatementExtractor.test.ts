@@ -109,6 +109,29 @@ describe("sqlStatementExtractor", () => {
       expect(target.sql).toBe("SELECT 1; SELECT 2;");
       expect(target.totalStatements).toBe(2);
     });
+
+    it("does not treat backslash as escape inside backticks or in SQLite mode", () => {
+      const bt = extractSqlStatements("SELECT `col\\`; DELETE FROM users;");
+      expect(bt).toHaveLength(2);
+      expect(bt[1].text).toBe("DELETE FROM users");
+
+      const sqlite = extractSqlStatements("SELECT '\\'; DELETE FROM users;", {
+        backslashEscapes: false,
+      });
+      expect(sqlite).toHaveLength(2);
+      expect(sqlite[1].text).toBe("DELETE FROM users");
+    });
+
+    it("picks the nearest preceding statement when cursor sits between statements", () => {
+      const fullText = "DELETE FROM a; SELECT 1;   ; SELECT 2;";
+      const cursorBetweenSecondAndThird = fullText.indexOf("   ;") + 2;
+      const target = resolveExecutionTarget({
+        fullText,
+        cursorOffset: cursorBetweenSecondAndThird,
+        preferredMode: "statement",
+      });
+      expect(target.sql).toBe("SELECT 1");
+    });
   });
 
   describe("isDdlQuery", () => {

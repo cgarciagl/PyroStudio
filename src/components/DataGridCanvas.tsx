@@ -337,17 +337,22 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     toggleFreezeColumn,
   });
 
+  const initialFilterAppliedRef = useRef(false);
   useEffect(() => {
     if (externalData) return;
+    const isInitialMount = !initialFilterAppliedRef.current;
+    initialFilterAppliedRef.current = true;
+    const nextFilter = isInitialMount ? (initialServerFilter ?? "") : "";
+    const hasFilter = nextFilter.trim().length > 0;
     setPageOffset(0);
     setSelectedRowIndex(null);
     setSelectedCell(null);
     setSortColumn(null);
     setSortDirection(null);
-    setServerFilter("");
-    setIsServerFilterActive(false);
+    setServerFilter(nextFilter);
+    setIsServerFilterActive(hasFilter);
     if (table) {
-      loadData(0, infiniteScroll ? 500 : pageSize, null, null, null, true);
+      loadData(0, infiniteScroll ? 500 : pageSize, null, null, hasFilter ? nextFilter : null, true);
     }
     // pageSize / infiniteScroll are handled by the effect above (keeps sort and filter).
     // eslint-disable-next-line react-hooks/exhaustive-deps

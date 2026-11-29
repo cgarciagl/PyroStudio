@@ -20,6 +20,7 @@ interface PendingChangesState {
   stagedByTab: Record<string, TabStaged>;
   setStaged: (tabId: string, staged: TabStaged) => void;
   clear: (tabId: string) => void;
+  clearAll: () => void;
 }
 
 export const usePendingChangesStore = create<PendingChangesState>((set) => ({
@@ -48,6 +49,7 @@ export const usePendingChangesStore = create<PendingChangesState>((set) => ({
       const { [tabId]: _removed, ...rest } = s.stagedByTab;
       return { stagedByTab: rest };
     }),
+  clearAll: () => set({ stagedByTab: {} }),
 }));
 
 /** Staged edits a tab would lose if it were closed now. */

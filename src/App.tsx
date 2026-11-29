@@ -10,7 +10,7 @@ import { WelcomeView } from "./components/WelcomeView";
 import { StatusFooter } from "./components/StatusFooter";
 import { ConnectionModal } from "./components/ConnectionModal";
 import { dbService } from "./services/tauriDb";
-import { TabIdContext, tabsWithStagedChanges } from "./stores/pendingChangesStore";
+import { TabIdContext, tabsWithStagedChanges, usePendingChangesStore } from "./stores/pendingChangesStore";
 import { pendingStatements } from "./stores/manualTxStore";
 import { endSession, restoreSession, startSessionPersistence } from "./services/sessionRestore";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -509,6 +509,7 @@ export const App: React.FC = () => {
   const handleDisconnect = async () => {
     endSession();
     await disconnect();
+    usePendingChangesStore.getState().clearAll();
     clearSchema();
     clearTabs();
   };

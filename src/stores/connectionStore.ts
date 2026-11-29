@@ -3,6 +3,7 @@ import i18n from "../i18n";
 import { dbService } from "../services/tauriDb";
 import { usePreferenceStore } from "./preferenceStore";
 import { useCapabilitiesStore } from "./capabilitiesStore";
+import { useStagedChangesStore } from "./stagedChangesStore";
 import type { ConnectionConfig, ConnectionStatus, ServerInfo } from "../types/database";
 
 interface ConnectionState {
@@ -57,6 +58,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   connect: async (config) => {
     set({ isConnecting: true });
     try {
+      useStagedChangesStore.getState().clearAll();
       const serverInfo = await dbService.connect(config);
       // Capabilities decide which panels exist (e.g. SQLite has no routines),
       // so they load before the session is shown. Failures are not fatal.
@@ -106,6 +108,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     } catch (err) {
       console.error("Error disconnecting from database:", err);
     } finally {
+      useStagedChangesStore.getState().clearAll();
       useCapabilitiesStore.getState().clearCapabilities();
       set({
         connectionStatus: { is_connected: false },

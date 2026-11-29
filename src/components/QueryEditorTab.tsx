@@ -710,7 +710,17 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
 
       await executeQueryInternal(targetSql);
     },
-    [getTargetSql, executionMode, safeModeEnabled, executeQueryInternal, connectionStatus.config?.environment, database, t],
+    [
+      getTargetSql,
+      executionMode,
+      safeModeEnabled,
+      executeQueryInternal,
+      connectionStatus.config?.environment,
+      database,
+      activeTargetTable,
+      activeTargetDb,
+      t,
+    ],
   );
 
   // Tab opened with «Ejecutar en nueva pestaña»: run once and clear the flag so a
@@ -874,10 +884,10 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
   // Tab modified tracking
   const { activeTabId, setTabModified } = useUIStore();
   useEffect(() => {
-    if (activeTabId) {
-      setTabModified(activeTabId, query !== initialQuery);
+    if (tabId) {
+      setTabModified(tabId, query !== initialQuery);
     }
-  }, [query, initialQuery, activeTabId, setTabModified]);
+  }, [query, initialQuery, tabId, setTabModified]);
 
   // Formats the selection (or the whole script) in place, as one undoable change.
   const handleFormatQuery = () => {
@@ -1390,7 +1400,9 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
                   primaryKeyColumns={activePkColumns}
                   externalData={result}
                   isReadonly={!canEditResult}
-                  onRefresh={() => handleRunQuery()}
+                  onRefresh={() => {
+                    if (resultSql) void handleRunQuery(undefined, resultSql);
+                  }}
                 />
               </div>
             </div>

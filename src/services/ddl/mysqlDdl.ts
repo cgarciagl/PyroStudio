@@ -1,4 +1,5 @@
 import { dbService } from "../tauriDb";
+import { SQL_LITERALS } from "../sqlLiterals";
 import type { AddColumnSpec, ChangeColumnSpec, ColumnSpec, CreateTableSpec, DdlBuilder } from "./types";
 
 export const MYSQL_DATA_TYPES = [
@@ -31,8 +32,8 @@ const TEXT_TYPES = ["VARCHAR", "CHAR", "TEXT", "MEDIUMTEXT", "LONGTEXT", "TINYTE
 
 const quote = (name: string): string => `\`${name.replace(/`/g, "``")}\``;
 
-/** MariaDB/MySQL single-quoted text with the backslash escape for quotes. */
-const quotedText = (text: string): string => `'${text.replace(/'/g, "\\'")}'`;
+/** MariaDB/MySQL single-quoted text escaping backslashes, quotes, and control chars. */
+const quotedText = (text: string): string => SQL_LITERALS.mysql.stringLiteral(text);
 
 export const isTextType = (dataType: string): boolean => TEXT_TYPES.includes(dataType.toUpperCase());
 
