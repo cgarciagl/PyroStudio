@@ -24,7 +24,9 @@ const PROGRESS_INTERVAL_ROWS: usize = 1000;
 /// cell of a multi-million-row export costs time and changes nothing visible.
 const AUTOSIZE_SAMPLE_ROWS: usize = 1000;
 
-pub const KEYSET_CHUNK_SIZE: usize = 10_000;
+/// Must remain strictly below `DEFAULT_MAX_INTERACTIVE_ROWS` (5,000) because
+/// `forward_keyset_rows` fetches each chunk via `backend.execute_query`.
+pub const KEYSET_CHUNK_SIZE: usize = 4_000;
 pub const KEYSET_STREAM_BUFFER: usize = 512;
 pub const MAX_CHUNK_RETRIES: usize = 4;
 

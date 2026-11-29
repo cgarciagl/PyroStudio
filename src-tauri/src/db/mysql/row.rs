@@ -47,8 +47,8 @@ impl MySqlCellKind {
     }
 }
 
-/// Stateful row decoder that inspects column metadata once on the first row
-/// and caches the column types for all subsequent rows in the result set.
+/// Stateful row decoder that caches column types for rows with the same
+/// schema and refreshes the cache automatically on result-set boundaries.
 #[derive(Default)]
 pub struct MySqlRowDecoder {
     kinds: Option<Vec<MySqlCellKind>>,
@@ -61,12 +61,24 @@ impl MySqlRowDecoder {
 
     pub fn decode_row(&mut self, row: &MySqlRow) -> Vec<Value> {
         let cols = row.columns();
-        let kinds = self.kinds.get_or_insert_with(|| {
-            cols.iter()
-                .map(|col| MySqlCellKind::from_type_name(col.type_info().name()))
-                .collect()
-        });
+        let needs_refresh = match &self.kinds {
+            None => true,
+            Some(cached) => {
+                cached.len() != cols.len()
+                    || cached.iter().zip(cols.iter()).any(|(&kind, col)| {
+                        kind != MySqlCellKind::from_type_name(col.type_info().name())
+                    })
+            }
+        };
+        if needs_refresh {
+            self.kinds = Some(
+                cols.iter()
+                    .map(|col| MySqlCellKind::from_type_name(col.type_info().name()))
+                    .collect(),
+            );
+        }
 
+        let kinds = self.kinds.as_deref().unwrap_or(&[]);
         let mut values = Vec::with_capacity(kinds.len());
         for (index, &kind) in kinds.iter().enumerate() {
             values.push(cell_to_json_typed(row, index, kind));
@@ -182,7 +194,7 @@ pub fn bind_json_value<'q>(query: MySqlQuery<'q>, value: &'q Value) -> MySqlQuer
             if let Some(integer) = number.as_i64() {
                 query.bind(integer)
             } else if let Some(unsigned) = number.as_u64() {
-                query.bind(unsigned as i64)
+                query.bind(unsigned)
             } else if let Some(float) = number.as_f64() {
                 query.bind(float)
             } else {
@@ -200,6 +212,7 @@ pub fn bind_sql_params<'q>(query: MySqlQuery<'q>, params: &'q [SqlParam]) -> MyS
         SqlParam::Null => query.bind(None::<String>),
         SqlParam::Bool(flag) => query.bind(*flag),
         SqlParam::Int(integer) => query.bind(*integer),
+        SqlParam::UInt(unsigned) => query.bind(*unsigned),
         SqlParam::Float(float) => query.bind(*float),
         SqlParam::Text(text) => query.bind(text.as_str()),
     })

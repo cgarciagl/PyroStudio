@@ -348,7 +348,14 @@ pub async fn execute_binlog_backup(
 ) -> Result<BinlogBackupSummary, PyroError> {
     let start_time = Instant::now();
 
-    // 1. Verify chain
+    // 1. Verify binlog format & chain
+    let reqs = check_binlog_requirements(backend).await?;
+    if reqs.binlog_format.eq_ignore_ascii_case("ROW") {
+        return Err(PyroError::InvalidOperation(
+            "El servidor utiliza binlog_format = ROW. SHOW BINLOG EVENTS no expone sentencias SQL para eventos ROW (Write_rows/Update_rows/Delete_rows), por lo que el respaldo incremental perdería todos los INSERT/UPDATE/DELETE. Use binlog_format = STATEMENT/MIXED o mysqlbinlog para respaldos incrementales ROW.".into(),
+        ));
+    }
+
     let chain = verify_binlog_chain(backend, &options.base_backup_dir).await?;
     if !chain.is_valid {
         return Err(PyroError::InvalidOperation(chain.message));
@@ -526,6 +533,16 @@ pub async fn execute_point_in_time_restore(
     backend: &dyn DatabaseBackend,
     request: PointInTimeRestoreRequest,
 ) -> Result<PointInTimeRestoreSummary, PyroError> {
+    if request
+        .target_timestamp
+        .as_deref()
+        .is_some_and(|ts| !ts.trim().is_empty())
+    {
+        return Err(PyroError::InvalidOperation(
+            "El filtrado exacto por marca de tiempo (target_timestamp) aún no está soportado con SHOW BINLOG EVENTS; omita target_timestamp para reproducir la cadena completa o use mysqlbinlog --stop-datetime.".into(),
+        ));
+    }
+
     let start_time = Instant::now();
 
     // 1. Restore the base backup first

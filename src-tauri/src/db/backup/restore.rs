@@ -258,7 +258,21 @@ pub async fn execute_directory_restore(
                 continue;
             }
 
-            match read_decompressed_chunk(&chunk_path, manifest.compression) {
+            let chunk_compression = if is_differential_unchanged {
+                base_dir_buf
+                    .as_ref()
+                    .and_then(|base_dir| {
+                        std::fs::read_to_string(base_dir.join("manifest.json"))
+                            .ok()
+                            .and_then(|s| serde_json::from_str::<BackupManifest>(&s).ok())
+                            .map(|m| m.compression)
+                    })
+                    .unwrap_or(manifest.compression)
+            } else {
+                manifest.compression
+            };
+
+            match read_decompressed_chunk(&chunk_path, chunk_compression) {
                 Ok(sql) => {
                     bytes_processed += sql.len() as u64;
                     let statements = split_sql_statements(&sql);
@@ -297,10 +311,19 @@ pub async fn execute_directory_restore(
                 }
                 Err(e) => {
                     failed_statements += 1;
-                    errors.push(format!(
-                        "Error descomprimiendo chunk '{}': {e}",
-                        chunk.file_name
-                    ));
+                    let err_msg = format!("Error descomprimiendo chunk '{}': {e}", chunk.file_name);
+                    errors.push(err_msg.clone());
+                    if req.stop_on_error {
+                        if req.disable_foreign_keys {
+                            let _ = backend
+                                .execute_query(
+                                    "SET FOREIGN_KEY_CHECKS=1; SET UNIQUE_CHECKS=1;",
+                                    Some(target_db),
+                                )
+                                .await;
+                        }
+                        return Err(PyroError::Io(err_msg));
+                    }
                 }
             }
 

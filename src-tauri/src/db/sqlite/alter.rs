@@ -478,12 +478,17 @@ fn without_null_and_default(tokens: &[Token]) -> Vec<String> {
     let mut index = 0;
     while index < tokens.len() {
         let word = tokens[index].text.to_ascii_uppercase();
+        let prev = index
+            .checked_sub(1)
+            .and_then(|p| tokens.get(p))
+            .map(|t| t.text.to_ascii_uppercase());
         let next = tokens.get(index + 1).map(|t| t.text.to_ascii_uppercase());
+        let after_set = prev.as_deref() == Some("SET");
         let skip = match (word.as_str(), next.as_deref()) {
             ("CONSTRAINT", _) if starts_redefined_clause(tokens, index + 2) => 2,
             ("NOT", Some("NULL")) => 2 + conflict_clause_len(tokens, index + 2),
-            ("NULL", _) => 1 + conflict_clause_len(tokens, index + 1),
-            ("DEFAULT", _) => 1 + default_value_len(tokens, index + 1),
+            ("NULL", _) if !after_set => 1 + conflict_clause_len(tokens, index + 1),
+            ("DEFAULT", _) if !after_set => 1 + default_value_len(tokens, index + 1),
             _ => 0,
         };
         if skip == 0 {
@@ -507,10 +512,13 @@ fn starts_redefined_clause(tokens: &[Token], index: usize) -> bool {
 
 /// Length of an optional `ON CONFLICT <resolution>`.
 fn conflict_clause_len(tokens: &[Token], index: usize) -> usize {
-    let is_on = tokens
+    let is_on_conflict = tokens
         .get(index)
-        .is_some_and(|token| token.text.eq_ignore_ascii_case("ON"));
-    if is_on {
+        .is_some_and(|token| token.text.eq_ignore_ascii_case("ON"))
+        && tokens
+            .get(index + 1)
+            .is_some_and(|token| token.text.eq_ignore_ascii_case("CONFLICT"));
+    if is_on_conflict {
         3
     } else {
         0

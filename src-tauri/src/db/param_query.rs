@@ -4,6 +4,7 @@ pub enum SqlParam {
     Null,
     Bool(bool),
     Int(i64),
+    UInt(u64),
     Float(f64),
     Text(String),
 }
@@ -19,7 +20,7 @@ impl SqlParam {
                 if let Some(integer) = number.as_i64() {
                     Self::Int(integer)
                 } else if let Some(unsigned) = number.as_u64() {
-                    Self::Int(unsigned as i64)
+                    Self::UInt(unsigned)
                 } else if let Some(float) = number.as_f64() {
                     Self::Float(float)
                 } else {

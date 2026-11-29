@@ -1494,7 +1494,12 @@ async fn transfer_table_rows(
         .collect::<Result<Vec<_>, _>>()?;
 
     let order_clause = if pk_cols.is_empty() {
-        String::new()
+        let ordinals: Vec<String> = (1..=insertable_cols.len()).map(|i| i.to_string()).collect();
+        if ordinals.is_empty() {
+            String::new()
+        } else {
+            format!(" ORDER BY {}", ordinals.join(", "))
+        }
     } else {
         format!(" ORDER BY {}", pk_cols.join(", "))
     };

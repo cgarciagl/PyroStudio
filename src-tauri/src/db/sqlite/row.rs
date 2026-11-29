@@ -102,6 +102,10 @@ pub fn bind_sql_params<'q>(query: SqliteQuery<'q>, params: &'q [SqlParam]) -> Sq
         SqlParam::Null => query.bind(None::<String>),
         SqlParam::Bool(flag) => query.bind(*flag),
         SqlParam::Int(integer) => query.bind(*integer),
+        SqlParam::UInt(unsigned) => match i64::try_from(*unsigned) {
+            Ok(i) => query.bind(i),
+            Err(_) => query.bind(unsigned.to_string()),
+        },
         SqlParam::Float(float) => query.bind(*float),
         SqlParam::Text(text) => query.bind(text.as_str()),
     })

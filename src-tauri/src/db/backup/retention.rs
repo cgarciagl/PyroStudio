@@ -34,10 +34,20 @@ struct DiscoveredBackup {
 /// Enforces the retention policy on a given backup root directory.
 ///
 /// Scans all immediate subdirectories for `manifest.json`.
-/// Backups referenced as base by a differential backup are strictly protected.
+/// Backups referenced as base by a differential backup are strictly protected,
+/// and `InProgress` backups are never deleted.
 pub fn enforce_retention(
     target_dir: &Path,
     policy: &RetentionPolicy,
+) -> Result<RetentionResult, PyroError> {
+    enforce_retention_for_database(target_dir, policy, None)
+}
+
+/// Same as `enforce_retention`, optionally restricted to backups matching `database_filter`.
+pub fn enforce_retention_for_database(
+    target_dir: &Path,
+    policy: &RetentionPolicy,
+    database_filter: Option<&str>,
 ) -> Result<RetentionResult, PyroError> {
     if !target_dir.exists() || !target_dir.is_dir() {
         return Ok(RetentionResult {
@@ -68,6 +78,14 @@ pub fn enforce_retention(
 
         if let Ok(manifest_content) = fs::read_to_string(&manifest_path) {
             if let Ok(manifest) = serde_json::from_str::<BackupManifest>(&manifest_content) {
+                if matches!(manifest.status, super::manifest::BackupStatus::InProgress) {
+                    continue;
+                }
+                if let Some(target_db) = database_filter {
+                    if !manifest.database.eq_ignore_ascii_case(target_db) {
+                        continue;
+                    }
+                }
                 let created_at = DateTime::parse_from_rfc3339(&manifest.created_at)
                     .map(|dt| dt.with_timezone(&Utc))
                     .unwrap_or_else(|_| {
@@ -198,6 +216,7 @@ mod tests {
             "mydb".to_string(),
         );
         base_manifest.created_at = "2026-01-01T00:00:00Z".to_string();
+        base_manifest.status = crate::db::backup::BackupStatus::Completed;
         fs::write(
             base_dir.join("manifest.json"),
             serde_json::to_string(&base_manifest).unwrap(),
@@ -215,6 +234,7 @@ mod tests {
             "mydb".to_string(),
         );
         diff_manifest.created_at = "2026-01-02T00:00:00Z".to_string();
+        diff_manifest.status = crate::db::backup::BackupStatus::Completed;
         diff_manifest.base_backup_id = Some("base-123".to_string());
         diff_manifest.base_backup_dir = Some(base_dir.to_string_lossy().to_string());
         fs::write(
@@ -223,18 +243,58 @@ mod tests {
         )
         .unwrap();
 
-        // Policy: max 1 backup. Normally base_dir would be deleted because diff_dir is newer.
-        // But base_dir is referenced by diff_dir, so it MUST be protected!
+        // 3. Create an InProgress backup and a backup of another database: neither may be deleted
+        let in_progress_dir = root.join("backup-20260100-inprogress");
+        fs::create_dir_all(&in_progress_dir).unwrap();
+        let in_progress_manifest = BackupManifest::new(
+            "inprog-1".to_string(),
+            BackupType::Full,
+            CompressionFormat::Zstd,
+            "10.11.0".to_string(),
+            "mydb".to_string(),
+        );
+        fs::write(
+            in_progress_dir.join("manifest.json"),
+            serde_json::to_string(&in_progress_manifest).unwrap(),
+        )
+        .unwrap();
+
+        let other_db_dir = root.join("backup-20250101-otherdb");
+        fs::create_dir_all(&other_db_dir).unwrap();
+        let mut other_db_manifest = BackupManifest::new(
+            "other-1".to_string(),
+            BackupType::Full,
+            CompressionFormat::Zstd,
+            "10.11.0".to_string(),
+            "other_db".to_string(),
+        );
+        other_db_manifest.created_at = "2025-01-01T00:00:00Z".to_string();
+        other_db_manifest.status = crate::db::backup::BackupStatus::Completed;
+        fs::write(
+            other_db_dir.join("manifest.json"),
+            serde_json::to_string(&other_db_manifest).unwrap(),
+        )
+        .unwrap();
+
+        // Policy: max 1 backup for "mydb".
         let policy = RetentionPolicy {
             max_backups: Some(1),
             max_days: None,
         };
 
-        let result = enforce_retention(root, &policy).unwrap();
+        let result = enforce_retention_for_database(root, &policy, Some("mydb")).unwrap();
         assert_eq!(result.scanned_backups, 2);
         assert_eq!(result.protected_base_backups, 1);
         assert_eq!(result.deleted_backups, 0);
         assert!(base_dir.exists(), "Base dir must remain untouched");
         assert!(diff_dir.exists(), "Diff dir must remain untouched");
+        assert!(
+            in_progress_dir.exists(),
+            "InProgress backup must never be deleted"
+        );
+        assert!(
+            other_db_dir.exists(),
+            "Backups of other databases must remain untouched"
+        );
     }
 }

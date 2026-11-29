@@ -8,7 +8,7 @@ use super::engine::execute_backup;
 use super::history::{append_history, BackupExecutionRecord};
 use super::manifest::{BackupType, CompressionFormat};
 use super::profile::{load_profiles, update_profile_status, BackupProfile};
-use super::retention::{enforce_retention, RetentionPolicy};
+use super::retention::{enforce_retention_for_database, RetentionPolicy};
 use crate::db::backend::DatabaseBackend;
 use crate::db::backup::BackupOptions;
 use crate::db::error::PyroError;
@@ -88,13 +88,14 @@ pub async fn execute_profile_with_backend(
 
     match exec_res {
         Ok(summary) => {
-            // Apply retention if configured
+            // Apply retention if configured (scoped to this profile's database)
             if profile.retention_max_backups.is_some() || profile.retention_max_days.is_some() {
                 let policy = RetentionPolicy {
                     max_backups: profile.retention_max_backups,
                     max_days: profile.retention_max_days,
                 };
-                let _ = enforce_retention(&target_base, &policy);
+                let _ =
+                    enforce_retention_for_database(&target_base, &policy, Some(&profile.database));
             }
 
             let _ = update_profile_status(&profile.id, "success");

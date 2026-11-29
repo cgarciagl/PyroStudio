@@ -144,9 +144,29 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
         }
 
         // 2. Verify data chunks
+        let base_dir_and_compression: Option<(
+            std::path::PathBuf,
+            super::manifest::CompressionFormat,
+        )> = if table.is_differential_unchanged {
+            manifest.base_backup_dir.as_deref().map(|base_str| {
+                let base_path = std::path::PathBuf::from(base_str);
+                let base_comp = std::fs::read_to_string(base_path.join("manifest.json"))
+                    .ok()
+                    .and_then(|s| serde_json::from_str::<BackupManifest>(&s).ok())
+                    .map(|m| m.compression)
+                    .unwrap_or(manifest.compression);
+                (base_path, base_comp)
+            })
+        } else {
+            None
+        };
+
         for chunk in &table.chunks {
             total_files += 1;
-            let chunk_path = backup_dir.join(&chunk.file_name);
+            let (chunk_path, chunk_compression) = match &base_dir_and_compression {
+                Some((base_dir, base_comp)) => (base_dir.join(&chunk.file_name), *base_comp),
+                None => (backup_dir.join(&chunk.file_name), manifest.compression),
+            };
             if !chunk_path.exists() {
                 corrupted_files.push(chunk.file_name.clone());
                 errors.push(format!("Falta el archivo de chunk '{}'.", chunk.file_name));
@@ -157,7 +177,7 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
                 Ok(hash) => {
                     if hash.eq_ignore_ascii_case(&chunk.sha256) {
                         // Check decompressibility
-                        match verify_chunk_decompression(&chunk_path, manifest.compression) {
+                        match verify_chunk_decompression(&chunk_path, chunk_compression) {
                             Ok(_) => verified_files += 1,
                             Err(e) => {
                                 corrupted_files.push(chunk.file_name.clone());

@@ -632,10 +632,19 @@ pub async fn execute_backup(
             }
         }
 
-        // Columns for INSERT and SELECT
-        let columns_meta = crate::db::table::get_table_columns(dump_backend, database, &tbl.name)
-            .await
-            .unwrap_or_default();
+        // Columns for INSERT and SELECT (skip GENERATED columns which cannot be inserted)
+        let columns_meta: Vec<_> =
+            crate::db::table::get_table_columns(dump_backend, database, &tbl.name)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|col| {
+                    let extra = col.extra.to_ascii_uppercase();
+                    !extra.contains("VIRTUAL GENERATED")
+                        && !extra.contains("STORED GENERATED")
+                        && !extra.contains("GENERATED")
+                })
+                .collect();
         let is_sqlite = dump_backend.engine() == DbEngine::Sqlite;
 
         let select_items: Vec<String> = columns_meta
@@ -753,7 +762,14 @@ pub async fn execute_backup(
             let rows_count = chunk_res.rows.len();
             if rows_count == 0 {
                 // Done with table
-                if let Some(encoder) = current_encoder.take() {
+                if let Some(mut encoder) = current_encoder.take() {
+                    let quoted_tbl = quote_ident_mysql(&tbl.name);
+                    let footer = format!(
+                        "\n/*!40000 ALTER TABLE {quoted_tbl} ENABLE KEYS */;\nUNLOCK TABLES;\n"
+                    );
+                    encoder.write_all(footer.as_bytes())?;
+                    current_uncompressed_bytes += footer.len() as u64;
+
                     let (sha256, compressed_bytes) = encoder.finish()?;
                     std::fs::rename(&chunk_partial_path, &chunk_final_path).map_err(|e| {
                         PyroError::Io(format!(

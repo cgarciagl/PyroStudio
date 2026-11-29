@@ -281,9 +281,12 @@ where
         executed_count += 1;
     }
 
-    conn.execute("COMMIT").await.map_err(|error| {
-        PyroError::Database(format!("Error confirmando transacción (COMMIT): {error}"))
-    })?;
+    if let Err(error) = conn.execute("COMMIT").await {
+        let _ = conn.execute("ROLLBACK").await;
+        return Err(PyroError::Database(format!(
+            "Error confirmando transacción (COMMIT): {error}"
+        )));
+    }
     Ok(executed_count)
 }
 

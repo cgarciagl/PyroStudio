@@ -146,6 +146,9 @@ impl DatabaseBackend for DirectBackend {
             };
             let result = run_query(&mut conn, sql, database, start).await;
             self.unregister_cancellable(registered).await;
+            if crate::db::sql_utils::statement_alters_session_state(sql) {
+                conn.close_on_drop();
+            }
             result
         }
         .boxed()
@@ -377,10 +380,13 @@ impl DatabaseBackend for DirectBackend {
             let mut conn = self
                 .acquire("Error reservando conexión para la transacción")
                 .await?;
-            conn.execute("SET autocommit = 0").await.map_err(|error| {
-                PyroError::Database(format!("No se pudo iniciar la transacción: {error}"))
-            })?;
-            Ok(Box::new(MySqlPinnedSession(conn)) as Box<dyn PinnedSession>)
+            if let Err(error) = conn.execute("SET autocommit = 0").await {
+                conn.close_on_drop();
+                return Err(PyroError::Database(format!(
+                    "No se pudo iniciar la transacción: {error}"
+                )));
+            }
+            Ok(Box::new(MySqlPinnedSession { conn: Some(conn) }) as Box<dyn PinnedSession>)
         }
         .boxed()
     }
@@ -391,21 +397,28 @@ impl DatabaseBackend for DirectBackend {
             let mut conn = self
                 .acquire("Error reservando conexión para el volcado consistente")
                 .await?;
-            conn.execute("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            if let Err(error) = conn
+                .execute("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")
                 .await
-                .map_err(|error| {
-                    PyroError::Database(format!(
-                        "No se pudo configurar el nivel de aislamiento REPEATABLE READ: {error}"
-                    ))
-                })?;
-            conn.execute("START TRANSACTION WITH CONSISTENT SNAPSHOT")
+            {
+                conn.close_on_drop();
+                return Err(PyroError::Database(format!(
+                    "No se pudo configurar el nivel de aislamiento REPEATABLE READ: {error}"
+                )));
+            }
+            if let Err(error) = conn
+                .execute("START TRANSACTION WITH CONSISTENT SNAPSHOT")
                 .await
-                .map_err(|error| {
-                    PyroError::Database(format!(
-                        "No se pudo iniciar la transacción consistente: {error}"
-                    ))
-                })?;
-            Ok(Box::new(MySqlSnapshotSession { conn, _slot: slot }) as Box<dyn PinnedSession>)
+            {
+                conn.close_on_drop();
+                return Err(PyroError::Database(format!(
+                    "No se pudo iniciar la transacción consistente: {error}"
+                )));
+            }
+            Ok(Box::new(MySqlSnapshotSession {
+                conn: Some(conn),
+                _slot: slot,
+            }) as Box<dyn PinnedSession>)
         }
         .boxed()
     }
@@ -438,8 +451,17 @@ impl DatabaseBackend for DirectBackend {
 }
 
 struct MySqlSnapshotSession {
-    conn: PoolConnection<MySql>,
+    conn: Option<PoolConnection<MySql>>,
     _slot: crate::db::backend::BackgroundSlotGuard,
+}
+
+impl Drop for MySqlSnapshotSession {
+    fn drop(&mut self) {
+        if let Some(mut conn) = self.conn.take() {
+            // Never return a connection with an open REPEATABLE READ snapshot to the shared pool.
+            conn.close_on_drop();
+        }
+    }
 }
 
 impl PinnedSession for MySqlSnapshotSession {
@@ -448,19 +470,39 @@ impl PinnedSession for MySqlSnapshotSession {
         sql: &'a str,
         database: Option<&'a str>,
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
-        async move { run_query(&mut self.conn, sql, database, Instant::now()).await }.boxed()
+        async move {
+            let conn = self.conn.as_mut().ok_or_else(|| {
+                PyroError::InvalidOperation("La sesión de snapshot ya fue liberada.".into())
+            })?;
+            run_query(conn, sql, database, Instant::now()).await
+        }
+        .boxed()
     }
 
-    fn release(self: Box<Self>) -> BoxFuture<'static, ()> {
+    fn release(mut self: Box<Self>) -> BoxFuture<'static, ()> {
         async move {
-            let mut conn = self.conn;
-            let _ = conn.execute("ROLLBACK").await;
+            if let Some(mut conn) = self.conn.take() {
+                let _ = conn.execute("ROLLBACK").await;
+                // Always close after snapshot so REPEATABLE READ isolation never leaks into the pool.
+                conn.close_on_drop();
+            }
         }
         .boxed()
     }
 }
 
-struct MySqlPinnedSession(PoolConnection<MySql>);
+struct MySqlPinnedSession {
+    conn: Option<PoolConnection<MySql>>,
+}
+
+impl Drop for MySqlPinnedSession {
+    fn drop(&mut self) {
+        if let Some(mut conn) = self.conn.take() {
+            // If dropped without clean `release()`, close so autocommit=0 never leaks into the pool.
+            conn.close_on_drop();
+        }
+    }
+}
 
 impl PinnedSession for MySqlPinnedSession {
     fn query<'a>(
@@ -468,17 +510,24 @@ impl PinnedSession for MySqlPinnedSession {
         sql: &'a str,
         database: Option<&'a str>,
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
-        async move { run_query(&mut self.0, sql, database, Instant::now()).await }.boxed()
+        async move {
+            let conn = self.conn.as_mut().ok_or_else(|| {
+                PyroError::InvalidOperation("La sesión de transacción ya fue liberada.".into())
+            })?;
+            run_query(conn, sql, database, Instant::now()).await
+        }
+        .boxed()
     }
 
-    fn release(self: Box<Self>) -> BoxFuture<'static, ()> {
+    fn release(mut self: Box<Self>) -> BoxFuture<'static, ()> {
         async move {
-            let mut conn = self.0;
-            let restored = conn.execute("ROLLBACK").await.is_ok()
-                && conn.execute("SET autocommit = 1").await.is_ok();
-            if !restored {
-                // Never hand a connection in an unknown transaction state back to the pool.
-                conn.close_on_drop();
+            if let Some(mut conn) = self.conn.take() {
+                let restored = conn.execute("ROLLBACK").await.is_ok()
+                    && conn.execute("SET autocommit = 1").await.is_ok();
+                if !restored {
+                    // Never hand a connection in an unknown transaction state back to the pool.
+                    conn.close_on_drop();
+                }
             }
         }
         .boxed()

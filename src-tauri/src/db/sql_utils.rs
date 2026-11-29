@@ -115,7 +115,7 @@ pub fn statement_alters_session_state(sql: &str) -> bool {
 
     match first.as_str() {
         "SET" | "USE" | "PRAGMA" | "ATTACH" | "DETACH" | "PREPARE" | "DEALLOCATE" | "LOCK"
-        | "UNLOCK" => true,
+        | "UNLOCK" | "BEGIN" | "START" => true,
         _ => {
             // Check for temporary tables: CREATE [TEMPORARY|TEMP] TABLE or DROP [TEMPORARY|TEMP] TABLE
             let has_temp = words.iter().any(|w| w == "TEMPORARY" || w == "TEMP");

@@ -837,9 +837,17 @@ async fn write_sql_dump_inner(
 
         // 3b. Data Export (Optimized Multi-Row INSERTs)
         if include_data {
-            let columns_meta = get_table_columns(backend, database, &tbl.name)
+            let columns_meta: Vec<_> = get_table_columns(backend, database, &tbl.name)
                 .await
-                .unwrap_or_default();
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|col| {
+                    let extra = col.extra.to_ascii_uppercase();
+                    !extra.contains("VIRTUAL GENERATED")
+                        && !extra.contains("STORED GENERATED")
+                        && !extra.contains("GENERATED")
+                })
+                .collect();
             let is_sqlite = backend.engine() == DbEngine::Sqlite;
 
             let select_items: Vec<String> = columns_meta

@@ -245,12 +245,21 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                             }
                         }
                         DiffType::Removed => {
-                            statements.push(MigrationStatement {
-                                sql: format!(
+                            let is_primary = idx_diff.name.eq_ignore_ascii_case("PRIMARY");
+                            let drop_sql = if is_primary {
+                                format!(
+                                    "ALTER TABLE {} DROP PRIMARY KEY;",
+                                    quote_ident_mysql(&tbl.table_name)
+                                )
+                            } else {
+                                format!(
                                     "ALTER TABLE {} DROP INDEX {};",
                                     quote_ident_mysql(&tbl.table_name),
                                     quote_ident_mysql(&idx_diff.name)
-                                ),
+                                )
+                            };
+                            statements.push(MigrationStatement {
+                                sql: drop_sql,
                                 description: format!(
                                     "Eliminar índice `{}` en `{}`",
                                     idx_diff.name, tbl.table_name
@@ -317,6 +326,27 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                 });
                             }
                         }
+                        DiffType::Modified => {
+                            if let Some(ref fk) = fk_diff.source_fk {
+                                statements.push(MigrationStatement {
+                                    sql: format!(
+                                        "ALTER TABLE {} DROP FOREIGN KEY {}, ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {};",
+                                        quote_ident_mysql(&tbl.table_name),
+                                        quote_ident_mysql(&fk.name),
+                                        quote_ident_mysql(&fk.name),
+                                        quote_ident_mysql(&fk.column_name),
+                                        quote_ident_mysql(&fk.referenced_table),
+                                        quote_ident_mysql(&fk.referenced_column),
+                                        fk.delete_rule,
+                                        fk.update_rule
+                                    ),
+                                    description: format!("Actualizar Foreign Key `{}` en `{}`", fk.name, tbl.table_name),
+                                    is_destructive: false,
+                                    danger_level: DangerLevel::Medium,
+                                    target_object: tbl.table_name.clone(),
+                                });
+                            }
+                        }
                         DiffType::Removed => {
                             statements.push(MigrationStatement {
                                 sql: format!(
@@ -333,7 +363,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                 target_object: tbl.table_name.clone(),
                             });
                         }
-                        _ => {}
+                        DiffType::Identical => {}
                     }
                 }
             }
@@ -342,15 +372,22 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
     }
 
     // 2. Process Views
+    let source_prefix = format!("{}.", quote_ident_mysql(&diff.source_schema));
+    let target_prefix = format!("{}.", quote_ident_mysql(&diff.target_schema));
     for v_diff in &diff.views {
         match v_diff.diff_type {
             DiffType::Added | DiffType::Modified => {
                 if let Some(ref def) = v_diff.source_definition {
+                    let rewritten_def = if diff.source_schema != diff.target_schema {
+                        def.replace(&source_prefix, &target_prefix)
+                    } else {
+                        def.clone()
+                    };
                     statements.push(MigrationStatement {
                         sql: format!(
                             "CREATE OR REPLACE VIEW {} AS {};",
                             quote_ident_mysql(&v_diff.name),
-                            def
+                            rewritten_def
                         ),
                         description: format!("Actualizar vista `{}`", v_diff.name),
                         is_destructive: false,
