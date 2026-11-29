@@ -200,10 +200,11 @@ export const TableViewer: React.FC<TableViewerProps> = ({
         <div className="min-w-0 flex items-center gap-2">
           <span
             data-active-db
-            className="flex items-center gap-1.5 min-w-0 max-w-[14rem] shrink-0 text-xs font-medium text-fg"
-            title={t("viewer.activeDbTooltip")}
+            data-empty={!database ? "true" : undefined}
+            className="flex items-center gap-1.5 min-w-0 max-w-[14rem] shrink-0 text-xs"
+            title={database ? `${t("viewer.activeDbTooltip")}: ${database}` : t("viewer.activeDbTooltip")}
           >
-            <Database className="w-3.5 h-3.5 shrink-0 text-fg-muted" />
+            <Database className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate font-mono">{database}</span>
           </span>
 

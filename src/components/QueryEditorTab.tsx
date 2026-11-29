@@ -1039,10 +1039,11 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
         <div className="flex items-center gap-1 flex-nowrap shrink-0 whitespace-nowrap">
           <span
             data-active-db
-            className="flex items-center gap-1.5 min-w-0 max-w-[14rem] pl-0.5 pr-1 text-xs font-medium text-fg"
-            title={t("editor.activeDbTooltip")}
+            data-empty={!database ? "true" : undefined}
+            className="flex items-center gap-1.5 min-w-0 max-w-[14rem] shrink-0 text-xs"
+            title={database ? `${t("editor.activeDbTooltip")}: ${database}` : t("editor.activeDbTooltip")}
           >
-            <Database className="w-3.5 h-3.5 shrink-0 text-fg-muted" />
+            <Database className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate font-mono">{database || "—"}</span>
           </span>
 

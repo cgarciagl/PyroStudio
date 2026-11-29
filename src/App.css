@@ -64,6 +64,10 @@
     --pyro-accent-fg: #ffffff;
     --pyro-accent-soft: rgba(255, 92, 22, 0.12);
     --pyro-accent-text: #ff8a4c;
+    --pyro-active-db-bg: rgba(255, 92, 22, 0.16);
+    --pyro-active-db-border: rgba(255, 115, 29, 0.65);
+    --pyro-active-db-fg: #ff8c38;
+    --pyro-active-db-icon: #ff6b1a;
     --pyro-success: #34d399;
     --pyro-warning: #fbbf24;
     --pyro-danger: #f43f5e;
@@ -246,6 +250,10 @@
   --pyro-accent-fg: #ffffff;
   --pyro-accent-soft: rgba(234, 79, 12, 0.09);
   --pyro-accent-text: #c2410c;
+  --pyro-active-db-bg: rgba(234, 79, 12, 0.12);
+  --pyro-active-db-border: rgba(234, 79, 12, 0.48);
+  --pyro-active-db-fg: #b83705;
+  --pyro-active-db-icon: #ea4f0c;
   --pyro-success: #059669;
   --pyro-warning: #b45309;
   --pyro-danger: #e11d48;
@@ -1138,6 +1146,31 @@ html, body {
 
 /* SQL workbench and table inspector — consistent DataGrip-like information hierarchy. */
 @layer components {
+  .pyro-view [data-active-db] {
+    background: var(--pyro-active-db-bg);
+    border: 1px solid var(--pyro-active-db-border);
+    color: var(--pyro-active-db-fg);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .pyro-view [data-active-db] svg {
+    color: var(--pyro-active-db-icon);
+  }
+
+  .pyro-view [data-active-db][data-empty="true"] {
+    background: transparent;
+    border-color: var(--pyro-line);
+    color: var(--pyro-fg-subtle);
+    font-weight: 500;
+  }
+
+  .pyro-view [data-active-db][data-empty="true"] svg {
+    color: var(--pyro-fg-subtle);
+  }
+
   .pyro-sql-workspace [data-sql-toolbar] {
     padding: 7px 12px;
     gap: 8px 12px;
