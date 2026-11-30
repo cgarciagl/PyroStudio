@@ -268,7 +268,7 @@ cd PyroStudio
 
 ### 2. Instalar dependencias del frontend
 ```bash
-npm install
+pnpm install
 ```
 
 ### 3. Ejecutar pruebas automatizadas
@@ -280,25 +280,25 @@ cargo test --manifest-path src-tauri/Cargo.toml
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
 
 # Pruebas del Frontend (Vitest)
-npm test
+pnpm test
 ```
 
 ### 4. Ejecutar en entorno de desarrollo
 ```bash
-npm run tauri:dev
+pnpm run tauri:dev
 ```
 
 ### 5. Compilación para producción local
 - **Windows (PowerShell):**
   ```powershell
-  npm run build
-  npx tauri build --no-bundle
+  pnpm run build
+  pnpm run tauri:build --no-bundle
   Copy-Item -Path "src-tauri\target\release\pyro-studio.exe" -Destination "PyroStudio.exe" -Force
   ```
 - **macOS (Terminal):**
   ```bash
-  npm run build
-  npx tauri build
+  pnpm run build
+  pnpm run tauri:build
   # El bundle .app estará en: src-tauri/target/release/bundle/macos/Pyro Studio.app
   ```
 
@@ -312,7 +312,7 @@ Si la tabla **no tiene Clave Primaria (Primary Key)** definida, el comportamient
 - **Modo Estricto:** Bloquea la edición para proteger contra actualizaciones accidentales de filas duplicadas idénticas.
 
 #### 2. Error `ERR_CONNECTION_REFUSED` al abrir el ejecutable
-Si compilaste con `cargo build --release` directamente en la carpeta `src-tauri`, los archivos estáticos del frontend (`dist/`) no fueron incrustados en el binario. Debes compilar utilizando `npm run build` seguido de `npx tauri build`.
+Si compilaste con `cargo build --release` directamente en la carpeta `src-tauri`, los archivos estáticos del frontend (`dist/`) no fueron incrustados en el binario. Debes compilar utilizando `pnpm run build` seguido de `pnpm run tauri:build`.
 
 #### 3. Error `Access denied for user` al intentar terminar procesos (`KILL`)
 Interrumpir consultas de otros usuarios o cerrar sesiones en el Centro de Operaciones requiere el privilegio `PROCESS` o `SUPER` en MariaDB/MySQL. Consulta con el administrador del servidor para obtener los permisos adecuados.

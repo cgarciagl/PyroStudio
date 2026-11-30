@@ -21,8 +21,8 @@ Fixes #(número_de_issue)
 
 - [ ] `cargo fmt --check --manifest-path src-tauri/Cargo.toml` (Formato Rust)
 - [ ] `cargo test --manifest-path src-tauri/Cargo.toml` (Tests Rust)
-- [ ] `npm test` (Tests Vitest frontend)
-- [ ] `npm run build` (Compilación TypeScript + Vite sin errores)
+- [ ] `pnpm test` (Tests Vitest frontend)
+- [ ] `pnpm run build` (Compilación TypeScript + Vite sin errores)
 - [ ] Probado manualmente en la aplicación de escritorio:
   - Sistema Operativo: Windows [ ] / macOS [ ] / Linux [ ]
   - Motor de Base de Datos: MariaDB [ ] / MySQL [ ]

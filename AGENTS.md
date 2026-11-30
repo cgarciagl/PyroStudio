@@ -15,10 +15,10 @@ Este documento contiene las reglas críticas de compilación, arquitectura del s
 #### En Windows (PowerShell):
 ```powershell
 # 1. Verificar TypeScript y compilar frontend
-npm run build
+pnpm run build
 
 # 2. Compilar el ejecutable autónomo con assets embebidos
-npm run tauri:build -- --no-bundle
+pnpm run tauri:build --no-bundle
 
 # 3. Copiar el binario generado a la raíz del repositorio
 Copy-Item -Path "src-tauri\target\release\pyro-studio.exe" -Destination "PyroStudio.exe" -Force
@@ -27,17 +27,17 @@ Copy-Item -Path "src-tauri\target\release\pyro-studio.exe" -Destination "PyroStu
 #### En macOS (Terminal / Zsh / Bash):
 ```bash
 # 1. Verificar TypeScript y compilar frontend
-npm run build
+pnpm run build
 
 # 2. Compilar el paquete de aplicación nativa (.app y .dmg) con íconos e Info.plist embebidos
-npm run tauri:build
+pnpm run tauri:build
 
 # La app empaquetada estará en:
 # src-tauri/target/release/bundle/macos/Pyro Studio.app
 # El instalador estará en:
 # src-tauri/target/release/bundle/dmg/Pyro Studio_0.1.1_*.dmg
 ```
-> **Nota crítica para macOS:** En macOS **NO** se debe usar `--no-bundle` para generar la aplicación de usuario. Los binarios UNIX planos (Mach-O) carecen de estructura de bundle (`Info.plist` y `icon.icns`), lo que provoca que Finder los reconozca como scripts de consola, abra `Terminal.app` antes de ejecutarlos y muestre el ícono genérico de terminal en lugar del ícono de la app. Con `npx tauri build`, Tauri genera el `.app` gráfico nativo que se abre directamente sin terminal y con su ícono en alta resolución.
+> **Nota crítica para macOS:** En macOS **NO** se debe usar `--no-bundle` para generar la aplicación de usuario. Los binarios UNIX planos (Mach-O) carecen de estructura de bundle (`Info.plist` y `icon.icns`), lo que provoca que Finder los reconozca como scripts de consola, abra `Terminal.app` antes de ejecutarlos y muestre el ícono genérico de terminal en lugar del ícono de la app. Con `pnpm run tauri:build`, Tauri genera el `.app` gráfico nativo que se abre directamente sin terminal y con su ícono en alta resolución.
 
 ---
 
@@ -54,9 +54,9 @@ npm run tauri:build
 
 - La versión se define exclusivamente en `package.json`.
 - `src-tauri/tauri.conf.json` obtiene la versión desde `../package.json`; no escribir una versión literal en ese archivo.
-- `src-tauri/Cargo.toml` y la entrada del paquete raíz `pyro-studio` en `src-tauri/Cargo.lock` deben coincidir con `package.json`. La sincronización se realiza con `npm run version:sync`.
-- `npm run version:check` comprueba la consistencia sin modificar archivos y debe pasar antes de liberar.
-- Usar `npm run tauri:dev` y `npm run tauri:build` para ejecutar Tauri: estos comandos sincronizan la versión antes de invocarlo. No usar `npx tauri` directamente.
+- `src-tauri/Cargo.toml` y la entrada del paquete raíz `pyro-studio` en `src-tauri/Cargo.lock` deben coincidir con `package.json`. La sincronización se realiza con `pnpm run version:sync`.
+- `pnpm run version:check` comprueba la consistencia sin modificar archivos y debe pasar antes de liberar.
+- Usar `pnpm run tauri:dev` y `pnpm run tauri:build` para ejecutar Tauri: estos comandos sincronizan la versión antes de invocarlo. No usar `pnpm exec tauri` directamente.
 
 #### Procedimiento para publicar una versión
 
@@ -70,24 +70,24 @@ Realizar estos pasos en orden:
    ```
 2. **Ejecutar las comprobaciones previas.** Verificar consistencia de versiones y ejecutar las pruebas/build de frontend. Resolver cualquier error antes de incrementar la versión.
    ```bash
-   npm ci
-   npm run version:check
-   npm test
-   npm run build
+   pnpm install --frozen-lockfile
+   pnpm run version:check
+   pnpm test
+   pnpm run build
    ```
-3. **Incrementar la versión con npm.** Elegir el incremento SemVer apropiado:
+3. **Incrementar la versión con pnpm.** Elegir el incremento SemVer apropiado:
    ```bash
-   npm version patch
+   pnpm version patch
    # O, según el alcance del cambio:
-   npm version minor
-   npm version major
+   pnpm version minor
+   pnpm version major
    # También se permite una versión explícita, por ejemplo:
-   # npm version 1.2.3
+   # pnpm version 1.2.3
    ```
-   `npm version` actualiza `package.json` y `package-lock.json`, ejecuta el lifecycle `version` que sincroniza Cargo, y crea automáticamente el commit y el tag Git correspondiente (por ejemplo, `v0.1.2`). **No editar manualmente los archivos de versión, no crear otro commit de versión y no crear manualmente un tag duplicado.**
+   `pnpm version` actualiza `package.json` (`pnpm-lock.yaml` no contiene la versión del proyecto), ejecuta el lifecycle `version` que sincroniza Cargo, y crea automáticamente el commit y el tag Git correspondiente (por ejemplo, `v0.1.2`). **No editar manualmente los archivos de versión, no crear otro commit de versión y no crear manualmente un tag duplicado.**
 4. **Comprobar el resultado antes de publicarlo.**
    ```bash
-   npm run version:check
+   pnpm run version:check
    git status
    git show --stat --oneline HEAD
    git tag --points-at HEAD
@@ -108,7 +108,7 @@ Realizar estos pasos en orden:
 - No crear la release manualmente desde la interfaz de GitHub ni subir artefactos de una compilación local como sustituto del workflow. El workflow es el mecanismo oficial de publicación.
 - Si se necesita corregir una release fallida, primero diagnosticar el fallo. No reutilizar un tag que ya apunte a otro commit ni mover tags publicados sin revisar expresamente las consecuencias; preparar una nueva versión/tag cuando corresponda.
 
-**Ejemplo:** si la versión actual es `0.1.1`, ejecutar `npm version patch` produce `0.1.2` y el tag `v0.1.2`. Al ejecutar `git push origin main --follow-tags`, GitHub recibe ambos y el workflow valida que el tag y `package.json` coincidan antes de generar los instaladores.
+**Ejemplo:** si la versión actual es `0.1.1`, ejecutar `pnpm version patch` produce `0.1.2` y el tag `v0.1.2`. Al ejecutar `git push origin main --follow-tags`, GitHub recibe ambos y el workflow valida que el tag y `package.json` coincidan antes de generar los instaladores.
 
 
 ---
@@ -173,7 +173,7 @@ Capas: comandos Tauri (`src-tauri/src/db/mod.rs`, sin lógica de negocio) → se
    * Toda clave nueva o modificada debe existir en ambos diccionarios (`src/i18n/locales/es/` y `src/i18n/locales/en/`) con exactamente los mismos placeholders `{{...}}`. Si se añade un namespace nuevo, debe registrarse en `src/i18n/index.ts`.
    * Los formatos de fechas, horas y números (`toLocaleString`, `toLocaleTimeString`, `Intl.NumberFormat`) deben usar el idioma activo (`i18n.language`).
    * Cualquier nuevo prompt o respuesta generada por IA en el backend Rust (`src-tauri/src/db/ai/`) debe respetar el idioma seleccionado (`config.language_code()` / `system_instructions_for(...)`).
-   * Verificar siempre con `npm test` (que ejecuta `src/i18n/__tests__/i18n.test.ts` para validar paridad de claves, namespaces y placeholders).
+   * Verificar siempre con `pnpm test` (que ejecuta `src/i18n/__tests__/i18n.test.ts` para validar paridad de claves, namespaces y placeholders).
 
 ---
 
@@ -190,8 +190,8 @@ La guía normativa de interfaz está en [`docs/DESIGN_GUIDE.md`](docs/DESIGN_GUI
 ## 🧪 Pruebas Automatizadas y CI
 
 * **Pruebas en Rust:** `cargo test --manifest-path src-tauri/Cargo.toml`
-* **Pruebas en Frontend:** `npm test` (ejecutado con Vitest)
+* **Pruebas en Frontend:** `pnpm test` (ejecutado con Vitest)
 * **Verificación de Formato Rust:** `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 * **Verificación de Compilación Rust:** `cargo check --manifest-path src-tauri/Cargo.toml`
-* **Compilación Frontend:** `npm run build`
+* **Compilación Frontend:** `pnpm run build`
 * **CI Pipeline:** Configurado en `.github/workflows/ci.yml`.

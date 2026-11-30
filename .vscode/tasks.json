@@ -16,7 +16,7 @@
     {
       "label": "Build frontend",
       "type": "shell",
-      "command": "npm run build",
+      "command": "pnpm run build",
       "options": {
         "cwd": "${workspaceFolder}"
       },
@@ -57,13 +57,13 @@
       "label": "Build Tauri release binary",
       "type": "shell",
       "windows": {
-        "command": "npm run tauri:build -- --no-bundle"
+        "command": "pnpm run tauri:build --no-bundle"
       },
       "osx": {
-        "command": "npm run tauri:build"
+        "command": "pnpm run tauri:build"
       },
       "linux": {
-        "command": "npm run tauri:build -- --no-bundle"
+        "command": "pnpm run tauri:build --no-bundle"
       },
       "options": {
         "cwd": "${workspaceFolder}"
@@ -98,7 +98,7 @@
     {
       "label": "Start Tauri Dev",
       "type": "shell",
-      "command": "npm run tauri:dev",
+      "command": "pnpm run tauri:dev",
       "options": {
         "cwd": "${workspaceFolder}"
       },
@@ -111,7 +111,7 @@
     {
       "label": "Run Tests (Frontend)",
       "type": "shell",
-      "command": "npm test",
+      "command": "pnpm test",
       "group": {
         "kind": "test"
       },

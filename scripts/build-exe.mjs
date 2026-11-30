@@ -1,6 +1,6 @@
 // Compila el ejecutable de Windows siguiendo AGENTS.md:
-//   1. npm run build                       (TypeScript + frontend)
-//   2. npm run tauri:build -- --no-bundle  (binario con dist/ embebido)
+//   1. pnpm run build                       (TypeScript + frontend)
+//   2. pnpm run tauri:build --no-bundle  (binario con dist/ embebido)
 //   3. copia src-tauri/target/release/pyro-studio.exe → ./PyroStudio.exe
 import { execSync } from "node:child_process";
 import { copyFileSync, existsSync } from "node:fs";
@@ -14,12 +14,12 @@ const run = (cmd) => {
 };
 
 if (process.platform !== "win32") {
-  console.error("build:exe es solo para Windows. En macOS use: npm run build && npm run tauri:build");
+  console.error("build:exe es solo para Windows. En macOS use: pnpm run build && pnpm run tauri:build");
   process.exit(1);
 }
 
-run("npm run build");
-run("npm run tauri:build -- --no-bundle");
+run("pnpm run build");
+run("pnpm run tauri:build --no-bundle");
 
 const exe = join(root, "src-tauri", "target", "release", "pyro-studio.exe");
 if (!existsSync(exe)) {

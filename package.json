@@ -3,12 +3,13 @@
   "private": true,
   "version": "1.5.0",
   "type": "module",
+  "packageManager": "pnpm@9.15.9",
   "scripts": {
     "dev": "vite",
     "tauri:dev": "tauri dev",
-    "pretauri:dev": "npm run version:sync",
+    "pretauri:dev": "pnpm run version:sync",
     "tauri:build": "tauri build",
-    "pretauri:build": "npm run version:sync",
+    "pretauri:build": "pnpm run version:sync",
     "build": "tsc && vite build",
     "build:exe": "node scripts/build-exe.mjs",
     "preview": "vite preview",
@@ -17,9 +18,10 @@
     "version:check": "node scripts/sync-version.mjs --check",
     "stats:collect": "node scripts/stats/collect-stats.mjs",
     "tauri": "tauri",
-    "version": "npm run version:sync"
+    "version": "pnpm run version:sync && git add src-tauri/Cargo.toml src-tauri/Cargo.lock"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.3",
     "@codemirror/lang-sql": "^6.10.0",
     "@glideapps/glide-data-grid": "^6.0.3",
     "@tauri-apps/api": "^2",

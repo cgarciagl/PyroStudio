@@ -267,7 +267,7 @@ cd PyroStudio
 
 ### 2. Install frontend dependencies
 ```bash
-npm install
+pnpm install
 ```
 
 ### 3. Run automated tests
@@ -279,25 +279,25 @@ cargo test --manifest-path src-tauri/Cargo.toml
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
 
 # Frontend tests (Vitest)
-npm test
+pnpm test
 ```
 
 ### 4. Run in development mode
 ```bash
-npm run tauri:dev
+pnpm run tauri:dev
 ```
 
 ### 5. Local production build
 - **Windows (PowerShell):**
   ```powershell
-  npm run build
-  npm run tauri:build -- --no-bundle
+  pnpm run build
+  pnpm run tauri:build --no-bundle
   Copy-Item -Path "src-tauri\target\release\pyro-studio.exe" -Destination "PyroStudio.exe" -Force
   ```
 - **macOS (Terminal):**
   ```bash
-  npm run build
-  npm run tauri:build
+  pnpm run build
+  pnpm run tauri:build
   # The .app bundle will be at: src-tauri/target/release/bundle/macos/Pyro Studio.app
   ```
 
@@ -311,7 +311,7 @@ If the table has **no Primary Key**, behavior depends on your preference (`Ctrl+
 - **Strict Mode:** Blocks edits on tables without a primary key to prevent accidental updates of identical duplicate rows.
 
 #### 2. `ERR_CONNECTION_REFUSED` when opening a locally compiled executable
-If you compiled directly with `cargo build --release` inside `src-tauri`, the frontend static assets (`dist/`) were not embedded in the binary. Always build with `npm run build` followed by `npm run tauri:build`.
+If you compiled directly with `cargo build --release` inside `src-tauri`, the frontend static assets (`dist/`) were not embedded in the binary. Always build with `pnpm run build` followed by `pnpm run tauri:build`.
 
 #### 3. `Access denied for user` when trying to kill processes (`KILL`)
 Terminating another user's queries or sessions requires the `PROCESS` or `SUPER` privilege in MariaDB/MySQL. Contact your database administrator for the required grants.

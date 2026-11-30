@@ -116,7 +116,7 @@ const safeInvoke = async <T>(
     throw new Error(
       "PyroStudio requiere el runtime nativo de Tauri para comunicarse con el backend y bases de datos. " +
       "Estás abriendo la interfaz en un navegador web convencional. " +
-      "Para desarrollo nativo ejecuta 'npm run tauri dev' en la terminal o ejecuta 'PyroStudio.exe'."
+      "Para desarrollo nativo ejecuta 'pnpm run tauri dev' en la terminal o ejecuta 'PyroStudio.exe'."
     );
   }
   return await invoke<T>(cmd, args);

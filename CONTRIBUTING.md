@@ -33,7 +33,7 @@ Antes de comenzar, asegúrate de tener instalado:
    ```
 2. **Instala dependencias del frontend:**
    ```bash
-   npm install
+   pnpm install
    ```
 3. **Crea una rama descriptiva** para tu cambio:
    ```bash
@@ -43,7 +43,7 @@ Antes de comenzar, asegúrate de tener instalado:
    ```
 4. **Ejecuta la aplicación en modo desarrollo:**
    ```bash
-   npm run tauri:dev
+   pnpm run tauri:dev
    ```
 
 ---
@@ -54,7 +54,7 @@ Cualquier contribución que viole estas reglas será rechazada en la revisión d
 
 1. **Compilación de Producción:**
    - **NUNCA** ejecutar `cargo build --release` directamente en la carpeta `src-tauri` para generar binarios de usuario. Esto omitirá los assets embebidos del frontend.
-   - Usar siempre el pipeline: `npm run build` seguido de `npx tauri build --no-bundle` (en Windows) o `npx tauri build` (en macOS).
+   - Usar siempre el pipeline: `pnpm run build` seguido de `pnpm run tauri:build --no-bundle` (en Windows) o `pnpm run tauri:build` (en macOS).
 2. **Seguridad de Credenciales:**
    - Las contraseñas, tokens y claves privadas **NUNCA** deben guardarse en `localStorage` ni enviarse en texto plano al frontend.
    - Utiliza siempre la bóveda cifrada AES-256-GCM (`credentials.rs`).
@@ -76,10 +76,10 @@ cargo fmt --check --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml
 
 # 3. Ejecutar pruebas unitarias de Frontend (Vitest)
-npm test
+pnpm test
 
 # 4. Comprobar tipos TypeScript y empaquetado Vite
-npm run build
+pnpm run build
 ```
 
 ---
@@ -90,7 +90,7 @@ El workflow `.github/workflows/release.yml` firma los artefactos del updater de 
 
 1. Genera el par de claves (una sola vez, en una máquina de confianza):
    ```bash
-   npx tauri signer generate -w ~/.tauri/pyrostudio.key
+   pnpm exec tauri signer generate -w ~/.tauri/pyrostudio.key
    ```
    Elige una contraseña robusta. Se crean `pyrostudio.key` (privada) y `pyrostudio.key.pub` (pública).
 2. En GitHub: *Settings → Secrets and variables → Actions → New repository secret*:
