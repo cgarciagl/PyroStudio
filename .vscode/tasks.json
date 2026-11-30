@@ -4,7 +4,6 @@
     {
       "label": "Build PyroStudio",
       "dependsOn": [
-        "Build frontend",
         "Build Tauri release executable"
       ],
       "dependsOrder": "sequence",
