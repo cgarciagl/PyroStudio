@@ -2,8 +2,8 @@ name: PyroStudio Download Stats
 
 on:
   schedule:
-    # Todos los días a las 06:00 UTC
-    - cron: '0 6 * * *'
+    # Dos veces al día en minuto no redondo (04:23 y 16:23 UTC) para evitar huecos si GitHub Actions retrasa el cron
+    - cron: '23 4,16 * * *'
   release:
     types: [published]
   workflow_dispatch:
