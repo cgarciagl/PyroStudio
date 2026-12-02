@@ -682,6 +682,7 @@
 
         <a class="btn" href="./data/history.csv" download="pyrostudio-downloads.csv" id="t-export-csv">CSV</a>
         <a class="btn" href="./data/summary.json" target="_blank" rel="noopener">JSON</a>
+        <a class="btn" href="https://cgarciagl.github.io/escriba/" target="_blank" rel="noopener" id="t-link-escriba" title="Abrir dashboard de Escriba">Escriba ↗</a>
 
         <button class="btn" id="btn-lang" title="Switch language">EN</button>
         <button class="btn" id="btn-theme" title="Cambiar tema">☀</button>
@@ -1028,6 +1029,7 @@
           <a href="./data/summary.json" target="_blank" rel="noopener">summary.json</a>
           <a href="./data/history.json" target="_blank" rel="noopener">history.json</a>
           <a id="footer-releases-link" href="https://github.com/cgarciagl/PyroStudio/releases" target="_blank" rel="noopener">GitHub Releases</a>
+          <a id="t-footer-escriba" href="https://cgarciagl.github.io/escriba/" target="_blank" rel="noopener">Dashboard de Escriba ↗</a>
         </div>
       </footer>
     </div>
@@ -1129,6 +1131,9 @@
         deltaDay: (d) => `${d >= 0 ? "+" : ""}${d} último día`,
         delta7d: (d) => `${d >= 0 ? "+" : ""}${d} en 7d`,
         noRows: "No hay archivos que coincidan con el filtro.",
+        linkEscriba: "Escriba ↗",
+        linkEscribaTitle: "Abrir dashboard de Escriba",
+        footerEscriba: "Dashboard de Escriba ↗",
       },
       en: {
         subtitle: "Distribution analytics",
@@ -1224,6 +1229,9 @@
         deltaDay: (d) => `${d >= 0 ? "+" : ""}${d} last day`,
         delta7d: (d) => `${d >= 0 ? "+" : ""}${d} in 7d`,
         noRows: "No assets match the current filter.",
+        linkEscriba: "Escriba ↗",
+        linkEscribaTitle: "Open Escriba dashboard",
+        footerEscriba: "Escriba Dashboard ↗",
       },
     };
 
@@ -1364,11 +1372,15 @@
         ["t-table-desc", "tableDesc"],
         ["t-toggle-aux", "toggleAux"],
         ["t-footer-note", "footerNote"],
+        ["t-link-escriba", "linkEscriba"],
+        ["t-footer-escriba", "footerEscriba"],
       ];
       for (const [elId, key] of textBindings) {
         const el = $(elId);
         if (el) el.textContent = t(key);
       }
+      const escribaLink = $("t-link-escriba");
+      if (escribaLink) escribaLink.title = t("linkEscribaTitle");
       $("filter-search").placeholder = t("searchPlaceholder");
       updateSortHeaders();
     }
