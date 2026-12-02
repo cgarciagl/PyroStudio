@@ -1,20 +1,20 @@
 {
   "repo": "cgarciagl/PyroStudio",
   "repoUrl": "https://github.com/cgarciagl/PyroStudio",
-  "updatedAt": "2026-12-02T01:55:02.362Z",
+  "updatedAt": "2026-12-02T05:14:47.488Z",
   "historyDays": 5,
   "firstDate": "2026-11-27",
   "lastDate": "2026-12-02",
   "totals": {
-    "downloads": 56,
+    "downloads": 57,
     "platforms": {
-      "windows": 27,
+      "windows": 28,
       "macos": 10,
       "linux": 19,
       "other": 0
     },
-    "updaterChecks": 26,
-    "checksumDownloads": 39,
+    "updaterChecks": 27,
+    "checksumDownloads": 40,
     "releasesCount": 5
   },
   "community": {
@@ -210,29 +210,29 @@
   "deltas": {
     "lastDay": {
       "fromDate": "2026-11-30",
-      "total": 1,
-      "windows": 1,
+      "total": 2,
+      "windows": 2,
       "macos": 0,
       "linux": 0,
-      "updaterChecks": 2,
+      "updaterChecks": 3,
       "stars": 0
     },
     "last7d": {
       "fromDate": "2026-11-27",
-      "total": 14,
-      "windows": 8,
+      "total": 15,
+      "windows": 9,
       "macos": 3,
       "linux": 3,
-      "updaterChecks": 9,
+      "updaterChecks": 10,
       "stars": 0
     },
     "last30d": {
       "fromDate": "2026-11-27",
-      "total": 14,
-      "windows": 8,
+      "total": 15,
+      "windows": 9,
       "macos": 3,
       "linux": 3,
-      "updaterChecks": 9,
+      "updaterChecks": 10,
       "stars": 0
     }
   },
@@ -241,22 +241,22 @@
     "name": "Pyro Studio v1.5.0",
     "publishedAt": "2026-11-29T05:52:32Z",
     "ageDays": 3,
-    "downloadsPerDay": 3.33,
+    "downloadsPerDay": 3.67,
     "prerelease": false,
     "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.5.0",
-    "total": 10,
+    "total": 11,
     "platforms": {
-      "windows": 6,
+      "windows": 7,
       "macos": 1,
       "linux": 3,
       "other": 0
     },
-    "updaterChecks": 5,
-    "checksumDownloads": 7,
+    "updaterChecks": 6,
+    "checksumDownloads": 8,
     "assets": [
       {
         "name": "latest.json",
-        "downloads": 5,
+        "downloads": 6,
         "size": 7879,
         "kind": "updater",
         "platform": "updater",
@@ -396,7 +396,7 @@
       },
       {
         "name": "PyroStudio_v1.5.0_x64_portable.exe",
-        "downloads": 3,
+        "downloads": 4,
         "size": 41501696,
         "kind": "binary",
         "platform": "windows",
@@ -406,7 +406,7 @@
       },
       {
         "name": "PyroStudio_v1.5.0_x64_portable.exe.sha256",
-        "downloads": 2,
+        "downloads": 3,
         "size": 101,
         "kind": "checksum",
         "platform": "meta",
@@ -419,7 +419,7 @@
   "formats": [
     {
       "format": "Windows Portable (.exe)",
-      "downloads": 13
+      "downloads": 14
     },
     {
       "format": "Windows Setup (.exe)",
@@ -456,22 +456,22 @@
       "name": "Pyro Studio v1.5.0",
       "publishedAt": "2026-11-29T05:52:32Z",
       "ageDays": 3,
-      "downloadsPerDay": 3.33,
+      "downloadsPerDay": 3.67,
       "prerelease": false,
       "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.5.0",
-      "total": 10,
+      "total": 11,
       "platforms": {
-        "windows": 6,
+        "windows": 7,
         "macos": 1,
         "linux": 3,
         "other": 0
       },
-      "updaterChecks": 5,
-      "checksumDownloads": 7,
+      "updaterChecks": 6,
+      "checksumDownloads": 8,
       "assets": [
         {
           "name": "latest.json",
-          "downloads": 5,
+          "downloads": 6,
           "size": 7879,
           "kind": "updater",
           "platform": "updater",
@@ -611,7 +611,7 @@
         },
         {
           "name": "PyroStudio_v1.5.0_x64_portable.exe",
-          "downloads": 3,
+          "downloads": 4,
           "size": 41501696,
           "kind": "binary",
           "platform": "windows",
@@ -621,7 +621,7 @@
         },
         {
           "name": "PyroStudio_v1.5.0_x64_portable.exe.sha256",
-          "downloads": 2,
+          "downloads": 3,
           "size": 101,
           "kind": "checksum",
           "platform": "meta",
