@@ -171,6 +171,7 @@
     "newQuery": "Nueva consulta",
     "toolsTitle": "Herramientas y diagnóstico",
     "tools": "Herramientas",
+    "dbAgentTitle": "Agente de base de datos",
     "savedQueriesTitle": "Consultas guardadas",
     "historyTitle": "Historial de consultas (Ctrl+H)",
     "schemaSearchTitle": "Búsqueda en el esquema (Ctrl+K)",
@@ -416,6 +417,13 @@
     "tabErrorTitle": "Error en pestaña: {{title}}"
   },
   "dbTools": {
+    "groups": {
+      "diagnostics": "Diagnóstico",
+      "schema": "Esquema",
+      "data": "Datos y respaldos",
+      "security": "Seguridad",
+      "ai": "IA e informes"
+    },
     "dashboard": { "label": "Panel de control", "hint": "Métricas, almacenamiento y QPS" },
     "health": { "label": "Monitor de salud", "hint": "Auditoría de rendimiento 0-100" },
     "locks": { "label": "Inspector de bloqueos", "hint": "Transacciones activas y árbol de contención" },

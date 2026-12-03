@@ -112,3 +112,21 @@ export function groupDbTools(tools: readonly DbTool[]): DbTool[][] {
   }
   return [...groups.values()];
 }
+
+/**
+ * Distributes grouped tools across two columns by greedy weight balancing
+ * (`group.length + 1` to account for each group's heading), without splitting groups
+ * and preserving catalogue order within every group.
+ */
+export function balanceToolColumns(groups: readonly DbTool[][]): [DbTool[][], DbTool[][]] {
+  const columns: [DbTool[][], DbTool[][]] = [[], []];
+  const weights: [number, number] = [0, 0];
+
+  for (const group of groups) {
+    const targetCol = weights[0] <= weights[1] ? 0 : 1;
+    columns[targetCol].push(group);
+    weights[targetCol] += group.length + 1;
+  }
+
+  return columns;
+}

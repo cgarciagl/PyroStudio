@@ -20,7 +20,7 @@ import type { ConnectionStatus, EnvironmentTag } from "../types/database";
 import { useAiStore } from "../stores/aiStore";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { fileName } from "./connectionTransport";
-import { groupDbTools, type DbTool } from "./dbTools";
+import { balanceToolColumns, groupDbTools, type DbTool } from "./dbTools";
 import { useUIStore } from "../stores/uiStore";
 import { usePreferenceStore } from "../stores/preferenceStore";
 import { useEnvVariablesStore } from "../stores/envVariablesStore";
@@ -29,10 +29,8 @@ import {
   ghostBtn,
   iconBtn,
   menuIcon,
-  menuItem,
-  menuPanel,
-  menuSeparator,
   primaryBtn,
+  sectionLabel,
 } from "./ui/styles";
 
 interface HeaderProps {
@@ -103,12 +101,28 @@ export const Header: React.FC<HeaderProps> = ({
         setIsToolsOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsToolsOpen(false);
+      }
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const toolGroups =
     connectionStatus.is_connected && activeDatabase ? groupDbTools(dbTools) : [];
+  const totalTools = toolGroups.reduce((sum, group) => sum + group.length, 0);
+  const useTwoColumns = toolGroups.length > 1 && totalTools > 6;
+  const toolColumns = useTwoColumns ? balanceToolColumns(toolGroups) : [toolGroups];
+  const agentTool =
+    connectionStatus.is_connected && activeDatabase
+      ? dbTools.find((tool) => tool.id === "agent")
+      : undefined;
 
   const themeToggle = (
     <button
@@ -222,6 +236,8 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={() => setIsToolsOpen((prev) => !prev)}
                 title={t("header.toolsTitle")}
+                aria-expanded={isToolsOpen}
+                aria-haspopup="menu"
                 className={ghostBtn}
               >
                 <Activity className="w-3.5 h-3.5" />
@@ -229,32 +245,61 @@ export const Header: React.FC<HeaderProps> = ({
                 <ChevronDown className="w-3 h-3 opacity-60" />
               </button>
               {isToolsOpen && (
-                <div className={`${menuPanel} w-64`}>
-                  {toolGroups.map((group, gi) => (
-                    <React.Fragment key={gi}>
-                      {gi > 0 && <div className={menuSeparator} />}
-                      {group.map((tool) => (
-                        <button
-                          key={tool.label}
-                          onClick={() => {
-                            setIsToolsOpen(false);
-                            tool.run(activeDatabase!);
-                          }}
-                          className={menuItem}
-                        >
-                          <tool.icon className={menuIcon} />
-                          <span className="flex flex-col">
-                            <span>{tool.label}</span>
-                            <span className="text-[11px] text-fg-muted">{tool.hint}</span>
-                          </span>
-                        </button>
-                      ))}
-                    </React.Fragment>
-                  ))}
+                <div
+                  role="menu"
+                  className={`fixed right-3 top-[52px] z-50 rounded-lg border border-line bg-raised shadow-lg text-xs max-h-[calc(100vh-4rem)] overflow-y-auto ${
+                    useTwoColumns
+                      ? "w-[min(560px,calc(100vw-1.5rem))] p-2"
+                      : "w-[min(288px,calc(100vw-1.5rem))] p-1.5"
+                  }`}
+                >
+                  <div className={useTwoColumns ? "grid grid-cols-1 sm:grid-cols-2 gap-x-2 gap-y-2" : "flex flex-col gap-2"}>
+                    {toolColumns.map((columnGroups, colIndex) => (
+                      <div key={colIndex} className="flex flex-col gap-2 min-w-0">
+                        {columnGroups.map((group) => (
+                          <div key={group[0].group} className="flex flex-col">
+                            <div className={`${sectionLabel} px-2.5 pt-1 pb-0.5`}>
+                              {t(`dbTools.groups.${group[0].group}`)}
+                            </div>
+                            {group.map((tool) => (
+                              <button
+                                key={tool.id}
+                                type="button"
+                                role="menuitem"
+                                title={tool.hint}
+                                onClick={() => {
+                                  setIsToolsOpen(false);
+                                  tool.run(activeDatabase!);
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-md text-left flex items-start gap-2.5 text-fg hover:bg-hover transition-colors"
+                              >
+                                <tool.icon className={`${menuIcon} mt-0.5`} />
+                                <span className="flex flex-col min-w-0">
+                                  <span className="truncate font-medium">{tool.label}</span>
+                                  <span className="text-[11px] text-fg-muted truncate">{tool.hint}</span>
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
 
+            )}
+
+            {agentTool && activeDatabase && (
+              <button
+                onClick={() => agentTool.run(activeDatabase)}
+                title={t("header.dbAgentTitle")}
+                aria-label={t("header.dbAgentTitle")}
+                className={iconBtn}
+              >
+                <agentTool.icon className="w-4 h-4" />
+              </button>
             )}
 
             <button

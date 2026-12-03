@@ -171,6 +171,7 @@
     "newQuery": "New query",
     "toolsTitle": "Tools & diagnostics",
     "tools": "Tools",
+    "dbAgentTitle": "Database agent",
     "savedQueriesTitle": "Saved queries",
     "historyTitle": "Query history (Ctrl+H)",
     "schemaSearchTitle": "Search schema (Ctrl+K)",
@@ -416,6 +417,13 @@
     "tabErrorTitle": "Tab error: {{title}}"
   },
   "dbTools": {
+    "groups": {
+      "diagnostics": "Diagnostics",
+      "schema": "Schema",
+      "data": "Data & backups",
+      "security": "Security",
+      "ai": "AI & reports"
+    },
     "dashboard": { "label": "Dashboard", "hint": "Metrics, storage, and QPS" },
     "health": { "label": "Health monitor", "hint": "0-100 performance audit" },
     "locks": { "label": "Locks inspector", "hint": "Active transactions and contention tree" },
