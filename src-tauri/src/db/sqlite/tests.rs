@@ -627,8 +627,21 @@ mod column_changes {
 #[tokio::test]
 async fn read_only_connection_is_enforced_by_sqlite_itself() {
     let db = TempDatabase::with_schema("CREATE TABLE t (id INTEGER PRIMARY KEY);").await;
+    // Also switch journal_mode to DELETE (the default for external SQLite files)
+    // to verify read_only(true) does not fail trying to switch to WAL.
+    db.backend
+        .execute_query("PRAGMA journal_mode = DELETE;", None)
+        .await
+        .unwrap();
     let (read_only, _) = open_backend(db.path.to_str().unwrap(), true).await.unwrap();
-    // Straight to the engine, bypassing the `read_only` SQL filter.
+    // Straight to the engine, bypassing the `read_only` SQL filter and attempting to disable query_only.
+    assert!(read_only
+        .execute_query(
+            "PRAGMA query_only = OFF; INSERT INTO t (id) VALUES (1)",
+            None
+        )
+        .await
+        .is_err());
     assert!(read_only
         .execute_query("INSERT INTO t (id) VALUES (1)", None)
         .await

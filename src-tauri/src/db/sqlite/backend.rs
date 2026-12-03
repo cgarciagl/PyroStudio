@@ -319,6 +319,16 @@ struct SqliteDedicatedSession {
     conn: Option<sqlx::pool::PoolConnection<Sqlite>>,
 }
 
+impl Drop for SqliteDedicatedSession {
+    fn drop(&mut self) {
+        if let Some(mut conn) = self.conn.take() {
+            // If dropped without `release()` (e.g. task cancellation), close so
+            // `PRAGMA foreign_keys = OFF` never leaks back into the pool.
+            conn.close_on_drop();
+        }
+    }
+}
+
 impl crate::db::backend::PinnedSession for SqliteDedicatedSession {
     fn query<'a>(
         &'a mut self,

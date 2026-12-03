@@ -590,50 +590,72 @@ pub async fn execute_point_in_time_restore(
 
     incremental_manifests.sort_by(|a, b| a.1.created_at.cmp(&b.1.created_at));
 
-    // 3. Replay each incremental
-    for (inc_dir, manifest) in incremental_manifests {
-        // Find events file in events/
-        let events_dir = inc_dir.join("events");
-        let mut events_file = None;
-        if events_dir.exists() {
-            if let Ok(entries) = fs::read_dir(&events_dir) {
-                for entry in entries.flatten() {
-                    let file_name = entry.file_name().to_string_lossy().to_string();
-                    if file_name.starts_with("binlog.") {
-                        events_file = Some(entry.path());
-                        break;
+    // 3. Replay each incremental on a dedicated session so `SET FOREIGN_KEY_CHECKS=0`
+    //    inside the incremental dump persists across all replayed events.
+    let dedicated = match backend.open_dedicated_session().await {
+        Ok(session) => Some(crate::db::backend::DedicatedSessionBackend::new(
+            backend, session,
+        )),
+        Err(_) => None,
+    };
+    let replay_backend: &dyn DatabaseBackend = match dedicated.as_ref() {
+        Some(d) => d,
+        None => backend,
+    };
+
+    let replay_result: Result<(), PyroError> = async {
+        for (inc_dir, manifest) in incremental_manifests {
+            // Find events file in events/
+            let events_dir = inc_dir.join("events");
+            let mut events_file = None;
+            if events_dir.exists() {
+                if let Ok(entries) = fs::read_dir(&events_dir) {
+                    for entry in entries.flatten() {
+                        let file_name = entry.file_name().to_string_lossy().to_string();
+                        if file_name.starts_with("binlog.") {
+                            events_file = Some(entry.path());
+                            break;
+                        }
                     }
                 }
             }
-        }
 
-        if let Some(events_path) = events_file {
-            let text = super::restore::read_decompressed_chunk(&events_path, manifest.compression)?;
+            if let Some(events_path) = events_file {
+                let text =
+                    super::restore::read_decompressed_chunk(&events_path, manifest.compression)?;
 
-            // Execute SQL statements
-            let statements = crate::db::restore::split_sql_statements(&text);
-            for stmt in statements {
-                let executable = strip_leading_line_comments(&stmt);
-                if executable.is_empty() {
-                    continue;
-                }
-
-                if let Err(e) = backend
-                    .execute_query(executable, Some(&request.target_database))
-                    .await
-                {
-                    if request.stop_on_error {
-                        return Err(PyroError::Database(format!(
-                            "Error aplicando evento incremental en point-in-time restore: {e}"
-                        )));
+                // Execute SQL statements
+                let statements = crate::db::restore::split_sql_statements(&text);
+                for stmt in statements {
+                    let executable = strip_leading_line_comments(&stmt);
+                    if executable.is_empty() {
+                        continue;
                     }
+
+                    if let Err(e) = replay_backend
+                        .execute_query(executable, Some(&request.target_database))
+                        .await
+                    {
+                        if request.stop_on_error {
+                            return Err(PyroError::Database(format!(
+                                "Error aplicando evento incremental en point-in-time restore: {e}"
+                            )));
+                        }
+                    }
+                    events_replayed += 1;
                 }
-                events_replayed += 1;
+                incrementals_applied += 1;
+                point_in_time_reached = manifest.completed_at.clone();
             }
-            incrementals_applied += 1;
-            point_in_time_reached = manifest.completed_at.clone();
         }
+        Ok(())
     }
+    .await;
+
+    if let Some(d) = dedicated {
+        d.release().await;
+    }
+    replay_result?;
 
     let duration_ms = start_time.elapsed().as_millis() as u64;
 
