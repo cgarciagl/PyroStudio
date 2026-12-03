@@ -31,7 +31,7 @@ pub trait Dialect: Send + Sync {
     fn insert_ignore(&self) -> &'static str;
 
     /// Upsert suffix that overwrites `columns` with the incoming row.
-    fn upsert_suffix(&self, quoted_columns: &[String]) -> String;
+    fn upsert_suffix(&self, quoted_columns: &[String], quoted_key_columns: &[String]) -> String;
 
     fn create_index(&self, req: &CreateIndexRequest) -> Result<String, PyroError>;
 
@@ -106,7 +106,7 @@ impl Dialect for MySqlDialect {
         "INSERT IGNORE INTO"
     }
 
-    fn upsert_suffix(&self, quoted_columns: &[String]) -> String {
+    fn upsert_suffix(&self, quoted_columns: &[String], _quoted_key_columns: &[String]) -> String {
         let updates = quoted_columns
             .iter()
             .map(|column| format!("{column} = VALUES({column})"))
@@ -203,13 +203,22 @@ impl Dialect for SqliteDialect {
         "INSERT OR IGNORE INTO"
     }
 
-    fn upsert_suffix(&self, quoted_columns: &[String]) -> String {
+    fn upsert_suffix(&self, quoted_columns: &[String], quoted_key_columns: &[String]) -> String {
+        if quoted_key_columns.is_empty() {
+            return " ON CONFLICT DO NOTHING".to_string();
+        }
+        let conflict_target = quoted_key_columns.join(", ");
         let updates = quoted_columns
             .iter()
+            .filter(|column| !quoted_key_columns.contains(column))
             .map(|column| format!("{column} = excluded.{column}"))
             .collect::<Vec<_>>()
             .join(", ");
-        format!(" ON CONFLICT DO UPDATE SET {updates}")
+        if updates.is_empty() {
+            format!(" ON CONFLICT ({conflict_target}) DO NOTHING")
+        } else {
+            format!(" ON CONFLICT ({conflict_target}) DO UPDATE SET {updates}")
+        }
     }
 
     /// The schema prefixes the index name; the table is never qualified.
@@ -359,10 +368,19 @@ mod tests {
 
     #[test]
     fn upserts_follow_each_engine_syntax() {
-        let columns = vec!["\"name\"".to_string()];
+        let columns = vec!["\"id\"".to_string(), "\"name\"".to_string()];
+        let keys = vec!["\"id\"".to_string()];
         assert_eq!(
-            SQLITE_DIALECT.upsert_suffix(&columns),
-            " ON CONFLICT DO UPDATE SET \"name\" = excluded.\"name\""
+            SQLITE_DIALECT.upsert_suffix(&columns, &keys),
+            " ON CONFLICT (\"id\") DO UPDATE SET \"name\" = excluded.\"name\""
+        );
+        assert_eq!(
+            SQLITE_DIALECT.upsert_suffix(&keys, &keys),
+            " ON CONFLICT (\"id\") DO NOTHING"
+        );
+        assert_eq!(
+            MYSQL_DIALECT.upsert_suffix(&["`id`".into(), "`name`".into()], &["`id`".into()]),
+            " ON DUPLICATE KEY UPDATE `id` = VALUES(`id`), `name` = VALUES(`name`)"
         );
     }
 

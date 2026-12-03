@@ -89,6 +89,20 @@ pub async fn execute_directory_restore(
     app_handle: Option<&tauri::AppHandle>,
     req: DirectoryRestoreRequest,
 ) -> Result<DirectoryRestoreSummary, PyroError> {
+    if let Ok(session) = backend.open_dedicated_session().await {
+        let dedicated = crate::db::backend::DedicatedSessionBackend::new(backend, session);
+        let result = execute_directory_restore_on(&dedicated, app_handle, req).await;
+        dedicated.release().await;
+        return result;
+    }
+    execute_directory_restore_on(backend, app_handle, req).await
+}
+
+async fn execute_directory_restore_on(
+    backend: &dyn DatabaseBackend,
+    app_handle: Option<&tauri::AppHandle>,
+    req: DirectoryRestoreRequest,
+) -> Result<DirectoryRestoreSummary, PyroError> {
     let start_time = Instant::now();
     let backup_dir = Path::new(&req.backup_dir);
     let manifest_path = backup_dir.join("manifest.json");

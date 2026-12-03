@@ -940,6 +940,22 @@ async fn run_transfer(
     request: &TransferRequest,
 ) -> Result<TransferResult, PyroError> {
     let started = Instant::now();
+    let same_sqlite_pool = target.engine() == DbEngine::Sqlite
+        && std::ptr::eq(
+            source as *const dyn DatabaseBackend as *const (),
+            target as *const dyn DatabaseBackend as *const (),
+        );
+    if request.options.disable_foreign_keys && !same_sqlite_pool {
+        if let Ok(session) = target.open_dedicated_session().await {
+            let dedicated = crate::db::backend::DedicatedSessionBackend::new(target, session);
+            set_foreign_keys_enabled(&dedicated, &request.target_database, false).await;
+            let inner_res = run_transfer_inner(source, &dedicated, request, started).await;
+            set_foreign_keys_enabled(&dedicated, &request.target_database, true).await;
+            dedicated.release().await;
+            return inner_res;
+        }
+    }
+
     if request.options.disable_foreign_keys {
         set_foreign_keys_enabled(target, &request.target_database, false).await;
     }

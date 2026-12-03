@@ -135,8 +135,17 @@ fn invalid(message: &str) -> WorkspaceError {
 fn sanitized_connection(text: &str) -> WsResult<String> {
     let value: Value =
         serde_json::from_str(text).map_err(|_| invalid("conexión con JSON no válido"))?;
-    let clean = repository::sanitize_connection(&value)?;
-    Ok(serde_json::to_string_pretty(&Value::Object(clean))?)
+    let clean = if value.get("formatVersion").is_some() || value.get("connection").is_some() {
+        let parsed = repository::parse_connection_file(text.as_bytes())?;
+        parsed
+            .as_object()
+            .cloned()
+            .ok_or_else(|| invalid("conexión con JSON no válido"))?
+    } else {
+        repository::sanitize_connection(&value)?
+    };
+    let bytes = repository::connection_file_bytes(&clean)?;
+    String::from_utf8(bytes).map_err(|_| invalid("conexión con codificación no válida"))
 }
 
 /// Accepts only `dir/…/file` paths inside the shared folders, without `..`,
@@ -240,6 +249,10 @@ mod tests {
             "SELECT 1;"
         );
         assert!(!dst.join(".pyro").exists());
+        let listed = repository::list_connections(&dst).unwrap();
+        assert_eq!(listed.connections.len(), 1);
+        assert!(listed.errors.is_empty());
+        assert_eq!(listed.connections[0]["id"], "c1");
         let manifest = repository::read_manifest(&dst).unwrap();
         assert_ne!(manifest.workspace_id, "ws-1");
         assert_eq!(manifest.name, "Equipo");
@@ -249,6 +262,42 @@ mod tests {
             import_package(&pkg, &dst),
             Err(WorkspaceError::AlreadyExists)
         ));
+        fs::remove_dir_all(&src).ok();
+        fs::remove_dir_all(&dst).ok();
+    }
+
+    #[test]
+    fn round_trip_real_workspace_connection_wrapper() {
+        let src = temp_dir("real_src");
+        fs::write(
+            src.join("workspace.json"),
+            r#"{"formatVersion":1,"workspaceId":"ws-real","name":"Equipo Real","createdAt":"2026-01-01"}"#,
+        )
+        .unwrap();
+        let saved = serde_json::json!({
+            "id": "conn-real",
+            "name": "Producción",
+            "host": "db.internal",
+            "port": 3306,
+            "user": "app",
+            "password": "secret",
+            "lastConnectedAt": 123456
+        });
+        repository::save_connection(&src, &saved).unwrap();
+
+        let pkg = src.join("real.pyrows");
+        export_package(&src, &pkg).unwrap();
+
+        let dst = temp_dir("real_dst");
+        import_package(&pkg, &dst).unwrap();
+
+        let listed = repository::list_connections(&dst).unwrap();
+        assert_eq!(listed.connections.len(), 1);
+        assert!(listed.errors.is_empty(), "{:?}", listed.errors);
+        assert_eq!(listed.connections[0]["id"], "conn-real");
+        assert!(listed.connections[0].get("password").is_none());
+        assert!(listed.connections[0].get("lastConnectedAt").is_none());
+
         fs::remove_dir_all(&src).ok();
         fs::remove_dir_all(&dst).ok();
     }

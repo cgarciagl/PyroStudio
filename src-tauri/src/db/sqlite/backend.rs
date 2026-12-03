@@ -296,9 +296,51 @@ impl DatabaseBackend for SqliteBackend {
         .boxed()
     }
 
+    fn open_dedicated_session(
+        &self,
+    ) -> BoxFuture<'_, Result<Box<dyn crate::db::backend::PinnedSession>, PyroError>> {
+        async move {
+            let conn = self.acquire().await?;
+            Ok(Box::new(SqliteDedicatedSession { conn: Some(conn) })
+                as Box<dyn crate::db::backend::PinnedSession>)
+        }
+        .boxed()
+    }
+
     fn close<'a>(&'a self) -> BoxFuture<'a, ()> {
         async move {
             self.pool.close().await;
+        }
+        .boxed()
+    }
+}
+
+struct SqliteDedicatedSession {
+    conn: Option<sqlx::pool::PoolConnection<Sqlite>>,
+}
+
+impl crate::db::backend::PinnedSession for SqliteDedicatedSession {
+    fn query<'a>(
+        &'a mut self,
+        sql: &'a str,
+        _database: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
+        async move {
+            let conn = self.conn.as_mut().ok_or_else(|| {
+                PyroError::InvalidOperation("La sesión dedicada ya fue liberada.".into())
+            })?;
+            run_query(conn, sql, Instant::now()).await
+        }
+        .boxed()
+    }
+
+    fn release(mut self: Box<Self>) -> BoxFuture<'static, ()> {
+        async move {
+            if let Some(mut conn) = self.conn.take() {
+                let _ = sqlx::query("PRAGMA foreign_keys = ON")
+                    .execute(&mut *conn)
+                    .await;
+            }
         }
         .boxed()
     }

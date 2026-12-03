@@ -249,8 +249,31 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
     statements
 }
 
+fn foreign_keys_sql(engine: DbEngine, enabled: bool) -> &'static str {
+    match (engine, enabled) {
+        (DbEngine::Sqlite, false) => "PRAGMA foreign_keys = OFF;",
+        (DbEngine::Sqlite, true) => "PRAGMA foreign_keys = ON;",
+        (DbEngine::MySql, false) => "SET FOREIGN_KEY_CHECKS = 0; SET UNIQUE_CHECKS = 0;",
+        (DbEngine::MySql, true) => "SET FOREIGN_KEY_CHECKS = 1; SET UNIQUE_CHECKS = 1;",
+    }
+}
+
 /// Executes a full database restore from a `.sql` backup file.
 pub async fn execute_sql_restore(
+    backend: &dyn DatabaseBackend,
+    app_handle: Option<&tauri::AppHandle>,
+    req: SqlRestoreRequest,
+) -> Result<SqlRestoreSummary, PyroError> {
+    if let Ok(session) = backend.open_dedicated_session().await {
+        let dedicated = crate::db::backend::DedicatedSessionBackend::new(backend, session);
+        let result = execute_sql_restore_on(&dedicated, app_handle, req).await;
+        dedicated.release().await;
+        return result;
+    }
+    execute_sql_restore_on(backend, app_handle, req).await
+}
+
+async fn execute_sql_restore_on(
     backend: &dyn DatabaseBackend,
     app_handle: Option<&tauri::AppHandle>,
     req: SqlRestoreRequest,
@@ -313,11 +336,13 @@ pub async fn execute_sql_restore(
         backend.execute_query(&create_sql, None).await?;
     }
 
+    let engine = backend.engine();
+
     // Disable foreign keys if requested
     if req.disable_foreign_keys {
         let _ = backend
             .execute_query(
-                "SET FOREIGN_KEY_CHECKS = 0; SET UNIQUE_CHECKS = 0;",
+                foreign_keys_sql(engine, false),
                 if target_db.is_empty() {
                     None
                 } else {
@@ -328,9 +353,10 @@ pub async fn execute_sql_restore(
     }
 
     // Split SQL content into executable statements off the async runtime thread
-    let statements = tokio::task::spawn_blocking(move || split_sql_statements(&sql_content))
-        .await
-        .map_err(|e| PyroError::Io(format!("No se pudo analizar el archivo SQL: {e}")))?;
+    let statements =
+        tokio::task::spawn_blocking(move || split_sql_statements_for_engine(&sql_content, engine))
+            .await
+            .map_err(|e| PyroError::Io(format!("No se pudo analizar el archivo SQL: {e}")))?;
     let total_stmts = statements.len();
 
     let mut successful_statements = 0;
@@ -398,10 +424,7 @@ pub async fn execute_sql_restore(
                     // Re-enable foreign keys before exiting if needed
                     if req.disable_foreign_keys {
                         let _ = backend
-                            .execute_query(
-                                "SET FOREIGN_KEY_CHECKS = 1; SET UNIQUE_CHECKS = 1;",
-                                db_context,
-                            )
+                            .execute_query(foreign_keys_sql(engine, true), db_context)
                             .await;
                     }
                     return Err(PyroError::Database(format!(
@@ -416,10 +439,7 @@ pub async fn execute_sql_restore(
     // Re-enable foreign keys if disabled
     if req.disable_foreign_keys {
         let _ = backend
-            .execute_query(
-                "SET FOREIGN_KEY_CHECKS = 1; SET UNIQUE_CHECKS = 1;",
-                db_context,
-            )
+            .execute_query(foreign_keys_sql(engine, true), db_context)
             .await;
     }
 
@@ -578,5 +598,64 @@ DELIMITER ;
         assert_eq!(stmts.len(), 2);
         assert!(stmts[0].contains("SELECT 1"));
         assert!(stmts[1].contains("SELECT 2"));
+    }
+
+    #[tokio::test]
+    async fn sqlite_restore_disable_foreign_keys_persists_on_dedicated_session() {
+        let dir = std::env::temp_dir().join(format!(
+            "pyro_restore_fk_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.sqlite");
+        let sql_path = dir.join("dump.sql");
+
+        crate::db::sqlite::connect::create_database_file(db_path.to_str().unwrap())
+            .await
+            .unwrap();
+        let (backend, _) =
+            crate::db::sqlite::connect::open_backend(db_path.to_str().unwrap(), false)
+                .await
+                .unwrap();
+
+        // Insert child row BEFORE parent row — fails unless PRAGMA foreign_keys = OFF persists.
+        std::fs::write(
+            &sql_path,
+            "CREATE TABLE parent (id INTEGER PRIMARY KEY);\n\
+             CREATE TABLE child (id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL REFERENCES parent(id));\n\
+             INSERT INTO child (id, parent_id) VALUES (1, 10);\n\
+             INSERT INTO parent (id) VALUES (10);\n",
+        )
+        .unwrap();
+
+        let summary = execute_sql_restore(
+            &backend,
+            None,
+            SqlRestoreRequest {
+                file_path: sql_path.to_string_lossy().to_string(),
+                target_database: String::new(),
+                create_database_if_not_exists: false,
+                disable_foreign_keys: true,
+                stop_on_error: true,
+            },
+        )
+        .await
+        .expect("restore with disable_foreign_keys should succeed");
+        assert_eq!(summary.failed_statements, 0);
+        assert_eq!(summary.successful_statements, 4);
+
+        // Verify foreign_keys was re-enabled after restore
+        let check = backend
+            .execute_query("PRAGMA foreign_keys;", None)
+            .await
+            .unwrap();
+        assert_eq!(check.rows[0][0], serde_json::json!(1));
+
+        backend.close().await;
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

@@ -260,20 +260,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, o
       setCurrentTunnelCredentialId(null);
       setCurrentTunnelTokenCredentialId(null);
       setTunnelEncodeBase64(true);
-    setTunnelTimeoutSec(30);
-      setTlsConfigured(false);
-      setTlsEnabled(false);
-      setTlsCaCertPath("");
-      setTlsVerifyCertificate(true);
-      setAllowInsecureTls(false);
-      setUseSshTunnel(false);
-      setSshHost("");
-      setSshPort(22);
-      setSshUser("");
-      setSshRemoteHost("127.0.0.1");
-      setSshRemotePort(3306);
-      setSshAuthentication("agent");
-      setSshPrivateKeyPath("");
+      setTunnelTimeoutSec(30);
       setAdvancedSections({
         tunnel: false,
         ssh: !!(profile.ssh_tunnel && profile.ssh_tunnel.enabled),
@@ -315,6 +302,19 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, o
     setHasSavedTunnelToken(false);
     setTunnelEncodeBase64(true);
     setTunnelTimeoutSec(30);
+    setTlsConfigured(false);
+    setTlsEnabled(false);
+    setTlsCaCertPath("");
+    setTlsVerifyCertificate(true);
+    setAllowInsecureTls(false);
+    setUseSshTunnel(false);
+    setSshHost("");
+    setSshPort(22);
+    setSshUser("");
+    setSshRemoteHost("127.0.0.1");
+    setSshRemotePort(3306);
+    setSshAuthentication("agent");
+    setSshPrivateKeyPath("");
     setAdvancedSections({ tls: false, ssh: false, tunnel: false });
     setTestResult(null);
     setSaveSuccessMsg(null);

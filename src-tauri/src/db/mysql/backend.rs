@@ -423,6 +423,14 @@ impl DatabaseBackend for DirectBackend {
         .boxed()
     }
 
+    fn open_dedicated_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
+        async move {
+            let conn = self.acquire("Error reservando conexión dedicada").await?;
+            Ok(Box::new(MySqlDedicatedSession { conn: Some(conn) }) as Box<dyn PinnedSession>)
+        }
+        .boxed()
+    }
+
     fn acquire_background_slot(
         &self,
     ) -> BoxFuture<'_, Result<crate::db::backend::BackgroundSlotGuard, PyroError>> {
@@ -445,6 +453,44 @@ impl DatabaseBackend for DirectBackend {
     fn close<'a>(&'a self) -> BoxFuture<'a, ()> {
         async move {
             self.pool.close().await;
+        }
+        .boxed()
+    }
+}
+
+struct MySqlDedicatedSession {
+    conn: Option<PoolConnection<MySql>>,
+}
+
+impl Drop for MySqlDedicatedSession {
+    fn drop(&mut self) {
+        if let Some(mut conn) = self.conn.take() {
+            // Never return a connection with mutated session state (FOREIGN_KEY_CHECKS, USE db, etc.) to the pool.
+            conn.close_on_drop();
+        }
+    }
+}
+
+impl PinnedSession for MySqlDedicatedSession {
+    fn query<'a>(
+        &'a mut self,
+        sql: &'a str,
+        database: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
+        async move {
+            let conn = self.conn.as_mut().ok_or_else(|| {
+                PyroError::InvalidOperation("La sesión dedicada ya fue liberada.".into())
+            })?;
+            run_query(conn, sql, database, Instant::now()).await
+        }
+        .boxed()
+    }
+
+    fn release(mut self: Box<Self>) -> BoxFuture<'static, ()> {
+        async move {
+            if let Some(mut conn) = self.conn.take() {
+                conn.close_on_drop();
+            }
         }
         .boxed()
     }

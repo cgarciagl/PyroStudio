@@ -901,6 +901,20 @@ async fn import_batched(
     let parameter_limited_batch = (60_000 / validation.mapped_columns.len().max(1)).max(1);
     let batch_limit = requested_batch_size.min(parameter_limited_batch);
     let mapped_columns = validation.mapped_columns.clone();
+    let key_columns = validation.key_columns.clone();
+    if matches!(req.mode, ImportMode::AppendUpdate { .. })
+        && backend.engine() == crate::db::engine::DbEngine::Sqlite
+        && key_columns.is_empty()
+    {
+        drop(transaction.take());
+        return Err(cleanup_created_table(
+            &req,
+            &session,
+            created_new_table,
+            "En SQLite, el modo Agregar/Actualizar requiere al menos una columna clave (PK o UNIQUE).".into(),
+        )
+        .await);
+    }
     let mut row_batch: Vec<(usize, &[Data])> = Vec::with_capacity(batch_limit);
     let mut batch_bytes = 0usize;
     let target = BatchTarget {
@@ -908,6 +922,7 @@ async fn import_batched(
         req: &req,
         table_sql: &table_sql,
         mapped_columns: &mapped_columns,
+        key_columns: &key_columns,
     };
     let mut tally = BatchTally::default();
     let mut processed_rows = 0usize;
@@ -1578,6 +1593,7 @@ struct BatchTarget<'a> {
     req: &'a ImportRequest,
     table_sql: &'a str,
     mapped_columns: &'a [(usize, String)],
+    key_columns: &'a [(usize, String)],
 }
 
 #[derive(Default)]
@@ -1616,10 +1632,11 @@ async fn execute_import_batch(
         req,
         table_sql,
         mapped_columns,
+        key_columns,
     } = *target;
     if let Some(transaction) = transaction {
         let dialect = backend.engine().dialect();
-        let query = build_insert_query(dialect, req, table_sql, mapped_columns, rows)?;
+        let query = build_insert_query(dialect, req, table_sql, mapped_columns, key_columns, rows)?;
         let rows_affected = transaction
             .execute(&query)
             .await
@@ -1643,7 +1660,7 @@ async fn execute_import_batch(
         .await
         .map_err(|error| format!("No se pudo iniciar la transacción del lote: {error}"))?;
     let dialect = backend.engine().dialect();
-    let query = build_insert_query(dialect, req, table_sql, mapped_columns, rows)?;
+    let query = build_insert_query(dialect, req, table_sql, mapped_columns, key_columns, rows)?;
     let batch_result = batch_transaction.execute(&query).await;
     match batch_result {
         Ok(rows_affected) => {
@@ -1666,8 +1683,14 @@ async fn execute_import_batch(
                 let mut row_transaction = backend.begin_transaction().await.map_err(|error| {
                     format!("No se pudo iniciar una transacción de fila: {error}")
                 })?;
-                let query =
-                    build_insert_query(dialect, req, table_sql, mapped_columns, &single_row)?;
+                let query = build_insert_query(
+                    dialect,
+                    req,
+                    table_sql,
+                    mapped_columns,
+                    key_columns,
+                    &single_row,
+                )?;
                 match row_transaction.execute(&query).await {
                     Ok(rows_affected) => {
                         row_transaction
@@ -1712,6 +1735,7 @@ fn build_insert_query(
     req: &ImportRequest,
     table_sql: &str,
     mapped_columns: &[(usize, String)],
+    key_columns: &[(usize, String)],
     rows: &[(usize, &[Data])],
 ) -> Result<ParamQuery, String> {
     let prefix = match req.mode {
@@ -1739,7 +1763,15 @@ fn build_insert_query(
         );
     }
     if matches!(req.mode, ImportMode::AppendUpdate { .. }) {
-        query.push(&dialect.upsert_suffix(&quoted_columns));
+        let quoted_keys = key_columns
+            .iter()
+            .map(|(_, column)| {
+                dialect
+                    .quote_identifier(column)
+                    .map_err(|error| error.to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        query.push(&dialect.upsert_suffix(&quoted_columns, &quoted_keys));
     }
     Ok(query)
 }
@@ -2713,6 +2745,7 @@ mod tests {
             &req,
             "`app`.`users`",
             &[(0, "display_name".into())],
+            &[],
             &rows,
         )
         .unwrap();
@@ -2739,8 +2772,8 @@ mod tests {
         let second = [Data::Int(2), Data::String("b".into()), Data::Bool(true)];
         let rows = [(2, first.as_slice()), (3, second.as_slice())];
         let columns = [(0, "id".into()), (1, "name".into()), (2, "active".into())];
-        let query =
-            build_insert_query(&MYSQL_DIALECT, &req, "`app`.`users`", &columns, &rows).unwrap();
+        let query = build_insert_query(&MYSQL_DIALECT, &req, "`app`.`users`", &columns, &[], &rows)
+            .unwrap();
         assert!(query.sql().ends_with("VALUES (?, ?, ?), (?, ?, ?)"));
     }
 
@@ -2765,8 +2798,9 @@ mod tests {
         let rows = [(2, data.as_slice())];
         let columns = [(0, "id".into()), (1, "name".into())];
 
+        let keys = [(0, "id".into())];
         let ignore_query =
-            build_insert_query(&SQLITE_DIALECT, &req, "\"users\"", &columns, &rows).unwrap();
+            build_insert_query(&SQLITE_DIALECT, &req, "\"users\"", &columns, &keys, &rows).unwrap();
         assert!(ignore_query
             .sql()
             .starts_with("INSERT OR IGNORE INTO \"users\" (\"id\", \"name\") VALUES (?, ?)"));
@@ -2776,9 +2810,10 @@ mod tests {
             primary_key_excel: Some("id".into()),
         };
         let upsert_query =
-            build_insert_query(&SQLITE_DIALECT, &req, "\"users\"", &columns, &rows).unwrap();
-        assert!(upsert_query.sql().contains("ON CONFLICT DO UPDATE SET"));
-        assert!(upsert_query.sql().contains("\"id\" = excluded.\"id\""));
+            build_insert_query(&SQLITE_DIALECT, &req, "\"users\"", &columns, &keys, &rows).unwrap();
+        assert!(upsert_query
+            .sql()
+            .contains("ON CONFLICT (\"id\") DO UPDATE SET \"name\" = excluded.\"name\""));
     }
 
     #[test]

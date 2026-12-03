@@ -40,17 +40,20 @@ pub enum Token {
 
 /// Returns true if a line comment starts at `i`.
 ///
-/// In MySQL/MariaDB `#` always starts a comment, but `--` only does when it is
-/// followed by whitespace, a control character or the end of input: `1 --1`
-/// is "1 minus minus 1", not a comment.
-fn is_line_comment_start(chars: &[char], i: usize) -> bool {
+/// In MySQL/MariaDB `#` always starts a comment, and `--` only does when it is
+/// followed by whitespace, a control character or the end of input (`1 --1`
+/// is "1 minus minus 1", not a comment).
+/// In SQLite (ANSI SQL), `--` always starts a comment regardless of the next
+/// character, and `#` is not a comment marker.
+fn is_line_comment_start(chars: &[char], i: usize, ansi_dash_comment: bool) -> bool {
     match chars.get(i) {
-        Some('#') => true,
+        Some('#') => !ansi_dash_comment,
         Some('-') => {
             chars.get(i + 1) == Some(&'-')
-                && chars
-                    .get(i + 2)
-                    .is_none_or(|c| c.is_whitespace() || c.is_control())
+                && (ansi_dash_comment
+                    || chars
+                        .get(i + 2)
+                        .is_none_or(|c| c.is_whitespace() || c.is_control()))
         }
         _ => false,
     }
@@ -111,8 +114,8 @@ fn tokenize_sql_with_options(sql: &str, backslash_escapes: bool) -> Vec<Token> {
             }
         }
 
-        // 2. Line comment: `-- ` or #
-        if is_line_comment_start(&chars, i) {
+        // 2. Line comment: `--` (ANSI/SQLite or `-- ` in MySQL) or `#` (MySQL)
+        if is_line_comment_start(&chars, i, !backslash_escapes) {
             while i < len && chars[i] != '\n' && chars[i] != '\r' {
                 i += 1;
             }
@@ -368,8 +371,8 @@ pub fn clean_sql_statement_for_engine(sql: &str, engine: crate::db::engine::DbEn
             continue;
         }
 
-        // Line comment `-- ` or #
-        if is_line_comment_start(&chars, i) {
+        // Line comment `--` (ANSI/SQLite or `-- ` in MySQL) or `#` (MySQL)
+        if is_line_comment_start(&chars, i, !backslash_escapes) {
             while i < len && chars[i] != '\n' && chars[i] != '\r' {
                 i += 1;
             }
@@ -1635,5 +1638,24 @@ mod tests {
         );
         assert!(!cleaned.contains("trailing comment"), "{cleaned}");
         assert!(cleaned.contains(r"'C:\'"), "{cleaned}");
+    }
+
+    #[test]
+    fn sqlite_dash_dash_comment_without_space_cannot_bypass_safe_mode_or_read_only() {
+        let payload = "SELECT 1 --'\n; PRAGMA query_only = OFF; DROP TABLE users; --'";
+        let sqlite_res =
+            analyze_sql_safety_for_engine(payload, crate::db::engine::DbEngine::Sqlite);
+        assert_eq!(sqlite_res.danger_level, DangerLevel::Critical);
+        assert!(sqlite_res.is_destructive);
+        assert!(sqlite_res.requires_explicit_confirmation);
+
+        let ro_res = crate::db::read_only::ensure_read_only_sql_for_engine(
+            payload,
+            crate::db::engine::DbEngine::Sqlite,
+        );
+        assert!(
+            ro_res.is_err(),
+            "read-only mode must reject SQLite --' bypass"
+        );
     }
 }

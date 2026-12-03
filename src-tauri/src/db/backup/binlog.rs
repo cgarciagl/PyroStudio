@@ -437,8 +437,12 @@ pub async fn execute_binlog_backup(
     for (i, log_file) in files_to_scan.iter().enumerate() {
         let from_pos = if i == 0 { chain.base_pos } else { 4 };
         let mut cur_pos = from_pos;
+        let is_final_file = log_file == &chain.current_file;
 
         loop {
+            if is_final_file && cur_pos >= chain.current_pos {
+                break;
+            }
             let sql = format!("SHOW BINLOG EVENTS IN '{log_file}' FROM {cur_pos} LIMIT 1000");
             let res = match backend.execute_query(&sql, None).await {
                 Ok(r) => r,
@@ -453,7 +457,9 @@ pub async fn execute_binlog_backup(
                 break;
             }
 
+            let prev_pos = cur_pos;
             let rows_count = res.rows.len();
+            let mut reached_end = false;
             for row in res.rows {
                 let event_type = row.get(2).and_then(|v| v.as_str()).unwrap_or("");
                 let end_pos = row
@@ -469,29 +475,36 @@ pub async fn execute_binlog_backup(
                     })
                     .unwrap_or(cur_pos);
 
+                if is_final_file && end_pos > chain.current_pos {
+                    reached_end = true;
+                    break;
+                }
+
                 let info = row.get(5).and_then(|v| v.as_str()).unwrap_or("");
 
-                // Record event entry
-                let statement = format!("-- EVENT: {event_type} POS: {end_pos}\n-- INFO: {info}\n");
+                // Record event entry with single-line comment so multi-line SQL never leaks
+                let statement = format_binlog_event_comment(event_type, end_pos, info);
                 encoder.write_all(statement.as_bytes())?;
                 total_uncompressed_bytes += statement.len() as u64;
 
-                // If INFO contains an executable DDL/DML, write it as runnable SQL
-                if event_type == "Query"
-                    && !info.is_empty()
-                    && !info.starts_with("BEGIN")
-                    && !info.starts_with("COMMIT")
-                {
-                    let exec_sql = format!("{info};\n");
-                    encoder.write_all(exec_sql.as_bytes())?;
-                    total_uncompressed_bytes += exec_sql.len() as u64;
+                // If INFO contains an executable DDL/DML for the target database, write it as runnable SQL
+                if event_type == "Query" {
+                    if let Some(runnable) =
+                        extract_binlog_query_for_database(info, &options.database)
+                    {
+                        let exec_sql = format!("{runnable};\n");
+                        encoder.write_all(exec_sql.as_bytes())?;
+                        total_uncompressed_bytes += exec_sql.len() as u64;
+                    }
                 }
 
-                cur_pos = end_pos;
+                if end_pos > cur_pos {
+                    cur_pos = end_pos;
+                }
                 total_events += 1;
             }
 
-            if rows_count < 1000 {
+            if reached_end || cur_pos <= prev_pos || rows_count < 1000 {
                 break;
             }
         }
@@ -600,13 +613,13 @@ pub async fn execute_point_in_time_restore(
             // Execute SQL statements
             let statements = crate::db::restore::split_sql_statements(&text);
             for stmt in statements {
-                let trimmed = stmt.trim();
-                if trimmed.is_empty() || trimmed.starts_with("--") {
+                let executable = strip_leading_line_comments(&stmt);
+                if executable.is_empty() {
                     continue;
                 }
 
                 if let Err(e) = backend
-                    .execute_query(trimmed, Some(&request.target_database))
+                    .execute_query(executable, Some(&request.target_database))
                     .await
                 {
                     if request.stop_on_error {
@@ -635,6 +648,65 @@ pub async fn execute_point_in_time_restore(
     })
 }
 
+/// Formats the binlog event metadata header as safe single-line SQL comments.
+fn format_binlog_event_comment(event_type: &str, end_pos: u64, info: &str) -> String {
+    let single_line_info = info.replace(['\r', '\n'], " ");
+    format!("-- EVENT: {event_type} POS: {end_pos}\n-- INFO: {single_line_info}\n")
+}
+
+/// Extracts runnable SQL from a `SHOW BINLOG EVENTS` `Query` event's `Info` column,
+/// skipping transaction markers (`BEGIN`/`COMMIT`) and events explicitly scoped via
+/// `use \`other_db\`;` to a different database than `target_database`.
+fn extract_binlog_query_for_database<'a>(info: &'a str, target_database: &str) -> Option<&'a str> {
+    let trimmed = info.trim();
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("BEGIN")
+        || trimmed.eq_ignore_ascii_case("COMMIT")
+    {
+        return None;
+    }
+    if let Some(rest) = trimmed
+        .strip_prefix("use `")
+        .or_else(|| trimmed.strip_prefix("USE `"))
+    {
+        if let Some(close_tick) = rest.find('`') {
+            let db_name = &rest[..close_tick];
+            let after_tick = rest[close_tick + 1..].trim_start();
+            if let Some(after_semi) = after_tick.strip_prefix(';') {
+                if !db_name.eq_ignore_ascii_case(target_database) {
+                    return None;
+                }
+                let inner = after_semi.trim();
+                if inner.is_empty()
+                    || inner.eq_ignore_ascii_case("BEGIN")
+                    || inner.eq_ignore_ascii_case("COMMIT")
+                {
+                    return None;
+                }
+                return Some(inner.trim_end_matches(';').trim());
+            }
+        }
+    }
+    Some(trimmed.trim_end_matches(';').trim())
+}
+
+/// Strips leading blank lines and `--` line comments from a split SQL statement
+/// so binlog event headers do not hide the executable SQL that follows.
+fn strip_leading_line_comments(stmt: &str) -> &str {
+    let mut remaining = stmt;
+    loop {
+        let trimmed = remaining.trim_start();
+        if trimmed.starts_with("--") {
+            match trimmed.find('\n') {
+                Some(nl) => remaining = &trimmed[nl + 1..],
+                None => return "",
+            }
+        } else {
+            return trimmed.trim_end();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -647,5 +719,45 @@ mod tests {
 
         let invalid = "Invalid: coordinates";
         assert_eq!(parse_binlog_coordinates(invalid), None);
+    }
+
+    #[test]
+    fn incremental_binlog_statements_are_replayed_after_event_comments() {
+        let mut dump =
+            String::from("-- PyroStudio Incremental Binlog Dump\nSET FOREIGN_KEY_CHECKS=0;\n");
+        let multiline_sql = "INSERT INTO items (id, name)\nVALUES (1, 'alpha')";
+        dump.push_str(&format_binlog_event_comment("Query", 512, multiline_sql));
+        dump.push_str(&format!("{multiline_sql};\n"));
+        dump.push_str("-- EVENT: Xid POS: 543\n-- INFO: COMMIT /* xid=9 */\n");
+        dump.push_str("\nSET FOREIGN_KEY_CHECKS=1;\n");
+
+        let statements = crate::db::restore::split_sql_statements(&dump);
+        let executable: Vec<&str> = statements
+            .iter()
+            .map(|s| strip_leading_line_comments(s))
+            .filter(|s| !s.is_empty())
+            .collect();
+
+        assert_eq!(
+            executable,
+            vec![
+                "SET FOREIGN_KEY_CHECKS=0",
+                "INSERT INTO items (id, name)\nVALUES (1, 'alpha')",
+                "SET FOREIGN_KEY_CHECKS=1",
+            ]
+        );
+    }
+
+    #[test]
+    fn filters_binlog_queries_by_database_prefix() {
+        assert_eq!(
+            extract_binlog_query_for_database("use `app`; INSERT INTO t VALUES (1)", "app"),
+            Some("INSERT INTO t VALUES (1)")
+        );
+        assert_eq!(
+            extract_binlog_query_for_database("use `other`; INSERT INTO t VALUES (1)", "app"),
+            None
+        );
+        assert_eq!(extract_binlog_query_for_database("BEGIN", "app"), None);
     }
 }

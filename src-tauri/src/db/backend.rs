@@ -199,6 +199,19 @@ pub trait DatabaseBackend: Send + Sync {
         .boxed()
     }
 
+    /// Reserves a dedicated connection running in normal autocommit mode so
+    /// session-level settings (such as `FOREIGN_KEY_CHECKS = 0` or `PRAGMA foreign_keys = OFF`)
+    /// persist across all statements of a restore or transfer without leaking
+    /// back into the shared pool.
+    fn open_dedicated_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
+        async move {
+            Err(PyroError::InvalidOperation(
+                "Las sesiones dedicadas no están soportadas para este tipo de conexión.".into(),
+            ))
+        }
+        .boxed()
+    }
+
     /// Acquires a slot for a long-running background task (export, dump, backup, data comparison).
     /// Ensures that heavy background operations never saturate the interactive connection pool.
     fn acquire_background_slot(&self) -> BoxFuture<'_, Result<BackgroundSlotGuard, PyroError>> {
@@ -225,6 +238,73 @@ pub trait PinnedSession: Send {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>>;
 
     fn release(self: Box<Self>) -> BoxFuture<'static, ()>;
+}
+
+/// Adapts a [`PinnedSession`] as a [`DatabaseBackend`] so multi-statement
+/// workflows (SQL restore, directory restore, data transfer) can keep
+/// session-scoped settings like `FOREIGN_KEY_CHECKS = 0` on one connection.
+pub struct DedicatedSessionBackend<'a> {
+    inner: &'a dyn DatabaseBackend,
+    session: tokio::sync::Mutex<Option<Box<dyn PinnedSession>>>,
+}
+
+impl<'a> DedicatedSessionBackend<'a> {
+    pub fn new(inner: &'a dyn DatabaseBackend, session: Box<dyn PinnedSession>) -> Self {
+        Self {
+            inner,
+            session: tokio::sync::Mutex::new(Some(session)),
+        }
+    }
+
+    pub async fn release(self) {
+        if let Some(session) = self.session.into_inner() {
+            session.release().await;
+        }
+    }
+}
+
+impl<'a> DatabaseBackend for DedicatedSessionBackend<'a> {
+    fn engine(&self) -> DbEngine {
+        self.inner.engine()
+    }
+
+    fn execute_query<'b>(
+        &'b self,
+        sql: &'b str,
+        database: Option<&'b str>,
+    ) -> BoxFuture<'b, Result<QueryExecutionResult, PyroError>> {
+        async move {
+            let mut guard = self.session.lock().await;
+            let session = guard.as_mut().ok_or_else(|| {
+                PyroError::InvalidOperation("La sesión dedicada ya fue liberada.".into())
+            })?;
+            session.query(sql, database).await
+        }
+        .boxed()
+    }
+
+    fn update_cell<'b>(
+        &'b self,
+        req: &'b CellUpdateRequest,
+    ) -> BoxFuture<'b, Result<(), PyroError>> {
+        self.inner.update_cell(req)
+    }
+
+    fn delete_row<'b>(&'b self, req: &'b DeleteRowRequest) -> BoxFuture<'b, Result<(), PyroError>> {
+        self.inner.delete_row(req)
+    }
+
+    fn execute_transaction<'b>(
+        &'b self,
+        statements: &'b [String],
+        database: Option<&'b str>,
+    ) -> BoxFuture<'b, Result<usize, PyroError>> {
+        self.inner.execute_transaction(statements, database)
+    }
+
+    fn close<'b>(&'b self) -> BoxFuture<'b, ()> {
+        async move {}.boxed()
+    }
 }
 
 /// Open transaction on a dedicated connection. Dropping it without `commit`

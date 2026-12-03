@@ -7,6 +7,7 @@ use std::time::Instant;
 use super::manifest::{
     BackupManifest, BackupStatus, BackupType, ChunkManifest, CompressionFormat, TableBackupManifest,
 };
+use super::restore::resolve_contained_path;
 use super::verify::calculate_file_sha256;
 use crate::db::backend::{DatabaseBackend, PinnedSession};
 use crate::db::engine::DbEngine;
@@ -527,6 +528,7 @@ pub async fn execute_backup(
     // 2. Export each Base Table
     for tbl in base_tables {
         let qualified = qualify_table(Some(database), &tbl.name)?;
+        let safe_stem = safe_table_file_stem(&tbl.name);
 
         // Find or create table entry in manifest
         let table_idx = match manifest
@@ -536,7 +538,7 @@ pub async fn execute_backup(
         {
             Some(idx) => idx,
             None => {
-                let schema_file = format!("schema/{}.sql", tbl.name);
+                let schema_file = format!("schema/{safe_stem}.sql");
                 let ddl_sql = format!("SHOW CREATE TABLE {qualified}");
                 let ddl = match dump_backend.execute_query(&ddl_sql, Some(database)).await {
                     Ok(res) => res
@@ -557,7 +559,7 @@ pub async fn execute_backup(
                     "DROP TABLE IF EXISTS {};\n{ddl};\n",
                     quote_ident_mysql(&tbl.name)
                 );
-                let schema_path = target_dir.join(&schema_file);
+                let schema_path = resolve_contained_path(target_dir, &schema_file)?;
                 std::fs::write(&schema_path, full_schema).map_err(|e| {
                     PyroError::Io(format!("Error guardando esquema de '{}': {e}", tbl.name))
                 })?;
@@ -811,9 +813,10 @@ pub async fn execute_backup(
 
             // Open chunk encoder if not open
             if current_encoder.is_none() {
-                chunk_filename = format!("data/{}.{:05}.{ext}", tbl.name, chunk_index);
-                chunk_final_path = target_dir.join(&chunk_filename);
-                chunk_partial_path = target_dir.join(format!("{}.partial", chunk_filename));
+                chunk_filename = format!("data/{safe_stem}.{:05}.{ext}", chunk_index);
+                chunk_final_path = resolve_contained_path(target_dir, &chunk_filename)?;
+                chunk_partial_path =
+                    resolve_contained_path(target_dir, &format!("{chunk_filename}.partial"))?;
                 let mut encoder = ChunkEncoder::create(&chunk_partial_path, options.compression)?;
 
                 // Chunk header
@@ -953,4 +956,120 @@ pub async fn execute_backup(
             .to_string_lossy()
             .to_string(),
     })
+}
+
+/// Converts a database table name into a safe, single-component filename stem
+/// that cannot traverse directories or fail on Windows filesystems.
+/// Normal names are preserved as-is; sanitized names get a deterministic hash
+/// suffix to prevent collisions between distinct tables.
+pub(super) fn safe_table_file_stem(table_name: &str) -> String {
+    let is_windows_reserved = |s: &str| {
+        let base = s.split('.').next().unwrap_or(s).to_ascii_uppercase();
+        matches!(
+            base.as_str(),
+            "CON"
+                | "PRN"
+                | "AUX"
+                | "NUL"
+                | "COM1"
+                | "COM2"
+                | "COM3"
+                | "COM4"
+                | "COM5"
+                | "COM6"
+                | "COM7"
+                | "COM8"
+                | "COM9"
+                | "LPT1"
+                | "LPT2"
+                | "LPT3"
+                | "LPT4"
+                | "LPT5"
+                | "LPT6"
+                | "LPT7"
+                | "LPT8"
+                | "LPT9"
+        )
+    };
+
+    let is_safe_char = |c: char| {
+        !c.is_control() && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+    };
+
+    let needs_sanitization = table_name.is_empty()
+        || table_name.contains("..")
+        || table_name.starts_with('.')
+        || table_name.ends_with('.')
+        || table_name.starts_with(' ')
+        || table_name.ends_with(' ')
+        || !table_name.chars().all(is_safe_char)
+        || is_windows_reserved(table_name);
+
+    if !needs_sanitization {
+        return table_name.to_string();
+    }
+
+    let mut sanitized: String = table_name
+        .chars()
+        .map(|c| if is_safe_char(c) { c } else { '_' })
+        .collect();
+    while sanitized.contains("..") {
+        sanitized = sanitized.replace("..", "_");
+    }
+    let trimmed = sanitized.trim_matches(|c| c == '.' || c == ' ');
+    let base = if trimmed.is_empty() || is_windows_reserved(trimmed) {
+        "table"
+    } else {
+        trimmed
+    };
+
+    let mut hasher = Sha256::new();
+    hasher.update(table_name.as_bytes());
+    let digest: String = hasher
+        .finalize()
+        .iter()
+        .take(4)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    format!("{base}_{digest}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_table_file_stem_preserves_normal_names() {
+        assert_eq!(safe_table_file_stem("users"), "users");
+        assert_eq!(safe_table_file_stem("order_items_2026"), "order_items_2026");
+    }
+
+    #[test]
+    fn safe_table_file_stem_blocks_traversal_and_illegal_chars() {
+        let root = std::env::temp_dir().join(format!("pyro_bak_stem_{}", std::process::id()));
+        std::fs::create_dir_all(root.join("schema")).unwrap();
+
+        for evil in [
+            "../outside",
+            "../../etc/passwd",
+            "a/b",
+            r"a\b",
+            "foo:bar*baz",
+            "CON",
+            "..",
+        ] {
+            let stem = safe_table_file_stem(evil);
+            assert!(!stem.contains('/'), "{evil} -> {stem}");
+            assert!(!stem.contains('\\'), "{evil} -> {stem}");
+            assert!(!stem.contains(".."), "{evil} -> {stem}");
+            assert!(
+                resolve_contained_path(&root, &format!("schema/{stem}.sql")).is_ok(),
+                "{evil} -> {stem}"
+            );
+        }
+
+        // Distinct invalid names must not collide
+        assert_ne!(safe_table_file_stem("a/b"), safe_table_file_stem(r"a\b"));
+        std::fs::remove_dir_all(&root).ok();
+    }
 }

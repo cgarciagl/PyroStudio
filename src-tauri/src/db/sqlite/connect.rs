@@ -80,7 +80,8 @@ async fn open_pool_with(
     }
     let options = SqliteConnectOptions::new()
         .filename(file_path)
-        .create_if_missing(create)
+        .create_if_missing(create && !read_only)
+        .read_only(read_only)
         .foreign_keys(true)
         .busy_timeout(BUSY_TIMEOUT)
         .pragma("query_only", if read_only { "ON" } else { "OFF" });
