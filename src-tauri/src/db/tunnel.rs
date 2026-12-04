@@ -783,7 +783,10 @@ fn skip_result(data: &[u8], offset: usize) -> Option<(usize, bool)> {
         }
     }
     let delimiter = *data.get(at)?;
-    Some((at + 1, errno > 0 || delimiter == 0x00))
+    // Only the delimiter decides the end: with `continueOnError` an error packet is
+    // followed by `\x01` and more results (#37). In stop mode the tunnel always ends
+    // an error with `\x00`, so it is still the last one there.
+    Some((at + 1, delimiter == 0x00))
 }
 
 /// Successful tunnel response plus the metadata carried in HTTP headers.
@@ -2025,6 +2028,22 @@ mod tests {
         append_block(&mut body, b"Unknown thread id: 3704984");
         body.push(0x00);
         body
+    }
+
+    #[test]
+    fn streamed_scanner_keeps_counting_after_an_error_packet() {
+        // Review of #37: the scanner treated every error as the end of the batch.
+        let mut body = build_packet_header(PYRO_TUNNEL_MAGIC, PYRO_TUNNEL_VERSION, 0);
+        append_result_header(&mut body, 1146, 0, 0, 0, 0);
+        append_block(&mut body, b"missing");
+        body.push(0x01);
+        append_result_header(&mut body, 0, 3, 0, 0, 0);
+        append_block(&mut body, b"");
+        body.push(0x00);
+        let mut scanner = BatchScanner::default();
+        scanner.advance(&body, 5);
+        assert_eq!(scanner.completed(), 2);
+        assert_eq!(scanner.complete_len(), body.len());
     }
 
     #[test]

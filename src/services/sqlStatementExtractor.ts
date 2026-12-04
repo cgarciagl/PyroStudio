@@ -64,6 +64,9 @@ export function extractSqlStatements(
   let inRoutine = false;
   let blockDepth = 0;
   let skipNextWord = false;
+  // Whether the current statement has non-comment content yet: a DELIMITER directive
+  // is only recognised at its start (checked in O(1), not by rescanning the text).
+  let hasContent = false;
 
   const pushSegment = (endText: number, endIndex: number) => {
     const rawText = sql.slice(currentStart, endText).trim();
@@ -81,6 +84,7 @@ export function extractSqlStatements(
     inRoutine = false;
     blockDepth = 0;
     skipNextWord = false;
+    hasContent = false;
   };
 
   for (let i = 0; i < len; i++) {
@@ -146,8 +150,8 @@ export function extractSqlStatements(
 
     // 6. DELIMITER directive at the start of a statement (comments may precede it)
     if (
+      !hasContent &&
       (ch === "D" || ch === "d") &&
-      stripComments(sql.slice(currentStart, i)).length === 0 &&
       /^DELIMITER[ \t]+\S/i.test(sql.slice(i, i + 64))
     ) {
       let lineEnd = sql.indexOf("\n", i);
@@ -175,6 +179,7 @@ export function extractSqlStatements(
       i++;
       continue;
     }
+    if (!/\s/.test(ch)) hasContent = true;
     if (ch === "'") {
       inSingleQuote = true;
       continue;
@@ -355,6 +360,8 @@ export function isDdlQuery(sql: string): boolean {
   const cleaned = sql
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(--|#)[^\r\n]*/g, "")
+    // A statement sent wrapped in a DELIMITER block (#51) is still DDL.
+    .replace(/^\s*DELIMITER[ \t]+\S+[ \t]*$/gim, "")
     .trim();
   return /^(CREATE|ALTER|DROP|RENAME|TRUNCATE)\b/i.test(cleaned);
 }

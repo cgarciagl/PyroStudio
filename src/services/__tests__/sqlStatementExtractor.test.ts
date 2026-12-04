@@ -210,3 +210,23 @@ SELECT 3;`;
     expect(result.sql).toBe(`DELIMITER $$\n${trigger}\n$$\nDELIMITER ;`);
   });
 });
+
+describe("review fixes for #51", () => {
+  it("stays linear on large scripts", () => {
+    const row = "(1, data_col, deleted_at, DEFAULT)";
+    const sql = "INSERT INTO t VALUES " + Array(20000).fill(row).join(", ") + ";\nSELECT 1;";
+    const start = performance.now();
+    expect(extractSqlStatements(sql)).toHaveLength(2);
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
+
+  it("still finds DELIMITER after leading comments", () => {
+    const script = "-- header\n/* c */\nDELIMITER //\nCREATE PROCEDURE p() BEGIN SELECT 1; END //\nDELIMITER ;";
+    expect(extractSqlStatements(script).map((s) => s.text)).toEqual(["CREATE PROCEDURE p() BEGIN SELECT 1; END"]);
+  });
+
+  it("recognises a wrapped statement as DDL so the schema refreshes", () => {
+    expect(isDdlQuery("DELIMITER $$\nCREATE TRIGGER trg BEFORE INSERT ON t FOR EACH ROW BEGIN SET NEW.a = 1; END\n$$\nDELIMITER ;")).toBe(true);
+    expect(isDdlQuery("DELIMITER $$\nSELECT 1\n$$\nDELIMITER ;")).toBe(false);
+  });
+});

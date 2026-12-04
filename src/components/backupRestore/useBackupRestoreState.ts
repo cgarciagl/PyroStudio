@@ -256,16 +256,9 @@ export function useBackupRestoreState() {
     runningProfileId !== null ||
     enforcingRetentionId !== null;
 
-  useEffect(() => {
-    if (!isBackupRestoreModalOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isBusy) {
-        closeBackupRestoreModal();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isBackupRestoreModalOpen, isBusy, closeBackupRestoreModal]);
+  // Escape is handled by <Modal closeOnEscape={!isBusy}>, which only reacts when this
+  // modal is the top-most dialog. A window listener here also closed it when Escape
+  // was meant for the restore confirmation shown on top of it.
 
   return {
     isBackupRestoreModalOpen,

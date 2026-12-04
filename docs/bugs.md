@@ -218,14 +218,26 @@
 
 ## Estado final
 
-**Fecha:** 2026-12-03. Los 68 ítems están resueltos (`- [x]`). Medios y bajos (#32–#68) se corrigieron en tres commits (`797aed8` backend, `4987353` frontend y el de bajos), cada uno con pruebas de regresión.
+**Fecha:** 2026-12-03. Los 68 ítems están resueltos (`- [x]`). Medios y bajos (#32–#68) se corrigieron en tres commits (`797aed8` backend, `4987353` frontend y `eeb3326` bajos), cada uno con pruebas de regresión.
 
 Verificación final:
-- `pnpm test` (Vitest): 105 archivos / 579 pruebas OK
+- `pnpm test` (Vitest): 105 archivos / 582 pruebas OK
 - `pnpm exec tsc --noEmit`: 0 errores
 - `cargo fmt --check`: OK
-- `cargo test`: 467 pruebas OK (1 ignorada)
+- `cargo test`: 468 pruebas OK (1 ignorada)
 - Comprobaciones adicionales contra servidores reales: MariaDB 10.11 (pool de conexiones #11, orden de PK `BIT` #45, decodificación de `TIME` #63) y el túnel PHP de SQLite con `php -S` (`continueOnError`, #37).
+
+---
+
+### Segunda revisión (2026-12-03)
+
+Revisión de todas las correcciones; se encontraron y corrigieron cuatro problemas introducidos por ellas:
+- **#51 — rendimiento:** la detección de `DELIMITER` volvía a recorrer la sentencia desde su inicio en cada palabra que empieza por «d» (cuadrático: un INSERT de 720 KB tardaba ~18 s frente a 9 ms antes). Ahora se comprueba en O(1); test de rendimiento añadido.
+- **#51 — refresco de esquema:** `isDdlQuery` no reconocía una sentencia envuelta en `DELIMITER`, así que crear un trigger o rutina en modo sentencia no refrescaba la barra lateral.
+- **#37 — streaming:** `skip_result` daba por terminado el lote en el primer paquete de error, así que con `continueOnError` se perdían el progreso, las duraciones y, ante un timeout, resultados válidos posteriores. Ahora solo decide el delimitador `\x00`.
+- **#57 — Escape:** un listener propio de Escape en `window` cerraba el modal de Backup/Restore cuando el Escape iba dirigido al diálogo de confirmación de Restore. Se eliminó; `<Modal>` ya atiende Escape solo en el diálogo superior.
+
+Limitación conocida (#11): si se elimina la base de datos por defecto del perfil durante la sesión, las operaciones sin base de datos fallan al intentar restaurarla; las conexiones nuevas tampoco podrían abrirse con esa base, así que hay que reconectar.
 
 ---
 
