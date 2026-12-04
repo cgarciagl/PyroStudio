@@ -159,3 +159,54 @@ describe("sqlStatementExtractor", () => {
   });
 });
 
+
+describe("stored programs, DELIMITER and comment-only segments (#51)", () => {
+  const trigger = `CREATE TRIGGER trg BEFORE INSERT ON t FOR EACH ROW
+BEGIN
+  IF NEW.a < 0 THEN
+    SET NEW.a = 0;
+  END IF;
+  SET NEW.b = CASE WHEN NEW.a > 1 THEN 'x' ELSE 'y' END;
+END`;
+
+  it("keeps a BEGIN ... END body in one statement", () => {
+    const statements = extractSqlStatements(`SELECT 1;\n${trigger};\nSELECT 2;`);
+    expect(statements.map((s) => s.text)).toEqual(["SELECT 1", trigger, "SELECT 2"]);
+    expect(statements[1].needsDelimiter).toBe(true);
+    expect(statements[0].needsDelimiter).toBeUndefined();
+  });
+
+  it("does not treat a transaction BEGIN as a block", () => {
+    expect(extractSqlStatements("BEGIN; UPDATE t SET a = 1; COMMIT;").map((s) => s.text)).toEqual([
+      "BEGIN",
+      "UPDATE t SET a = 1",
+      "COMMIT",
+    ]);
+  });
+
+  it("honours DELIMITER directives", () => {
+    const script = `DELIMITER //
+CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; END //
+DELIMITER ;
+SELECT 3;`;
+    const statements = extractSqlStatements(script);
+    expect(statements.map((s) => s.text)).toEqual([
+      "CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; END",
+      "SELECT 3",
+    ]);
+  });
+
+  it("drops trailing comment-only segments", () => {
+    expect(extractSqlStatements("SELECT 1; -- done\n/* end */").map((s) => s.text)).toEqual(["SELECT 1"]);
+  });
+
+  it("sends the statement under the cursor wrapped in a DELIMITER block", () => {
+    const script = `SELECT 1;\n${trigger};`;
+    const result = resolveExecutionTarget({
+      fullText: script,
+      cursorOffset: script.indexOf("SET NEW.a"),
+      preferredMode: "statement",
+    });
+    expect(result.sql).toBe(`DELIMITER $$\n${trigger}\n$$\nDELIMITER ;`);
+  });
+});

@@ -285,9 +285,11 @@ export function useRecordActions({
   const handleApplyStagedChanges = async () => {
     if (stagedChangeCount === 0) return;
     setIsApplyingStaged(true);
-    const sqlStatements = generateSqlForTable(database, table, dialect);
 
     try {
+      // Inside the try (#48): a failure generating the SQL must not leave
+      // isApplyingStaged stuck on true and the Apply button disabled forever.
+      const sqlStatements = generateSqlForTable(database, table, dialect);
       await dbService.executeConfirmedTransaction(database, sqlStatements);
       clearTableChanges(database, table);
       setSaveStatus({

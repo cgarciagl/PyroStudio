@@ -192,9 +192,12 @@ const MODE_TYPES: Record<AdvancedImportMode, ImportModeType["type"]> = {
 /** Backend payload of a wizard mode (a lookup table instead of a switch per mode). */
 export function buildImportMode(mode: AdvancedImportMode, primaryKeyDb: string, primaryKeyExcel: string): ImportModeType {
   const type = MODE_TYPES[mode] ?? "Append";
-  return (KEYED_MODES.has(mode)
-    ? { type, config: { primary_key_db: primaryKeyDb, primary_key_excel: primaryKeyExcel } }
-    : { type }) as ImportModeType;
+  if (!KEYED_MODES.has(mode)) return { type } as ImportModeType;
+  // Without a primary key the keys come only from the mapping (`is_key`).
+  const config = primaryKeyDb.trim()
+    ? { primary_key_db: primaryKeyDb, primary_key_excel: primaryKeyExcel.trim() || undefined }
+    : {};
+  return { type, config } as ImportModeType;
 }
 
 export type { ColumnMapping };

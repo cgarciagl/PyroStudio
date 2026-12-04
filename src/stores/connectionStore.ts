@@ -6,7 +6,7 @@ import { useCapabilitiesStore } from "./capabilitiesStore";
 import { useStagedChangesStore } from "./stagedChangesStore";
 import { explainCache } from "../services/explainCache";
 import { bumpSchemaSession } from "./schemaSession";
-import type { ConnectionConfig, ConnectionStatus, ServerInfo } from "../types/database";
+import { connectionEngine, type ConnectionConfig, type ConnectionStatus, type ServerInfo } from "../types/database";
 
 interface ConnectionState {
   connectionStatus: ConnectionStatus;
@@ -43,7 +43,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     try {
       const status = await dbService.getConnectionStatus();
       if (status.is_connected) {
-        await useCapabilitiesStore.getState().loadCapabilities();
+        await useCapabilitiesStore.getState().loadCapabilities(connectionEngine(status.config));
         set({ connectionStatus: status });
       }
       return status;
@@ -67,7 +67,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       bumpSchemaSession();
       // Capabilities decide which panels exist (e.g. SQLite has no routines),
       // so they load before the session is shown. Failures are not fatal.
-      await useCapabilitiesStore.getState().loadCapabilities();
+      await useCapabilitiesStore.getState().loadCapabilities(connectionEngine(config));
       set({
         connectionStatus: {
           is_connected: true,
@@ -99,7 +99,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     set({ isSwitchingTransport: true });
     try {
       const serverInfo = await dbService.connect(next);
-      await useCapabilitiesStore.getState().loadCapabilities();
+      await useCapabilitiesStore.getState().loadCapabilities(connectionEngine(next));
       set({ connectionStatus: { is_connected: true, config: next, server_info: serverInfo } });
       return serverInfo;
     } finally {

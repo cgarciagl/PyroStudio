@@ -60,6 +60,17 @@ function readCachedConnections(): SavedConnection[] {
   }
 }
 
+/**
+ * Identity of the active storage: "local" or the open workspace. Module caches
+ * (snippets, masking hashes...) are scoped to it so data of one workspace is never
+ * written into another one (#52).
+ */
+export function workspaceIdentity(): string {
+  const status = useWorkspaceStore.getState().status;
+  if (!status || status.availability === "local") return "local";
+  return `ws:${status.workspaceId ?? status.path ?? ""}`;
+}
+
 export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
   const initialCachedStatus = readCachedStatus();
   const initialCachedConnections =

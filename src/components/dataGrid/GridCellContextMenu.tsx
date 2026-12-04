@@ -54,11 +54,17 @@ export interface GridCellContextMenuProps {
 }
 
 /** Floating context menu for grid cells (shared by table and query modes). */
+/** Text copied for one cell: JSON values are serialized instead of "[object Object]" (#49). */
+export function cellCopyText(value: unknown): string {
+  if (value === null || value === undefined) return "NULL";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
 export const GridCellContextMenu: React.FC<GridCellContextMenuProps> = ({
   cellContextMenu,
   setCellContextMenu,
   getSelectedCells,
-  dataResult,
   handleSetCellNull,
   isEditingAllowed,
   setIsFillModalOpen,
@@ -100,7 +106,8 @@ export const GridCellContextMenu: React.FC<GridCellContextMenuProps> = ({
           {isMulti
             ? t("cellMenu.multiHeader", { count })
             : t("cellMenu.singleHeader", {
-                col: dataResult?.columns[cellContextMenu.col] || t("cellMenu.cellFallback"),
+                // Visual column name: raw positions differ after reordering (#49).
+                col: effectiveColumnNames[cellContextMenu.col] || t("cellMenu.cellFallback"),
                 row: cellContextMenu.row + 1,
               })}
         </div>
@@ -241,7 +248,7 @@ export const GridCellContextMenu: React.FC<GridCellContextMenuProps> = ({
             } else {
               const rawColIdx = getRawColIndex(col);
               const cellVal = rawColIdx !== -1 ? displayRows[row]?.[rawColIdx] : null;
-              const textToCopy = cellVal === null || cellVal === undefined ? "NULL" : String(cellVal);
+              const textToCopy = cellCopyText(cellVal);
               navigator.clipboard.writeText(textToCopy);
               setSaveStatus({ success: true, message: t("cellMenu.copiedSingle") });
               setTimeout(() => setSaveStatus(null), 2500);

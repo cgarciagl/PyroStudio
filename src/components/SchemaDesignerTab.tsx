@@ -266,7 +266,14 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
   // Canvas viewport, zoom and custom node positions
   const [view, setView] = useState({ x: FIT_MARGIN, y: FIT_MARGIN, zoom: 1 });
   const [nodePositions, setNodePositions] = useState<Record<string, { x: number; y: number }>>({});
-  const viewportRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  // The viewport mounts only after the schema loads (a spinner is shown first), so
+  // the wheel listener must follow the element itself, not run once on mount (#59).
+  const [viewportNode, setViewportNode] = useState<HTMLDivElement | null>(null);
+  const attachViewport = useCallback((el: HTMLDivElement | null) => {
+    viewportRef.current = el;
+    setViewportNode(el);
+  }, []);
   const panDragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
 
   // Connection dragging (Foreign Key creation by dragging ports)
@@ -386,7 +393,7 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
 
   // Native wheel zoom centered on cursor
   useEffect(() => {
-    const viewport = viewportRef.current;
+    const viewport = viewportNode;
     if (!viewport) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -401,7 +408,7 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
     };
     viewport.addEventListener("wheel", onWheel, { passive: false });
     return () => viewport.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [viewportNode]);
 
   const zoomBy = (factor: number) => {
     const viewport = viewportRef.current;
@@ -896,7 +903,7 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
       {/* Main workspace container with Canvas & RightDock */}
       <div className="flex-1 relative overflow-hidden flex">
         <div
-          ref={viewportRef}
+          ref={attachViewport}
           className="flex-1 h-full relative overflow-hidden cursor-grab active:cursor-grabbing"
           style={{
             paddingRight: isWide && isDockOpen ? dockWidth : 0,

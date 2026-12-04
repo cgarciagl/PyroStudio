@@ -25,6 +25,8 @@ export function nextSortDirection(
 interface HeaderActionsParams {
   autoSizeColumn: (colName: string) => void;
   dataResult: TableDataResult | null;
+  /** Rows actually rendered (after client search/filter), for selection bounds. */
+  getDisplayRowCount: () => number;
   effectiveColumnNames: string[];
   externalData: TableDataResult | QueryExecutionResult | null | undefined;
   infiniteScroll: boolean;
@@ -57,6 +59,7 @@ interface HeaderActionsParams {
 export function useHeaderActions({
   autoSizeColumn,
   dataResult,
+  getDisplayRowCount,
   effectiveColumnNames,
   externalData,
   infiniteScroll,
@@ -84,7 +87,9 @@ export function useHeaderActions({
   const handleSelectColumn = useCallback(
     (colIndex: number) => {
       if (colIndex < 0 || colIndex >= effectiveColumnNames.length) return;
-      const rowCount = dataResult?.rows?.length ?? 0;
+      // Rendered rows, not loaded ones (#50): with a client search/filter active the
+      // selection must not extend past the visible rows.
+      const rowCount = getDisplayRowCount();
       if (rowCount === 0) return;
 
       setGridSelection({
@@ -106,7 +111,7 @@ export function useHeaderActions({
       setHeaderMenu(null);
       setCellContextMenu(null);
     },
-    [effectiveColumnNames.length, dataResult?.rows?.length],
+    [effectiveColumnNames.length, getDisplayRowCount],
   );
 
   const handleHeaderClicked = useCallback(

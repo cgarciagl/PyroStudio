@@ -171,23 +171,15 @@ export function useImportWizard({ isOpen, database, initialTable, initialDbColum
     fetchCols();
   }, [isOpen, database, selectedExistingTable, initialTable, initialDbColumns]);
 
-  // Set default PK candidate when targetColumns change
+  // The table's real primary key, if any (#58). Tables without one are matched only by
+  // the key columns the user marks in the mapping step: forcing column 0 as a hidden
+  // extra key changed which rows Update/AppendUpdate/Delete touched.
   useEffect(() => {
-    if (targetType === "existing") {
-      const pk = targetColumns.find((c) => c.column_key === "PRI");
-      if (pk) {
-        setPrimaryKeyDb(pk.name);
-      } else if (targetColumns.length > 0) {
-        setPrimaryKeyDb(targetColumns[0].name);
-      }
-    } else {
-      const pk = newTableColumns.find((c) => c.is_primary_key);
-      if (pk) {
-        setPrimaryKeyDb(pk.name);
-      } else if (newTableColumns.length > 0) {
-        setPrimaryKeyDb(newTableColumns[0].name);
-      }
-    }
+    const pk =
+      targetType === "existing"
+        ? targetColumns.find((c) => c.column_key === "PRI")?.name
+        : newTableColumns.find((c) => c.is_primary_key)?.name;
+    setPrimaryKeyDb(pk ?? "");
   }, [targetType, targetColumns, newTableColumns]);
 
 
@@ -231,9 +223,6 @@ export function useImportWizard({ isOpen, database, initialTable, initialDbColum
       const initialMappings = buildAutoMappings(data.headers, activeTargetCols);
       setMappings(initialMappings);
 
-      if (data.headers.length > 0) {
-        setPrimaryKeyExcel(data.headers[0]);
-      }
     } catch (err: unknown) {
       const msg =
         errorText(err, "Error al previsualizar Excel");
@@ -296,7 +285,12 @@ export function useImportWizard({ isOpen, database, initialTable, initialDbColum
       return;
     }
 
-    const modePayload = buildImportMode(importMode, primaryKeyDb, primaryKeyExcel);
+    // Excel column actually mapped to the primary key (not the sheet's first column).
+    const pkExcel = primaryKeyDb
+      ? mappings.find((m) => !m.ignored && m.db_column.toLowerCase() === primaryKeyDb.toLowerCase())
+          ?.excel_column ?? primaryKeyExcel
+      : "";
+    const modePayload = buildImportMode(importMode, primaryKeyDb, pkExcel);
 
     const newTableConfigPayload: NewTableConfig | undefined =
       targetType === "new"

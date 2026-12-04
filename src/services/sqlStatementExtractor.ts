@@ -9,6 +9,12 @@ export interface SqlStatementSegment {
   start: number;
   end: number;
   index: number;
+  /**
+   * The statement contains top-level `;` (a `BEGIN ... END` body or a statement
+   * written under a custom `DELIMITER`), so it must be sent wrapped in a DELIMITER
+   * block for the backend splitter to keep it whole.
+   */
+  needsDelimiter?: boolean;
 }
 
 export type ExecutionTargetMode = "auto" | "selection" | "statement" | "all";
@@ -22,8 +28,21 @@ export interface ExecutionTargetResult {
   preview: string;
 }
 
+const ROUTINE_HEAD = /^\s*CREATE\b[\s\S]*?\b(PROCEDURE|FUNCTION|TRIGGER|EVENT)\b/i;
+const isWordChar = (ch: string) => /[A-Za-z0-9_$]/.test(ch);
+
+/** Removes comments so a segment made only of comments can be discarded. */
+function stripComments(text: string): string {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(--|#)[^\r\n]*/g, " ")
+    .trim();
+}
+
 /**
- * Splits SQL script into discrete statements, respecting quotes and comments.
+ * Splits SQL script into discrete statements, respecting quotes and comments,
+ * `DELIMITER` directives and `BEGIN ... END` bodies of stored programs (#51).
+ * Segments that only contain comments are not statements.
  */
 export function extractSqlStatements(
   sql: string,
@@ -40,6 +59,29 @@ export function extractSqlStatements(
   let inLineComment = false;
   let inBlockComment = false;
   let currentStart = 0;
+  let delimiter = ";";
+  // Stored program body: `;` inside BEGIN ... END does not end the statement.
+  let inRoutine = false;
+  let blockDepth = 0;
+  let skipNextWord = false;
+
+  const pushSegment = (endText: number, endIndex: number) => {
+    const rawText = sql.slice(currentStart, endText).trim();
+    if (stripComments(rawText).length > 0) {
+      const needsDelimiter = delimiter !== ";" || inRoutine;
+      statements.push({
+        text: rawText,
+        start: currentStart,
+        end: endIndex,
+        index: statements.length,
+        ...(needsDelimiter && rawText.includes(";") ? { needsDelimiter: true } : {}),
+      });
+    }
+    currentStart = endIndex;
+    inRoutine = false;
+    blockDepth = 0;
+    skipNextWord = false;
+  };
 
   for (let i = 0; i < len; i++) {
     const ch = sql[i];
@@ -102,7 +144,23 @@ export function extractSqlStatements(
       continue;
     }
 
-    // 6. Check transitions into comments or quotes
+    // 6. DELIMITER directive at the start of a statement (comments may precede it)
+    if (
+      (ch === "D" || ch === "d") &&
+      stripComments(sql.slice(currentStart, i)).length === 0 &&
+      /^DELIMITER[ \t]+\S/i.test(sql.slice(i, i + 64))
+    ) {
+      let lineEnd = sql.indexOf("\n", i);
+      if (lineEnd === -1) lineEnd = len;
+      const directive = sql.slice(i, lineEnd).trim();
+      const next = directive.split(/\s+/)[1];
+      if (next) delimiter = next;
+      currentStart = lineEnd;
+      i = lineEnd - 1;
+      continue;
+    }
+
+    // 7. Check transitions into comments or quotes
     if (ch === "-" && nextCh === "-") {
       inLineComment = true;
       i++;
@@ -130,36 +188,61 @@ export function extractSqlStatements(
       continue;
     }
 
-    // 7. Statement boundary: semicolon
-    if (ch === ";") {
-      const rawText = sql.slice(currentStart, i).trim();
-      if (rawText.length > 0) {
-        statements.push({
-          text: rawText,
-          start: currentStart,
-          end: i + 1,
-          index: statements.length,
-        });
+    // 8. Keywords that open/close stored program blocks (only with ";" as delimiter;
+    //    a custom delimiter already keeps the body together).
+    if (delimiter === ";" && isWordChar(ch) && (i === 0 || !isWordChar(sql[i - 1]))) {
+      let j = i;
+      while (j < len && isWordChar(sql[j])) j++;
+      const word = sql.slice(i, j).toUpperCase();
+      if (skipNextWord) {
+        skipNextWord = false;
+      } else if (word === "BEGIN" && !inRoutine) {
+        if (ROUTINE_HEAD.test(stripComments(sql.slice(currentStart, i)))) {
+          inRoutine = true;
+          blockDepth = 1;
+        }
+      } else if (inRoutine && (word === "BEGIN" || word === "CASE")) {
+        blockDepth++;
+      } else if (inRoutine && word === "END") {
+        const following = /^\s*([A-Za-z_]+)/.exec(sql.slice(j))?.[1]?.toUpperCase();
+        if (following === "IF" || following === "WHILE" || following === "LOOP" || following === "REPEAT") {
+          skipNextWord = true; // END IF / END WHILE ... close blocks that are not counted
+        } else {
+          blockDepth = Math.max(0, blockDepth - 1);
+          if (following === "CASE") skipNextWord = true;
+        }
       }
-      currentStart = i + 1;
+      i = j - 1;
+      continue;
+    }
+
+    // 9. Statement boundary: the active delimiter outside a stored program body
+    if (delimiter === ";") {
+      if (ch === ";" && !(inRoutine && blockDepth > 0)) {
+        pushSegment(i, i + 1);
+      }
+    } else if (sql.startsWith(delimiter, i)) {
+      pushSegment(i, i + delimiter.length);
+      i += delimiter.length - 1;
     }
   }
 
-  // Final trailing statement without semicolon
+  // Final trailing statement without delimiter
   if (currentStart < len) {
-    const rawText = sql.slice(currentStart, len).trim();
-    if (rawText.length > 0) {
-      statements.push({
-        text: rawText,
-        start: currentStart,
-        end: len,
-        index: statements.length,
-      });
-    }
+    pushSegment(len, len);
   }
 
   return statements;
 }
+
+/** Wraps a statement with inner `;` in a DELIMITER block the backend splitter keeps whole. */
+export function wrapWithDelimiter(statement: string): string {
+  const delimiter = ["$$", "//", ";;", "$$$"].find((d) => !statement.includes(d)) ?? "$$__PYRO__$$";
+  return `DELIMITER ${delimiter}\n${statement}\n${delimiter}\nDELIMITER ;`;
+}
+
+const executableText = (segment: SqlStatementSegment) =>
+  segment.needsDelimiter ? wrapWithDelimiter(segment.text) : segment.text;
 
 /**
  * Determines which SQL should be executed based on user selection, cursor position,
@@ -220,7 +303,7 @@ export function resolveExecutionTarget({
 
   if (statements.length === 1) {
     return {
-      sql: statements[0].text,
+      sql: executableText(statements[0]),
       mode: "statement",
       statementIndex: 0,
       totalStatements: 1,
@@ -248,7 +331,7 @@ export function resolveExecutionTarget({
   }
 
   return {
-    sql: matchedStatement.text,
+    sql: executableText(matchedStatement),
     mode: "statement",
     statementIndex: matchedStatement.index,
     totalStatements: statements.length,

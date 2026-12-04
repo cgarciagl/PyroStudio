@@ -505,6 +505,18 @@ mod tests {
     }
 
     #[test]
+    fn frontend_delimiter_wrapper_keeps_the_trigger_whole() {
+        // #51: the editor wraps a BEGIN ... END statement like this before sending it.
+        let body = "CREATE TRIGGER trg BEFORE INSERT ON t FOR EACH ROW\nBEGIN\n  SET NEW.a = 0;\n  SET NEW.b = 1;\nEND";
+        let wrapped = format!("DELIMITER $$\n{body}\n$$\nDELIMITER ;");
+        assert_eq!(split_sql_statements(&wrapped), vec![body.to_string()]);
+        assert_eq!(
+            split_sql_statements_for_engine(&wrapped, DbEngine::Sqlite),
+            vec![body.to_string()]
+        );
+    }
+
+    #[test]
     fn test_split_statements_with_custom_delimiters() {
         let sql = r#"
 CREATE TABLE t1 (id INT);

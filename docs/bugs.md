@@ -316,87 +316,104 @@ Verificación tras las correcciones:
   - **Impacto / Reproducción:** Tablas con PK `BIT` > 2,000 filas pueden omitir filas o entrar en bucle al exportar/respaldar.
 
 ### Frontend
-- [ ] **#46 — `executeQueryInternal` cancela el timer de timeout de una consulta más reciente**
+- [x] **#46 — `executeQueryInternal` cancela el timer de timeout de una consulta más reciente**  
+  - **Resuelto:** El `finally` de `executeQueryInternal` solo limpia el timer de timeout si la ejecución sigue siendo la actual (`executionEpochRef`).
   - **Ubicación:** `src/components/QueryEditorTab.tsx:570-580` (`executeQueryInternal`)
   - **Causa raíz:** `finally` limpia `timeoutTimerRef.current` fuera de la guarda `executionEpochRef.current === currentEpoch`.
   - **Impacto / Reproducción:** Al lanzar una consulta #2 mientras #1 sigue en curso, cuando #1 termina desactiva el timeout de #2.
 
-- [ ] **#47 — Ordenamiento de `VisualFilterBuilder` se pierde al paginar/hacer scroll infinito y se ignora en Modo Consulta**
+- [x] **#47 — Ordenamiento de `VisualFilterBuilder` se pierde al paginar/hacer scroll infinito y se ignora en Modo Consulta**  
+  - **Resuelto:** En Modo Tabla el ORDER BY del constructor pasa a ser el orden del grid (`sortColumn`), así páginas y scroll infinito lo conservan; en Modo Consulta se aplica en memoria con `sortRowsByRules`. Restablecer el filtro quita solo el orden que vino del constructor.
   - **Ubicación:** `src/components/DataGridCanvas.tsx:379,577,696-712`
   - **Causa raíz:** `onApply` pasa `sortSql` solo a la carga inicial sin sincronizar `sortColumn`/`sortDirection`, y en Modo Consulta ignora `sortSql`/`sortRules`.
   - **Impacto / Reproducción:** La página 2 o el siguiente bloque de scroll infinito revierten el orden visual en Modo Tabla; en Modo Consulta no ordena nada.
 
-- [ ] **#48 — `handleApplyStagedChanges` llama `generateSqlForTable` fuera de `try/catch` y `GridModals` lo llama en cada render**
+- [x] **#48 — `handleApplyStagedChanges` llama `generateSqlForTable` fuera de `try/catch` y `GridModals` lo llama en cada render**  
+  - **Resuelto:** `generateSqlForTable` se ejecuta dentro del `try` de `handleApplyStagedChanges`, y `GridModals` solo genera el SQL con el modal abierto (`safeGenerateSql` muestra el error como comentario).
   - **Ubicación:** `src/components/dataGrid/useRecordActions.ts:285-310`, `src/components/dataGrid/GridModals.tsx:70-78`
   - **Causa raíz:** Un error en `generateSqlForTable` antes del `try` deja `isApplyingStaged` en `true` para siempre; en `GridModals` se ejecuta en cada render aunque el modal de vista previa esté cerrado.
   - **Impacto / Reproducción:** Puede bloquear el botón Aplicar o provocar un crash de renderizado en todo el grid.
 
-- [ ] **#49 — `GridCellContextMenu` muestra el nombre de columna equivocado tras reordenar y copia `"[object Object]"` en JSON**
+- [x] **#49 — `GridCellContextMenu` muestra el nombre de columna equivocado tras reordenar y copia `"[object Object]"` en JSON**  
+  - **Resuelto:** El encabezado usa `effectiveColumnNames[col]` y la copia serializa objetos con `JSON.stringify` (`cellCopyText`).
   - **Ubicación:** `src/components/dataGrid/GridCellContextMenu.tsx:103,242-245`
   - **Causa raíz:** Lee `dataResult?.columns[col]` en vez de `effectiveColumnNames[col]` y usa `String(cellVal)` para celdas objeto.
   - **Impacto / Reproducción:** Menú contextual con nombre de columna incorrecto tras arrastrar columnas y copia corrupta en columnas JSON.
 
-- [ ] **#50 — `handleSelectColumn` crea selecciones fuera de rango cuando hay filtro/búsqueda cliente activa**
+- [x] **#50 — `handleSelectColumn` crea selecciones fuera de rango cuando hay filtro/búsqueda cliente activa**  
+  - **Resuelto:** `handleSelectColumn` usa el número de filas mostradas (`getDisplayRowCount`) en lugar de las cargadas.
   - **Ubicación:** `src/components/dataGrid/useHeaderActions.ts:84-109`
   - **Causa raíz:** Usa `dataResult?.rows?.length` en lugar de `displayRows.length` para la altura de la selección.
   - **Impacto / Reproducción:** «Seleccionar columna» con filtro cliente activo crea un rango mayor a las filas renderizadas.
 
-- [ ] **#51 — Extractor SQL frontend rompe bloques `BEGIN ... END` / `DELIMITER` y emite sentencias de solo comentarios**
+- [x] **#51 — Extractor SQL frontend rompe bloques `BEGIN ... END` / `DELIMITER` y emite sentencias de solo comentarios**  
+  - **Resuelto:** El extractor reconoce `DELIMITER`, mantiene juntos los cuerpos `BEGIN … END` de procedimientos/funciones/triggers/eventos, descarta segmentos de solo comentarios y, en modo sentencia, envía esas sentencias envueltas en un `DELIMITER` temporal (verificado contra el splitter de Rust).
   - **Ubicación:** `src/services/sqlStatementExtractor.ts:28-162` (`extractSqlStatements`)
   - **Causa raíz:** Divide incondicionalmente por `;` sin respetar `DELIMITER` ni `BEGIN ... END`, y solo valida `rawText.length > 0` sin descartar bloques de solo comentarios.
   - **Impacto / Reproducción:** Ejecutar un trigger/procedimiento en el cursor lo trunca en el primer `;` interno; un comentario final se envía como consulta ejecutable.
 
-- [ ] **#52 — Cachés de módulo obsoletos al cambiar de workspace (`snippetsStorage`, `maskingProfiles`)**
+- [x] **#52 — Cachés de módulo obsoletos al cambiar de workspace (`snippetsStorage`, `maskingProfiles`)**  
+  - **Resuelto:** Las cachés de snippets y los hashes de perfiles de enmascaramiento quedan asociados a la identidad del workspace (`workspaceIdentity`) y se descartan al cambiar.
   - **Ubicación:** `src/services/snippetsStorage.ts:65,98-140`, `src/services/maskingProfiles.ts:20,68-85`, `src/stores/workspaceStore.ts:102-165`
   - **Causa raíz:** Cachés y mapas `hashes` a nivel de módulo nunca se invalidan al cambiar de workspace o pasar a modo local.
   - **Impacto / Reproducción:** Provoca falsos conflictos `WS_CONFLICT` o sobrescribe datos del nuevo workspace con los del anterior.
 
-- [ ] **#53 — Duplicar una conexión de túnel HTTP en modo local comparte los mismos IDs de credenciales en el Vault**
+- [x] **#53 — Duplicar una conexión de túnel HTTP en modo local comparte los mismos IDs de credenciales en el Vault**  
+  - **Resuelto:** `duplicateConnection` comparte con la versión async `duplicateProfile`, que genera IDs de Vault propios para el túnel y el token.
   - **Ubicación:** `src/services/connectionStorage.ts:240-256` (`duplicateConnection`)
   - **Causa raíz:** A diferencia de `duplicateConnectionAsync`, `duplicateConnection` copia `...source` sin regenerar `tunnel_credential_id` ni `token_credential_id`.
   - **Impacto / Reproducción:** Cambiar la contraseña o token del duplicado sobrescribe los secretos del perfil original en el Vault.
 
-- [ ] **#54 — Capacidades del servidor anterior se conservan si falla `getServerCapabilities` al cambiar de conexión**
+- [x] **#54 — Capacidades del servidor anterior se conservan si falla `getServerCapabilities` al cambiar de conexión**  
+  - **Resuelto:** `loadCapabilities(engine)` descarta las capacidades previas al conectar y, si la carga falla en SQLite, `supportsFeature` aplica las funciones de SQLite en lugar de habilitarlo todo.
   - **Ubicación:** `src/stores/capabilitiesStore.ts:30-41` (`loadCapabilities`), `src/stores/connectionStore.ts:58-83` (`connect`)
   - **Causa raíz:** `connect` no limpia las capacidades previas antes de cargar las nuevas y `loadCapabilities` conserva el estado anterior si la llamada falla.
   - **Impacto / Reproducción:** Al pasar de MariaDB a SQLite (o servidor restringido) con fallo de consulta de capacidades, siguen habilitadas funciones exclusivas de MariaDB.
 
-- [ ] **#55 — `MYSQL_DDL.createTable` emite `undefined` literal y hardcodea `CHARSET=utf8mb4`**
+- [x] **#55 — `MYSQL_DDL.createTable` emite `undefined` literal y hardcodea `CHARSET=utf8mb4`**  
+  - **Resuelto:** `tableOptions` omite `ENGINE`/`COLLATE` ausentes, deriva el charset de la colación y rechaza valores que no sean identificadores.
   - **Ubicación:** `src/services/ddl/mysqlDdl.ts:94` (`createTable`)
   - **Causa raíz:** Interpola `spec.engine` y `spec.collation` opcionales sin valores por defecto y fuerza `utf8mb4` aunque la colación sea de otro charset.
   - **Impacto / Reproducción:** Genera SQL inválido (`ENGINE=undefined` / Error 1253).
 
-- [ ] **#56 — `sqliteDefault` deja pasar comillas sin escapar y literales `Infinity`/`0x10` como SQL crudo**
+- [x] **#56 — `sqliteDefault` deja pasar comillas sin escapar y literales `Infinity`/`0x10` como SQL crudo**  
+  - **Resuelto:** `sqliteDefault` (TS) y `default_expression` (Rust) aceptan solo literales numéricos de SQLite y cadenas con comillas internas dobladas; el resto se entrecomilla.
   - **Ubicación:** `src/services/ddl/sqliteDdl.ts:23-32` (`sqliteDefault`)
   - **Causa raíz:** Valida solo inicio/fin con `'` sin verificar comillas internas dobladas y acepta cualquier `!Number.isNaN(Number(raw))`.
   - **Impacto / Reproducción:** Valores por defecto como `'it's'` o `Infinity` producen DDL inválido en SQLite.
 
-- [ ] **#57 — Modal Backup/Restore se puede cerrar en medio de una operación y ejecuta Restore destructivo sin confirmación**
+- [x] **#57 — Modal Backup/Restore se puede cerrar en medio de una operación y ejecuta Restore destructivo sin confirmación**  
+  - **Resuelto:** El modal no se cierra (X, Escape ni clic fuera) mientras `isBusy`, y restaurar sobre una base existente pide confirmación (textos es/en).
   - **Ubicación:** `src/components/BackupRestoreModal.tsx:37-45`, `src/components/backupRestore/useBackupRestoreState.ts:250-259`, `src/components/backupRestore/BackupRestoreFooter.tsx:178`
   - **Causa raíz:** `<Modal>` permite Escape, clic fuera y botón `X` sin comprobar `isBusy`; el botón Restore invoca `handleStartRestore` sin confirmación.
   - **Impacto / Reproducción:** Cerrar desmonta listeners mientras el backend sigue ejecutando, y un clic en Restore sobrescribe la BD sin pedir confirmación.
 
-- [ ] **#58 — Importación Excel fuerza silenciosamente la columna 0 como clave en tablas sin PK y permite cerrar durante la ejecución**
+- [x] **#58 — Importación Excel fuerza silenciosamente la columna 0 como clave en tablas sin PK y permite cerrar durante la ejecución**  
+  - **Resuelto:** Sin PK real no se envía ninguna clave oculta: las claves vienen solo de la asignación (`is_key`); la columna Excel de la PK es la asignada a ella. La X se desactiva durante la ejecución.
   - **Ubicación:** `src/components/excelImport/useImportWizard.ts:175-191,234-236,299`, `src/components/ExcelImportModal.tsx:78-86,135`
   - **Causa raíz:** `primaryKeyDb` y `primaryKeyExcel` se inicializan a la columna 0 sin exponerse en `StepMode`, y se mezclan en `key_columns` en el backend; el botón `X` sigue activo durante `isExecuting`.
   - **Impacto / Reproducción:** En tablas sin PK en modos `Update`/`AppendUpdate`/`Delete`, siempre incluye la columna 0 aunque el usuario elija otra clave; cerrar durante la ejecución reinicia el wizard mientras el backend sigue mutando la BD.
 
-- [ ] **#59 — Zoom con rueda del ratón en `SchemaDesignerTab` nunca se adjunta tras cargar el esquema**
+- [x] **#59 — Zoom con rueda del ratón en `SchemaDesignerTab` nunca se adjunta tras cargar el esquema**  
+  - **Resuelto:** El listener de la rueda se adjunta mediante un callback ref cuando el viewport existe (tras el spinner).
   - **Ubicación:** `src/components/SchemaDesignerTab.tsx:388-404,824-830`
   - **Causa raíz:** El `useEffect` del evento `wheel` tiene dependencias `[]` mientras `viewportRef` está desmontado por el `<Spinner />` inicial.
   - **Impacto / Reproducción:** La rueda del ratón no hace zoom en el diseñador de esquemas.
 
-- [ ] **#60 — `ErDiagramTab.openTable` usa un ID de pestaña no estándar (`tab_table_...`), generando pestañas duplicadas y huérfanas**
+- [x] **#60 — `ErDiagramTab.openTable` usa un ID de pestaña no estándar (`tab_table_...`), generando pestañas duplicadas y huérfanas**  
+  - **Resuelto:** `ErDiagramTab.openTable` usa el ID estándar `table-<db>-<tabla>`.
   - **Ubicación:** `src/components/ErDiagramTab.tsx:172-180`, vs `src/App.tsx:579,631,1234`
   - **Causa raíz:** Usa `tab_table_${database}_${table}` en lugar de `table-${dbName}-${tableName}`.
   - **Impacto / Reproducción:** Abrir una tabla desde el diagrama ER duplica la pestaña si ya estaba abierta y no se cierra al eliminar o renombrar la tabla.
 
-- [ ] **#61 — Promesas rechazadas sin capturar al eliminar secuencias/eventos o alternar eventos en `Sidebar`**
+- [x] **#61 — Promesas rechazadas sin capturar al eliminar secuencias/eventos o alternar eventos en `Sidebar`**  
+  - **Resuelto:** Alternar, eliminar secuencias y eliminar eventos capturan errores, los reportan (textos es/en) y cierran el menú/diálogo.
   - **Ubicación:** `src/components/Sidebar.tsx:1370-1375,1451-1456,1468-1473`, `src/stores/schemaStore.ts:181-197`
   - **Causa raíz:** Llama a `toggleEvent`, `dropSequence` y `dropEvent` sin `try/catch`.
   - **Impacto / Reproducción:** Errores de permisos dejan promesas rechazadas sin aviso al usuario y el menú contextual de evento abierto.
 
-- [ ] **#62 — Race condition con `abortedRef` compartido en `useDatabaseAgent`**
+- [x] **#62 — Race condition con `abortedRef` compartido en `useDatabaseAgent`**  
+  - **Resuelto:** `useDatabaseAgent` usa un identificador por ejecución (`runIdRef`); una petición detenida o reemplazada no escribe en el chat ni toca los timers ni `isRunning` de la siguiente. Test que falla con el código anterior.
   - **Ubicación:** `src/components/agent/useDatabaseAgent.ts:61,123,131-185,203-210` (`send`, `stop`)
   - **Causa raíz:** Un único booleano `abortedRef` se reinicia a `false` al lanzar un nuevo prompt mientras la petición anterior sigue en vuelo.
   - **Impacto / Reproducción:** Detener un prompt A y enviar B inmediatamente hace que A contamine el chat, cancele los timers de B y marque `isRunning(false)` prematuramente.

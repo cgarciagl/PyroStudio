@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
+import { reportError } from "../utils/errors";
 import { useTranslation } from "react-i18next";
 import {
   Database,
@@ -1370,8 +1371,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 onClick={async () => {
                   const shouldEnable = contextMenu.eventStatus !== "ENABLED";
-                  await toggleEvent(contextMenu.dbName, contextMenu.eventName!, shouldEnable);
+                  // Close first and report failures (#61): a rejected promise left the
+                  // menu open with no feedback (e.g. missing EVENT privilege).
                   setContextMenu(null);
+                  try {
+                    await toggleEvent(contextMenu.dbName, contextMenu.eventName!, shouldEnable);
+                  } catch (err) {
+                    reportError(t("sidebar.toggleEventError", { event: contextMenu.eventName }), err);
+                  }
                 }}
                 className="w-full flex items-center space-x-2 px-3 py-1.5 hover:bg-hover hover:text-fg transition-colors text-left"
               >
@@ -1449,10 +1456,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
         confirmText={t("sidebar.confirmDropSeqButton")}
         variant="danger"
         onConfirm={async () => {
-          if (sequenceToDrop) {
-            await dropSequence(sequenceToDrop.dbName, sequenceToDrop.sequenceName);
-          }
+          const target = sequenceToDrop;
           setSequenceToDrop(null);
+          if (target) {
+            try {
+              await dropSequence(target.dbName, target.sequenceName);
+            } catch (err) {
+              reportError(t("sidebar.dropSeqError", { seq: target.sequenceName }), err);
+            }
+          }
         }}
         onClose={() => setSequenceToDrop(null)}
       />
@@ -1466,10 +1478,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
         confirmText={t("sidebar.confirmDropEventButton")}
         variant="danger"
         onConfirm={async () => {
-          if (eventToDrop) {
-            await dropEvent(eventToDrop.dbName, eventToDrop.eventName);
-          }
+          const target = eventToDrop;
           setEventToDrop(null);
+          if (target) {
+            try {
+              await dropEvent(target.dbName, target.eventName);
+            } catch (err) {
+              reportError(t("sidebar.dropEventError", { event: target.eventName }), err);
+            }
+          }
         }}
         onClose={() => setEventToDrop(null)}
       />

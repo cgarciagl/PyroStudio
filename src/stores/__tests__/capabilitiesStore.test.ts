@@ -169,3 +169,26 @@ describe("capabilitiesStore", () => {
     });
   });
 });
+
+describe("capabilities on a new connection (#54)", () => {
+  it("drops the previous server's capabilities and uses SQLite rules if loading fails", async () => {
+    const { dbService } = await import("../../services/tauriDb");
+    const original = dbService.getServerCapabilities;
+    useCapabilitiesStore.setState({
+      capabilities: { engine: "mysql", features: ["routines", "events"] } as any,
+      engine: "mysql",
+    });
+    (dbService as any).getServerCapabilities = async () => {
+      throw new Error("permission denied");
+    };
+    try {
+      await useCapabilitiesStore.getState().loadCapabilities("sqlite");
+      const state = useCapabilitiesStore.getState();
+      expect(state.capabilities).toBeNull();
+      expect(state.supportsFeature("routines")).toBe(false);
+      expect(state.supportsFeature("fileBackup")).toBe(true);
+    } finally {
+      (dbService as any).getServerCapabilities = original;
+    }
+  });
+});

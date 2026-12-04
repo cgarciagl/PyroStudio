@@ -47,6 +47,14 @@ describe("import inference", () => {
     });
   });
 
+  it("sends no hidden key for tables without a primary key (#58)", () => {
+    expect(buildImportMode("update", "", "")).toEqual({ type: "Update", config: {} });
+    expect(buildImportMode("delete", "id", "")).toEqual({
+      type: "Delete",
+      config: { primary_key_db: "id", primary_key_excel: undefined },
+    });
+  });
+
   it("suggests a table name from the sheet or the file", () => {
     expect(defaultTableName("C:\\datos\\Ventas 2024.xlsx")).toBe("ventas_2024");
     expect(defaultTableName("/x/a.csv", "Hoja 1")).toBe("hoja_1");

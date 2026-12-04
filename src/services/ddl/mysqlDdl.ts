@@ -91,7 +91,33 @@ function createTable(spec: CreateTableSpec): string {
     lines.push(`  UNIQUE KEY (${quote(column.name.trim())})`);
   }
   const tableComment = spec.comment?.trim() ? ` COMMENT=${quotedText(spec.comment)}` : "";
-  return `CREATE TABLE ${quote(spec.database)}.${quote(spec.table)} (\n${lines.join(",\n")}\n) ENGINE=${spec.engine} DEFAULT CHARSET=utf8mb4 COLLATE=${spec.collation}${tableComment};`;
+  return `CREATE TABLE ${quote(spec.database)}.${quote(spec.table)} (\n${lines.join(",\n")}\n)${tableOptions(spec.engine, spec.collation)}${tableComment};`;
+}
+
+/** Engine/charset names are plain identifiers: anything else would be injected SQL. */
+const OPTION_TOKEN = /^[A-Za-z0-9_]+$/;
+
+/**
+ * ENGINE / CHARSET / COLLATE clauses (#55): optional values are omitted instead of
+ * emitting `ENGINE=undefined`, and the charset is the collation's own (`latin1_swedish_ci`
+ * → `latin1`) instead of always `utf8mb4`, which MySQL rejects (error 1253).
+ */
+export function tableOptions(engine?: string, collation?: string): string {
+  const parts: string[] = [];
+  const cleanEngine = engine?.trim();
+  if (cleanEngine) {
+    if (!OPTION_TOKEN.test(cleanEngine)) throw new Error(`Motor de almacenamiento inválido: ${cleanEngine}`);
+    parts.push(`ENGINE=${cleanEngine}`);
+  }
+  const cleanCollation = collation?.trim();
+  if (cleanCollation) {
+    if (!OPTION_TOKEN.test(cleanCollation)) throw new Error(`Colación inválida: ${cleanCollation}`);
+    const charset = cleanCollation.toLowerCase() === "binary" ? "binary" : cleanCollation.split("_")[0];
+    parts.push(`DEFAULT CHARSET=${charset} COLLATE=${cleanCollation}`);
+  } else {
+    parts.push("DEFAULT CHARSET=utf8mb4");
+  }
+  return ` ${parts.join(" ")}`;
 }
 
 function addColumn({ database, table, column, position = "END" }: AddColumnSpec): string {

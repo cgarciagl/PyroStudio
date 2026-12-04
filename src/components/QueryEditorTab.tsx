@@ -568,11 +568,13 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
           errorMessage: msg,
         });
       } finally {
-        if (timeoutTimerRef.current) {
-          clearTimeout(timeoutTimerRef.current);
-          timeoutTimerRef.current = null;
-        }
+        // Only the current execution owns the timeout timer: a superseded one must
+        // not cancel the timeout of the query that replaced it (#46).
         if (executionEpochRef.current === currentEpoch) {
+          if (timeoutTimerRef.current) {
+            clearTimeout(timeoutTimerRef.current);
+            timeoutTimerRef.current = null;
+          }
           stopTimer();
           armTimeoutRef.current = null;
           setScriptProgress(null);

@@ -25,11 +25,16 @@ export function sqliteDefault(value: string | undefined): string | null {
   if (!raw) return null;
   const upper = raw.toUpperCase();
   if (DEFAULT_KEYWORDS.includes(upper)) return upper;
-  const isNumber = raw !== "" && !Number.isNaN(Number(raw));
+  // SQLite numeric literals only (#56): `Number()` also accepted Infinity, 0b11, 0o7...
+  const isNumber = SQLITE_NUMBER.test(raw);
   const isExpression = raw.startsWith("(") && raw.endsWith(")");
-  const isLiteral = raw.length >= 2 && raw.startsWith("'") && raw.endsWith("'");
+  // A quoted literal whose inner quotes are all doubled; `'it's'` is quoted again.
+  const isLiteral = SQLITE_STRING.test(raw);
   return isNumber || isExpression || isLiteral ? raw : rules.stringLiteral(raw);
 }
+
+const SQLITE_NUMBER = /^[+-]?(?:0[xX][0-9a-fA-F]+|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)$/;
+const SQLITE_STRING = /^'(?:[^']|'')*'$/;
 
 function typeSql(column: ColumnSpec): string {
   const length = column.length?.trim();

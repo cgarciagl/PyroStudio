@@ -33,7 +33,10 @@
     "restoringDb": "Restoring Database...",
     "startPit": "Start Point-in-Time Recovery",
     "startStructuredRestore": "Start Structured Restore",
-    "startSqlRestore": "Start Restore (.sql)"
+    "startSqlRestore": "Start Restore (.sql)",
+    "restoreConfirmTitle": "Restore over the existing database?",
+    "restoreConfirmMessage": "The restore will overwrite the current data of “{{db}}”. This action cannot be undone.",
+    "restoreConfirmAction": "Restore"
   },
   "backupTab": {
     "hotBackupTitle": "Hot backup",

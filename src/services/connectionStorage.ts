@@ -103,6 +103,27 @@ function sanitizeForLocalStorage(conn: SavedConnection): SavedConnection {
   return sanitized;
 }
 
+/**
+ * Copy of a profile with its own Vault entries (#53): the local-mode duplicate used to
+ * keep the original's tunnel credential ids, so changing the copy's tunnel password or
+ * token overwrote the original's secrets.
+ */
+export function duplicateProfile(source: SavedConnection): SavedConnection {
+  const newId = `conn-${uid()}`;
+  const { tunnel } = source;
+  return {
+    ...source,
+    id: newId,
+    name: `${source.name} (Copia)`,
+    credentialId: `cred-${newId}`,
+    tunnel: tunnel
+      ? { ...tunnel, tunnel_credential_id: `tunnel-cred-${newId}`, token_credential_id: `tunnel-token-cred-${newId}` }
+      : undefined,
+    createdAt: Date.now(),
+    lastConnectedAt: undefined,
+  };
+}
+
 export const connectionStorage = {
   getSavedConnections(): SavedConnection[] {
     if (inWorkspace()) {
@@ -242,17 +263,7 @@ export const connectionStorage = {
     const source = connections.find((c) => c.id === id);
     if (!source) return connections;
 
-    const newId = `conn-${uid()}`;
-    const newProfile: SavedConnection = {
-      ...source,
-      id: newId,
-      name: `${source.name} (Copia)`,
-      credentialId: `cred-${newId}`,
-      createdAt: Date.now(),
-      lastConnectedAt: undefined,
-    };
-
-    return this.saveConnection(newProfile);
+    return this.saveConnection(duplicateProfile(source));
   },
 
   markConnected(id: string): void {
@@ -329,19 +340,7 @@ export const connectionStorage = {
     if (!inWorkspace()) return this.duplicateConnection(id);
     const source = this.getSavedConnections().find((c) => c.id === id);
     if (!source) return this.getSavedConnections();
-    const newId = `conn-${uid()}`;
-    const { tunnel } = source;
-    return this.persistConnection({
-      ...source,
-      id: newId,
-      name: `${source.name} (Copia)`,
-      credentialId: `cred-${newId}`,
-      tunnel: tunnel
-        ? { ...tunnel, tunnel_credential_id: `tunnel-cred-${newId}`, token_credential_id: `tunnel-token-cred-${newId}` }
-        : undefined,
-      createdAt: Date.now(),
-      lastConnectedAt: undefined,
-    });
+    return this.persistConnection(duplicateProfile(source));
   },
 
   /** Moves a connection into a folder (null/empty = no folder). */

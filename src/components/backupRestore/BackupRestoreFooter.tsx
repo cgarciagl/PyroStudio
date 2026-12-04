@@ -17,6 +17,7 @@ import {
 
 
 import type { BackupRestoreState } from "./useBackupRestore";
+import { useUIStore } from "../../stores/uiStore";
 
 export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ state }) => {
   const { t } = useTranslation("backup");
@@ -52,6 +53,24 @@ export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ s
     structuredBackupType,
     verifyDir,
   } = state;
+
+  // Restoring over an existing database overwrites it: always confirm first (#57).
+  const requestRestore = () => {
+    if (restoreTargetType === "new") {
+      void handleStartRestore();
+      return;
+    }
+    useUIStore.getState().showConfirm({
+      title: t("footer.restoreConfirmTitle"),
+      message: t("footer.restoreConfirmMessage", { db: restoreTargetDb.trim() }),
+      variant: "danger",
+      confirmText: t("footer.restoreConfirmAction"),
+      cancelText: t("footer.cancel"),
+      onConfirm: () => {
+        void handleStartRestore();
+      },
+    });
+  };
 
   return (
     <>
@@ -175,7 +194,7 @@ export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ s
         ) : (
           <button
             type="button"
-            onClick={handleStartRestore}
+            onClick={requestRestore}
             disabled={
               isBusy ||
               (restoreFormat === "file"

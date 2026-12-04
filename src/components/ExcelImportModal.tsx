@@ -77,9 +77,13 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
           <button
             onClick={() => {
+              // Not while importing (#58): the backend keeps mutating the database
+              // and resetting the wizard would lose its progress and summary.
+              if (isExecuting) return;
               resetState();
               onClose();
             }}
+            disabled={isExecuting}
             className={iconBtn}
           >
             <X className="w-4 h-4" />

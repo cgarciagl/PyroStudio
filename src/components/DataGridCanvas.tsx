@@ -41,6 +41,7 @@ import {
   filterRowsByRules,
   normalizeExternalData,
   searchRows,
+  sortRowsByRules,
   sortRowsClient,
 } from "./dataGrid/gridRows";
 import { rowKeyOf } from "./dataGrid/rowIdentity";
@@ -140,6 +141,14 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
   const [isFilterBuilderOpen, setIsFilterBuilderOpen] = useState<boolean>(false);
   const [filterRules, setFilterRules] = useState<FilterRule[]>([]);
   const [sortRules, setSortRules] = useState<SortRule[]>([]);
+  // Sort applied from the visual filter builder (#47): in table mode it becomes the
+  // grid's sort (ORDER BY list) so later pages and scroll chunks keep it; in query
+  // mode the rules are evaluated in memory.
+  const builderSortRef = useRef<string | null>(null);
+  // Rendered row count for hooks declared before `displayRows` is computed.
+  const displayRowCountRef = useRef(0);
+  const getDisplayRowCount = useCallback(() => displayRowCountRef.current, []);
+  const [clientSortRules, setClientSortRules] = useState<SortRule[]>([]);
 
   // Initialize a default rule when the visual filter builder is opened if none exists
   useEffect(() => {
@@ -280,10 +289,18 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     setIsServerFilterActive(false);
     setFilterRules([]);
     setSortRules([]);
+    setClientSortRules([]);
     setPageOffset(0);
     setSelectedRowIndex(null);
     setSelectedCell(null);
-    loadData(0, pageSize, sortColumn, sortDirection, null);
+    // A sort that came from the builder goes away with it; a header sort stays.
+    const fromBuilder = sortColumn !== null && sortColumn === builderSortRef.current;
+    builderSortRef.current = null;
+    if (fromBuilder) {
+      setSortColumn(null);
+      setSortDirection(null);
+    }
+    loadData(0, pageSize, fromBuilder ? null : sortColumn, fromBuilder ? null : sortDirection, null);
   }, [pageSize, sortColumn, sortDirection, loadData]);
 
   const {
@@ -312,6 +329,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
   } = useHeaderActions({
     autoSizeColumn,
     dataResult,
+    getDisplayRowCount,
     effectiveColumnNames,
     externalData,
     infiniteScroll,
@@ -351,6 +369,8 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     setSelectedCell(null);
     setSortColumn(null);
     setSortDirection(null);
+    builderSortRef.current = null;
+    setClientSortRules([]);
     setServerFilter(nextFilter);
     setIsServerFilterActive(hasFilter);
     if (table) {
@@ -379,12 +399,17 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
   const sortedRows = useMemo(() => {
     if (!dataResult) return [];
     if (!externalData) return dataResult.rows;
-    if (!sortColumn || !sortDirection) return dataResult.rows;
+    if (!sortColumn || !sortDirection) {
+      // Query mode: the builder's ORDER BY rules, unless a header sort replaced them.
+      return clientSortRules.length > 0
+        ? sortRowsByRules(dataResult.rows, dataResult.columns, clientSortRules)
+        : dataResult.rows;
+    }
 
     const rawIdx = dataResult.columns.indexOf(sortColumn);
     if (rawIdx === -1) return dataResult.rows;
     return sortRowsClient(dataResult.rows, rawIdx, sortDirection);
-  }, [dataResult, externalData, sortColumn, sortDirection]);
+  }, [dataResult, externalData, sortColumn, sortDirection, clientSortRules]);
 
   // Filtered rows for client-side search in current batch and externalData filter rules
   const displayRows = useMemo(() => {
@@ -397,6 +422,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     }
     return searchRows(baseRows, searchTerm);
   }, [dataResult, sortedRows, searchTerm, externalData, isServerFilterActive, filterRules]);
+  displayRowCountRef.current = displayRows.length;
 
   // Search and sorting reorder the visible rows: a selection by position would now
   // point at another record (inspector, record panel, Delete, fill…).
@@ -699,15 +725,23 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
             setPageOffset(0);
             setSelectedRowIndex(null);
             setSelectedCell(null);
-            if (!externalData) {
-              loadData(
-                0,
-                infiniteScroll ? 500 : pageSize,
-                sortSql || sortColumn,
-                sortSql ? null : sortDirection,
-                whereSql || null,
-                true,
-              );
+            if (externalData) {
+              const activeSorts = sortRules.filter((rule) => rule.column.trim());
+              setClientSortRules(activeSorts);
+              if (activeSorts.length > 0) {
+                setSortColumn(null);
+                setSortDirection(null);
+              }
+            } else {
+              // Keep the builder's ORDER BY as the grid sort so paging and infinite
+              // scroll (which read sortColumn/sortDirection) do not revert it.
+              const previousIsBuilder = sortColumn !== null && sortColumn === builderSortRef.current;
+              const orderBy = sortSql || (previousIsBuilder ? null : sortColumn);
+              const orderDir = sortSql || !orderBy ? null : sortDirection;
+              builderSortRef.current = sortSql || null;
+              setSortColumn(orderBy);
+              setSortDirection(orderDir);
+              loadData(0, infiniteScroll ? 500 : pageSize, orderBy, orderDir, whereSql || null, true);
             }
           }}
           onReset={() => {

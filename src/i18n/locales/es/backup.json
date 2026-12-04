@@ -33,7 +33,10 @@
     "restoringDb": "Restaurando Base de Datos...",
     "startPit": "Iniciar Recuperación Point-in-Time",
     "startStructuredRestore": "Iniciar Restauración Estructurada",
-    "startSqlRestore": "Iniciar Restauración (.sql)"
+    "startSqlRestore": "Iniciar Restauración (.sql)",
+    "restoreConfirmTitle": "¿Restaurar sobre la base de datos existente?",
+    "restoreConfirmMessage": "La restauración sobrescribirá los datos actuales de «{{db}}». Esta acción no se puede deshacer.",
+    "restoreConfirmAction": "Restaurar"
   },
   "backupTab": {
     "hotBackupTitle": "Respaldo en caliente",

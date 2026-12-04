@@ -548,9 +548,9 @@ fn default_expression(raw: Option<&str>) -> Option<String> {
         upper.as_str(),
         "NULL" | "CURRENT_TIMESTAMP" | "CURRENT_DATE" | "CURRENT_TIME" | "TRUE" | "FALSE"
     );
-    let is_number = raw.parse::<f64>().is_ok();
+    let is_number = is_sqlite_numeric_literal(raw);
     let is_expression = raw.starts_with('(') && raw.ends_with(')');
-    let is_literal = raw.len() >= 2 && raw.starts_with('\'') && raw.ends_with('\'');
+    let is_literal = is_quoted_sqlite_string(raw);
     Some(if is_keyword {
         upper
     } else if is_number || is_expression || is_literal {
@@ -558,6 +558,45 @@ fn default_expression(raw: Option<&str>) -> Option<String> {
     } else {
         SQLITE_DIALECT.string_literal(raw)
     })
+}
+
+/// SQLite numeric literal (#56): `f64::parse` also accepted `inf`, `NaN`...
+fn is_sqlite_numeric_literal(raw: &str) -> bool {
+    let body = raw.strip_prefix(['+', '-']).unwrap_or(raw);
+    if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
+        return !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit());
+    }
+    let (mantissa, exponent) = match body.find(['e', 'E']) {
+        Some(at) => (&body[..at], Some(&body[at + 1..])),
+        None => (body, None),
+    };
+    let (int_part, frac_part) = match mantissa.split_once('.') {
+        Some((i, f)) => (i, Some(f)),
+        None => (mantissa, None),
+    };
+    let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
+    let mantissa_ok = digits(int_part)
+        && frac_part.is_none_or(digits)
+        && (!int_part.is_empty() || frac_part.is_some_and(|f| !f.is_empty()));
+    let exponent_ok = exponent.is_none_or(|e| {
+        let e = e.strip_prefix(['+', '-']).unwrap_or(e);
+        !e.is_empty() && digits(e)
+    });
+    mantissa_ok && exponent_ok
+}
+
+/// `'...'` whose inner quotes are all doubled (`'it''s'`); `'it's'` is not one literal.
+fn is_quoted_sqlite_string(raw: &str) -> bool {
+    if raw.len() < 2 {
+        return false;
+    }
+    let Some(inner) = raw
+        .strip_prefix('\'')
+        .and_then(|rest| rest.strip_suffix('\''))
+    else {
+        return false;
+    };
+    !inner.replace("''", "").contains('\'')
 }
 
 fn quote_name(name: &str) -> String {
@@ -791,5 +830,23 @@ mod tests {
             rewritten_def,
             "\"cat_id\" INTEGER REFERENCES cats(id) ON DELETE SET DEFAULT NOT NULL DEFAULT 1"
         );
+    }
+}
+
+#[cfg(test)]
+mod default_expression_tests {
+    use super::default_expression;
+
+    #[test]
+    fn only_valid_literals_pass_through_unquoted() {
+        // #56
+        assert_eq!(default_expression(Some("42")).unwrap(), "42");
+        assert_eq!(default_expression(Some("-1.5e3")).unwrap(), "-1.5e3");
+        assert_eq!(default_expression(Some("0x1F")).unwrap(), "0x1F");
+        assert_eq!(default_expression(Some("'it''s'")).unwrap(), "'it''s'");
+        assert_eq!(default_expression(Some("'it's'")).unwrap(), "'''it''s'''");
+        assert_eq!(default_expression(Some("Infinity")).unwrap(), "'Infinity'");
+        assert_eq!(default_expression(Some("NaN")).unwrap(), "'NaN'");
+        assert_eq!(default_expression(Some(".")).unwrap(), "'.'");
     }
 }

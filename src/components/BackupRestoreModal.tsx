@@ -36,7 +36,13 @@ export const BackupRestoreModal: React.FC = () => {
   return (
     <Modal
       isOpen={true}
-      onClose={closeBackupRestoreModal}
+      // Never closed mid-operation (#57): the backend keeps running and its
+      // progress/result listeners would be gone.
+      onClose={() => {
+        if (!isBusy) closeBackupRestoreModal();
+      }}
+      closeOnBackdrop={!isBusy}
+      closeOnEscape={!isBusy}
       title={<><span>{t("modal.title")}</span> <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-accent-soft text-accent-text border border-accent/30">{isSqlite ? "SQLite" : "MariaDB / MySQL"}</span></>}
       subtitle={<>{isSqlite ? t("modal.subtitleSqlite") : t("modal.subtitleMysql")}</>}
       icon={<Archive className="w-5 h-5" />}

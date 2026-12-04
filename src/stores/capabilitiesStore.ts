@@ -1,14 +1,25 @@
 import { create } from "zustand";
 import i18n from "../i18n";
 import { dbService } from "../services/tauriDb";
-import type { CapabilityAvailability, EngineFeature, ServerCapabilities } from "../types/database";
+import type { CapabilityAvailability, DbEngine, EngineFeature, ServerCapabilities } from "../types/database";
+
+/** Features of SQLite (mirrors `EngineFeature::supported_by` in Rust), used when the
+ * capabilities could not be loaded. */
+const SQLITE_FEATURES: EngineFeature[] = ["fileBackup", "locksInspector"];
 
 interface CapabilitiesState {
   capabilities: ServerCapabilities | null;
+  /** Engine of the session the capabilities belong to (fallback when they fail to load). */
+  engine: DbEngine | null;
   isLoading: boolean;
   error: string | null;
 
-  loadCapabilities: () => Promise<ServerCapabilities | null>;
+  /**
+   * Loads the capabilities of the active session. With `engine` (a new connection)
+   * the previous server's capabilities are dropped first, so a failure can never
+   * leave them enabled for another server or engine (#54).
+   */
+  loadCapabilities: (engine?: DbEngine) => Promise<ServerCapabilities | null>;
   clearCapabilities: () => void;
   /**
    * Whether the connected engine offers an interface feature. Until the
@@ -24,10 +35,12 @@ interface CapabilitiesState {
 
 export const useCapabilitiesStore = create<CapabilitiesState>((set, get) => ({
   capabilities: null,
+  engine: null,
   isLoading: false,
   error: null,
 
-  loadCapabilities: async () => {
+  loadCapabilities: async (engine) => {
+    if (engine) set({ capabilities: null, engine });
     set({ isLoading: true, error: null });
     try {
       const caps = await dbService.getServerCapabilities();
@@ -40,11 +53,14 @@ export const useCapabilitiesStore = create<CapabilitiesState>((set, get) => ({
     }
   },
 
-  clearCapabilities: () => set({ capabilities: null, isLoading: false, error: null }),
+  clearCapabilities: () => set({ capabilities: null, engine: null, isLoading: false, error: null }),
 
   supportsFeature: (feature: EngineFeature): boolean => {
     const caps = get().capabilities;
-    return !caps?.features || caps.features.includes(feature);
+    if (caps?.features) return caps.features.includes(feature);
+    // Not loaded (or failed): SQLite never offers the server-only features.
+    if (get().engine === "sqlite") return SQLITE_FEATURES.includes(feature);
+    return true;
   },
 
   isAvailable: (featureId: string): boolean => {

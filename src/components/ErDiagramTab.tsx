@@ -171,7 +171,8 @@ export const ErDiagramTab: React.FC<ErDiagramTabProps> = ({ database }) => {
 
   const openTable = (table: string) => {
     useUIStore.getState().openTab({
-      id: `tab_table_${database}_${table}`,
+      // Same id as the sidebar/App (#60): reuses an open tab and is closed on drop/rename.
+      id: `table-${database}-${table}`,
       type: "table",
       title: table,
       database,

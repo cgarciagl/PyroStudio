@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { MaskingProfile, MaskingRequest } from "../types/database";
-import { useWorkspaceStore } from "../stores/workspaceStore";
+import { useWorkspaceStore, workspaceIdentity } from "../stores/workspaceStore";
 import { dbService } from "./tauriDb";
 import { toWorkspaceError } from "./workspaceService";
 import { effectiveRules } from "../utils/maskingInference";
@@ -18,6 +18,17 @@ interface ProfileEntry {
 
 const LOCAL_KEY = "pyro_masking_profiles_v1";
 const hashes = new Map<string, string>();
+/** Workspace the content hashes belong to: switching clears them (#52). */
+let hashesOwner: string | null = null;
+
+function scopedHashes(): Map<string, string> {
+  const owner = workspaceIdentity();
+  if (hashesOwner !== owner) {
+    hashes.clear();
+    hashesOwner = owner;
+  }
+  return hashes;
+}
 
 const inWorkspace = () => useWorkspaceStore.getState().isFolderMode();
 
@@ -57,8 +68,9 @@ export const maskingProfiles = {
     }
     try {
       const entries = await invoke<ProfileEntry[]>("workspace_list_masking_profiles");
-      hashes.clear();
-      for (const e of entries) hashes.set(e.profile.id, e.contentHash);
+      const scoped = scopedHashes();
+      scoped.clear();
+      for (const e of entries) scoped.set(e.profile.id, e.contentHash);
       return entries.map((e) => e.profile);
     } catch (e) {
       throw toWorkspaceError(e);
@@ -75,9 +87,9 @@ export const maskingProfiles = {
     try {
       const entry = await invoke<ProfileEntry>("workspace_save_masking_profile", {
         profile: clean,
-        expectedHash: hashes.get(clean.id) ?? "",
+        expectedHash: scopedHashes().get(clean.id) ?? "",
       });
-      hashes.set(entry.profile.id, entry.contentHash);
+      scopedHashes().set(entry.profile.id, entry.contentHash);
       return entry.profile;
     } catch (e) {
       throw toWorkspaceError(e);
@@ -90,7 +102,7 @@ export const maskingProfiles = {
     } else {
       try {
         await invoke("workspace_delete_masking_profile", { id });
-        hashes.delete(id);
+        scopedHashes().delete(id);
       } catch (e) {
         throw toWorkspaceError(e);
       }

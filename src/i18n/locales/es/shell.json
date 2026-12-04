@@ -377,7 +377,10 @@
     "confirmDropEventTitle": "Eliminar Evento Programado (DROP EVENT)",
     "confirmDropEventMessage": "¿Estás seguro de que deseas eliminar permanentemente el evento '{{event}}' de la base de datos '{{db}}'?",
     "confirmDropEventDetails": "Esta acción ejecutará DROP EVENT en el servidor MariaDB.",
-    "confirmDropEventButton": "Eliminar Evento"
+    "confirmDropEventButton": "Eliminar Evento",
+    "toggleEventError": "No se pudo cambiar el estado del evento {{event}}",
+    "dropSeqError": "No se pudo eliminar la secuencia {{seq}}",
+    "dropEventError": "No se pudo eliminar el evento {{event}}"
   },
   "app": {
     "sessionRestoredTitle": "Sesión restaurada",

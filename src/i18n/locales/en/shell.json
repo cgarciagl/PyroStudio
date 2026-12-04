@@ -377,7 +377,10 @@
     "confirmDropEventTitle": "Drop Scheduled Event (DROP EVENT)",
     "confirmDropEventMessage": "Are you sure you want to permanently drop event '{{event}}' from database '{{db}}'?",
     "confirmDropEventDetails": "This will execute DROP EVENT on the MariaDB server.",
-    "confirmDropEventButton": "Drop Event"
+    "confirmDropEventButton": "Drop Event",
+    "toggleEventError": "Could not change the state of event {{event}}",
+    "dropSeqError": "Could not drop sequence {{seq}}",
+    "dropEventError": "Could not drop event {{event}}"
   },
   "app": {
     "sessionRestoredTitle": "Session restored",

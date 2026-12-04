@@ -126,3 +126,33 @@ describe("connectionStorage engine compatibility", () => {
     expect(dbService.hasCredential).not.toHaveBeenCalled();
   });
 });
+
+describe("duplicateConnection (#53)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  it("gives the local copy its own tunnel Vault entries", () => {
+    connectionStorage.saveConnection({
+      id: "orig",
+      name: "Remote",
+      host: "db.example.test",
+      port: 3306,
+      user: "app",
+      tunnel: {
+        enabled: true,
+        url: "https://tunnel.example.test/pyro_tunnel.php",
+        tunnel_credential_id: "tunnel-cred-orig",
+        token_credential_id: "tunnel-token-cred-orig",
+      },
+      createdAt: 1,
+    } as SavedConnection);
+
+    const list = connectionStorage.duplicateConnection("orig");
+    const copy = list.find((c) => c.id !== "orig" && c.name === "Remote (Copia)")!;
+    expect(copy.tunnel?.tunnel_credential_id).toBe(`tunnel-cred-${copy.id}`);
+    expect(copy.tunnel?.token_credential_id).toBe(`tunnel-token-cred-${copy.id}`);
+    expect(copy.credentialId).toBe(`cred-${copy.id}`);
+  });
+});

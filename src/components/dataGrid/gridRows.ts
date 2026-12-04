@@ -60,28 +60,51 @@ export function buildGridColumns(params: {
 }
 
 /** In-memory sort (query results): NULLs last, numeric-aware string compare. */
+/** Order of two non-null cells: numbers numerically, text naturally. */
+function compareValues(valA: unknown, valB: unknown): number {
+  if (typeof valA === "number" && typeof valB === "number") return valA - valB;
+  return String(valA).localeCompare(String(valB), undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
+
+/** Directional comparison that keeps NULLs last in both directions. */
+function compareCells(valA: unknown, valB: unknown, desc: boolean): number {
+  if (valA === valB) return 0;
+  if (valA === null || valA === undefined) return 1;
+  if (valB === null || valB === undefined) return -1;
+  const cmp = compareValues(valA, valB);
+  return desc ? -cmp : cmp;
+}
+
 export function sortRowsClient(
   rows: any[][],
   rawIdx: number,
   direction: "ASC" | "DESC",
 ): any[][] {
-  return [...rows].sort((a, b) => {
-    const valA = a[rawIdx];
-    const valB = b[rawIdx];
-    if (valA === valB) return 0;
-    if (valA === null || valA === undefined) return 1;
-    if (valB === null || valB === undefined) return -1;
+  return [...rows].sort((a, b) => compareCells(a[rawIdx], b[rawIdx], direction === "DESC"));
+}
 
-    let cmp = 0;
-    if (typeof valA === "number" && typeof valB === "number") {
-      cmp = valA - valB;
-    } else {
-      cmp = String(valA).localeCompare(String(valB), undefined, {
-        numeric: true,
-        sensitivity: "base",
-      });
+/**
+ * Multi-column sort of the visual filter builder, evaluated in memory for query
+ * results (#47). Rules whose column is not in the result are ignored.
+ */
+export function sortRowsByRules(
+  rows: any[][],
+  columns: string[],
+  rules: { column: string; direction: "ASC" | "DESC" }[],
+): any[][] {
+  const keys = rules
+    .map((rule) => ({ idx: columns.indexOf(rule.column.trim()), desc: rule.direction === "DESC" }))
+    .filter((key) => key.idx !== -1);
+  if (keys.length === 0) return rows;
+  return [...rows].sort((a, b) => {
+    for (const { idx, desc } of keys) {
+      const cmp = compareCells(a[idx], b[idx], desc);
+      if (cmp !== 0) return cmp;
     }
-    return direction === "ASC" ? cmp : -cmp;
+    return 0;
   });
 }
 

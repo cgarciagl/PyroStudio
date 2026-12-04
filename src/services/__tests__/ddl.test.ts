@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MYSQL_DDL } from "../ddl/mysqlDdl";
-import { SQLITE_DDL } from "../ddl/sqliteDdl";
+import { MYSQL_DDL, tableOptions } from "../ddl/mysqlDdl";
+import { SQLITE_DDL, sqliteDefault } from "../ddl/sqliteDdl";
 import type { ColumnSpec } from "../ddl/types";
 
 const idColumn: ColumnSpec = {
@@ -32,6 +32,17 @@ describe("MariaDB/MySQL DDL keeps the dialogs' previous output", () => {
         "  PRIMARY KEY (`id`)\n" +
         ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
     );
+  });
+
+  it("omits missing table options and uses the collation's charset (#55)", () => {
+    const sql = MYSQL_DDL.createTable({ database: "app", table: "t", columns: [nameColumn] } as any);
+    expect(sql).not.toContain("undefined");
+    expect(sql).toMatch(/\) DEFAULT CHARSET=utf8mb4;$/);
+    expect(tableOptions("MyISAM", "latin1_swedish_ci")).toBe(
+      " ENGINE=MyISAM DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci",
+    );
+    expect(tableOptions(undefined, "binary")).toBe(" DEFAULT CHARSET=binary COLLATE=binary");
+    expect(() => tableOptions("InnoDB; DROP TABLE x", undefined)).toThrow();
   });
 
   it("adds columns at a position", () => {
@@ -112,4 +123,16 @@ describe("MariaDB/MySQL defaults follow the designer rules", () => {
     expect(column("abc")).toContain("DEFAULT 'abc'");
   });
 });
+});
+
+describe("sqliteDefault (#56)", () => {
+  it("passes only valid SQLite literals through and quotes the rest", () => {
+    expect(sqliteDefault("42")).toBe("42");
+    expect(sqliteDefault("-1.5e3")).toBe("-1.5e3");
+    expect(sqliteDefault("0x1F")).toBe("0x1F");
+    expect(sqliteDefault("'it''s'")).toBe("'it''s'");
+    expect(sqliteDefault("'it's'")).toBe("'''it''s'''");
+    expect(sqliteDefault("Infinity")).toBe("'Infinity'");
+    expect(sqliteDefault("0b11")).toBe("'0b11'");
+  });
 });

@@ -38,6 +38,15 @@ export interface GridModalsProps {
 }
 
 /** Modals owned by the grid: staged SQL preview, edit/create record, fill and paste preview. */
+/** Staged SQL for the preview; a generation error is shown as a comment instead of crashing. */
+export function safeGenerateSql(generate: () => string[]): string[] {
+  try {
+    return generate();
+  } catch (err) {
+    return [`-- ${err instanceof Error ? err.message : String(err)}`];
+  }
+}
+
 export const GridModals: React.FC<GridModalsProps> = ({
   activePkColumns,
   dataResult,
@@ -67,15 +76,19 @@ export const GridModals: React.FC<GridModalsProps> = ({
 }) => (
   <>
   {/* Preview Staged SQL Modal */}
-  <PreviewStagedSqlModal
-    isOpen={isPreviewSqlOpen}
-    onClose={() => setIsPreviewSqlOpen(false)}
-    onApply={handleApplyStagedChanges}
-    sqlStatements={generateSqlForTable(database, table, dialect)}
-    database={database}
-    table={table}
-    isApplying={isApplyingStaged}
-  />
+  {/* Generated only while open (#48): the SQL used to be rebuilt on every grid render,
+      and a generation error crashed the whole grid. */}
+  {isPreviewSqlOpen && (
+    <PreviewStagedSqlModal
+      isOpen={isPreviewSqlOpen}
+      onClose={() => setIsPreviewSqlOpen(false)}
+      onApply={handleApplyStagedChanges}
+      sqlStatements={safeGenerateSql(() => generateSqlForTable(database, table, dialect))}
+      database={database}
+      table={table}
+      isApplying={isApplyingStaged}
+    />
+  )}
 
   {/* Edit Record Modal */}
   {isEditModalOpen && selectedRowIndex !== null && displayRows[selectedRowIndex] && dataResult && (

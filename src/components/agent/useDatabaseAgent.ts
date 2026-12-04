@@ -58,7 +58,9 @@ export function useDatabaseAgent(database: string) {
   const [isRunning, setIsRunning] = useState(false);
   const [currentSteps, setCurrentSteps] = useState<AgentActivityStep[]>([]);
 
-  const abortedRef = useRef(false);
+  // Identifies the current run (#62): stop(), a new prompt or unmounting bump it, so a
+  // superseded request can never write to the chat or touch the next run's timers.
+  const runIdRef = useRef(0);
   const streamIntervalRef = useRef<number | null>(null);
   const timeoutsRef = useRef<number[]>([]);
   const fullAnswerRef = useRef<string | null>(null);
@@ -75,7 +77,7 @@ export function useDatabaseAgent(database: string) {
   // Closing the tab stops the progress and the streaming (they kept updating state).
   useEffect(() => {
     return () => {
-      abortedRef.current = true;
+      runIdRef.current++;
       clearTimers();
     };
   }, []);
@@ -120,11 +122,12 @@ export function useDatabaseAgent(database: string) {
     ]);
     setInputQuery("");
     setIsRunning(true);
-    abortedRef.current = false;
+    const runId = ++runIdRef.current;
+    const isStale = () => runIdRef.current !== runId;
     setCurrentSteps([{ step_number: 1, title: "Analizando la solicitud y planificando la inspección", status: "running" }]);
     clearTimers();
     timeoutsRef.current = scheduleProgress(pinnedTables, (step) => {
-      if (abortedRef.current) return;
+      if (isStale()) return;
       setCurrentSteps((prev) => [...prev.map((s) => ({ ...s, status: "completed" as const })), step]);
     });
 
@@ -135,11 +138,9 @@ export function useDatabaseAgent(database: string) {
         config,
         8,
       );
+      // A stopped/replaced run leaves everything (timers, isRunning) to the current one.
+      if (isStale()) return;
       clearTimers();
-      if (abortedRef.current) {
-        setIsRunning(false);
-        return;
-      }
       addAuditLog(result.audit_entry);
       recordMetric(result.audit_entry.total_tokens, result.duration_ms);
 
@@ -164,10 +165,9 @@ export function useDatabaseAgent(database: string) {
       // Progressive reveal of the answer.
       let cursor = 0;
       const step = Math.max(10, Math.floor(full.length / 45));
-      streamIntervalRef.current = window.setInterval(() => {
-        if (abortedRef.current) {
-          clearTimers();
-          setIsRunning(false);
+      const interval = window.setInterval(() => {
+        if (isStale()) {
+          window.clearInterval(interval);
           return;
         }
         cursor = Math.min(cursor + step, full.length);
@@ -179,9 +179,10 @@ export function useDatabaseAgent(database: string) {
           setIsRunning(false);
         }
       }, 22);
+      streamIntervalRef.current = interval;
     } catch (err: unknown) {
+      if (isStale()) return;
       clearTimers();
-      if (abortedRef.current) return;
       const message = errorText(err, "Error al ejecutar el agente de base de datos.");
       setMessages((prev) => [
         ...prev,
@@ -201,7 +202,7 @@ export function useDatabaseAgent(database: string) {
   };
 
   const stop = () => {
-    abortedRef.current = true;
+    runIdRef.current++;
     clearTimers();
     setMessages((prev) => prev.map((m) => (m.isStreaming ? { ...m, isStreaming: false } : m)));
     fullAnswerRef.current = null;

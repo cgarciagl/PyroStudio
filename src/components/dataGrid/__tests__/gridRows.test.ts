@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildGridColumns, filterRowsByRules, searchRows, sortRowsClient } from "../gridRows";
+import { buildGridColumns, filterRowsByRules, searchRows, sortRowsByRules, sortRowsClient } from "../gridRows";
 import type { TableDataResult } from "../../../types/database";
 
 const data = {
@@ -112,5 +112,27 @@ describe("normalizeExternalData", () => {
   it("keeps explicit totals and timing", () => {
     const r = normalizeExternalData({ columns: [], rows: [], total_rows: 9, limit: 5, offset: 3, execution_time_ms: 4 });
     expect([r.total_rows, r.limit, r.offset, r.execution_time_ms]).toEqual([9, 5, 3, 4]);
+  });
+});
+
+describe("sortRowsByRules (#47)", () => {
+  it("sorts query results by every builder rule in order", () => {
+    const rows = [
+      ["b", 1],
+      ["a", 2],
+      ["b", 3],
+      ["a", 1],
+    ];
+    const sorted = sortRowsByRules(rows, ["g", "n"], [
+      { column: "g", direction: "ASC" },
+      { column: "n", direction: "DESC" },
+    ]);
+    expect(sorted).toEqual([
+      ["a", 2],
+      ["a", 1],
+      ["b", 3],
+      ["b", 1],
+    ]);
+    expect(sortRowsByRules(rows, ["g", "n"], [{ column: "missing", direction: "ASC" }])).toBe(rows);
   });
 });

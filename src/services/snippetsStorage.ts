@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { useWorkspaceStore } from "../stores/workspaceStore";
+import { useWorkspaceStore, workspaceIdentity } from "../stores/workspaceStore";
 import { toWorkspaceError } from "./workspaceService";
 
 /**
@@ -64,6 +64,18 @@ export const DEFAULT_SNIPPETS: SqlSnippet[] = [
 
 let cache: Snapshot | null = null;
 let pending: Promise<Snapshot> | null = null;
+/** Workspace the cache belongs to: switching drops it (#52). */
+let cacheOwner: string | null = null;
+
+/** Drops the cache and the in-flight read when they belong to another workspace. */
+function scopeCache() {
+  const owner = workspaceIdentity();
+  if (cacheOwner !== owner) {
+    cache = null;
+    pending = null;
+    cacheOwner = owner;
+  }
+}
 
 const inWorkspace = () => useWorkspaceStore.getState().isFolderMode();
 
@@ -97,15 +109,21 @@ export function newSnippetId(): string {
 
 export const snippetsStorage = {
   cached(): SqlSnippet[] | undefined {
+    scopeCache();
     return cache?.snippets;
   },
 
   async load(force = false): Promise<SqlSnippet[]> {
+    scopeCache();
     if (!force && cache) return cache.snippets;
-    pending ??= fetchSnapshot().finally(() => {
-      pending = null;
-    });
-    cache = await pending;
+    const owner = cacheOwner;
+    const request = (pending ??= fetchSnapshot().finally(() => {
+      if (pending === request) pending = null;
+    }));
+    const snapshot = await request;
+    // The workspace changed while reading: do not cache another workspace's data.
+    if (owner !== workspaceIdentity()) return snapshot.snippets;
+    cache = snapshot;
     notify();
     return cache.snippets;
   },
@@ -115,6 +133,7 @@ export const snippetsStorage = {
    * computer), re-reads and re-applies the same change once instead of overwriting it.
    */
   async update(mutate: (s: SqlSnippet[]) => SqlSnippet[]): Promise<void> {
+    scopeCache();
     if (!inWorkspace()) {
       const next = mutate(readLocal());
       localStorage.setItem(LOCAL_KEY, JSON.stringify(next));
