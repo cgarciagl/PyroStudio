@@ -19,6 +19,7 @@ use super::diff::fetch_schema_views;
 use super::engine::DbEngine;
 use super::error::PyroError;
 use super::event::{get_event_definition, list_events};
+use super::features::EngineFeature;
 use super::introspect::introspector;
 use super::models::{
     ColumnMetadata, ConnectionConfig, DatabaseSchema, EventMetadata, ForeignKeyMetadata,
@@ -324,7 +325,8 @@ async fn read_objects_catalog(
         }
     }
 
-    let routines = if engine == DbEngine::MySql {
+    let features = EngineFeature::supported_by(engine);
+    let routines = if features.contains(&EngineFeature::Routines) {
         list_routines(backend, database, None)
             .await
             .unwrap_or_default()
@@ -336,7 +338,7 @@ async fn read_objects_catalog(
         .await
         .unwrap_or_default();
 
-    let events = if engine == DbEngine::MySql {
+    let events = if features.contains(&EngineFeature::Events) {
         list_events(backend, database).await.unwrap_or_default()
     } else {
         Vec::new()
@@ -539,10 +541,15 @@ pub fn build_table_ddl(
             {
                 dc.column_type = "VARCHAR(255)".to_string();
             }
-            if target_engine == DbEngine::Sqlite {
+            let rules = target_engine.dialect().ddl();
+            if !rules.on_update {
                 dc.on_update = None;
+            }
+            if !rules.column_charset {
                 dc.collation = None;
                 dc.charset = None;
+            }
+            if !rules.inline_column_comments {
                 dc.comment.clear();
             }
         }
@@ -565,7 +572,7 @@ pub fn build_table_ddl(
     // SQLite only supports AUTOINCREMENT on a single INTEGER PRIMARY KEY column.
     let single_pk = pk_cols.len() == 1;
     for dc in &mut design_cols {
-        if target_engine == DbEngine::Sqlite && dc.auto_increment {
+        if target_engine.dialect().ddl().auto_increment_is_primary_key && dc.auto_increment {
             if !single_pk || !dc.primary_key {
                 dc.auto_increment = false;
                 warnings.push(format!(
@@ -578,7 +585,7 @@ pub fn build_table_ddl(
         }
     }
 
-    let has_inline_sqlite_pk = target_engine == DbEngine::Sqlite
+    let has_inline_sqlite_pk = target_engine.dialect().ddl().auto_increment_is_primary_key
         && design_cols
             .iter()
             .any(|c| c.primary_key && c.auto_increment);
@@ -626,17 +633,11 @@ pub fn build_table_ddl(
         ""
     };
 
-    let create_sql = if target_engine == DbEngine::Sqlite {
-        format!(
-            "CREATE TABLE {if_not_exists}{table_ref} (\n{}\n);",
-            lines.join(",\n")
-        )
-    } else {
-        format!(
-            "CREATE TABLE {if_not_exists}{table_ref} (\n{}\n) ENGINE=InnoDB;",
-            lines.join(",\n")
-        )
-    };
+    let create_sql = format!(
+        "CREATE TABLE {if_not_exists}{table_ref} (\n{}\n){};",
+        lines.join(",\n"),
+        target_engine.dialect().ddl().create_table_options
+    );
     stmts.push(create_sql);
 
     // Secondary indexes
@@ -654,8 +655,8 @@ pub fn build_table_ddl(
             continue;
         }
         let unique = if idx.is_unique { "UNIQUE " } else { "" };
-        if target_engine == DbEngine::Sqlite {
-            // Index names in SQLite are schema-wide; prefix with table name if generic
+        if target_engine.dialect().ddl().index_names_per_schema {
+            // Index names are schema-wide; prefix with table name if generic
             let idx_name = if idx.key_name.starts_with(&format!("{table_name}_")) {
                 idx.key_name.clone()
             } else {
@@ -708,12 +709,15 @@ fn adapt_view_sql(
             source_engine.display_name(),
             target_engine.display_name()
         ));
-        if target_engine == DbEngine::Sqlite {
-            // Strip `source_db`. qualifiers and convert backticks to double quotes
+        let source_quote = source_engine.dialect().identifier_quote();
+        let target_quote = target_engine.dialect().identifier_quote();
+        if target_quote == '"' {
+            // Strip `source_db`. qualifiers before converting the quotes
             let prefix = format!("`{source_db}`.");
-            body = body.replace(&prefix, "").replace('`', "\"");
-        } else {
-            body = body.replace('"', "`");
+            body = body.replace(&prefix, "");
+        }
+        if source_quote != target_quote {
+            body = body.replace(source_quote, &target_quote.to_string());
         }
     } else if source_engine == DbEngine::MySql && !source_db.is_empty() && !target_db.is_empty() {
         let src_prefix = format!("`{source_db}`.");
@@ -721,9 +725,10 @@ fn adapt_view_sql(
         body = body.replace(&src_prefix, &tgt_prefix);
     }
 
-    let create_kw = if target_engine == DbEngine::MySql && !options.drop_existing {
+    let view_rules = target_engine.dialect().ddl();
+    let create_kw = if view_rules.create_or_replace_view && !options.drop_existing {
         "CREATE OR REPLACE VIEW"
-    } else if target_engine == DbEngine::Sqlite
+    } else if !view_rules.create_or_replace_view
         && !options.drop_existing
         && options.create_if_not_exists
     {
@@ -916,22 +921,7 @@ pub async fn execute_data_transfer(
 
 async fn set_foreign_keys_enabled(backend: &dyn DatabaseBackend, database: &str, enabled: bool) {
     let db_arg = target_database(database);
-    let sql = match backend.engine() {
-        DbEngine::MySql => {
-            if enabled {
-                "SET FOREIGN_KEY_CHECKS = 1"
-            } else {
-                "SET FOREIGN_KEY_CHECKS = 0"
-            }
-        }
-        DbEngine::Sqlite => {
-            if enabled {
-                "PRAGMA foreign_keys = ON"
-            } else {
-                "PRAGMA foreign_keys = OFF"
-            }
-        }
-    };
+    let sql = backend.engine().dialect().foreign_key_checks(enabled);
     let _ = backend.execute_query(sql, db_arg).await;
 }
 
@@ -1250,10 +1240,15 @@ async fn run_transfer_inner(
         if abort {
             break;
         }
-        let (status, message) = if cross_engine || target_engine == DbEngine::Sqlite {
+        let (status, message) = if cross_engine
+            || !EngineFeature::supported_by(target_engine).contains(&EngineFeature::Routines)
+        {
             (
                 "skipped".to_string(),
-                "SQLite no soporta procedimientos ni funciones almacenadas.".to_string(),
+                format!(
+                    "{} no soporta procedimientos ni funciones almacenadas.",
+                    target_engine.display_name()
+                ),
             )
         } else {
             match get_routine_definition(source, &request.source_database, &r.name, &r.routine_type)
@@ -1379,10 +1374,15 @@ async fn run_transfer_inner(
         if abort {
             break;
         }
-        let (status, message) = if cross_engine || target_engine == DbEngine::Sqlite {
+        let (status, message) = if cross_engine
+            || !EngineFeature::supported_by(target_engine).contains(&EngineFeature::Events)
+        {
             (
                 "skipped".to_string(),
-                "SQLite no soporta eventos programados.".to_string(),
+                format!(
+                    "{} no soporta eventos programados.",
+                    target_engine.display_name()
+                ),
             )
         } else {
             match get_event_definition(source, &request.source_database, ev_name).await {

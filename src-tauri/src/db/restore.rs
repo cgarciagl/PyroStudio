@@ -250,12 +250,7 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
 }
 
 fn foreign_keys_sql(engine: DbEngine, enabled: bool) -> &'static str {
-    match (engine, enabled) {
-        (DbEngine::Sqlite, false) => "PRAGMA foreign_keys = OFF;",
-        (DbEngine::Sqlite, true) => "PRAGMA foreign_keys = ON;",
-        (DbEngine::MySql, false) => "SET FOREIGN_KEY_CHECKS = 0; SET UNIQUE_CHECKS = 0;",
-        (DbEngine::MySql, true) => "SET FOREIGN_KEY_CHECKS = 1; SET UNIQUE_CHECKS = 1;",
-    }
+    engine.dialect().bulk_load_checks(enabled)
 }
 
 /// Executes a full database restore from a `.sql` backup file.

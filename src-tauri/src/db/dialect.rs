@@ -16,6 +16,18 @@ pub trait Dialect: Send + Sync {
     /// What table and column DDL the engine accepts.
     fn ddl(&self) -> &'static DdlRules;
 
+    /// Character that delimits quoted identifiers.
+    fn identifier_quote(&self) -> char;
+
+    /// Session statement that turns foreign key checks on or off.
+    fn foreign_key_checks(&self, enabled: bool) -> &'static str;
+
+    /// Session statements that relax checks for a bulk load (restore). By
+    /// default only foreign keys.
+    fn bulk_load_checks(&self, enabled: bool) -> &'static str {
+        self.foreign_key_checks(enabled)
+    }
+
     fn string_literal(&self, text: &str) -> String;
 
     /// Binary hexadecimal literal for the engine (`0xABCD` in MySQL, `X'ABCD'` in SQLite).
@@ -124,6 +136,10 @@ pub struct DdlRules {
     /// Catalog defaults are always the expression as written (SQLite), so
     /// they are never re-quoted as string literals.
     pub defaults_verbatim: bool,
+    /// Index names are unique per schema, not per table (SQLite, PostgreSQL).
+    pub index_names_per_schema: bool,
+    /// `CREATE OR REPLACE VIEW` is available.
+    pub create_or_replace_view: bool,
 }
 
 pub static MYSQL_DDL: DdlRules = DdlRules {
@@ -137,6 +153,8 @@ pub static MYSQL_DDL: DdlRules = DdlRules {
     alter_strategy: AlterStrategy::InPlace,
     column_rename: ColumnRename::ChangeColumn,
     defaults_verbatim: false,
+    index_names_per_schema: false,
+    create_or_replace_view: true,
 };
 
 pub static SQLITE_DDL: DdlRules = DdlRules {
@@ -150,6 +168,8 @@ pub static SQLITE_DDL: DdlRules = DdlRules {
     alter_strategy: AlterStrategy::RebuildTable,
     column_rename: ColumnRename::RenameColumn,
     defaults_verbatim: true,
+    index_names_per_schema: true,
+    create_or_replace_view: false,
 };
 
 pub struct MySqlDialect;
@@ -165,6 +185,26 @@ impl Dialect for MySqlDialect {
 
     fn ddl(&self) -> &'static DdlRules {
         &MYSQL_DDL
+    }
+
+    fn identifier_quote(&self) -> char {
+        '`'
+    }
+
+    fn foreign_key_checks(&self, enabled: bool) -> &'static str {
+        if enabled {
+            "SET FOREIGN_KEY_CHECKS = 1"
+        } else {
+            "SET FOREIGN_KEY_CHECKS = 0"
+        }
+    }
+
+    fn bulk_load_checks(&self, enabled: bool) -> &'static str {
+        if enabled {
+            "SET FOREIGN_KEY_CHECKS = 1; SET UNIQUE_CHECKS = 1;"
+        } else {
+            "SET FOREIGN_KEY_CHECKS = 0; SET UNIQUE_CHECKS = 0;"
+        }
     }
 
     fn quote_identifier(&self, name: &str) -> Result<String, PyroError> {
@@ -256,6 +296,26 @@ impl Dialect for SqliteDialect {
 
     fn ddl(&self) -> &'static DdlRules {
         &SQLITE_DDL
+    }
+
+    fn identifier_quote(&self) -> char {
+        '"'
+    }
+
+    fn foreign_key_checks(&self, enabled: bool) -> &'static str {
+        if enabled {
+            "PRAGMA foreign_keys = ON"
+        } else {
+            "PRAGMA foreign_keys = OFF"
+        }
+    }
+
+    fn bulk_load_checks(&self, enabled: bool) -> &'static str {
+        if enabled {
+            "PRAGMA foreign_keys = ON;"
+        } else {
+            "PRAGMA foreign_keys = OFF;"
+        }
     }
 
     fn quote_identifier(&self, name: &str) -> Result<String, PyroError> {
@@ -474,6 +534,38 @@ mod tests {
         assert_eq!(
             MYSQL_DIALECT.upsert_suffix(&["`id`".into(), "`name`".into()], &["`id`".into()]),
             " ON DUPLICATE KEY UPDATE `id` = VALUES(`id`), `name` = VALUES(`name`)"
+        );
+    }
+
+    #[test]
+    fn ddl_rules_describe_each_engine() {
+        let mysql = MYSQL_DIALECT.ddl();
+        let sqlite = SQLITE_DIALECT.ddl();
+        assert_eq!(mysql.create_table_options, " ENGINE=InnoDB");
+        assert_eq!(sqlite.create_table_options, "");
+        assert_eq!(mysql.alter_strategy, AlterStrategy::InPlace);
+        assert_eq!(sqlite.alter_strategy, AlterStrategy::RebuildTable);
+        assert!(sqlite.auto_increment_is_primary_key && !mysql.auto_increment_is_primary_key);
+        assert_eq!(MYSQL_DIALECT.quote_name("a`b"), "`a``b`");
+        assert_eq!(SQLITE_DIALECT.quote_name("a\"b"), "\"a\"\"b\"");
+    }
+
+    #[test]
+    fn foreign_key_checks_follow_each_engine_syntax() {
+        assert_eq!(
+            MYSQL_DIALECT.foreign_key_checks(false),
+            "SET FOREIGN_KEY_CHECKS = 0"
+        );
+        assert_eq!(
+            SQLITE_DIALECT.foreign_key_checks(true),
+            "PRAGMA foreign_keys = ON"
+        );
+        assert!(MYSQL_DIALECT
+            .bulk_load_checks(false)
+            .contains("UNIQUE_CHECKS = 0"));
+        assert_eq!(
+            SQLITE_DIALECT.bulk_load_checks(false),
+            "PRAGMA foreign_keys = OFF;"
         );
     }
 
