@@ -1,0 +1,6 @@
+/* Theme background before the bundle loads (values of --pyro-canvas in App.css).
+ * Kept out of index.html on purpose: an inline <style> makes Tauri add its hash to
+ * the CSP style-src, which disables 'unsafe-inline' and blocks the styles that
+ * CodeMirror and other libraries inject at runtime. */
+html { background: #16181d; color-scheme: dark; }
+html[data-theme="light"] { background: #e8ebef; color-scheme: light; }
