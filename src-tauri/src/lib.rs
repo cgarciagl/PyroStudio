@@ -21,6 +21,18 @@ pub fn run() {
             db::script_progress::init(app.handle().clone());
             db::transfer::init_progress(app.handle().clone());
             db::backup::start_scheduler_task(scheduler_state, Some(app.handle().clone()));
+            // The window starts hidden and the frontend shows it after its first paint
+            // (no white/unstyled flash on launch). Safety net: never leave it hidden if
+            // the frontend fails to load.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                if let Some(window) = handle.get_webview_window("main") {
+                    if !window.is_visible().unwrap_or(true) {
+                        let _ = window.show();
+                    }
+                }
+            });
             Ok(())
         })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {

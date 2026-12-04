@@ -18,6 +18,22 @@ if (!document.getElementById("portal")) {
   document.body.appendChild(portalDiv);
 }
 
+/**
+ * The Tauri window is created hidden (`visible: false`): show it once the first frame
+ * with content has been painted, so launching never flashes an empty window.
+ */
+function showWindowAfterFirstPaint() {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      import("@tauri-apps/api/window")
+        .then(({ getCurrentWindow }) => getCurrentWindow().show())
+        .catch(() => {
+          /* not running inside Tauri (tests / browser preview) */
+        });
+    }),
+  );
+}
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <ErrorBoundary fallbackTitle={i18n.t("modals:errorBoundary.criticalTitle")}>
@@ -25,3 +41,5 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     </ErrorBoundary>
   </React.StrictMode>,
 );
+
+showWindowAfterFirstPaint();
