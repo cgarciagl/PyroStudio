@@ -1,11 +1,17 @@
-//! PostgreSQL support (in progress, see docs/POSTGRESQL_PLAN.md).
+//! PostgreSQL engine through SQLx. PyroStudio's "database" level maps to
+//! PostgreSQL schemas; the database itself is chosen in the connection
+//! profile (see docs/POSTGRESQL_PLAN.md).
 //!
-//! Nothing here is wired to `DbEngine` yet: phase 0 only proves how rows are
-//! read. Queries run through the simple query protocol (`sqlx::raw_sql`), where
+//! Queries run through the simple query protocol (`sqlx::raw_sql`), where
 //! PostgreSQL sends every value in its text form, so the grid can show any type
 //! (arrays, `jsonb`, `interval`, extension types…) without a decoder per OID.
 
+pub mod backend;
+pub mod connect;
+pub mod introspector;
 pub mod row;
+
+pub use backend::PostgresBackend;
 
 #[cfg(test)]
 mod tests;

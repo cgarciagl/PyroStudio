@@ -314,6 +314,9 @@ pub async fn duplicate_table(
     let target = dialect.qualify_table(database, new_name)?;
     let create_sql = match backend.engine() {
         DbEngine::MySql => format!("CREATE TABLE {target} LIKE {source};"),
+        // INCLUDING ALL copies defaults, constraints, indexes and comments;
+        // identity columns get their own new sequence.
+        DbEngine::Postgres => format!("CREATE TABLE {target} (LIKE {source} INCLUDING ALL);"),
         DbEngine::Sqlite => {
             let schema = database.unwrap_or("main");
             let catalog = dialect.qualify_table(Some(schema), "sqlite_master")?;
@@ -335,7 +338,13 @@ pub async fn duplicate_table(
     };
     backend.execute_query(&create_sql, database).await?;
     if with_data {
-        let copy_sql = format!("INSERT INTO {target} SELECT * FROM {source};");
+        // PostgreSQL rejects explicit values for GENERATED ALWAYS identities.
+        let overriding = if backend.engine() == DbEngine::Postgres {
+            "OVERRIDING SYSTEM VALUE "
+        } else {
+            ""
+        };
+        let copy_sql = format!("INSERT INTO {target} {overriding}SELECT * FROM {source};");
         if let Err(err) = backend.execute_query(&copy_sql, database).await {
             // Do not leave a half-made copy behind.
             let _ = backend

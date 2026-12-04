@@ -1120,6 +1120,10 @@ pub fn parse_query_outcomes(
                         row.push(match engine {
                             DbEngine::MySql => decode_mysql_cell(ftype, flags, cell_bytes),
                             DbEngine::Sqlite => decode_sqlite_cell(ftype, cell_bytes),
+                            // No PostgreSQL tunnel yet (plan, phase 6): text as is.
+                            DbEngine::Postgres => serde_json::Value::String(
+                                String::from_utf8_lossy(cell_bytes).into_owned(),
+                            ),
                         });
                     }
                 }

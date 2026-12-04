@@ -2585,6 +2585,8 @@ fn max_bound_parameters(engine: crate::db::engine::DbEngine) -> usize {
     match engine {
         crate::db::engine::DbEngine::MySql => 60_000,
         crate::db::engine::DbEngine::Sqlite => 32_000,
+        // Values are inlined as literals; keep statements a reasonable size.
+        crate::db::engine::DbEngine::Postgres => 10_000,
     }
 }
 

@@ -52,7 +52,7 @@ fn is_pure_comment(s: &str, engine: DbEngine) -> bool {
                 }
                 return false;
             }
-            DbEngine::Sqlite => {
+            DbEngine::Sqlite | DbEngine::Postgres => {
                 if t.starts_with("--") {
                     continue;
                 }
@@ -61,6 +61,38 @@ fn is_pure_comment(s: &str, engine: DbEngine) -> bool {
         }
     }
     !in_block
+}
+
+fn is_identifier_char(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '_' || ch == '$'
+}
+
+/// Opening tag of a dollar-quoted string at the start of `chars` (`$$` or
+/// `$tag$`), or `None` when `$` starts something else such as `$1`.
+fn dollar_quote_tag(chars: &[char]) -> Option<Vec<char>> {
+    if chars.first() != Some(&'$') {
+        return None;
+    }
+    let mut end = 1;
+    while end < chars.len() && chars[end] != '$' {
+        let ch = chars[end];
+        let valid = if end == 1 {
+            ch.is_alphabetic() || ch == '_'
+        } else {
+            ch.is_alphanumeric() || ch == '_'
+        };
+        if !valid {
+            return None;
+        }
+        end += 1;
+    }
+    (end < chars.len()).then(|| chars[..=end].to_vec())
+}
+
+fn find_subsequence(haystack: &[char], needle: &[char]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
 }
 
 /// Parses a SQL string into separate executable SQL statements using MySQL/MariaDB rules by default.
@@ -81,6 +113,10 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
     let mut in_line_comment = false;
     let mut in_block_comment = false;
     let mut is_escaped = false;
+    // PostgreSQL: backslash escapes only inside E'...' strings.
+    let mut in_escape_string = false;
+    let backslash_escapes = engine == DbEngine::MySql;
+    let uses_backticks = engine != DbEngine::Postgres;
 
     let chars: Vec<char> = sql.chars().collect();
     let len = chars.len();
@@ -102,7 +138,10 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
             continue;
         }
 
-        if (in_single_quote || in_double_quote) && ch == '\\' && engine != DbEngine::Sqlite {
+        if (in_single_quote || in_double_quote)
+            && ch == '\\'
+            && (backslash_escapes || (in_single_quote && in_escape_string))
+        {
             current.push(ch);
             is_escaped = true;
             i += 1;
@@ -111,6 +150,11 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
 
         // Handle string quotes
         if ch == '\'' && !in_double_quote && !in_backtick && !in_line_comment && !in_block_comment {
+            if !in_single_quote && engine == DbEngine::Postgres {
+                in_escape_string = i > 0
+                    && matches!(chars[i - 1], 'E' | 'e')
+                    && (i < 2 || !is_identifier_char(chars[i - 2]));
+            }
             in_single_quote = !in_single_quote;
             current.push(ch);
             i += 1;
@@ -125,6 +169,7 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
         }
 
         if ch == '`'
+            && uses_backticks
             && !in_single_quote
             && !in_double_quote
             && !in_line_comment
@@ -148,7 +193,7 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
                                     .get(i + 2)
                                     .is_none_or(|c| c.is_whitespace() || c.is_control()))
                     }
-                    DbEngine::Sqlite => ch == '-' && next_ch == Some('-'),
+                    DbEngine::Sqlite | DbEngine::Postgres => ch == '-' && next_ch == Some('-'),
                 };
 
                 if is_comment {
@@ -186,8 +231,30 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
             }
         }
 
+        // PostgreSQL dollar-quoted bodies ($$ ... $$ or $tag$ ... $tag$) may
+        // hold any number of semicolons.
+        if engine == DbEngine::Postgres
+            && ch == '$'
+            && !in_single_quote
+            && !in_double_quote
+            && !in_line_comment
+            && !in_block_comment
+            && (i == 0 || !is_identifier_char(chars[i - 1]))
+        {
+            if let Some(tag) = dollar_quote_tag(&chars[i..]) {
+                let body_start = i + tag.len();
+                let close = find_subsequence(&chars[body_start..], &tag)
+                    .map(|pos| body_start + pos + tag.len())
+                    .unwrap_or(len);
+                current.extend(&chars[i..close]);
+                i = close;
+                continue;
+            }
+        }
+
         // Check for DELIMITER change directive
-        if !in_single_quote
+        if engine != DbEngine::Postgres
+            && !in_single_quote
             && !in_double_quote
             && !in_backtick
             && !in_line_comment
@@ -467,6 +534,44 @@ async fn execute_sql_restore_on(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn postgres_dollar_quoted_bodies_keep_their_semicolons() {
+        let sql = "CREATE FUNCTION f() RETURNS int AS $$\nBEGIN\n  RETURN 1; -- x;\nEND;\n$$ LANGUAGE plpgsql;\n\
+                   DO $body$ BEGIN PERFORM 1; END $body$;\n\
+                   SELECT $1::int, 'a;b', E'it\\'s;', \"col;name\" FROM t;\n\
+                   -- final; comment\n\
+                   SELECT `x;y`";
+        let stmts = split_sql_statements_for_engine(sql, DbEngine::Postgres);
+        assert_eq!(stmts.len(), 5, "{stmts:?}");
+        assert!(stmts[0].starts_with("CREATE FUNCTION") && stmts[0].ends_with("LANGUAGE plpgsql"));
+        assert_eq!(stmts[1], "DO $body$ BEGIN PERFORM 1; END $body$");
+        assert_eq!(
+            stmts[2],
+            "SELECT $1::int, 'a;b', E'it\\'s;', \"col;name\" FROM t"
+        );
+        // Backticks mean nothing in PostgreSQL.
+        assert!(stmts[3].ends_with("SELECT `x"));
+        assert_eq!(stmts[4], "y`");
+    }
+
+    #[test]
+    fn postgres_backslash_is_literal_in_standard_strings() {
+        let stmts = split_sql_statements_for_engine("SELECT 'C:\\'; SELECT 2;", DbEngine::Postgres);
+        assert_eq!(stmts, vec!["SELECT 'C:\\'", "SELECT 2"]);
+    }
+
+    #[test]
+    fn dollar_tags_are_recognized() {
+        let tag = |s: &str| {
+            dollar_quote_tag(&s.chars().collect::<Vec<_>>())
+                .map(|t| t.into_iter().collect::<String>())
+        };
+        assert_eq!(tag("$$ x"), Some("$$".into()));
+        assert_eq!(tag("$fn_1$ x"), Some("$fn_1$".into()));
+        assert_eq!(tag("$1 x"), None);
+        assert_eq!(tag("$a b$"), None);
+    }
 
     #[test]
     fn sqlite_backslash_is_literal() {

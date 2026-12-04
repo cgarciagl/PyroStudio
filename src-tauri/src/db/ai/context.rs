@@ -352,37 +352,17 @@ impl<'a> ContextBuilder<'a> {
 
         // 2. Fetch server version and engine
         let engine = self.backend.engine();
-        let server_version = match engine {
-            crate::db::engine::DbEngine::Sqlite => {
-                let res = self
-                    .backend
-                    .execute_query("SELECT sqlite_version();", None)
-                    .await
-                    .ok();
-                res.and_then(|r| {
-                    r.rows.first().and_then(|row| {
-                        row.first()
-                            .and_then(|v| v.as_str())
-                            .map(|s| format!("SQLite {s}"))
-                    })
-                })
-                .unwrap_or_else(|| "SQLite 3".to_string())
-            }
-            crate::db::engine::DbEngine::MySql => {
-                let version_res = self
-                    .backend
-                    .execute_query("SELECT VERSION();", None)
-                    .await
-                    .ok();
-                version_res
-                    .and_then(|r| {
-                        r.rows.first().and_then(|row| {
-                            row.first().and_then(|v| v.as_str()).map(|s| s.to_string())
-                        })
-                    })
-                    .unwrap_or_else(|| "MariaDB/MySQL".to_string())
-            }
-        };
+        let server_version = self
+            .backend
+            .execute_query(engine.version_query(), None)
+            .await
+            .ok()
+            .and_then(|r| {
+                r.rows
+                    .first()
+                    .and_then(|row| row.first().and_then(|v| v.as_str()).map(str::to_string))
+            })
+            .unwrap_or_else(|| engine.display_name().to_string());
 
         // 3. Fetch schema tables list via introspector
         let mut tables_context = Vec::new();

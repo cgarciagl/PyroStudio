@@ -1,4 +1,7 @@
+use serde_json::Value;
 use sqlx::postgres::{PgRow, PgValueFormat};
+
+use crate::db::backend::{EngineError, ExportCell};
 use sqlx::{Column, Row, TypeInfo, ValueRef};
 
 /// Name and PostgreSQL type of a result column.
@@ -45,4 +48,122 @@ pub fn cell_text(row: &PgRow, index: usize) -> Result<Option<String>, sqlx::Erro
 /// Every cell of `row` in text form.
 pub fn row_to_text(row: &PgRow) -> Result<Vec<Option<String>>, sqlx::Error> {
     (0..row.len()).map(|index| cell_text(row, index)).collect()
+}
+
+/// Kind of JSON value a PostgreSQL type becomes in the grid. Anything not
+/// listed stays text, which keeps `numeric` and `int8` beyond 2^53 exact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CellKind {
+    Integer,
+    Float,
+    Boolean,
+    Text,
+}
+
+fn cell_kind(type_name: &str) -> CellKind {
+    match type_name {
+        "INT2" | "INT4" | "INT8" | "OID" => CellKind::Integer,
+        "FLOAT4" | "FLOAT8" => CellKind::Float,
+        "BOOL" => CellKind::Boolean,
+        _ => CellKind::Text,
+    }
+}
+
+fn text_to_json(kind: CellKind, text: String) -> Value {
+    match kind {
+        CellKind::Integer => text
+            .parse::<i64>()
+            .map(Value::from)
+            .unwrap_or(Value::String(text)),
+        CellKind::Float => text
+            .parse::<f64>()
+            .ok()
+            .and_then(serde_json::Number::from_f64)
+            .map(Value::Number)
+            // NaN and Infinity have no JSON number.
+            .unwrap_or(Value::String(text)),
+        CellKind::Boolean => match text.as_str() {
+            "t" | "true" => Value::Bool(true),
+            "f" | "false" => Value::Bool(false),
+            _ => Value::String(text),
+        },
+        CellKind::Text => Value::String(text),
+    }
+}
+
+fn column_kind(row: &PgRow, index: usize) -> CellKind {
+    cell_kind(row.columns()[index].type_info().name())
+}
+
+/// Grid values of a row read through the simple query protocol.
+pub fn row_to_json(row: &PgRow) -> Vec<Value> {
+    (0..row.len())
+        .map(|index| match cell_text(row, index) {
+            Ok(Some(text)) => text_to_json(column_kind(row, index), text),
+            Ok(None) | Err(_) => Value::Null,
+        })
+        .collect()
+}
+
+/// Spreadsheet cells of a row read through the simple query protocol.
+pub fn export_row(row: &PgRow) -> Result<Vec<ExportCell>, EngineError> {
+    (0..row.len())
+        .map(|index| {
+            let text = cell_text(row, index).map_err(|error| {
+                EngineError::from(error).with_context("Error leyendo celda de PostgreSQL")
+            })?;
+            Ok(match text {
+                None => ExportCell::Blank,
+                Some(text) => match text_to_json(column_kind(row, index), text) {
+                    Value::Bool(flag) => ExportCell::Bool(flag),
+                    Value::Number(number) => match number.as_i64() {
+                        Some(integer) => ExportCell::integer(integer),
+                        None => ExportCell::Number(number.as_f64().unwrap_or_default()),
+                    },
+                    Value::String(value) => ExportCell::Text {
+                        value,
+                        autosize: true,
+                    },
+                    other => ExportCell::unsized_text(other.to_string()),
+                },
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn integers_floats_and_booleans_become_json_values() {
+        assert_eq!(
+            text_to_json(cell_kind("INT4"), "42".into()),
+            Value::from(42)
+        );
+        assert_eq!(
+            text_to_json(cell_kind("INT8"), "9007199254740993".into()),
+            Value::from(9_007_199_254_740_993_i64)
+        );
+        assert_eq!(
+            text_to_json(cell_kind("FLOAT8"), "1.5".into()),
+            Value::from(1.5)
+        );
+        assert_eq!(
+            text_to_json(cell_kind("FLOAT8"), "NaN".into()),
+            Value::String("NaN".into())
+        );
+        assert_eq!(
+            text_to_json(cell_kind("BOOL"), "t".into()),
+            Value::Bool(true)
+        );
+        assert_eq!(
+            text_to_json(cell_kind("NUMERIC"), "1.10".into()),
+            Value::String("1.10".into())
+        );
+        assert_eq!(
+            text_to_json(cell_kind("JSONB"), "{}".into()),
+            Value::String("{}".into())
+        );
+    }
 }

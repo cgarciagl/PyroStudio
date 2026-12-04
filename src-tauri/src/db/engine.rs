@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use super::dialect::{Dialect, MYSQL_DIALECT, SQLITE_DIALECT};
+use super::dialect::{Dialect, MYSQL_DIALECT, POSTGRES_DIALECT, SQLITE_DIALECT};
 use super::introspect::SchemaIntrospector;
 use super::mysql::introspector::MYSQL_INTROSPECTOR;
+use super::postgres::introspector::POSTGRES_INTROSPECTOR;
 use super::sqlite::introspector::SQLITE_INTROSPECTOR;
 
 /// Database engine of a connection, independent of the transport (direct
@@ -16,6 +17,7 @@ pub enum DbEngine {
     #[serde(rename = "mysql")]
     MySql,
     Sqlite,
+    Postgres,
 }
 
 impl DbEngine {
@@ -23,6 +25,7 @@ impl DbEngine {
         match self {
             Self::MySql => &MYSQL_DIALECT,
             Self::Sqlite => &SQLITE_DIALECT,
+            Self::Postgres => &POSTGRES_DIALECT,
         }
     }
 
@@ -30,6 +33,16 @@ impl DbEngine {
         match self {
             Self::MySql => &MYSQL_INTROSPECTOR,
             Self::Sqlite => &SQLITE_INTROSPECTOR,
+            Self::Postgres => &POSTGRES_INTROSPECTOR,
+        }
+    }
+
+    /// Query returning the server version as one text cell.
+    pub fn version_query(self) -> &'static str {
+        match self {
+            Self::MySql => "SELECT VERSION();",
+            Self::Sqlite => "SELECT 'SQLite ' || sqlite_version();",
+            Self::Postgres => "SELECT version();",
         }
     }
 
@@ -37,6 +50,7 @@ impl DbEngine {
         match self {
             Self::MySql => "MariaDB/MySQL",
             Self::Sqlite => "SQLite",
+            Self::Postgres => "PostgreSQL",
         }
     }
 }
@@ -58,6 +72,10 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<DbEngine>("\"sqlite\"").unwrap(),
             DbEngine::Sqlite
+        );
+        assert_eq!(
+            serde_json::to_string(&DbEngine::Postgres).unwrap(),
+            "\"postgres\""
         );
     }
 }

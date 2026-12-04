@@ -107,10 +107,7 @@ pub async fn build_sanitized_ai_context(
 
     // Server version (SQLite has no VERSION() function)
     let engine = backend.engine();
-    let version_sql = match engine {
-        crate::db::engine::DbEngine::Sqlite => "SELECT 'SQLite ' || sqlite_version();",
-        crate::db::engine::DbEngine::MySql => "SELECT VERSION();",
-    };
+    let version_sql = engine.version_query();
     let version_res = backend.execute_query(version_sql, None).await.ok();
     let server_version = version_res
         .and_then(|r| {

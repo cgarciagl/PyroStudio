@@ -4,6 +4,8 @@
 
 ## 1. Resumen
 
+> **Versión objetivo: PyroStudio 2.0.** El soporte de PostgreSQL, incluido el túnel `pyro_tunnel_pgsql.php`, se publicará en la versión 2.0. Mientras tanto se desarrolla en `main` detrás del motor nuevo, sin cambiar nada para MariaDB/MySQL ni SQLite.
+
 La integración de SQLite dejó una base muy buena: PostgreSQL entra como un **tercer valor de `DbEngine`** que implementa los mismos contratos (`DatabaseBackend`, `Dialect`, `SchemaIntrospector`, `EngineFeature`), y el frontend ya oculta lo que el motor no declara. No hace falta rediseñar la arquitectura.
 
 Lo caro no es la conexión, sino los módulos que hoy hablan "MariaDB puro" (`information_schema` con columnas de MySQL, `SHOW ...`, `KILL`, binlog) y que habrá que ir habilitando uno por uno detrás de `EngineFeature`.

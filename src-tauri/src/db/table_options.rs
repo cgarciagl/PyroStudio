@@ -79,7 +79,7 @@ const ROW_FORMATS: [&str; 6] = [
 fn ensure_mysql(backend: &dyn DatabaseBackend) -> Result<(), PyroError> {
     match backend.engine() {
         DbEngine::MySql => Ok(()),
-        DbEngine::Sqlite => Err(PyroError::InvalidOperation(
+        DbEngine::Sqlite | DbEngine::Postgres => Err(PyroError::InvalidOperation(
             "Table options are only available for MariaDB/MySQL.".into(),
         )),
     }

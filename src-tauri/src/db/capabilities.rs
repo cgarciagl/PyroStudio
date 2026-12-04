@@ -9,6 +9,7 @@ pub enum ServerEngineVariant {
     MariaDb,
     MySql,
     Sqlite,
+    PostgreSql,
     Unknown,
 }
 
@@ -28,6 +29,8 @@ impl ServerVersionInfo {
         let is_mariadb = raw.contains("MariaDB") || raw.contains("mariadb");
         let variant = if raw.to_ascii_lowercase().contains("sqlite") {
             ServerEngineVariant::Sqlite
+        } else if raw.to_ascii_lowercase().contains("postgresql") {
+            ServerEngineVariant::PostgreSql
         } else if is_mariadb {
             ServerEngineVariant::MariaDb
         } else if raw.contains("MySQL")
@@ -74,6 +77,7 @@ impl ServerVersionInfo {
             ServerEngineVariant::MariaDb => "MariaDB",
             ServerEngineVariant::MySql => "MySQL",
             ServerEngineVariant::Sqlite => "SQLite",
+            ServerEngineVariant::PostgreSql => "PostgreSQL",
             ServerEngineVariant::Unknown => "Database",
         };
 
@@ -494,18 +498,34 @@ impl ServerCapabilities {
 impl ServerCapabilities {
     /// SQLite has none of the server features: every item reports it.
     pub fn sqlite(version_info: ServerVersionInfo, current_user: String) -> Self {
-        let mut capabilities = Self::build(
+        Self::without_mariadb_features(
+            DbEngine::Sqlite,
             version_info,
             current_user,
             Some("main".into()),
+        )
+    }
+
+    /// Capabilities of an engine that has none of the MariaDB/MySQL
+    /// server items: every item reports the engine as unsupported.
+    pub fn without_mariadb_features(
+        engine: DbEngine,
+        version_info: ServerVersionInfo,
+        current_user: String,
+        current_database: Option<String>,
+    ) -> Self {
+        let mut capabilities = Self::build(
+            version_info,
+            current_user,
+            current_database,
             None,
             None,
             None,
         );
-        capabilities.engine = DbEngine::Sqlite;
-        capabilities.features = EngineFeature::supported_by(DbEngine::Sqlite);
+        capabilities.engine = engine;
+        capabilities.features = EngineFeature::supported_by(engine);
         let unsupported = CapabilityAvailability::UnsupportedEngine {
-            engine: DbEngine::Sqlite.display_name().into(),
+            engine: engine.display_name().into(),
         };
         let dedicated = [
             &mut capabilities.analyze_format_json,
@@ -531,7 +551,31 @@ pub async fn detect_server_capabilities(
     match backend.engine() {
         DbEngine::MySql => detect_mysql_capabilities(backend).await,
         DbEngine::Sqlite => detect_sqlite_capabilities(backend).await,
+        DbEngine::Postgres => detect_postgres_capabilities(backend).await,
     }
+}
+
+async fn detect_postgres_capabilities(
+    backend: &dyn DatabaseBackend,
+) -> Result<ServerCapabilities, PyroError> {
+    let result = backend
+        .execute_query(
+            "SELECT version(), current_user::text, current_schema()::text",
+            None,
+        )
+        .await?;
+    let row = result.rows.first();
+    let text = |index: usize| {
+        row.and_then(|row| row.get(index))
+            .and_then(|value| value.as_str())
+            .map(str::to_string)
+    };
+    Ok(ServerCapabilities::without_mariadb_features(
+        DbEngine::Postgres,
+        ServerVersionInfo::parse(&text(0).unwrap_or_else(|| "PostgreSQL".into())),
+        text(1).unwrap_or_default(),
+        text(2),
+    ))
 }
 
 async fn detect_sqlite_capabilities(

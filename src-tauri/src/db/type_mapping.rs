@@ -74,6 +74,38 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
                 LogicalType::Text
             }
         }
+        DbEngine::Postgres => {
+            if matches!(base, "boolean" | "bool") {
+                LogicalType::Boolean
+            } else if matches!(
+                base,
+                "smallint"
+                    | "integer"
+                    | "bigint"
+                    | "int"
+                    | "int2"
+                    | "int4"
+                    | "int8"
+                    | "smallserial"
+                    | "serial"
+                    | "bigserial"
+                    | "serial2"
+                    | "serial4"
+                    | "serial8"
+            ) {
+                LogicalType::Integer
+            } else if matches!(base, "real" | "float4" | "float8" | "double" | "float") {
+                LogicalType::Float
+            } else if matches!(base, "numeric" | "decimal" | "money") {
+                LogicalType::Decimal
+            } else if base == "bytea" {
+                LogicalType::Binary
+            } else if base.contains("char") {
+                sized_char()
+            } else {
+                LogicalType::Text
+            }
+        }
         DbEngine::Sqlite => {
             // Type affinity rules: the name is free text, matched by substrings.
             if base.contains("int") {
@@ -109,6 +141,15 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Text if is_indexed_or_pk => "VARCHAR(255)".into(),
             LogicalType::Text => "TEXT".into(),
         },
+        DbEngine::Postgres => match logical {
+            LogicalType::Boolean => "BOOLEAN".into(),
+            LogicalType::Integer => "BIGINT".into(),
+            LogicalType::Float => "DOUBLE PRECISION".into(),
+            LogicalType::Decimal => "NUMERIC".into(),
+            LogicalType::Binary => "BYTEA".into(),
+            LogicalType::Char(Some(declared)) => declared.clone(),
+            LogicalType::Char(None) | LogicalType::Text => "TEXT".into(),
+        },
         DbEngine::Sqlite => match logical {
             LogicalType::Boolean | LogicalType::Integer => "INTEGER".into(),
             LogicalType::Float => "REAL".into(),
@@ -128,6 +169,28 @@ pub fn parse_default(engine: DbEngine, value: String, is_expression: bool) -> Lo
                 LogicalDefault::CurrentTimestamp
             } else if lower.starts_with("b'") && lower.ends_with('\'') && lower.len() >= 3 {
                 LogicalDefault::Bit(&lower[2..lower.len() - 1] == "1")
+            } else {
+                LogicalDefault::Raw {
+                    value,
+                    is_expression,
+                }
+            }
+        }
+        DbEngine::Postgres => {
+            let trimmed = value.trim();
+            if lower.starts_with("now()") || lower.starts_with("current_timestamp") {
+                LogicalDefault::CurrentTimestamp
+            } else if lower.starts_with("current_date") {
+                LogicalDefault::CurrentDate
+            } else if let Some(quoted) = trimmed.strip_prefix('\'') {
+                // Catalog defaults carry a cast: 'abc'::character varying
+                match quoted.rfind('\'') {
+                    Some(end) => LogicalDefault::Literal(quoted[..end].replace("''", "'")),
+                    None => LogicalDefault::Raw {
+                        value,
+                        is_expression,
+                    },
+                }
             } else {
                 LogicalDefault::Raw {
                     value,
@@ -165,6 +228,13 @@ pub fn render_default(engine: DbEngine, logical: LogicalDefault) -> (String, boo
         }
         (DbEngine::Sqlite, LogicalDefault::CurrentTimestamp) => ("(datetime('now'))".into(), true),
         (DbEngine::Sqlite, LogicalDefault::CurrentDate) => ("(date('now'))".into(), true),
+        (DbEngine::Postgres, LogicalDefault::CurrentTimestamp) => {
+            ("CURRENT_TIMESTAMP".into(), true)
+        }
+        (DbEngine::Postgres, LogicalDefault::CurrentDate) => ("CURRENT_DATE".into(), true),
+        (DbEngine::Postgres, LogicalDefault::Bit(on)) => {
+            (if on { "true" } else { "false" }.into(), true)
+        }
         (DbEngine::Sqlite, LogicalDefault::Bit(on)) => (if on { "1" } else { "0" }.into(), false),
         (_, LogicalDefault::Literal(text)) => (text, false),
         (
@@ -234,6 +304,51 @@ mod tests {
         assert_eq!(map("NVARCHAR", false), "VARCHAR(255)");
         assert_eq!(map("TEXT", false), "TEXT");
         assert_eq!(map("TEXT", true), "VARCHAR(255)");
+    }
+
+    #[test]
+    fn postgres_types_cross_engines() {
+        let to_pg = |t| map_column_type(DbEngine::MySql, DbEngine::Postgres, t, false);
+        assert_eq!(to_pg("tinyint(1)"), "BOOLEAN");
+        assert_eq!(to_pg("int(11)"), "BIGINT");
+        assert_eq!(to_pg("varchar(40)"), "varchar(40)");
+        assert_eq!(to_pg("longblob"), "BYTEA");
+        assert_eq!(to_pg("datetime"), "TEXT");
+        let from_pg = |t, idx| map_column_type(DbEngine::Postgres, DbEngine::MySql, t, idx);
+        assert_eq!(from_pg("integer", true), "BIGINT");
+        assert_eq!(
+            from_pg("character varying(30)", false),
+            "character varying(30)"
+        );
+        assert_eq!(from_pg("bytea", false), "LONGBLOB");
+        assert_eq!(from_pg("boolean", false), "TINYINT(1)");
+        assert_eq!(
+            map_column_type(
+                DbEngine::Postgres,
+                DbEngine::Sqlite,
+                "double precision",
+                false
+            ),
+            "REAL"
+        );
+        assert_eq!(
+            translate_default(
+                DbEngine::Postgres,
+                DbEngine::MySql,
+                Some("'it''s'::character varying".into()),
+                true
+            ),
+            (Some("it's".into()), false)
+        );
+        assert_eq!(
+            translate_default(
+                DbEngine::MySql,
+                DbEngine::Postgres,
+                Some("b'1'".into()),
+                true
+            ),
+            (Some("true".into()), true)
+        );
     }
 
     #[test]

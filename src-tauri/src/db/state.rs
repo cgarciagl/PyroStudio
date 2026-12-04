@@ -22,6 +22,7 @@ use std::time::Instant;
 pub(crate) fn is_write(sql: &str) -> bool {
     read_only::ensure_read_only_sql(sql).is_err()
 }
+use super::postgres::PostgresBackend;
 use super::sqlite::SqliteBackend;
 use super::ssh::SshTunnel;
 
@@ -34,6 +35,11 @@ pub enum SessionTransport {
         tunnel: SshTunnel,
     },
     Sqlite(SqliteBackend),
+    /// PostgreSQL pool, optionally behind an SSH tunnel kept alive with it.
+    Postgres {
+        backend: PostgresBackend,
+        tunnel: Option<SshTunnel>,
+    },
 }
 
 impl SessionTransport {
@@ -44,6 +50,7 @@ impl SessionTransport {
             Self::Tunnel(backend) => backend.as_ref(),
             Self::Ssh { backend, .. } => backend,
             Self::Sqlite(backend) => backend,
+            Self::Postgres { backend, .. } => backend,
         }
     }
 }
@@ -484,7 +491,12 @@ impl DatabaseBackend for SessionBackend {
     }
 
     fn close<'a>(&'a self) -> BoxFuture<'a, ()> {
-        if let SessionTransport::Ssh { tunnel, .. } = &self.transport {
+        let tunnel = match &self.transport {
+            SessionTransport::Ssh { tunnel, .. } => Some(tunnel),
+            SessionTransport::Postgres { tunnel, .. } => tunnel.as_ref(),
+            _ => None,
+        };
+        if let Some(tunnel) = tunnel {
             let close_pool = self.active().close();
             tunnel.close();
             return close_pool;

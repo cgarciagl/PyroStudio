@@ -84,11 +84,43 @@ pub fn tokenize_sql(sql: &str) -> Vec<Token> {
 ///
 /// In SQLite, backslashes never escape string delimiters (`\'` closes the string).
 pub fn tokenize_sql_for_engine(sql: &str, engine: crate::db::engine::DbEngine) -> Vec<Token> {
-    let backslash_escapes = !matches!(engine, crate::db::engine::DbEngine::Sqlite);
-    tokenize_sql_with_options(sql, backslash_escapes)
+    use crate::db::engine::DbEngine;
+    match engine {
+        DbEngine::MySql => tokenize_sql_with_options(sql, true),
+        DbEngine::Sqlite => tokenize_sql_with_options(sql, false),
+        DbEngine::Postgres => tokenize_sql_impl(sql, false, true),
+    }
 }
 
 fn tokenize_sql_with_options(sql: &str, backslash_escapes: bool) -> Vec<Token> {
+    tokenize_sql_impl(sql, backslash_escapes, false)
+}
+
+/// Opening `$$` / `$tag$` of a PostgreSQL dollar-quoted string at `i`.
+fn dollar_quote_tag_at(chars: &[char], i: usize) -> Option<usize> {
+    if chars.get(i) != Some(&'$') {
+        return None;
+    }
+    if i > 0 && (chars[i - 1].is_alphanumeric() || chars[i - 1] == '_' || chars[i - 1] == '$') {
+        return None;
+    }
+    let mut end = i + 1;
+    while end < chars.len() && chars[end] != '$' {
+        let ch = chars[end];
+        let valid = if end == i + 1 {
+            ch.is_alphabetic() || ch == '_'
+        } else {
+            ch.is_alphanumeric() || ch == '_'
+        };
+        if !valid {
+            return None;
+        }
+        end += 1;
+    }
+    (end < chars.len()).then_some(end + 1 - i)
+}
+
+fn tokenize_sql_impl(sql: &str, backslash_escapes: bool, dollar_quotes: bool) -> Vec<Token> {
     let mut tokens = Vec::new();
     let chars: Vec<char> = sql.chars().collect();
     let len = chars.len();
@@ -170,6 +202,30 @@ fn tokenize_sql_with_options(sql: &str, backslash_escapes: bool) -> Vec<Token> {
                 if !closed {
                     tokens.push(Token::UnclosedSyntax("Comentario de bloque no cerrado"));
                     break;
+                }
+                continue;
+            }
+        }
+
+        // 3b. PostgreSQL dollar-quoted string: $$ ... $$ or $tag$ ... $tag$
+        if dollar_quotes {
+            if let Some(tag_len) = dollar_quote_tag_at(&chars, i) {
+                let tag = &chars[i..i + tag_len];
+                let body_start = i + tag_len;
+                match chars[body_start..]
+                    .windows(tag_len)
+                    .position(|window| window == tag)
+                {
+                    Some(pos) => {
+                        tokens.push(Token::StringLiteral(
+                            chars[body_start..body_start + pos].iter().collect(),
+                        ));
+                        i = body_start + pos + tag_len;
+                    }
+                    None => {
+                        tokens.push(Token::UnclosedSyntax("Cadena con $$ no cerrada"));
+                        break;
+                    }
                 }
                 continue;
             }
@@ -340,7 +396,7 @@ pub fn clean_sql_statement(sql: &str) -> String {
 
 /// Engine-aware comment stripper: in SQLite, `\` never escapes quote delimiters.
 pub fn clean_sql_statement_for_engine(sql: &str, engine: crate::db::engine::DbEngine) -> String {
-    let backslash_escapes = !matches!(engine, crate::db::engine::DbEngine::Sqlite);
+    let backslash_escapes = engine == crate::db::engine::DbEngine::MySql;
     let mut cleaned = String::new();
     let chars: Vec<char> = sql.chars().collect();
     let len = chars.len();
@@ -459,6 +515,16 @@ pub fn contains_result_set(sql: &str) -> bool {
             } else if depth == 0 && matches!(w.as_str(), "SELECT" | "TABLE" | "VALUES") {
                 return true;
             }
+        }
+        // INSERT / UPDATE / DELETE … RETURNING (PostgreSQL, SQLite, MariaDB)
+        if matches!(
+            lead.as_deref(),
+            Some("INSERT" | "UPDATE" | "DELETE" | "MERGE" | "WITH")
+        ) && stmt
+            .iter()
+            .any(|t| word_upper(t).as_deref() == Some("RETURNING"))
+        {
+            return true;
         }
         if lead.as_deref() == Some("PRAGMA") {
             let has_assignment = stmt.iter().any(|t| matches!(t, Token::Symbol('=')));
@@ -1194,6 +1260,35 @@ pub fn build_affected_count_query(sql: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn returning_clauses_produce_result_sets() {
+        assert!(contains_result_set(
+            "INSERT INTO t (a) VALUES (1) RETURNING id"
+        ));
+        assert!(contains_result_set("DELETE FROM t WHERE a = 1 RETURNING *"));
+        assert!(!contains_result_set(
+            "INSERT INTO t (a) VALUES ('RETURNING')"
+        ));
+    }
+
+    #[test]
+    fn postgres_dollar_quotes_are_single_string_tokens() {
+        use crate::db::engine::DbEngine;
+        let tokens = tokenize_sql_for_engine(
+            "CREATE FUNCTION f() RETURNS int AS $body$ BEGIN DELETE FROM t; END $body$ LANGUAGE plpgsql; SELECT $1",
+            DbEngine::Postgres,
+        );
+        assert_eq!(split_statements(&tokens).len(), 2);
+        assert!(tokens.contains(&Token::StringLiteral(" BEGIN DELETE FROM t; END ".into())));
+        let unclosed = tokenize_sql_for_engine("DO $$ BEGIN", DbEngine::Postgres);
+        assert!(unclosed
+            .iter()
+            .any(|t| matches!(t, Token::UnclosedSyntax(_))));
+        // Backslashes are literal in standard strings.
+        let tokens = tokenize_sql_for_engine("SELECT 'C:\\'; SELECT 2", DbEngine::Postgres);
+        assert_eq!(split_statements(&tokens).len(), 2);
+    }
 
     #[test]
     fn test_returns_result_set() {

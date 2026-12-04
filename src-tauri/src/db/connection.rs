@@ -6,6 +6,7 @@ use super::models::{
     ConnectionConfig, ConnectionInfo, ConnectionStatus, HttpTunnelConfig, ServerInfo,
 };
 use super::mysql;
+use super::postgres;
 use super::sqlite;
 use super::ssh::{self, SshTunnel};
 use super::state::{ActiveSession, DbState, SessionBackend, SessionTransport};
@@ -64,11 +65,18 @@ pub async fn test_connection(mut config: ConnectionConfig) -> Result<ServerInfo,
     ensure_single_tunnel(&config)?;
 
     if let Some(tunnel_cfg) = active_http_tunnel(&config) {
+        ensure_tunnel_supported(&config)?;
         let client = TunnelClient::new(config.clone(), tunnel_cfg.clone())?;
         return client.test_connection().await;
     }
 
     match config.engine {
+        DbEngine::Postgres => {
+            let ssh_tunnel = open_ssh_if_configured(&mut config).await?;
+            let server_info = postgres::connect::probe_server(&config).await;
+            drop(ssh_tunnel);
+            server_info
+        }
         DbEngine::Sqlite => sqlite::connect::probe_file(sqlite_file(&config)?).await,
         DbEngine::MySql => {
             let ssh_tunnel = open_ssh_if_configured(&mut config).await?;
@@ -88,6 +96,7 @@ pub async fn create_standalone_session(
     ensure_single_tunnel(&config)?;
 
     if let Some(tunnel_cfg) = active_http_tunnel(&config) {
+        ensure_tunnel_supported(&config)?;
         let client = TunnelClient::new(config.clone(), tunnel_cfg.clone())?;
         let server_info = client.test_connection().await?;
         return Ok(ActiveSession {
@@ -111,6 +120,21 @@ pub async fn create_standalone_session(
                 audit_label(&config),
             ),
             config,
+            server_info,
+        });
+    }
+
+    if config.engine == DbEngine::Postgres {
+        let saved_config = config.clone();
+        let tunnel = open_ssh_if_configured(&mut config).await?;
+        let (backend, server_info) = postgres::connect::open_backend(&config).await?;
+        return Ok(ActiveSession {
+            backend: SessionBackend::new(
+                SessionTransport::Postgres { backend, tunnel },
+                saved_config.read_only,
+                audit_label(&saved_config),
+            ),
+            config: saved_config,
             server_info,
         });
     }
@@ -173,6 +197,16 @@ fn ensure_single_tunnel(config: &ConnectionConfig) -> Result<(), PyroError> {
     if http_enabled && ssh_enabled {
         return Err(PyroError::InvalidOperation(
             "Selecciona HTTP Tunnel o SSH Tunnel; no se pueden combinar.".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// The PHP tunnel speaks MariaDB/MySQL and SQLite only.
+fn ensure_tunnel_supported(config: &ConnectionConfig) -> Result<(), PyroError> {
+    if config.engine == DbEngine::Postgres {
+        return Err(PyroError::InvalidOperation(
+            "El túnel HTTP todavía no está disponible para PostgreSQL; usa una conexión directa o un túnel SSH.".into(),
         ));
     }
     Ok(())
