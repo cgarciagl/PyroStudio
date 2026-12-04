@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
 import { reportError } from "../utils/errors";
+import { sectionLabel } from "./ui/styles";
 import { useTranslation } from "react-i18next";
 import {
   Database,
@@ -27,7 +28,7 @@ import {
   ToggleRight,
   Play,
 } from "lucide-react";
-import type { DbTool } from "./dbTools";
+import { groupDbTools, type DbTool } from "./dbTools";
 import { TableContextMenu } from "./TableContextMenu";
 import type {
   DatabaseSchema,
@@ -1082,13 +1083,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
             // The menu's own actions come first; the shared tools follow. SQL export is
             // already one of the menu's own actions.
             const menuTools = dbTools.filter((tool) => tool.id !== "sqlExport");
+            // With ~25 entries a single column overflows laptop screens: actions on
+            // the left, tools grouped by category on the right (as the header menu).
+            const showTools = isActiveDbMenu && menuTools.length > 0;
+            const useColumns = showTools && window.innerWidth >= 560;
             return (
-            <>
+            <div data-menu-columns={useColumns ? "2" : "1"} className={useColumns ? "w-[min(520px,calc(100vw-20px))]" : ""}>
               <div className="px-3 py-1 text-[11px] font-medium text-fg-subtle border-b border-line mb-1 flex items-center justify-between">
                 <span className="truncate max-w-[130px]">{contextMenu.dbName}</span>
                 <span className="text-fg-muted font-normal lowercase">{t("sidebar.menu.databaseBadge")}</span>
               </div>
 
+              <div className={useColumns ? "grid grid-cols-2 gap-x-1" : ""}>
+              <div className="min-w-0">
+              {useColumns && <div className={`${sectionLabel} px-3 pt-1 pb-0.5`}>{t("sidebar.menu.actions")}</div>}
               {!isActiveDbMenu && (
                 <button
                   onClick={() => {
@@ -1180,26 +1188,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </button>
               )}
 
-              {isActiveDbMenu && menuTools.length > 0 && (
-                <>
-                  <div className="my-1 border-t border-line" />
-                  {menuTools.map((tool) => (
-                    <button
-                      key={tool.id}
-                      onClick={() => {
-                        tool.run(contextMenu.dbName);
-                        setContextMenu(null);
-                      }}
-                      title={tool.hint}
-                      className="w-full flex items-center space-x-2 px-3 py-1.5 hover:bg-hover hover:text-fg transition-colors text-left"
-                    >
-                      <tool.icon className="w-3.5 h-3.5 text-fg-muted" />
-                      <span>{tool.label}</span>
-                    </button>
+              </div>
+              {showTools && (
+                <div className={useColumns ? "min-w-0 border-l border-line" : ""}>
+                  {!useColumns && <div className="my-1 border-t border-line" />}
+                  {groupDbTools(menuTools).map((group) => (
+                    <div key={group[0].group}>
+                      {useColumns && (
+                        <div className={`${sectionLabel} px-3 pt-1 pb-0.5`}>{t(`dbTools.groups.${group[0].group}`)}</div>
+                      )}
+                      {group.map((tool) => (
+                        <button
+                          key={tool.id}
+                          onClick={() => {
+                            tool.run(contextMenu.dbName);
+                            setContextMenu(null);
+                          }}
+                          title={tool.hint}
+                          className="w-full flex items-center space-x-2 px-3 py-1.5 hover:bg-hover hover:text-fg transition-colors text-left"
+                        >
+                          <tool.icon className="w-3.5 h-3.5 text-fg-muted shrink-0" />
+                          <span className="truncate">{tool.label}</span>
+                        </button>
+                      ))}
+                    </div>
                   ))}
-                </>
+                </div>
               )}
-            </>
+              </div>
+            </div>
             );
           })()}
 

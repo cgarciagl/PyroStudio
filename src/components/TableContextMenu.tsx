@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef } from "react";
+import React, { useEffect, useRef } from "react";
+import { MENU_MARGIN, useFittedMenu } from "./ui/useFittedMenu";
 import { useTranslation } from "react-i18next";
 import { CopyPlus, Copy, Edit3, Eraser, FileCode2, FileSpreadsheet, History, Layers, Table as TableIcon, Trash2, Zap } from "lucide-react";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
@@ -28,8 +29,6 @@ interface TableContextMenuProps extends TableMenuActions {
   onClose: () => void;
 }
 
-/** Minimum gap between the menu and the window edges, in px. */
-const MARGIN = 10;
 const itemClass = "w-full flex items-center space-x-2 px-3 py-1.5 hover:bg-hover hover:text-fg transition-colors text-left";
 
 export const TableContextMenu: React.FC<TableContextMenuProps> = ({
@@ -53,16 +52,8 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
   const ref = useRef<HTMLDivElement>(null);
   const { isSupported, supportsFeature } = useCapabilitiesStore();
 
-  // Keep the whole menu on screen (it opens upward when there is no room below).
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const { width, height } = el.getBoundingClientRect();
-    const top = y + height + MARGIN <= window.innerHeight ? y : y - height;
-    el.style.left = `${Math.max(MARGIN, Math.min(x, window.innerWidth - width - MARGIN))}px`;
-    el.style.top = `${Math.max(MARGIN, Math.min(top, window.innerHeight - height - MARGIN))}px`;
-    el.style.visibility = "visible";
-  }, [x, y]);
+  // Kept on screen; on short windows it splits into two columns instead of scrolling.
+  const { twoColumns } = useFittedMenu(ref, x, y);
 
   useEffect(() => {
     const onMouseDown = (e: MouseEvent) => {
@@ -93,7 +84,7 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
     <div
       ref={ref}
       data-table-context-menu
-      style={{ top: y, left: x, visibility: "hidden", maxHeight: `calc(100vh - ${MARGIN * 2}px)` }}
+      style={{ top: y, left: x, visibility: "hidden", maxHeight: `calc(100vh - ${MENU_MARGIN * 2}px)` }}
       className="fixed z-50 min-w-[200px] overflow-y-auto bg-surface border border-line shadow-modal rounded-lg py-1.5 text-xs font-mono text-fg select-none"
       onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
@@ -103,6 +94,8 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
         <span className="text-fg-muted font-normal lowercase">{isView ? t("contextMenu.view") : t("contextMenu.table")}</span>
       </div>
 
+      <div data-menu-columns={twoColumns ? "2" : "1"} className={twoColumns ? "grid grid-cols-2 gap-x-1 min-w-[420px]" : ""}>
+      <div className="min-w-0">
       <button onClick={run(onOpen)} className={`${itemClass} font-medium`}>
         <TableIcon className="w-3.5 h-3.5 text-fg-muted" />
         <span>{isView ? t("contextMenu.openView") : t("contextMenu.openTable")}</span>
@@ -134,9 +127,11 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
         <span>{t("contextMenu.copyName")}</span>
       </button>
 
+      </div>
+      <div className={twoColumns ? "min-w-0 border-l border-line" : ""}>
       {!isView && onNewQuery && isSupported("systemVersioning") && (
         <>
-          <div className="my-1 border-t border-line" />
+          {!twoColumns && <div className="my-1 border-t border-line" />}
           <button
             onClick={query(`SELECT * FROM ${ref_} FOR SYSTEM_TIME ALL LIMIT 100;`)}
             title={t("contextMenu.systemTimeAllTitle")}
@@ -200,6 +195,8 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
           </button>
         </>
       )}
+      </div>
+      </div>
     </div>
   );
 };

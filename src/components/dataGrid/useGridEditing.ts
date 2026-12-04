@@ -684,15 +684,12 @@ export function useGridEditing({
       const clientX = lastMousePosRef.current.x;
       const clientY = lastMousePosRef.current.y;
 
-      const menuWidth = 260;
-      const menuHeight = 320;
-      const x = Math.min(clientX, window.innerWidth - menuWidth - 10);
-      const y = Math.min(clientY, window.innerHeight - menuHeight - 10);
-
+      // The menu measures itself and stays on screen (useFittedMenu): a fixed
+      // height guess left long menus (FK navigation) cut off at the bottom.
       setIsCopySubmenuOpen(false);
       setCellContextMenu({
-        x: Math.max(10, x),
-        y: Math.max(10, y),
+        x: clientX,
+        y: clientY,
         col,
         row,
       });

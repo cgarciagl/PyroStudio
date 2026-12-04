@@ -345,6 +345,7 @@
     "exportTableSql": "Exportar tabla '{{table}}' a SQL",
     "dropTableTitle": "Eliminar tabla '{{table}}' (DROP TABLE)",
     "menu": {
+      "actions": "Acciones",
       "databaseBadge": "database",
       "activateDb": "Activar esta base de datos",
       "newDatabase": "Nueva Base de Datos...",

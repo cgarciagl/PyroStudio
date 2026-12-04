@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useRef } from "react";
+import { useFittedMenu } from "../ui/useFittedMenu";
 import { useTranslation } from "react-i18next";
 import type { Item } from "@glideapps/glide-data-grid";
 import {
@@ -92,11 +93,25 @@ export const GridCellContextMenu: React.FC<GridCellContextMenuProps> = ({
     const selectedCells = getSelectedCells();
     const count = selectedCells.length;
     const isMulti = count > 1;
+    const menuRef = useRef<HTMLDivElement>(null);
+    // Foreign key navigation (one entry per referencing table) can make the menu taller
+    // than the window: then it moves to a second column. No scrolling container, so
+    // the "Copy as" submenu is never clipped.
+    const navColName = effectiveColumnNames[cellContextMenu.col];
+    const hasNavigation =
+      !isMulti &&
+      (Boolean(navColName && fkByColumn.get(navColName.toLowerCase())) || referencingConstraints.length > 0);
+    const { twoColumns } = useFittedMenu(menuRef, cellContextMenu.x, cellContextMenu.y, {
+      canUseColumns: hasNavigation,
+      minTwoColumnWidth: 540,
+    });
 
     return (
       <div
-        style={{ top: cellContextMenu.y, left: cellContextMenu.x }}
-        className={`fixed z-[100] w-64 rounded-xl border shadow-2xl py-1.5 text-xs animate-in fade-in zoom-in-95 duration-100 select-none bg-raised border-line text-fg shadow-black/80`}
+        ref={menuRef}
+        data-menu-columns={twoColumns ? "2" : "1"}
+        style={{ top: cellContextMenu.y, left: cellContextMenu.x, visibility: "hidden" }}
+        className={`fixed z-[100] ${twoColumns ? "w-[520px]" : "w-64"} rounded-xl border shadow-2xl py-1.5 text-xs animate-in fade-in zoom-in-95 duration-100 select-none bg-raised border-line text-fg shadow-black/80`}
         onClick={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -173,6 +188,8 @@ export const GridCellContextMenu: React.FC<GridCellContextMenuProps> = ({
           </button>
         )}
 
+        <div className={twoColumns ? "grid grid-cols-2 gap-x-1" : ""}>
+        <div className={twoColumns ? "order-last min-w-0 border-l border-line" : ""}>
         {!isMulti && (() => {
           const colName = effectiveColumnNames[cellContextMenu.col];
           const fk = colName ? fkByColumn.get(colName.toLowerCase()) : undefined;
@@ -184,7 +201,7 @@ export const GridCellContextMenu: React.FC<GridCellContextMenuProps> = ({
           if (!fk && reachable.length === 0) return null;
           return (
             <>
-              <div className="my-1 h-px bg-line" />
+              {!twoColumns && <div className="my-1 h-px bg-line" />}
               {fk && (
                 <button
                   type="button"
@@ -230,7 +247,9 @@ export const GridCellContextMenu: React.FC<GridCellContextMenuProps> = ({
             </>
           );
         })()}
+        </div>
 
+        <div className="min-w-0">
         <button
           type="button"
           onClick={() => {
@@ -284,7 +303,8 @@ export const GridCellContextMenu: React.FC<GridCellContextMenuProps> = ({
             // Padding (not margin) bridges the gap so the pointer never leaves the hover area
             <div
               className={`absolute top-0 z-50 ${
-                cellContextMenu.x > (typeof window !== "undefined" ? window.innerWidth - 480 : 600)
+                // Side chosen from where the menu really is (it may have been shifted to fit).
+                (menuRef.current?.getBoundingClientRect().right ?? cellContextMenu.x) + 240 > window.innerWidth
                   ? "right-full pr-1"
                   : "left-full pl-1"
               }`}
@@ -455,6 +475,8 @@ export const GridCellContextMenu: React.FC<GridCellContextMenuProps> = ({
             </button>
           );
         })()}
+        </div>
+        </div>
       </div>
     );
 };
