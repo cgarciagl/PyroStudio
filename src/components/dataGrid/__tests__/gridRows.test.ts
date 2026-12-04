@@ -32,6 +32,20 @@ describe("buildGridColumns", () => {
     expect((cols[0] as any).width).toBe(222);
     expect((cols[1] as any).width).toBeGreaterThanOrEqual(140);
   });
+  it("gives duplicate JOIN columns distinct ids and reads their widths by id (#23)", () => {
+    const joined = { columns: ["id", "id"], column_types: ["int", "int"], rows: [[1, 2]] } as any;
+    const cols = buildGridColumns({
+      dataResult: joined,
+      effectiveColumnNames: ["id", "id"],
+      activePkColumns: [],
+      fkByColumn: new Map(),
+      customWidths: { id: 120, "id#2": 260 },
+      sortColumn: null,
+      sortDirection: null,
+    });
+    expect(cols.map((c) => (c as any).id)).toEqual(["id", "id#2"]);
+    expect(cols.map((c) => (c as any).width)).toEqual([120, 260]);
+  });
   it("returns nothing without data", () => {
     expect(
       buildGridColumns({

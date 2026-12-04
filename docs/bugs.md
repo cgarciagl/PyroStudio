@@ -80,7 +80,8 @@
   - **Impacto / Reproducción:** En modo stream, exceder 4 MiB o usar `ATTACH`/`DETACH` restringido provoca Fatal Error PHP y corrompe la respuesta; en modo normal, `tunnel.rs` interpreta el texto del error como `num_rows` y devuelve `"Respuesta fuera de límites"`.
 
 - [x] **#11 — Contaminación de esquema y estado de sesión en conexiones del pool de `DirectBackend` MySQL**  
-  - **Resuelto:** `DirectBackend` cierra conexiones con estado alterado (`USE`/`SET SESSION`) y `statement_alters_session_state` inspecciona sentencias multi-statement.
+  - **Resuelto:** `statement_alters_session_state` inspecciona sentencias multi-statement y se cierran las conexiones con estado no restaurable (`SET @var`, `SET SESSION`, tablas temporales). El esquema activo ya no obliga a cerrar la conexión: `DirectBackend::acquire_scoped` restaura la base por defecto (o reemplaza la conexión si no hay) antes de cualquier operación sin `database`.
+  - **Corrección posterior (revisión de 9999b77):** la primera versión cerraba toda conexión que recibía `database`, lo que desactivaba el pool (reconexión TCP/TLS/SSH por cada consulta).
   - **Ubicación:** `src-tauri/src/db/mysql/backend.rs:142-151,166-196,222-228,252-258,280-290,307-322,583-590`, `src-tauri/src/db/sql_utils.rs:87-126` (`statement_alters_session_state`)
   - **Causa raíz:** Varios métodos ejecutan `USE <db>` y `SET SESSION net_read_timeout / net_write_timeout` sobre conexiones del pool sin cerrarlas ni restaurar el esquema al devolverlas. Además, `statement_alters_session_state` solo inspecciona `words.first()`.
   - **Impacto / Reproducción:** Consultas con `database = None` o scripts multi-sentencia (`SELECT 1; USE otra_db;`) pueden heredar una conexión contaminada y leer/modificar la base de datos equivocada.
@@ -105,6 +106,7 @@
 
 - [x] **#15 — Data Transfer corrompe columnas `BLOB`/`BINARY`/`VARBINARY`/`BIT` a texto ASCII literal `'0x...'`**  
   - **Resuelto:** `format_value_for_target` detecta tipos binarios/bit y emite literales hex del dialecto destino en lugar de cadenas `'0x...'`.
+  - **Corrección posterior (revisión de 9999b77):** la proyección `HEX(col)` usa el alias `__pyro_hex_N`; con `AS col`, `ORDER BY <pk>` ordenaba por la expresión y perdía el índice (filesort completo por lote en PKs `BINARY(16)`).
   - **Ubicación:** `src-tauri/src/db/transfer.rs:1521-1569` (`transfer_table_rows`, `format_value_for_target`)
   - **Causa raíz:** `transfer_table_rows` obtiene filas vía `source.execute_query` (que codifica binarios como strings `"0x..."`) y `format_value_for_target` los envuelve con `dialect.string_literal(s)`.
   - **Impacto / Reproducción:** Transferir tablas con columnas binarias inserta texto ASCII `'0xABCD...'` en el destino, corrompiendo los datos binarios.
@@ -130,6 +132,7 @@
 ### Frontend (DataGrid, QueryEditor, Stores, UI y Modales)
 - [x] **#19 — Confirmar cualquier `showConfirm` también dispara `onCancel`, y cierra diálogos encadenados**  
   - **Resuelto:** `App.tsx` marca la confirmación con ref: no dispara `onCancel` y cierra el diálogo antes de `onConfirm` (diálogos encadenados sobreviven).
+  - **Corrección posterior (revisión de 9999b77):** el ref se reinicia aunque `onConfirm` lance una excepción; antes el siguiente «Cancelar» quedaba anulado.
   - **Ubicación:** `src/components/ConfirmModal.tsx:79-89`, `src/App.tsx:1368-1401`, `src/stores/uiStore.ts:644-670` (`showConfirm`)
   - **Causa raíz:** El botón Confirmar de `ConfirmModal` llama `onConfirm?.()` y luego siempre `onClose()`, que `App.tsx` y `uiStore.ts` enlazan a `onCancel`. Además `App.tsx:1392` llama `closeDialog()` después de `activeDialog.onConfirm()`.
   - **Impacto / Reproducción:** En conflictos de guardado (`FavoritesModal.tsx:277-278`, `useSavedQueryLink.ts:65-66`), pulsar «Sobrescribir» ejecuta sobrescritura y copia duplicada a la vez; si `onConfirm` abre otro diálogo, este se cierra al instante.
@@ -154,18 +157,21 @@
 
 - [x] **#23 — Columnas duplicadas en resultados de `JOIN` muestran/copian datos incorrectos y se pierden al guardar layout**  
   - **Resuelto:** Mapeo por ordinal de duplicados (`resolveRawColIndex`), `mergeColumnOrder` multiconjunto, ids únicos en columnas; tests añadidos.
+  - **Corrección posterior (revisión de 9999b77):** `buildGridColumns` lee el ancho por id (`id#2`), igual que lo guarda `useColumnLayout`; antes el ancho de la segunda columna duplicada no se conservaba.
   - **Ubicación:** `src/components/dataGrid/selection.ts:15-25,93-97` (`resolveRawColIndex`, `buildSelectedDataMatrix`), `src/components/dataGrid/gridRows.ts:18-52` (`buildGridColumns`), `src/components/dataGrid/layout.ts:54-58` (`mergeColumnOrder`), `src/components/dataGrid/useColumnLayout.ts:24-38`
   - **Causa raíz:** Uso de `rawColumns.indexOf(colName)` (siempre devuelve la primera ocurrencia) y `mergeColumnOrder` filtrando por nombres no únicos en la clave compartida `pyro_grid_layout_${db}_query_results`.
   - **Impacto / Reproducción:** Consultas `JOIN` con columnas homónimas (`id`, `created_at`) muestran o copian los valores de la primera tabla en ambas columnas o ocultan las columnas duplicadas.
 
 - [x] **#24 — `rowKeyOf` cachea permanentemente claves `row:N` si las filas llegan antes que la metadata de PK**  
   - **Resuelto:** `rowKeyOf` recalcula claves provisionales `row:N` al llegar PKs; `useTableKeys` limpia PK al cambiar de tabla; tests añadidos.
+  - **Corrección posterior (revisión de 9999b77):** si el PK no está en las columnas del resultado (`SELECT name FROM users`) la clave provisional se conserva; antes se generaba una clave `row:N` nueva en cada llamada.
   - **Ubicación:** `src/components/dataGrid/rowIdentity.ts:17-36` (`rowKeyOf`), `src/components/dataGrid/useCellContent.ts:49-51`, `src/components/dataGrid/useTableKeys.ts:77-106`
   - **Causa raíz:** Si los datos se renderizan antes de resolver las PKs, `rowKeyOf` guarda `"row:N"` en un `WeakMap` y nunca lo recalcula cuando llegan las PKs. Además `useTableKeys` no limpia `fetchedPkColumns` al cambiar a una tabla sin PK.
   - **Impacto / Reproducción:** Rompe el resaltado de cambios en staging y genera entradas duplicadas en `stagedChangesStore` (emitiendo `UPDATE` conflictivos) tras ordenar/paginar/recargar.
 
 - [x] **#25 — `targetTableOverride` / `targetPkOverride` nunca se reinician al ejecutar nuevas consultas o cambiar de result set**  
-  - **Resuelto:** Efecto en `useEditableTarget` limpia `targetTableOverride` y `targetPkOverride` al cambiar `sql` o `result`.
+  - **Resuelto:** `useEditableTarget` limpia `targetTableOverride` y `targetPkOverride` cuando cambia la identidad del result set visible (SQL + índice de sentencia).
+  - **Corrección posterior (revisión de 9999b77):** la primera versión dependía del objeto `result`, así que Aplicar/Descartar (que vuelven a ejecutar la consulta) borraban el override configurado por el usuario. Test en `useEditableTarget.test.tsx`.
   - **Ubicación:** `src/components/queryEditor/useEditableTarget.ts:20-27` (`useEditableTarget`)
   - **Causa raíz:** `targetTableOverride` y `targetPkOverride` no tienen un efecto que los limpie cuando cambian `sql` o `result`.
   - **Impacto / Reproducción:** Editar celdas tras cambiar de consulta o de pestaña de resultados puede generar `UPDATE` contra la tabla anterior si comparten nombres de columna/PK.
@@ -190,6 +196,7 @@
 
 - [x] **#29 — XSS almacenado en la exportación HTML del Health Report**  
   - **Resuelto:** Escapado HTML en todos los campos interpolados de `exportHealthReportHtml`; tests en `diagnosticExport.test.ts`.
+  - **Corrección posterior (revisión de 9999b77):** el script SQL del Index Advisor ya no aplica `escapeHtml` (dejaba `&amp;` en el comentario); en su lugar se eliminan saltos de línea del nombre de BD en el comentario.
   - **Ubicación:** `src/services/diagnosticExport.ts:29-109` (`exportHealthReportHtml`)
   - **Causa raíz:** Interpola `database_name`, `server_version` y todos los campos de `issues` directamente en HTML sin escapar caracteres especiales.
   - **Impacto / Reproducción:** Nombres de BD/tablas o valores con `<img src=x onerror=...>` ejecutan JavaScript al abrir el `.html` exportado.
@@ -202,9 +209,22 @@
 
 - [x] **#31 — Race condition en `schemaStore.loadSchemaObjects` contamina la nueva conexión**  
   - **Resuelto:** Contador de generación en `schemaSession.ts` invalida respuestas en vuelo tras `clearSchema()`; tests en `schemaSessionRace.test.ts`.
+  - **Corrección posterior (revisión de 9999b77):** la deduplicación solo reutiliza cargas de la sesión actual y cada carga limpia únicamente su propia entrada. Antes, una carga en curso durante `connect()` (p. ej. cambio de transporte) quedaba para siempre en `inFlightSchemaLoads` y bloqueaba la base con el spinner activo.
   - **Ubicación:** `src/stores/schemaStore.ts:120-172,199-214` (`loadSchemaObjects`, `clearSchema`)
   - **Causa raíz:** `clearSchema()` limpia el mapa de deduplicación pero no invalida promesas en vuelo mediante un contador de generación/sesión.
   - **Impacto / Reproducción:** Si una carga lenta del Servidor A termina después de conectar al Servidor B, sobrescribe `tables`, `routines`, `triggers`, `sequences`, `events` y `completionSchemas` del Servidor B.
+
+---
+
+## Revisión del commit `9999b77` (bugs #8–#31)
+
+**Fecha:** 2026-12-03. Se revisó el commit que resolvió los 24 bugs altos: 16 correcciones eran correctas, 4 introducían regresiones (#11, #24, #25, #31) y 4 tenían detalles menores (#15, #19, #23, #29). Todas quedaron corregidas (ver «Corrección posterior» en cada bug) junto con dos warnings de compilación nuevos (`quote_identifier` sin usar en `sql_dump.rs`, `new_tbl` sin usar en `importer.rs`).
+
+Verificación tras las correcciones:
+- `pnpm test` (Vitest): 101 archivos / 560 pruebas OK
+- `pnpm exec tsc --noEmit`: 0 errores
+- `cargo fmt --check`: OK
+- `cargo test --lib`: 450 pruebas OK (1 ignorada)
 
 ---
 

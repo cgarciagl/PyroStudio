@@ -4,7 +4,7 @@ use super::engine::DbEngine;
 use super::error::PyroError;
 use super::models::{SqlDumpRequest, SqlDumpSummary};
 use super::routine::list_routines;
-use super::sql_utils::{qualify_table, quote_ident_mysql, quote_identifier, sql_string_literal};
+use super::sql_utils::{qualify_table, quote_ident_mysql, sql_string_literal};
 use super::table::{get_table_columns, get_table_primary_key, list_tables};
 use super::trigger::list_triggers;
 use futures_util::future::BoxFuture;

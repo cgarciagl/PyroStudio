@@ -2008,7 +2008,7 @@ pub async fn import_excel(
     let clean_tbl = target_table_name.replace('`', "``");
 
     // 1. Create table if new table config is present
-    if let Some(ref new_tbl) = req.new_table_config {
+    if req.new_table_config.is_some() {
         reporter.emit(
             0,
             validation.total_rows,

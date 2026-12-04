@@ -1391,7 +1391,16 @@ export const App: React.FC = () => {
             // the cancel callback does not fire and chained dialogs survive.
             dialogConfirmedRef.current = true;
             closeDialog();
-            activeDialog.onConfirm?.();
+            try {
+              activeDialog.onConfirm?.();
+            } finally {
+              // If onConfirm throws, ConfirmModal never calls onClose: reset here
+              // too, or the next dialog's Cancel would be swallowed. Deferred so the
+              // synchronous onClose that follows a normal confirm still sees the flag.
+              queueMicrotask(() => {
+                dialogConfirmedRef.current = false;
+              });
+            }
           }}
           onClose={() => {
             if (dialogConfirmedRef.current) {

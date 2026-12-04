@@ -152,7 +152,7 @@ export function buildIndexAdvisorSqlScript(
   const db = "`" + report.database_name.replace(/`/g, "``") + "`";
   const lines = [
     i18n.t("messages:diagnosticExport.scriptHeader"),
-    i18n.t("messages:diagnosticExport.scriptDb", { db: escapeHtml(report.database_name), interpolation: { escapeValue: false } }),
+    i18n.t("messages:diagnosticExport.scriptDb", { db: report.database_name.replace(/[\r\n]+/g, " ") }),
     i18n.t("messages:diagnosticExport.scriptDate", { date: new Date().toISOString() }),
     i18n.t("messages:diagnosticExport.scriptCount", { count: recommendations.length }),
     i18n.t("messages:diagnosticExport.scriptReview"),

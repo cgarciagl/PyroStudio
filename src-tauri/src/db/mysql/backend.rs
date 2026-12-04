@@ -44,6 +44,8 @@ pub struct DirectBackend {
     /// Limits concurrent heavy background operations (exports, backups, diffs) to prevent pool starvation.
     background_semaphore: Arc<tokio::sync::Semaphore>,
     max_background_tasks: usize,
+    /// Schema every new pooled connection starts in (from the connection settings).
+    default_database: Option<String>,
 }
 
 impl DirectBackend {
@@ -58,7 +60,15 @@ impl DirectBackend {
             active_queries: Arc::new(Mutex::new(HashMap::new())),
             background_semaphore: Arc::new(tokio::sync::Semaphore::new(max_tasks)),
             max_background_tasks: max_tasks,
+            default_database: None,
         }
+    }
+
+    /// Records the schema new connections start in, so connections switched with
+    /// `USE` by earlier operations can be put back before running unscoped SQL.
+    pub fn with_default_database(mut self, database: Option<&str>) -> Self {
+        self.default_database = non_blank(database).map(str::to_string);
+        self
     }
 
     pub fn pool_stats(&self) -> crate::db::models::PoolStats {
@@ -88,6 +98,57 @@ impl DirectBackend {
             .acquire()
             .await
             .map_err(|error| PyroError::Connection(format!("{error_context}: {error}")))
+    }
+
+    /// Acquires a pooled connection ready to run SQL scoped to `database`.
+    ///
+    /// Operations that receive a database run `USE <db>` themselves, so any pooled
+    /// connection works. Unscoped operations (`database = None`) must not inherit a
+    /// schema selected by a previous `USE`: the connection is put back on the default
+    /// schema or, when the session has none, replaced by a fresh one. This keeps the
+    /// pool reusable instead of discarding every connection that ran `USE`.
+    async fn acquire_scoped(
+        &self,
+        database: Option<&str>,
+        error_context: &str,
+    ) -> Result<PoolConnection<MySql>, PyroError> {
+        if non_blank(database).is_some() {
+            return self.acquire(error_context).await;
+        }
+        self.acquire_unscoped(error_context).await
+    }
+
+    async fn acquire_unscoped(
+        &self,
+        error_context: &str,
+    ) -> Result<PoolConnection<MySql>, PyroError> {
+        if let Some(default_db) = self.default_database.as_deref() {
+            let mut conn = self.acquire(error_context).await?;
+            use_database(&mut conn, default_db, |error| {
+                PyroError::Database(format!(
+                    "Error restaurando la base de datos por defecto '{default_db}': {error}"
+                ))
+            })
+            .await?;
+            return Ok(conn);
+        }
+        // No default schema: a connection that ran `USE` cannot be reset, so it is
+        // discarded and the pool opens a clean one in its place.
+        for _ in 0..=DEFAULT_MAX_POOL_CONNECTIONS {
+            let mut conn = self.acquire(error_context).await?;
+            let no_schema: i64 = sqlx::query_scalar("SELECT DATABASE() IS NULL")
+                .fetch_one(&mut *conn)
+                .await
+                .map_err(|error| PyroError::Database(format!("{error_context}: {error}")))?;
+            if no_schema != 0 {
+                return Ok(conn);
+            }
+            let raw_conn = PoolConnection::detach(conn);
+            let _ = sqlx::Connection::close(raw_conn).await;
+        }
+        Err(PyroError::Connection(format!(
+            "{error_context}: no se obtuvo una conexión sin base de datos seleccionada"
+        )))
     }
 
     /// Records which server connection runs `query_id` so it can be killed.
@@ -139,17 +200,18 @@ impl DatabaseBackend for DirectBackend {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
         async move {
             let start = Instant::now();
-            let mut conn = self.acquire("Error obteniendo conexión del pool").await?;
+            let mut conn = self
+                .acquire_scoped(database, "Error obteniendo conexión del pool")
+                .await?;
             let registered = match query_id {
                 Some(query_id) => self.register_cancellable(&mut conn, query_id).await,
                 None => None,
             };
             let result = run_query(&mut conn, sql, database, start).await;
             self.unregister_cancellable(registered).await;
-            if non_blank(database).is_some()
-                || crate::db::sql_utils::statement_alters_session_state(sql)
-            {
-                // `USE <db>` was run on this connection: never return it to the pool.
+            // The schema chosen with `USE` is reset by `acquire_scoped` on reuse; other
+            // session state (variables, temporary tables...) cannot be, so close it.
+            if crate::db::sql_utils::statement_alters_session_state(sql) {
                 conn.close_on_drop();
             }
             result
@@ -166,7 +228,9 @@ impl DatabaseBackend for DirectBackend {
     ) -> BoxFuture<'a, Result<ScriptExecutionResult, PyroError>> {
         async move {
             let start = Instant::now();
-            let mut conn = self.acquire("Error obteniendo conexión del pool").await?;
+            let mut conn = self
+                .acquire_scoped(database, "Error obteniendo conexión del pool")
+                .await?;
             let registered = match query_id {
                 Some(query_id) => self.register_cancellable(&mut conn, query_id).await,
                 None => None,
@@ -193,7 +257,7 @@ impl DatabaseBackend for DirectBackend {
             let alters_session = statements
                 .iter()
                 .any(|s| crate::db::sql_utils::statement_alters_session_state(s));
-            if alters_session || non_blank(database).is_some() {
+            if alters_session {
                 let raw_conn = sqlx::pool::PoolConnection::detach(conn);
                 let _ = sqlx::Connection::close(raw_conn).await;
             }
@@ -222,13 +286,14 @@ impl DatabaseBackend for DirectBackend {
                 filter.clause
             );
 
-            let mut conn = self.acquire("Error obteniendo conexión").await?;
+            let mut conn = self
+                .acquire_scoped(database, "Error obteniendo conexión")
+                .await?;
             if let Some(database) = database {
                 use_database(&mut conn, database, |error| {
                     PyroError::Database(error.to_string())
                 })
                 .await?;
-                conn.close_on_drop();
             }
             let query = bind_json_value(sqlx::query(&sql), &req.new_value);
             filter
@@ -253,13 +318,14 @@ impl DatabaseBackend for DirectBackend {
             let filter = bound_row_filter(&MYSQL_DIALECT, &conditions)?;
             let sql = format!("DELETE FROM {table_ref} WHERE {} LIMIT 1", filter.clause);
 
-            let mut conn = self.acquire("Error obteniendo conexión").await?;
+            let mut conn = self
+                .acquire_scoped(database, "Error obteniendo conexión")
+                .await?;
             if let Some(database) = database {
                 use_database(&mut conn, database, |error| {
                     PyroError::Database(error.to_string())
                 })
                 .await?;
-                conn.close_on_drop();
             }
             filter
                 .values
@@ -283,7 +349,7 @@ impl DatabaseBackend for DirectBackend {
                 return Ok(0);
             }
             let mut conn = self
-                .acquire("Error obteniendo conexión para transacción")
+                .acquire_scoped(database, "Error obteniendo conexión para transacción")
                 .await?;
             if let Some(database) = non_blank(database) {
                 use_database(&mut conn, database, |error| {
@@ -292,7 +358,6 @@ impl DatabaseBackend for DirectBackend {
                     ))
                 })
                 .await?;
-                conn.close_on_drop();
             }
             run_in_transaction::<MySql>(&mut conn, "START TRANSACTION", statements).await
         }
@@ -310,9 +375,10 @@ impl DatabaseBackend for DirectBackend {
                     "Error adquiriendo ranura de ejecución en segundo plano: {e}"
                 ))
             })?;
-            let mut conn = self.pool.acquire().await.map_err(|error| {
-                EngineError::from(error).with_context("Error adquiriendo conexión para exportación")
-            })?;
+            let mut conn = self
+                .acquire_scoped(database, "Error adquiriendo conexión para exportación")
+                .await
+                .map_err(|error| EngineError::new(error.to_string()))?;
             if let Some(database) = database {
                 use_database(&mut conn, database, |error| {
                     EngineError::from(error)
@@ -325,7 +391,7 @@ impl DatabaseBackend for DirectBackend {
             let _ = conn
                 .execute("SET SESSION net_read_timeout = 3600, net_write_timeout = 3600")
                 .await;
-            // USE / SET SESSION altered this connection: discard it when the stream ends.
+            // The longer SET SESSION timeouts must not leak to interactive queries.
             conn.close_on_drop();
             let stream = spawn_row_stream(conn, sql.to_string(), export_row);
             Ok(crate::db::backend::attach_slot_to_stream(stream, slot))
@@ -386,7 +452,7 @@ impl DatabaseBackend for DirectBackend {
     fn open_pinned_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
         async move {
             let mut conn = self
-                .acquire("Error reservando conexión para la transacción")
+                .acquire_unscoped("Error reservando conexión para la transacción")
                 .await?;
             if let Err(error) = conn.execute("SET autocommit = 0").await {
                 conn.close_on_drop();
@@ -403,7 +469,7 @@ impl DatabaseBackend for DirectBackend {
         async move {
             let slot = self.acquire_background_slot().await?;
             let mut conn = self
-                .acquire("Error reservando conexión para el volcado consistente")
+                .acquire_unscoped("Error reservando conexión para el volcado consistente")
                 .await?;
             if let Err(error) = conn
                 .execute("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")
@@ -433,7 +499,9 @@ impl DatabaseBackend for DirectBackend {
 
     fn open_dedicated_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
         async move {
-            let conn = self.acquire("Error reservando conexión dedicada").await?;
+            let conn = self
+                .acquire_unscoped("Error reservando conexión dedicada")
+                .await?;
             Ok(Box::new(MySqlDedicatedSession { conn: Some(conn) }) as Box<dyn PinnedSession>)
         }
         .boxed()

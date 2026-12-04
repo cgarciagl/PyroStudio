@@ -49,6 +49,12 @@ describe("rowKeyOf provisional keys", () => {
     expect(rowKeyOf(row, cols, ["id"])).toBe("pk:[7]");
     expect(rowKeyOf(row, cols, [])).toBe("pk:[7]");
   });
+  it("keeps a stable key when the PK columns are not part of the result", () => {
+    const row = [1, "x"];
+    const first = rowKeyOf(row, ["name", "other"], ["id"]);
+    expect(rowKeyOf(row, ["name", "other"], ["id"])).toBe(first);
+    expect(rowKeyOf(row, ["name", "other"], [])).toBe(first);
+  });
   it("keeps stable row:N identity for tables without PK", () => {
     const row = [1];
     expect(rowKeyOf(row, ["a"], [])).toBe(rowKeyOf(row, ["a"], []));

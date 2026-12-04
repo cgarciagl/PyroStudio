@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { QueryExecutionResult } from "../../types/database";
 import { dbService } from "../../services/tauriDb";
 import { extractTargetTableAndDb } from "./sqlTarget";
@@ -22,12 +22,20 @@ export function useEditableTarget({ database, sql, result, readOnly, noPrimaryKe
   const [targetPkOverride, setTargetPkOverride] = useState("");
   const [tablePkColumns, setTablePkColumns] = useState<string[]>([]);
 
-  // Overrides belong to one result set: a new execution or another result tab starts clean,
-  // otherwise edits could be written against the previous query's table/key.
+  // Overrides belong to one result set: a different query or another result tab starts
+  // clean, otherwise edits could be written against the previous query's table/key.
+  // Re-running the same SQL (refresh after Apply/Discard) keeps them, and so does the
+  // empty `result` shown while a query executes.
+  const resultKey = resultIdentity(sql, result);
+  const lastResultKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    setTargetTableOverride("");
-    setTargetPkOverride("");
-  }, [result]);
+    if (resultKey === null) return;
+    if (lastResultKeyRef.current !== null && lastResultKeyRef.current !== resultKey) {
+      setTargetTableOverride("");
+      setTargetPkOverride("");
+    }
+    lastResultKeyRef.current = resultKey;
+  }, [resultKey]);
 
   const detectedTarget = useMemo(() => extractTargetTableAndDb(sql), [sql]);
   const activeTargetTable = targetTableOverride.trim() || detectedTarget.table || "";
@@ -88,4 +96,11 @@ export function useEditableTarget({ database, sql, result, readOnly, noPrimaryKe
     pkColumnsPresent,
     canEditResult,
   };
+}
+
+/** Identity of a visible result set: its SQL and statement position, or null when none is shown. */
+export function resultIdentity(sql: string, result: QueryExecutionResult | null): string | null {
+  if (!result) return null;
+  const index = (result as { statement_index?: number }).statement_index ?? 0;
+  return `${index}\u0000${sql}`;
 }

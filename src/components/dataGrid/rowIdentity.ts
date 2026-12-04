@@ -16,21 +16,29 @@ const ids = new WeakMap<object, string>();
 const provisional = new WeakSet<object>();
 let seq = 0;
 
+/** Positions of the PK columns in `columns`, or null if the key cannot be resolved yet. */
+function pkIndexes(columns: string[] | undefined, pkColumns: string[]): number[] | null {
+  if (pkColumns.length === 0 || !columns) return null;
+  const lower = columns.map((c) => c.toLowerCase());
+  const idx = pkColumns.map((c) => lower.indexOf(c.toLowerCase()));
+  return idx.includes(-1) ? null : idx;
+}
+
 export function rowKeyOf(
   row: unknown[],
   columns: string[] | undefined,
   pkColumns: string[],
 ): string {
   const known = ids.get(row);
-  if (known && !(provisional.has(row) && pkColumns.length > 0 && columns)) return known;
-  provisional.delete(row);
+  const idx = pkIndexes(columns, pkColumns);
+  // A cached key is reused unless it was provisional and the PK can now be read.
+  // When the PK columns are missing from the result the provisional key is kept, so
+  // the identity stays stable instead of changing on every call.
+  if (known && (!provisional.has(row) || !idx)) return known;
   let key: string;
-  if (pkColumns.length > 0 && columns) {
-    const lower = columns.map((c) => c.toLowerCase());
-    const idx = pkColumns.map((c) => lower.indexOf(c.toLowerCase()));
-    key = idx.includes(-1)
-      ? (provisional.add(row), `row:${++seq}`)
-      : `pk:${JSON.stringify(idx.map((i) => row[i] ?? null))}`;
+  if (idx) {
+    key = `pk:${JSON.stringify(idx.map((i) => row[i] ?? null))}`;
+    provisional.delete(row);
   } else {
     key = `row:${++seq}`;
     provisional.add(row);

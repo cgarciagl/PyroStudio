@@ -47,10 +47,13 @@ export function buildGridColumns(params: {
       }
     }
 
+    // Duplicate names (JOIN results) get distinct ids; widths are saved by id
+    // (useColumnLayout), so they must be read by id too.
+    const id = occurrence === 0 ? col : `${col}#${occurrence + 1}`;
     return {
       title: `${prefix}${col}${colType}${sortIndicator}`,
-      id: occurrence === 0 ? col : `${col}#${occurrence + 1}`,
-      width: customWidths[col] ?? Math.round(estimatedWidth),
+      id,
+      width: customWidths[id] ?? Math.round(estimatedWidth),
       hasMenu: true,
     };
   });

@@ -115,7 +115,10 @@ pub async fn open_backend(
         .map_err(|e| {
             PyroError::Database(format!("Error consultando información del servidor: {e}"))
         })?;
-    Ok((DirectBackend::new(pool), server_info))
+    Ok((
+        DirectBackend::new(pool).with_default_database(config.database.as_deref()),
+        server_info,
+    ))
 }
 
 async fn fetch_server_info(

@@ -1495,13 +1495,17 @@ async fn transfer_table_rows(
     let col_types: Vec<String> = insertable_cols.iter().map(|c| column_type_of(c)).collect();
     // Binary columns are selected as HEX(col) so the exact bytes survive the JSON
     // round trip (the default display encoding is lossy/ambiguous for binary data).
+    // The alias must not reuse the column name: `ORDER BY <pk>` would then sort by
+    // the hex expression and lose the primary key index (full filesort per batch).
     let src_select_cols = insertable_cols
         .iter()
         .zip(&col_types)
-        .map(|(c, ty)| {
+        .enumerate()
+        .map(|(idx, (c, ty))| {
             let quoted = qi(source_engine, &c.name)?;
             Ok(if is_binary_column_type(ty) {
-                format!("HEX({quoted}) AS {quoted}")
+                let alias = qi(source_engine, &binary_hex_alias(idx))?;
+                format!("HEX({quoted}) AS {alias}")
             } else {
                 quoted
             })
@@ -1586,6 +1590,11 @@ async fn transfer_table_rows(
     Ok(copied)
 }
 
+/// Alias of the `HEX()` projection of the binary column at `index` (rows are read by position).
+fn binary_hex_alias(index: usize) -> String {
+    format!("__pyro_hex_{index}")
+}
+
 /// Declared type of a column, preferring the base `data_type` over the full `column_type`.
 fn column_type_of(column: &ColumnMetadata) -> String {
     if column.data_type.is_empty() {
@@ -1620,6 +1629,11 @@ mod tests {
     use super::*;
     use crate::db::dialect::MYSQL_DIALECT;
     use crate::db::models::IndexColumn;
+
+    #[test]
+    fn binary_hex_alias_never_shadows_a_column_name() {
+        assert_eq!(binary_hex_alias(3), "__pyro_hex_3");
+    }
 
     #[test]
     fn binary_values_become_hex_literals_not_ascii_text() {

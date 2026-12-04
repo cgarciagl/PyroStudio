@@ -22,7 +22,8 @@ function listIfSupported<T>(feature: EngineFeature, load: () => Promise<T[]>): P
 }
 
 const SCHEMA_CACHE_TTL_MS = 60_000;
-const inFlightSchemaLoads = new Map<string, Promise<void>>();
+/** Running loads per database, tagged with the schema session that started them. */
+const inFlightSchemaLoads = new Map<string, { promise: Promise<void>; session: number }>();
 
 interface SchemaState {
   databases: DatabaseSchema[];
@@ -128,14 +129,16 @@ export const useSchemaStore = create<SchemaState>((set, get) => ({
       return;
     }
 
-    // In-flight deduplication: return the running promise if already querying this db
+    // In-flight deduplication: reuse a running load of this db, but only one started in
+    // the current session (a load from a previous server/transport is stale).
+    const session = currentSchemaSession();
     const existing = inFlightSchemaLoads.get(dbName);
-    if (existing) {
-      return existing;
+    if (existing && existing.session === session) {
+      return existing.promise;
     }
 
-    const session = currentSchemaSession();
-    const loadPromise = (async () => {
+    const entry = { promise: Promise.resolve(), session };
+    entry.promise = (async () => {
       set((state) => ({
         isLoadingTables: { ...state.isLoadingTables, [dbName]: true },
       }));
@@ -165,7 +168,9 @@ export const useSchemaStore = create<SchemaState>((set, get) => ({
           reportError(`No se pudieron cargar los objetos de ${dbName}`, err);
         }
       } finally {
-        if (session === currentSchemaSession()) {
+        // Only the load still registered for this db cleans up: a stale one must never
+        // linger in the map (it would block later loads) nor clear a newer load's flag.
+        if (inFlightSchemaLoads.get(dbName) === entry) {
           inFlightSchemaLoads.delete(dbName);
           set((state) => ({
             isLoadingTables: { ...state.isLoadingTables, [dbName]: false },
@@ -174,8 +179,8 @@ export const useSchemaStore = create<SchemaState>((set, get) => ({
       }
     })();
 
-    inFlightSchemaLoads.set(dbName, loadPromise);
-    return loadPromise;
+    inFlightSchemaLoads.set(dbName, entry);
+    return entry.promise;
   },
 
   dropTable: async (dbName: string, tableName: string) => {
