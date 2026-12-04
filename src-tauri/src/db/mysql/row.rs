@@ -125,9 +125,12 @@ fn cell_to_json_typed(row: &MySqlRow, index: usize, kind: MySqlCellKind) -> Valu
                 .map(|date| date.to_string())
                 .or_else(|| decode::<String>(row, index)),
         ),
+        // MySqlTime covers the whole TIME range (-838:59:59 .. 838:59:59): NaiveTime
+        // only fits 00:00:00..23:59:59 and durations showed as NULL (#63).
         MySqlCellKind::Time => string_json(
-            decode::<chrono::NaiveTime>(row, index)
-                .map(|time| time.to_string())
+            decode::<sqlx::mysql::types::MySqlTime>(row, index)
+                .map(|time| format_mysql_time(&time))
+                .or_else(|| decode::<chrono::NaiveTime>(row, index).map(|time| time.to_string()))
                 .or_else(|| decode::<String>(row, index)),
         ),
         MySqlCellKind::Json => decode::<String>(row, index).map_or(Value::Null, |text| {
@@ -135,6 +138,27 @@ fn cell_to_json_typed(row: &MySqlRow, index: usize, kind: MySqlCellKind) -> Valu
         }),
         MySqlCellKind::TextOrBlob => text_or_blob_json(row, index),
     }
+}
+
+/// `TIME` as MySQL prints it: sign, zero-padded `HH:MM:SS` (hours may exceed 24) and
+/// the fractional part without trailing zeros (`-05:00:00`, `48:30:00`, `12:34:56.5`).
+pub(crate) fn format_mysql_time(time: &sqlx::mysql::types::MySqlTime) -> String {
+    // `time.sign()`, not `MySqlTime::is_negative()`: in sqlx 0.8 that method returns
+    // `sign.is_positive()` (inverted).
+    let sign = if time.sign().is_negative() { "-" } else { "" };
+    let mut text = format!(
+        "{sign}{:02}:{:02}:{:02}",
+        time.hours(),
+        time.minutes(),
+        time.seconds()
+    );
+    let micros = time.microseconds();
+    if micros > 0 {
+        let fraction = format!("{micros:06}");
+        text.push('.');
+        text.push_str(fraction.trim_end_matches('0'));
+    }
+    text
 }
 
 pub(super) fn is_null(row: &MySqlRow, index: usize) -> bool {
@@ -261,5 +285,33 @@ mod tests {
             MySqlCellKind::TextOrBlob
         );
         assert_eq!(MySqlCellKind::from_type_name("JSON"), MySqlCellKind::Json);
+    }
+}
+
+#[cfg(test)]
+mod time_format_tests {
+    use super::format_mysql_time;
+    use sqlx::mysql::types::{MySqlTime, MySqlTimeSign};
+
+    #[test]
+    fn formats_the_full_time_range() {
+        // #63: negative and >= 24h durations used to decode as NULL.
+        let t = |sign, h, m, s, us| MySqlTime::new(sign, h, m, s, us).unwrap();
+        assert_eq!(
+            format_mysql_time(&t(MySqlTimeSign::Negative, 5, 0, 0, 0)),
+            "-05:00:00"
+        );
+        assert_eq!(
+            format_mysql_time(&t(MySqlTimeSign::Positive, 48, 30, 0, 0)),
+            "48:30:00"
+        );
+        assert_eq!(
+            format_mysql_time(&t(MySqlTimeSign::Positive, 8, 0, 0, 0)),
+            "08:00:00"
+        );
+        assert_eq!(
+            format_mysql_time(&t(MySqlTimeSign::Positive, 12, 34, 56, 500_000)),
+            "12:34:56.5"
+        );
     }
 }

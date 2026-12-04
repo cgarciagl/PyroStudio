@@ -928,11 +928,21 @@ pub async fn execute_point_in_time_restore(
 }
 
 #[tauri::command]
-pub async fn pick_backup_directory_dialog() -> Result<Option<String>, String> {
-    let folder = rfd::AsyncFileDialog::new()
-        .set_title("Seleccionar carpeta para el respaldo")
-        .pick_folder()
-        .await;
+pub async fn pick_backup_directory_dialog(
+    default_path: Option<String>,
+) -> Result<Option<String>, String> {
+    let mut dialog = rfd::AsyncFileDialog::new().set_title("Seleccionar carpeta para el respaldo");
+    // Start in the folder the field already shows (#66: the argument was ignored).
+    if let Some(dir) = default_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(std::path::Path::new)
+        .filter(|p| p.is_dir())
+    {
+        dialog = dialog.set_directory(dir);
+    }
+    let folder = dialog.pick_folder().await;
 
     Ok(folder.map(|f| crate::file_grants::grant(f.path())))
 }

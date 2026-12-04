@@ -115,6 +115,12 @@ export const exportToMarkdownTable = (columns: string[], rows: any[][]): string 
   return `${header}\n${separator}\n${dataRows}`;
 };
 
+/** PHP single-quoted string: only `\` and `'` need escaping. */
+const phpString = (text: string) => `'${text.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+
+/** Text of a non-null cell: JSON values are serialized instead of "[object Object]" (#67). */
+const cellText = (val: unknown) => (typeof val === "object" ? JSON.stringify(val) : String(val));
+
 export const exportToPhpArray = (columns: string[], rows: any[][]): string => {
   const phpRows = rows.map((row) => {
     const entries = columns.map((col, idx) => {
@@ -123,8 +129,8 @@ export const exportToPhpArray = (columns: string[], rows: any[][]): string => {
       if (val === null || val === undefined) formatted = "null";
       else if (typeof val === "number") formatted = String(val);
       else if (typeof val === "boolean") formatted = val ? "true" : "false";
-      else formatted = `'${String(val).replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
-      return `        '${col}' => ${formatted}`;
+      else formatted = phpString(cellText(val));
+      return `        ${phpString(col)} => ${formatted}`;
     });
     return `    [\n${entries.join(",\n")}\n    ]`;
   });
@@ -140,6 +146,7 @@ export const exportToTsArray = (columns: string[], rows: any[][]): string => {
       if (val === null || val === undefined) formatted = "null";
       else if (typeof val === "number") formatted = String(val);
       else if (typeof val === "boolean") formatted = val ? "true" : "false";
+      else if (typeof val === "object") formatted = JSON.stringify(val);
       else formatted = JSON.stringify(String(val));
       return `    ${JSON.stringify(col)}: ${formatted}`;
     });

@@ -216,6 +216,19 @@
 
 ---
 
+## Estado final
+
+**Fecha:** 2026-12-03. Los 68 ítems están resueltos (`- [x]`). Medios y bajos (#32–#68) se corrigieron en tres commits (`797aed8` backend, `4987353` frontend y el de bajos), cada uno con pruebas de regresión.
+
+Verificación final:
+- `pnpm test` (Vitest): 105 archivos / 579 pruebas OK
+- `pnpm exec tsc --noEmit`: 0 errores
+- `cargo fmt --check`: OK
+- `cargo test`: 467 pruebas OK (1 ignorada)
+- Comprobaciones adicionales contra servidores reales: MariaDB 10.11 (pool de conexiones #11, orden de PK `BIT` #45, decodificación de `TIME` #63) y el túnel PHP de SQLite con `php -S` (`continueOnError`, #37).
+
+---
+
 ## Revisión del commit `9999b77` (bugs #8–#31)
 
 **Fecha:** 2026-12-03. Se revisó el commit que resolvió los 24 bugs altos: 16 correcciones eran correctas, 4 introducían regresiones (#11, #24, #25, #31) y 4 tenían detalles menores (#15, #19, #23, #29). Todas quedaron corregidas (ver «Corrección posterior» en cada bug) junto con dos warnings de compilación nuevos (`quote_identifier` sin usar en `sql_dump.rs`, `new_tbl` sin usar en `importer.rs`).
@@ -422,32 +435,38 @@ Verificación tras las correcciones:
 
 ## Bajos (6)
 
-- [ ] **#63 — Valores MySQL `TIME` negativos o `>= 24:00:00` se decodifican como `NULL` en el grid interactivo**
+- [x] **#63 — Valores MySQL `TIME` negativos o `>= 24:00:00` se decodifican como `NULL` en el grid interactivo**  
+  - **Resuelto:** `TIME` se decodifica con `MySqlTime` y se formatea como MySQL (`format_mysql_time`: `-05:00:00`, `48:30:00`, `12:34:56.5`); la exportación usa el mismo formato. Verificado en MariaDB. Nota: `MySqlTime::is_negative()` de sqlx 0.8 está invertido, se usa `sign().is_negative()`.
   - **Ubicación:** `src-tauri/src/db/mysql/row.rs:128-132` (`cell_to_json_typed`), vs `src-tauri/src/db/mysql/export.rs:67`
   - **Causa raíz:** Decodifica con `chrono::NaiveTime` (solo `00:00:00..23:59:59`) en lugar de `sqlx::mysql::types::MySqlTime`.
   - **Impacto / Reproducción:** Duraciones `TIME` como `'-05:00:00'` o `'48:30:00'` se muestran como `NULL` en el grid.
 
-- [ ] **#64 — Estado modificado de `QueryEditorTab` sobrescribe el estado limpio de `useSavedQueryLink` tras guardar**
+- [x] **#64 — Estado modificado de `QueryEditorTab` sobrescribe el estado limpio de `useSavedQueryLink` tras guardar**  
+  - **Resuelto:** El efecto de `QueryEditorTab` ya no marca la pestaña cuando está vinculada a una consulta guardada; ese estado lo gestiona solo `useSavedQueryLink` contra el último SQL guardado.
   - **Ubicación:** `src/components/QueryEditorTab.tsx:889-894`, `src/components/queryEditor/useSavedQueryLink.ts:40-42`
   - **Causa raíz:** Un segundo `useEffect` compara siempre `query !== initialQuery` en lugar de `savedSql`.
   - **Impacto / Reproducción:** Tras guardar una consulta editada, escribir y deshacer un carácter vuelve a marcar la pestaña como modificada aunque coincida con lo guardado.
 
-- [ ] **#65 — Eliminar todas las conexiones en modo local resucita los presets por defecto**
+- [x] **#65 — Eliminar todas las conexiones en modo local resucita los presets por defecto**  
+  - **Resuelto:** `getSavedConnections` respeta una lista vacía guardada; los presets solo se siembran si nunca se guardó nada.
   - **Ubicación:** `src/services/connectionStorage.ts:126-166` (`getSavedConnections`)
   - **Causa raíz:** Exige `parsed.length > 0` para devolver lo guardado; cuando es `[]`, vuelve a `DEFAULT_PRESETS`.
   - **Impacto / Reproducción:** Al borrar la última conexión local, en la siguiente lectura reaparecen `MariaDB Local (3306)` y `Docker MariaDB (3307)`.
 
-- [ ] **#66 — Parámetros IPC ignorados silenciosamente en `tauriDb.ts`**
+- [x] **#66 — Parámetros IPC ignorados silenciosamente en `tauriDb.ts`**  
+  - **Resuelto:** `pick_backup_directory_dialog` acepta y usa `default_path`; `maxPreviewRows` y `connectionId` (sin llamadores) se eliminaron de las firmas TS.
   - **Ubicación:** `src/services/tauriDb.ts:548-560` (`previewExcelFile` → `maxPreviewRows`), `src/services/tauriDb.ts:794-803` (`executeDirectoryBackup` → `connectionId`), `src/services/tauriDb.ts:866-871` (`pickBackupDirectoryDialog` → `defaultPath`)
   - **Causa raíz:** Los comandos Rust correspondientes (`src-tauri/src/excel/mod.rs:76-79`, `src-tauri/src/db/mod.rs:799-802,928`) no aceptan esos parámetros.
   - **Impacto / Reproducción:** Los argumentos pasados por los llamadores se descartan en la frontera IPC.
 
-- [ ] **#67 — `exportToPhpArray` y `exportToTsArray` producen `"[object Object]"` para JSON y no escapan comillas en claves PHP**
+- [x] **#67 — `exportToPhpArray` y `exportToTsArray` producen `"[object Object]"` para JSON y no escapan comillas en claves PHP**  
+  - **Resuelto:** `exportToPhpArray`/`exportToTsArray` serializan celdas JSON y escapan las claves PHP (`phpString`).
   - **Ubicación:** `src/utils/formatCopy.ts:118-150` (`exportToPhpArray`, `exportToTsArray`)
   - **Causa raíz:** Coerciona objetos no nulos con `String(val)` en lugar de `JSON.stringify(val)` e interpola `'${col}'` en PHP sin escapar `'` ni `\`.
   - **Impacto / Reproducción:** Copiar filas con JSON como array PHP/TS pierde datos y nombres de columna con comilla simple rompen la sintaxis PHP.
 
-- [ ] **#68 — Columna `table_name` sin escapar comillas en `exportIndexAdvisorCsv`**
+- [x] **#68 — Columna `table_name` sin escapar comillas en `exportIndexAdvisorCsv`**  
+  - **Resuelto:** `buildIndexAdvisorCsv` entrecomilla todas las columnas de texto igual, incluida `table_name`.
   - **Ubicación:** `src/services/diagnosticExport.ts:117` (`exportIndexAdvisorCsv`)
   - **Causa raíz:** Interpola `"${rec.table_name}"` sin `.replace(/"/g, '""')`, a diferencia del resto de columnas en las líneas 118–122.
   - **Impacto / Reproducción:** Nombres de tabla con comillas dobles rompen el formato CSV exportado.

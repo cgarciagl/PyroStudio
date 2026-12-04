@@ -64,7 +64,8 @@ fn text_fallback_cell(row: &MySqlRow, index: usize) -> Result<ExportCell, Engine
                 decode::<chrono::DateTime<chrono::Utc>>(row, index)
                     .map(|datetime| datetime.to_rfc3339())
             }),
-        "TIME" => decode::<sqlx::mysql::types::MySqlTime>(row, index).map(|t| t.to_string()),
+        "TIME" => decode::<sqlx::mysql::types::MySqlTime>(row, index)
+            .map(|t| super::row::format_mysql_time(&t)),
         "JSON" => decode::<sqlx::types::Json<serde_json::Value>>(row, index)
             .map(|json| json.0.to_string()),
         _ => decode::<Vec<u8>>(row, index)

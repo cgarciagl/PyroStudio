@@ -126,19 +126,26 @@ export function exportHealthReportHtml(report: HealthReport) {
  * Exports IndexAdvisorReport to CSV.
  */
 export function exportIndexAdvisorCsv(report: IndexAdvisorReport) {
+  const csv = buildIndexAdvisorCsv(report);
+  downloadFile(csv, `index_advisor_${report.database_name}_${Date.now()}.csv`, "text/csv;charset=utf-8");
+}
+
+/** CSV text of the index advisor recommendations. */
+export function buildIndexAdvisorCsv(report: IndexAdvisorReport): string {
   const headers = i18n.t("messages:diagnosticExport.csvHeaders", { returnObjects: true }) as string[];
+  // Every text column quoted the same way (#68: table_name was not escaped).
+  const quoted = (value: string) => `"${String(value ?? "").replace(/"/g, '""')}"`;
   const rows = report.recommendations.map((rec) => [
-    `"${rec.table_name}"`,
-    `"${rec.recommendation.replace(/"/g, '""')}"`,
-    `"${rec.reason.replace(/"/g, '""')}"`,
-    `"${rec.estimated_benefit.replace(/"/g, '""')}"`,
-    `"${rec.potential_cost.replace(/"/g, '""')}"`,
-    `"${rec.sql_proposal.replace(/"/g, '""')}"`,
+    quoted(rec.table_name),
+    quoted(rec.recommendation),
+    quoted(rec.reason),
+    quoted(rec.estimated_benefit),
+    quoted(rec.potential_cost),
+    quoted(rec.sql_proposal),
     rec.is_redundant ? i18n.t("messages:diagnosticExport.yes") : i18n.t("messages:diagnosticExport.no"),
   ]);
 
-  const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-  downloadFile(csv, `index_advisor_${report.database_name}_${Date.now()}.csv`, "text/csv;charset=utf-8");
+  return [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
 }
 
 /**

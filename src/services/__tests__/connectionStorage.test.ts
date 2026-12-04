@@ -156,3 +156,14 @@ describe("duplicateConnection (#53)", () => {
     expect(copy.credentialId).toBe(`cred-${copy.id}`);
   });
 });
+
+describe("deleting the last local connection (#65)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("does not bring the default presets back", () => {
+    localStorage.setItem("pyro_saved_connections_v1", "[]");
+    expect(connectionStorage.getSavedConnections()).toEqual([]);
+  });
+});

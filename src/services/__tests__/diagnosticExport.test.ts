@@ -152,3 +152,30 @@ describe("health report HTML escaping (#29)", () => {
     expect(escapeHtml(`a&b'`)).toBe("a&amp;b&#39;");
   });
 });
+
+import { buildIndexAdvisorCsv } from "../diagnosticExport";
+
+describe("index advisor CSV (#68)", () => {
+  it("escapes double quotes in the table name", () => {
+    const csv = buildIndexAdvisorCsv({
+      database_name: "db",
+      recommendations: [
+        {
+          table_name: 'or"ders',
+          recommendation: "r",
+          reason: "x",
+          estimated_benefit: "b",
+          potential_cost: "c",
+          sql_proposal: "s",
+          index_name: "i",
+          columns: [],
+          is_redundant: false,
+        },
+      ],
+      redundant_indexes_count: 0,
+      missing_indexes_count: 0,
+      analyzed_tables_count: 1,
+    } as unknown as IndexAdvisorReport);
+    expect(csv.split("\n")[1].startsWith('"or""ders",')).toBe(true);
+  });
+});

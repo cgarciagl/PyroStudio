@@ -890,10 +890,12 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
   // Tab modified tracking
   const { activeTabId, setTabModified } = useUIStore();
   useEffect(() => {
-    if (tabId) {
+    // A tab linked to a saved query is tracked by useSavedQueryLink against the last
+    // saved SQL; comparing with the opening text here overwrote it after saving (#64).
+    if (tabId && !savedQueryId) {
       setTabModified(tabId, query !== initialQuery);
     }
-  }, [query, initialQuery, tabId, setTabModified]);
+  }, [query, initialQuery, tabId, savedQueryId, setTabModified]);
 
   // Formats the selection (or the whole script) in place, as one undoable change.
   const handleFormatQuery = () => {

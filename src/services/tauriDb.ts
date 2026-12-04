@@ -545,17 +545,13 @@ export const dbService = {
     });
   },
 
-  async previewExcelFile(
-    filePath: string,
-    sheetName?: string,
-    maxPreviewRows?: number,
-  ): Promise<ExcelPreviewData> {
+  // The preview size is fixed by the backend (#66: `maxPreviewRows` was silently ignored).
+  async previewExcelFile(filePath: string, sheetName?: string): Promise<ExcelPreviewData> {
     return await safeInvoke<ExcelPreviewData>("preview_excel_file", {
       filePath,
       file_path: filePath,
       sheetName,
       sheet_name: sheetName,
-      maxPreviewRows,
     });
   },
 
@@ -791,15 +787,9 @@ export const dbService = {
     });
   },
 
-  async executeDirectoryBackup(
-    options: DirectoryBackupOptions,
-    connectionId?: string
-  ): Promise<DirectoryBackupSummary> {
-    return await safeInvoke<DirectoryBackupSummary>("execute_directory_backup", {
-      options,
-      connectionId,
-      connection_id: connectionId,
-    });
+  // Always backs up the active session (#66: `connectionId` was silently ignored).
+  async executeDirectoryBackup(options: DirectoryBackupOptions): Promise<DirectoryBackupSummary> {
+    return await safeInvoke<DirectoryBackupSummary>("execute_directory_backup", { options });
   },
 
   async verifyDirectoryBackup(backupDir: string): Promise<DirectoryBackupVerificationResult> {

@@ -145,7 +145,9 @@ export const connectionStorage = {
         return DEFAULT_PRESETS;
       }
       const parsed: SavedConnection[] = JSON.parse(data);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      // An empty saved list is the user's choice (they deleted every connection): the
+      // presets are only seeded when nothing was ever stored (#65).
+      if (Array.isArray(parsed)) {
         // Automatic migration of any legacy stored plaintext passwords
         let needsResave = false;
         const cleaned = parsed.map((item) => {
