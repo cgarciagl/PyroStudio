@@ -9,6 +9,13 @@ use super::sql_utils::{self, validate_identifier};
 pub trait Dialect: Send + Sync {
     fn quote_identifier(&self, name: &str) -> Result<String, PyroError>;
 
+    /// Quotes `name` without validating it, for DDL built from a design model
+    /// whose names were already checked.
+    fn quote_name(&self, name: &str) -> String;
+
+    /// What table and column DDL the engine accepts.
+    fn ddl(&self) -> &'static DdlRules;
+
     fn string_literal(&self, text: &str) -> String;
 
     /// Binary hexadecimal literal for the engine (`0xABCD` in MySQL, `X'ABCD'` in SQLite).
@@ -74,6 +81,77 @@ pub fn non_blank(name: Option<&str>) -> Option<&str> {
     name.map(str::trim).filter(|name| !name.is_empty())
 }
 
+/// How a column is renamed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColumnRename {
+    /// `CHANGE COLUMN old <full new definition>` (MariaDB/MySQL).
+    ChangeColumn,
+    /// `RENAME COLUMN old TO new`.
+    RenameColumn,
+}
+
+/// How a table whose columns, keys or foreign keys change is altered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlterStrategy {
+    /// `ALTER TABLE` statements on the existing table.
+    InPlace,
+    /// Create a new table, copy the rows and swap it in (SQLite).
+    RebuildTable,
+}
+
+/// Table and column DDL that differs between engines. The schema designer,
+/// the column editor and schema comparison read these rules instead of
+/// branching on the engine.
+#[derive(Debug, PartialEq, Eq)]
+pub struct DdlRules {
+    /// `CHARACTER SET` / `COLLATE` on columns, and collations read back.
+    pub column_charset: bool,
+    /// `ON UPDATE <expr>` on columns.
+    pub on_update: bool,
+    /// `COMMENT '…'` inside the column definition.
+    pub inline_column_comments: bool,
+    /// Generated (virtual/stored) columns are read back from the catalog.
+    pub generated_columns: bool,
+    /// Clause appended to an auto-increment column.
+    pub auto_increment: &'static str,
+    /// The auto-increment clause already declares the primary key, so the
+    /// table gets no separate `PRIMARY KEY (…)` line.
+    pub auto_increment_is_primary_key: bool,
+    /// Text after the closing parenthesis of `CREATE TABLE`.
+    pub create_table_options: &'static str,
+    pub alter_strategy: AlterStrategy,
+    pub column_rename: ColumnRename,
+    /// Catalog defaults are always the expression as written (SQLite), so
+    /// they are never re-quoted as string literals.
+    pub defaults_verbatim: bool,
+}
+
+pub static MYSQL_DDL: DdlRules = DdlRules {
+    column_charset: true,
+    on_update: true,
+    inline_column_comments: true,
+    generated_columns: true,
+    auto_increment: " AUTO_INCREMENT",
+    auto_increment_is_primary_key: false,
+    create_table_options: " ENGINE=InnoDB",
+    alter_strategy: AlterStrategy::InPlace,
+    column_rename: ColumnRename::ChangeColumn,
+    defaults_verbatim: false,
+};
+
+pub static SQLITE_DDL: DdlRules = DdlRules {
+    column_charset: false,
+    on_update: false,
+    inline_column_comments: false,
+    generated_columns: false,
+    auto_increment: " PRIMARY KEY AUTOINCREMENT",
+    auto_increment_is_primary_key: true,
+    create_table_options: "",
+    alter_strategy: AlterStrategy::RebuildTable,
+    column_rename: ColumnRename::RenameColumn,
+    defaults_verbatim: true,
+};
+
 pub struct MySqlDialect;
 pub struct SqliteDialect;
 
@@ -81,6 +159,14 @@ pub static MYSQL_DIALECT: MySqlDialect = MySqlDialect;
 pub static SQLITE_DIALECT: SqliteDialect = SqliteDialect;
 
 impl Dialect for MySqlDialect {
+    fn quote_name(&self, name: &str) -> String {
+        sql_utils::quote_ident_mysql(name)
+    }
+
+    fn ddl(&self) -> &'static DdlRules {
+        &MYSQL_DDL
+    }
+
     fn quote_identifier(&self, name: &str) -> Result<String, PyroError> {
         sql_utils::quote_identifier(name)
     }
@@ -164,6 +250,14 @@ impl Dialect for MySqlDialect {
 }
 
 impl Dialect for SqliteDialect {
+    fn quote_name(&self, name: &str) -> String {
+        format!("\"{}\"", name.replace('"', "\"\""))
+    }
+
+    fn ddl(&self) -> &'static DdlRules {
+        &SQLITE_DDL
+    }
+
     fn quote_identifier(&self, name: &str) -> Result<String, PyroError> {
         validate_identifier(name)?;
         Ok(format!("\"{}\"", name.trim().replace('"', "\"\"")))

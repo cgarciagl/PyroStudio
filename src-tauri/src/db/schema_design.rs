@@ -19,13 +19,13 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use super::backend::DatabaseBackend;
-use super::dialect::{Dialect, MYSQL_DIALECT, SQLITE_DIALECT};
+use super::dialect::{AlterStrategy, ColumnRename, DdlRules, Dialect, SQLITE_DIALECT};
 use super::engine::DbEngine;
 use super::error::PyroError;
 use super::introspect::introspector;
 use super::models::{ColumnMetadata, MigrationStatement};
 use super::safe_mode::DangerLevel;
-use super::sql_utils::{quote_ident_mysql, sql_string_literal};
+use super::sql_utils::sql_string_literal;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct DesignColumn {
@@ -115,10 +115,11 @@ const FK_ACTIONS: [&str; 5] = [
 ];
 
 pub(crate) fn qi(engine: DbEngine, name: &str) -> String {
-    match engine {
-        DbEngine::Sqlite => format!("\"{}\"", name.replace('"', "\"\"")),
-        _ => quote_ident_mysql(name),
-    }
+    engine.dialect().quote_name(name)
+}
+
+fn ddl(engine: DbEngine) -> &'static DdlRules {
+    engine.dialect().ddl()
 }
 
 pub(crate) fn key(name: &str) -> String {
@@ -173,14 +174,10 @@ pub(crate) fn parse_default(
     if trimmed.parse::<f64>().is_ok() {
         return (Some(trimmed.to_string()), false);
     }
-    let is_expression = match engine {
-        DbEngine::Sqlite => true,
-        _ => {
-            extra.to_ascii_lowercase().contains("default_generated")
-                || is_timestamp_keyword(trimmed)
-                || trimmed.ends_with(')')
-        }
-    };
+    let is_expression = ddl(engine).defaults_verbatim
+        || extra.to_ascii_lowercase().contains("default_generated")
+        || is_timestamp_keyword(trimmed)
+        || trimmed.ends_with(')');
     (
         Some(if is_expression {
             trimmed.to_string()
@@ -280,25 +277,25 @@ pub(crate) fn design_column(
     has_autoincrement: bool,
 ) -> DesignColumn {
     let (default_value, default_is_expression) = parse_default(engine, c.column_default, &c.extra);
-    let is_mysql = engine != DbEngine::Sqlite;
+    let rules = ddl(engine);
     DesignColumn {
         primary_key: c.column_key.eq_ignore_ascii_case("PRI"),
         auto_increment: c.extra.to_ascii_lowercase().contains("auto_increment")
             && has_autoincrement,
         default_value,
         default_is_expression,
-        on_update: if is_mysql {
+        on_update: if rules.on_update {
             parse_on_update(&c.extra)
         } else {
             None
         },
-        collation: if is_mysql {
+        collation: if rules.column_charset {
             c.collation.filter(|v| !v.is_empty())
         } else {
             None
         },
         charset: None,
-        generated: is_mysql && is_generated_extra(&c.extra),
+        generated: rules.generated_columns && is_generated_extra(&c.extra),
         original_name: Some(c.name.clone()),
         name: c.name,
         column_type: c.column_type,
@@ -314,7 +311,7 @@ pub async fn fetch_design_schema(
 ) -> Result<DesignedSchema, PyroError> {
     let engine = backend.engine();
     let schema = introspector(backend);
-    let mut sqlite_extras = if engine == DbEngine::Sqlite {
+    let mut sqlite_extras = if ddl(engine).alter_strategy == AlterStrategy::RebuildTable {
         sqlite_table_extras(backend, database).await?
     } else {
         HashMap::new()
@@ -629,10 +626,7 @@ pub(crate) fn default_sql(engine: DbEngine, value: &str, is_expression: bool) ->
     {
         trimmed.to_string()
     } else {
-        match engine {
-            DbEngine::Sqlite => sql_string_literal(&SQLITE_DIALECT, trimmed),
-            _ => sql_string_literal(&MYSQL_DIALECT, trimmed),
-        }
+        sql_string_literal(engine.dialect(), trimmed)
     }
 }
 
@@ -641,8 +635,9 @@ pub(crate) fn column_sql(
     column: &DesignColumn,
     with_auto_increment: bool,
 ) -> String {
-    let collation = match engine {
-        DbEngine::MySql => {
+    let rules = ddl(engine);
+    let collation = match rules.column_charset {
+        true => {
             let charset = column
                 .charset
                 .as_deref()
@@ -655,7 +650,7 @@ pub(crate) fn column_sql(
                 .unwrap_or_default();
             format!("{charset}{collate}")
         }
-        _ => String::new(),
+        false => String::new(),
     };
     let mut sql = format!(
         "{} {}{} {}",
@@ -665,26 +660,22 @@ pub(crate) fn column_sql(
         if column.nullable { "NULL" } else { "NOT NULL" }
     );
     if with_auto_increment && column.auto_increment {
-        if engine == DbEngine::Sqlite {
-            sql.push_str(" PRIMARY KEY AUTOINCREMENT");
-        } else {
-            sql.push_str(" AUTO_INCREMENT");
-        }
+        sql.push_str(rules.auto_increment);
     } else if let Some(default) = &column.default_value {
         sql.push_str(&format!(
             " DEFAULT {}",
             default_sql(engine, default, column.default_is_expression)
         ));
     }
-    if engine != DbEngine::Sqlite {
+    if rules.on_update {
         if let Some(on_update) = &column.on_update {
             sql.push_str(&format!(" ON UPDATE {on_update}"));
         }
     }
-    if engine != DbEngine::Sqlite && !column.comment.is_empty() {
+    if rules.inline_column_comments && !column.comment.is_empty() {
         sql.push_str(&format!(
             " COMMENT {}",
-            sql_string_literal(&MYSQL_DIALECT, &column.comment)
+            sql_string_literal(engine.dialect(), &column.comment)
         ));
     }
     sql
@@ -725,7 +716,7 @@ fn primary_key_columns(table: &DesignTable) -> Vec<String> {
 }
 
 fn create_table_sql_named(engine: DbEngine, table_name: &str, table: &DesignTable) -> String {
-    let has_inline_pk = engine == DbEngine::Sqlite
+    let has_inline_pk = ddl(engine).auto_increment_is_primary_key
         && table
             .columns
             .iter()
@@ -742,19 +733,12 @@ fn create_table_sql_named(engine: DbEngine, table_name: &str, table: &DesignTabl
     for fk in &table.foreign_keys {
         lines.push(format!("  {}", foreign_key_clause(engine, fk)));
     }
-    if engine == DbEngine::Sqlite {
-        format!(
-            "CREATE TABLE {} (\n{}\n);",
-            qi(engine, table_name),
-            lines.join(",\n")
-        )
-    } else {
-        format!(
-            "CREATE TABLE {} (\n{}\n) ENGINE=InnoDB;",
-            qi(engine, table_name),
-            lines.join(",\n")
-        )
-    }
+    format!(
+        "CREATE TABLE {} (\n{}\n){};",
+        qi(engine, table_name),
+        lines.join(",\n"),
+        ddl(engine).create_table_options
+    )
 }
 
 fn create_table_sql(engine: DbEngine, table: &DesignTable) -> String {
@@ -1229,18 +1213,9 @@ fn apply_renames(
             )));
         }
         let old_name = renamed.tables[index].name.clone();
-        let sql = match engine {
-            DbEngine::Sqlite => format!(
-                "ALTER TABLE {} RENAME TO {};",
-                qi(engine, &old_name),
-                qi(engine, &target.name)
-            ),
-            _ => format!(
-                "RENAME TABLE {} TO {};",
-                qi(engine, &old_name),
-                qi(engine, &target.name)
-            ),
-        };
+        let sql = engine
+            .dialect()
+            .rename_table(None, &old_name, &target.name)?;
         statements.push(statement(
             sql,
             format!("Renombrar tabla `{}` a `{}`", old_name, target.name),
@@ -1299,14 +1274,14 @@ fn apply_renames(
                 )));
             }
             let table_sql = qi(engine, &table.name);
-            let sql = match engine {
-                DbEngine::Sqlite => format!(
+            let sql = match ddl(engine).column_rename {
+                ColumnRename::RenameColumn => format!(
                     "ALTER TABLE {table_sql} RENAME COLUMN {} TO {};",
                     qi(engine, &old.name),
                     qi(engine, &column.name)
                 ),
                 // CHANGE keeps the old definition and works on every MariaDB/MySQL version.
-                _ => {
+                ColumnRename::ChangeColumn => {
                     let mut definition = old.clone();
                     definition.name = column.name.clone();
                     format!(
@@ -1401,7 +1376,7 @@ fn diff_schemas(
     // -----------------------------------------------------------------------
     // SQLite Engine: Table Rebuild for modified tables
     // -----------------------------------------------------------------------
-    if engine == DbEngine::Sqlite {
+    if ddl(engine).alter_strategy == AlterStrategy::RebuildTable {
         let mut modified_tables: Vec<(&DesignTable, &DesignTable)> = Vec::new();
         for (old, new) in &common {
             let cols_changed = old.columns.len() != new.columns.len()
@@ -1908,7 +1883,7 @@ pub fn build_migration(
     desired: &DesignedSchema,
 ) -> Result<SchemaMigration, PyroError> {
     let desired = normalize_design(desired)?;
-    if engine == DbEngine::Sqlite {
+    if ddl(engine).auto_increment_is_primary_key {
         validate_sqlite_autoincrement(&desired)?;
     }
     let (up, mut warnings) = diff_schemas(engine, current, &desired)?;
