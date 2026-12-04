@@ -900,7 +900,7 @@ mod keyset_binary_pk_tests {
         let (sel, _) = keyset_select_list(&pk, &types);
         let q =
             build_chunk_query_with_select(&sel, "`t`", &pk, &types, 0, Some(&key), 10, 0).unwrap();
-        assert!(q.contains("WHERE `id` > 0x757365723031"), "{q}");
+        assert!(q.contains("WHERE `t`.`id` > 0x757365723031"), "{q}");
     }
 
     #[test]

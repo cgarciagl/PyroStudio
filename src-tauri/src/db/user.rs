@@ -408,7 +408,11 @@ fn find_top_level(s: &str, needle: &str) -> Option<usize> {
                 b'\'' | b'"' | b'`' => quote = Some(b),
                 b'(' => depth += 1,
                 b')' => depth -= 1,
-                _ if depth == 0 && upper[i..].starts_with(&needle) => return Some(i),
+                // Byte comparison: `i` may sit inside a multi-byte UTF-8 character
+                // (non-ASCII identifiers), where slicing the `&str` would panic.
+                _ if depth == 0 && upper.as_bytes()[i..].starts_with(needle.as_bytes()) => {
+                    return Some(i)
+                }
                 _ => {}
             }
         }
@@ -963,6 +967,14 @@ pub fn build_drop_user(user: &str, host: &str) -> Result<String, PyroError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn non_ascii_unquoted_identifiers_do_not_panic() {
+        // #32: byte-by-byte scanning used to slice inside multi-byte characters.
+        assert!(parse_grant_line("GRANT administración TO ana@localhost").is_some());
+        assert_eq!(find_top_level("rôle_ñ TO x", " TO "), Some("rôle_ñ".len()));
+        assert!(parse_role("señor@localhost").is_some());
+    }
 
     fn existing(grants: &[&str]) -> UserPermissions {
         build_permissions(

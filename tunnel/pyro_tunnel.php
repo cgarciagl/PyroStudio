@@ -1229,6 +1229,8 @@ if (!$isPostRequest || !$hasTunnelParams) {
     $password = $_POST['password'] ?? '';
     $database = $_POST['db'] ?? '';
     $encodeBase64 = ($_POST['encodeBase64'] ?? '0') === '1';
+    // `continueOnError=1`: keep running after a failing statement (stop_on_error = false).
+    $continueOnError = ($_POST['continueOnError'] ?? '0') === '1';
 
     // If host was passed with port syntax (e.g. "127.0.0.1:3306"), separate them cleanly.
     // Bare IPv6 addresses (several ':') and "[::1]" are left untouched.
@@ -1490,8 +1492,10 @@ if (!$isPostRequest || !$hasTunnelParams) {
             }
 
             // Like the mysql client, stop at the first failing query: later ones
-            // (e.g. a COMMIT after a failed write) must never run.
-            if ($errno > 0) {
+            // (e.g. a COMMIT after a failed write) must never run
+            // unless the client asked to continue (the error packet is then followed
+            // by the usual \x01 / \x00 separator).
+            if ($errno > 0 && !$continueOnError) {
                 echo "\x00";
                 break;
             }

@@ -556,8 +556,11 @@ pub async fn drop_index(
 // ─── Safe Mode Analysis ──────────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn check_sql_safety(sql: String) -> Result<safe_mode::SqlSafetyAnalysis, PyroError> {
-    Ok(safe_mode::analyze_sql_safety(&sql))
+pub async fn check_sql_safety(
+    sql: String,
+    state: State<'_, DbState>,
+) -> Result<safe_mode::SqlSafetyAnalysis, PyroError> {
+    Ok(service::check_sql_safety(&sql, &state).await)
 }
 
 /// Issues a single-use token authorizing `execute_query` to run exactly `sql`.

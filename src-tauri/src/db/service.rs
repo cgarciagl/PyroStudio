@@ -37,6 +37,17 @@ pub async fn execute_query_session(
 }
 
 /// Executes a raw SQL query using the current session in DbState, optionally tracking query_id for cancellation.
+/// Safe Mode analysis with the active session's engine rules (#36): the UI check
+/// must agree with `enforce_for_engine` in `execute_query`. Without a session the
+/// MySQL rules apply.
+pub async fn check_sql_safety(sql: &str, state: &DbState) -> super::safe_mode::SqlSafetyAnalysis {
+    let engine = match get_session(state).await {
+        Ok(session) => session.backend.engine(),
+        Err(_) => super::engine::DbEngine::MySql,
+    };
+    super::safe_mode::analyze_sql_safety_for_engine(sql, engine)
+}
+
 pub async fn execute_query(
     sql: String,
     database: Option<String>,
@@ -1608,5 +1619,24 @@ mod tests {
         assert!(is_same_file(&roundabout, &db));
         assert!(!is_same_file(&dir.join("pyro-other-backup.db"), &db));
         let _ = std::fs::remove_file(&db);
+    }
+}
+
+#[cfg(test)]
+mod check_sql_safety_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn without_session_uses_mysql_rules_and_sqlite_rules_differ() {
+        // #36: in SQLite `\` is literal, so this hides a DROP that MySQL rules miss.
+        let sql = r"SELECT '\'; DROP TABLE users; --'";
+        let state = DbState::default();
+        let mysql = check_sql_safety(sql, &state).await;
+        let sqlite = super::super::safe_mode::analyze_sql_safety_for_engine(
+            sql,
+            super::super::engine::DbEngine::Sqlite,
+        );
+        assert!(!mysql.is_destructive);
+        assert!(sqlite.is_destructive);
     }
 }

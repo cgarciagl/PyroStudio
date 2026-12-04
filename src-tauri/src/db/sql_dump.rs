@@ -251,7 +251,16 @@ pub fn build_chunk_query_with_select_dialect(
         .iter()
         .map(|c| dialect.quote_identifier(c))
         .collect::<Result<Vec<_>, _>>()?;
-    let key_list = quoted.join(", ");
+    // Key columns are qualified with the table: binary keys are selected as
+    // `HEX(col) AS col`, and an unqualified `ORDER BY col` would sort by that hex
+    // text (`'10' < '9'` for BIT keys) while `WHERE col > 0x..` compares the real
+    // value, skipping or repeating rows (#45). A qualified name never resolves to a
+    // select alias, so ORDER BY also keeps using the primary key index.
+    let key_list = quoted
+        .iter()
+        .map(|column| format!("{qualified}.{column}"))
+        .collect::<Vec<_>>()
+        .join(", ");
     let where_clause = match last_key {
         Some(values) => {
             let literals = values
@@ -1290,12 +1299,12 @@ mod tests {
         let pk_types = ["int"];
         assert_eq!(
             build_chunk_query("`db`.`t`", &pk, &pk_types, 3, None, 100, 0).unwrap(),
-            "SELECT * FROM `db`.`t` ORDER BY `id` LIMIT 100"
+            "SELECT * FROM `db`.`t` ORDER BY `db`.`t`.`id` LIMIT 100"
         );
         let key = [serde_json::json!(42)];
         assert_eq!(
             build_chunk_query("`db`.`t`", &pk, &pk_types, 3, Some(&key), 100, 200).unwrap(),
-            "SELECT * FROM `db`.`t` WHERE `id` > 42 ORDER BY `id` LIMIT 100"
+            "SELECT * FROM `db`.`t` WHERE `db`.`t`.`id` > 42 ORDER BY `db`.`t`.`id` LIMIT 100"
         );
     }
 
@@ -1306,7 +1315,7 @@ mod tests {
         let key = [serde_json::json!(1), serde_json::json!("x")];
         assert_eq!(
             build_chunk_query("`t`", &pk, &pk_types, 2, Some(&key), 10, 0).unwrap(),
-            "SELECT * FROM `t` WHERE (`a`, `b`) > (1, 'x') ORDER BY `a`, `b` LIMIT 10"
+            "SELECT * FROM `t` WHERE (`t`.`a`, `t`.`b`) > (1, 'x') ORDER BY `t`.`a`, `t`.`b` LIMIT 10"
         );
     }
 
@@ -1319,13 +1328,32 @@ mod tests {
     }
 
     #[test]
+    fn bit_key_orders_by_the_column_not_its_hex_alias() {
+        // #45: `HEX(id) AS id` + unqualified `ORDER BY id` sorted the hex text.
+        let pk = vec!["id".to_string()];
+        let q = build_chunk_query_with_select(
+            "HEX(`id`) AS `id`",
+            "`db`.`flags`",
+            &pk,
+            &["bit"],
+            1,
+            Some(&[serde_json::json!("9")]),
+            10,
+            0,
+        )
+        .unwrap();
+        assert!(q.ends_with("ORDER BY `db`.`flags`.`id` LIMIT 10"), "{q}");
+        assert!(q.contains("WHERE `db`.`flags`.`id` > "), "{q}");
+    }
+
+    #[test]
     fn chunk_query_binary_pk_formats_hex_literal() {
         let pk = vec!["id".to_string()];
         let pk_types = ["binary(16)"];
         let key = [serde_json::json!("00FF")];
         assert_eq!(
             build_chunk_query("`t`", &pk, &pk_types, 1, Some(&key), 10, 0).unwrap(),
-            "SELECT * FROM `t` WHERE `id` > 0x00FF ORDER BY `id` LIMIT 10"
+            "SELECT * FROM `t` WHERE `t`.`id` > 0x00FF ORDER BY `t`.`id` LIMIT 10"
         );
     }
 
@@ -1336,7 +1364,7 @@ mod tests {
         let key = [serde_json::json!("0xAB")];
         assert_eq!(
             build_chunk_query("`t`", &pk, &pk_types, 1, Some(&key), 10, 0).unwrap(),
-            "SELECT * FROM `t` WHERE `id` > '0xAB' ORDER BY `id` LIMIT 10"
+            "SELECT * FROM `t` WHERE `t`.`id` > '0xAB' ORDER BY `t`.`id` LIMIT 10"
         );
     }
 
@@ -1347,7 +1375,7 @@ mod tests {
         let key = [serde_json::json!(5), serde_json::json!("0A")];
         assert_eq!(
             build_chunk_query("`t`", &pk, &pk_types, 2, Some(&key), 10, 0).unwrap(),
-            "SELECT * FROM `t` WHERE (`a`, `b`) > (5, 0x0A) ORDER BY `a`, `b` LIMIT 10"
+            "SELECT * FROM `t` WHERE (`t`.`a`, `t`.`b`) > (5, 0x0A) ORDER BY `t`.`a`, `t`.`b` LIMIT 10"
         );
     }
 
@@ -2121,7 +2149,7 @@ mod tests {
                 ]
             })
             .collect();
-        let chunk1_query = "SELECT HEX(`id`) AS `id`, `name` FROM `test_db`.`bin_records` ORDER BY `id` LIMIT 2000".to_string();
+        let chunk1_query = "SELECT HEX(`id`) AS `id`, `name` FROM `test_db`.`bin_records` ORDER BY `test_db`.`bin_records`.`id` LIMIT 2000".to_string();
         responses.insert(
             chunk1_query,
             super::super::models::QueryExecutionResult {
@@ -2144,7 +2172,7 @@ mod tests {
                 ]
             })
             .collect();
-        let chunk2_query = "SELECT HEX(`id`) AS `id`, `name` FROM `test_db`.`bin_records` WHERE `id` > 0x07D0 ORDER BY `id` LIMIT 2000".to_string();
+        let chunk2_query = "SELECT HEX(`id`) AS `id`, `name` FROM `test_db`.`bin_records` WHERE `test_db`.`bin_records`.`id` > 0x07D0 ORDER BY `test_db`.`bin_records`.`id` LIMIT 2000".to_string();
         responses.insert(
             chunk2_query,
             super::super::models::QueryExecutionResult {
@@ -2158,7 +2186,7 @@ mod tests {
         );
 
         // Chunk 3: 0 rows (cursor WHERE `id` > 0x09C4)
-        let chunk3_query = "SELECT HEX(`id`) AS `id`, `name` FROM `test_db`.`bin_records` WHERE `id` > 0x09C4 ORDER BY `id` LIMIT 2000".to_string();
+        let chunk3_query = "SELECT HEX(`id`) AS `id`, `name` FROM `test_db`.`bin_records` WHERE `test_db`.`bin_records`.`id` > 0x09C4 ORDER BY `test_db`.`bin_records`.`id` LIMIT 2000".to_string();
         responses.insert(
             chunk3_query,
             super::super::models::QueryExecutionResult {
@@ -2201,7 +2229,7 @@ mod tests {
 
         // Verify that the query executed for the second chunk contained the binary hex literal
         assert!(backend.was_executed(
-            "SELECT HEX(`id`) AS `id`, `name` FROM `test_db`.`bin_records` WHERE `id` > 0x07D0"
+            "SELECT HEX(`id`) AS `id`, `name` FROM `test_db`.`bin_records` WHERE `test_db`.`bin_records`.`id` > 0x07D0"
         ));
     }
 }

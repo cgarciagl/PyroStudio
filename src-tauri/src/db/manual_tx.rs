@@ -226,20 +226,54 @@ pub async fn execute_script(
 
 /// Status after running `sql`: a COMMIT/ROLLBACK typed in the editor closes
 /// the transaction just like the toolbar buttons.
+///
+/// Comments are ignored and each statement of `sql` is considered (#38):
+/// `/* c */ COMMIT;` closes the transaction, while `ROLLBACK TO [SAVEPOINT] sp`
+/// only undoes part of it and leaves it open.
 fn next_status(current: &ManualTxStatus, sql: &str) -> ManualTxStatus {
-    let first_word = sql
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .trim_end_matches(';')
-        .to_ascii_uppercase();
-    if matches!(first_word.as_str(), "COMMIT" | "ROLLBACK") {
-        return fresh_status();
+    use crate::db::safe_mode::Token;
+    let tokens = crate::db::safe_mode::tokenize_sql(sql);
+    let mut status = current.clone();
+    let mut counted_any = false;
+    for statement in tokens.split(|t| matches!(t, Token::Semicolon)) {
+        let words: Vec<String> = statement
+            .iter()
+            .filter_map(|t| match t {
+                Token::Word(w) => Some(w.to_ascii_uppercase()),
+                _ => None,
+            })
+            .collect();
+        let Some(first) = words.first() else {
+            continue;
+        };
+        counted_any = true;
+        let ends_transaction = match first.as_str() {
+            "COMMIT" => true,
+            "ROLLBACK" => {
+                // ROLLBACK [WORK] TO [SAVEPOINT] name keeps the transaction open.
+                let rest = if words.get(1).map(String::as_str) == Some("WORK") {
+                    words.get(2)
+                } else {
+                    words.get(1)
+                };
+                rest.map(String::as_str) != Some("TO")
+            }
+            _ => false,
+        };
+        status = if ends_transaction {
+            fresh_status()
+        } else {
+            ManualTxStatus {
+                pending_statements: status.pending_statements + 1,
+                started_at_ms: status.started_at_ms,
+            }
+        };
     }
-    ManualTxStatus {
-        pending_statements: current.pending_statements + 1,
-        started_at_ms: current.started_at_ms,
+    if !counted_any {
+        // Not recognisable as SQL words (e.g. only symbols): still one statement ran.
+        status.pending_statements = current.pending_statements + 1;
     }
+    status
 }
 
 async fn finish(tab_id: &str, statement: &str) -> Result<ManualTxStatus, PyroError> {
@@ -307,5 +341,30 @@ mod tests {
     fn commit_or_rollback_typed_in_the_editor_starts_a_new_transaction() {
         assert_eq!(next_status(&status(5), "commit;").pending_statements, 0);
         assert_eq!(next_status(&status(5), "  ROLLBACK").pending_statements, 0);
+    }
+
+    #[test]
+    fn savepoint_rollback_keeps_transaction_and_comments_are_ignored() {
+        // #38
+        assert_eq!(
+            next_status(&status(5), "ROLLBACK TO SAVEPOINT sp1").pending_statements,
+            6
+        );
+        assert_eq!(
+            next_status(&status(5), "rollback work to sp1").pending_statements,
+            6
+        );
+        assert_eq!(
+            next_status(&status(5), "/* c */ COMMIT;").pending_statements,
+            0
+        );
+        assert_eq!(
+            next_status(&status(5), "-- note\nROLLBACK").pending_statements,
+            0
+        );
+        assert_eq!(
+            next_status(&status(5), "ROLLBACK WORK").pending_statements,
+            0
+        );
     }
 }

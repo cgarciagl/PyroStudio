@@ -216,6 +216,7 @@ impl TunnelClient {
         statements: &[String],
         database: Option<&str>,
         query_id: Option<&str>,
+        stop_on_error: bool,
     ) -> Result<ScriptExecutionResult, PyroError> {
         let start = Instant::now();
         if statements.len() > MAX_SCRIPT_STATEMENTS {
@@ -231,12 +232,23 @@ impl TunnelClient {
         let queries: Vec<&str> = tagged.iter().map(String::as_str).collect();
         if self.stream_results.load(Ordering::Relaxed) {
             return self
-                .execute_script_streamed(statements, &queries, database, query_id, start)
+                .execute_script_streamed(
+                    statements,
+                    &queries,
+                    database,
+                    query_id,
+                    stop_on_error,
+                    start,
+                )
                 .await;
         }
-        let (bytes, elapsed) = self.send_queries(&queries, database).await?;
-        let (results, failure) = parse_query_batch(&bytes, elapsed, self.config.engine)?;
-        Ok(script_result(statements, results, failure, None, start))
+        let mut form = self.query_form(&queries, database);
+        push_continue_on_error(&mut form, stop_on_error);
+        check_request_size(&form)?;
+        let bytes = self.send_form(&form).await?;
+        let elapsed = start.elapsed().as_millis() as u64;
+        let outcomes = parse_query_outcomes(&bytes, elapsed, self.config.engine)?;
+        Ok(script_result(statements, outcomes, None, start))
     }
 
     /// Streamed script: the tunnel flushes each result as its statement ends.
@@ -249,11 +261,13 @@ impl TunnelClient {
         queries: &[&str],
         database: Option<&str>,
         query_id: Option<&str>,
+        stop_on_error: bool,
         start: Instant,
     ) -> Result<ScriptExecutionResult, PyroError> {
         let total = statements.len();
         let mut form = self.query_form(queries, database);
         form.push(("stream".to_string(), "1".to_string()));
+        push_continue_on_error(&mut form, stop_on_error);
         check_request_size(&form)?;
 
         script_progress::report(query_id, 0, total, 0);
@@ -270,12 +284,10 @@ impl TunnelClient {
         let elapsed = start.elapsed().as_millis() as u64;
 
         let Some(interruption) = response.interrupted else {
-            let (results, failure) =
-                parse_query_batch(&response.body, elapsed, self.config.engine)?;
+            let outcomes = parse_query_outcomes(&response.body, elapsed, self.config.engine)?;
             return Ok(script_result(
                 statements,
-                results,
-                failure,
+                outcomes,
                 Some(scanner.durations()),
                 start,
             ));
@@ -290,17 +302,17 @@ impl TunnelClient {
             }
         }
         let complete = &response.body[..scanner.complete_len()];
-        let (results, failure) = parse_query_batch(complete, elapsed, self.config.engine)?;
-        if failure.is_some() {
+        let mut outcomes = parse_query_outcomes(complete, elapsed, self.config.engine)?;
+        // In stop-on-error mode the server stopped at the failing statement itself.
+        if stop_on_error && outcomes.iter().any(Result::is_err) {
             return Ok(script_result(
                 statements,
-                results,
-                failure,
+                outcomes,
                 Some(scanner.durations()),
                 start,
             ));
         }
-        let done = results.len();
+        let done = outcomes.len();
         let message = if interruption.timed_out {
             format!(
                 "La sentencia {} de {total} superó el tiempo límite de {} s; se pidió cancelarla en el servidor. Las {done} anteriores terminaron.",
@@ -313,68 +325,75 @@ impl TunnelClient {
                 done + 1
             )
         };
-        let failure = QueryFailure { errno: 0, message };
+        outcomes.push(Err(QueryFailure { errno: 0, message }));
         Ok(script_result(
             statements,
-            results,
-            Some(failure),
+            outcomes,
             Some(scanner.durations()),
             start,
         ))
     }
 }
 
-/// Builds the editor result of a tunnel script: one entry per finished
-/// statement, plus the failing one. `durations` holds each statement's own
-/// time when the response was streamed.
+/// Asks the tunnel to keep running after a failing statement (#37). Tunnels older
+/// than this field ignore it and stop at the first error, as before.
+fn push_continue_on_error(form: &mut Vec<(String, String)>, stop_on_error: bool) {
+    if !stop_on_error {
+        form.push(("continueOnError".to_string(), "1".to_string()));
+    }
+}
+
+/// Builds the editor result of a tunnel script: one entry per statement the
+/// tunnel answered (successful or failed). `durations` holds each statement's own
+/// time when the response was streamed. The first failure is the script's error.
 fn script_result(
     statements: &[String],
-    results: Vec<QueryExecutionResult>,
-    failure: Option<QueryFailure>,
+    outcomes: Vec<Result<QueryExecutionResult, QueryFailure>>,
     durations: Option<&[u64]>,
     start: Instant,
 ) -> ScriptExecutionResult {
-    {
-        let mut stmt_results = Vec::with_capacity(statements.len());
-        for (idx, mut qr) in results.into_iter().enumerate() {
-            if let Some(ms) = durations.and_then(|d| d.get(idx)) {
-                qr.execution_time_ms = *ms;
+    let mut stmt_results = Vec::with_capacity(statements.len());
+    let mut failed_idx = None;
+    let mut overall_error = None;
+    for (idx, outcome) in outcomes.into_iter().enumerate() {
+        let sql = statements.get(idx).cloned().unwrap_or_default();
+        match outcome {
+            Ok(mut qr) => {
+                if let Some(ms) = durations.and_then(|d| d.get(idx)) {
+                    qr.execution_time_ms = *ms;
+                }
+                stmt_results.push(ScriptStatementResult::from_query_result(idx, sql, qr));
             }
-            let sql = statements.get(idx).cloned().unwrap_or_default();
-            stmt_results.push(ScriptStatementResult::from_query_result(idx, sql, qr));
+            Err(f) => {
+                let err_msg = f.describe();
+                stmt_results.push(ScriptStatementResult {
+                    statement_index: idx,
+                    sql,
+                    columns: vec![],
+                    rows: vec![],
+                    affected_rows: 0,
+                    execution_time_ms: 0,
+                    message: format!("Error: {err_msg}"),
+                    warning: None,
+                    is_result_set: false,
+                    error: Some(err_msg.clone()),
+                });
+                if failed_idx.is_none() {
+                    failed_idx = Some(idx);
+                    overall_error = Some(err_msg);
+                }
+            }
         }
+    }
 
-        let mut failed_idx = None;
-        let mut overall_error = None;
-        if let Some(f) = failure {
-            let idx = stmt_results.len();
-            let sql = statements.get(idx).cloned().unwrap_or_default();
-            let err_msg = f.describe();
-            stmt_results.push(ScriptStatementResult {
-                statement_index: idx,
-                sql,
-                columns: vec![],
-                rows: vec![],
-                affected_rows: 0,
-                execution_time_ms: 0,
-                message: format!("Error: {err_msg}"),
-                warning: None,
-                is_result_set: false,
-                error: Some(err_msg.clone()),
-            });
-            failed_idx = Some(idx);
-            overall_error = Some(err_msg);
-        }
-
-        let total_time_ms = start.elapsed().as_millis() as u64;
-        let success = overall_error.is_none();
-        ScriptExecutionResult {
-            statements: stmt_results,
-            total_time_ms,
-            success,
-            error: overall_error,
-            failed_statement_index: failed_idx,
-        }
+    let total_time_ms = start.elapsed().as_millis() as u64;
+    let success = overall_error.is_none();
+    ScriptExecutionResult {
+        statements: stmt_results,
+        total_time_ms,
+        success,
+        error: overall_error,
+        failed_statement_index: failed_idx,
     }
 }
 
@@ -1011,6 +1030,23 @@ pub fn parse_query_batch(
     total_elapsed: u64,
     engine: DbEngine,
 ) -> Result<(Vec<QueryExecutionResult>, Option<QueryFailure>), PyroError> {
+    let mut results = Vec::new();
+    for outcome in parse_query_outcomes(data, total_elapsed, engine)? {
+        match outcome {
+            Ok(result) => results.push(result),
+            Err(failure) => return Ok((results, Some(failure))),
+        }
+    }
+    Ok((results, None))
+}
+
+/// Every statement result of a batch, failed ones included: with `continueOnError`
+/// the tunnel keeps answering after an error packet (separated by `\x01`).
+pub fn parse_query_outcomes(
+    data: &[u8],
+    total_elapsed: u64,
+    engine: DbEngine,
+) -> Result<Vec<Result<QueryExecutionResult, QueryFailure>>, PyroError> {
     let mut offset = 0;
     parse_header(data, &mut offset)?;
 
@@ -1041,14 +1077,11 @@ pub fn parse_query_batch(
                     "Respuesta de error malformada del servidor (código {errno})."
                 ))
             })?;
-            let failure = QueryFailure {
+            results.push(Err(QueryFailure {
                 errno,
                 message: err_msg,
-            };
-            return Ok((results, Some(failure)));
-        }
-
-        if num_fields > 0 {
+            }));
+        } else if num_fields > 0 {
             let mut col_names = Vec::with_capacity(num_fields);
             let mut col_types = Vec::with_capacity(num_fields);
             let mut col_flags = Vec::with_capacity(num_fields);
@@ -1090,17 +1123,17 @@ pub fn parse_query_batch(
                 rows.push(row);
             }
 
-            results.push(QueryExecutionResult {
+            results.push(Ok(QueryExecutionResult {
                 columns: col_names,
                 rows,
                 affected_rows,
                 execution_time_ms: total_elapsed,
                 message: format!("{} fila(s) retornada(s)", num_rows),
                 warning: None,
-            });
+            }));
         } else {
             let info = read_string_block(data, &mut offset).unwrap_or_default();
-            results.push(QueryExecutionResult {
+            results.push(Ok(QueryExecutionResult {
                 columns: vec![],
                 rows: vec![],
                 affected_rows,
@@ -1114,7 +1147,7 @@ pub fn parse_query_batch(
                     )
                 },
                 warning: None,
-            });
+            }));
         }
 
         if offset < data.len() {
@@ -1126,7 +1159,7 @@ pub fn parse_query_batch(
         }
     }
 
-    Ok((results, None))
+    Ok(results)
 }
 
 /// MariaDB/MySQL cells: the field type code from the server decides the JSON type.
@@ -1946,7 +1979,7 @@ mod tests {
             .map(|s| s.to_string())
             .collect();
         let result = client
-            .execute_script_batch(&statements, None, None)
+            .execute_script_batch(&statements, None, None, true)
             .await
             .unwrap();
         assert!(result.success, "{:?}", result.error);
@@ -1971,7 +2004,7 @@ mod tests {
             .map(|s| s.to_string())
             .collect();
         let result = client
-            .execute_script_batch(&statements, None, None)
+            .execute_script_batch(&statements, None, None, true)
             .await
             .unwrap();
         assert!(!result.success);
@@ -1992,6 +2025,47 @@ mod tests {
         append_block(&mut body, b"Unknown thread id: 3704984");
         body.push(0x00);
         body
+    }
+
+    #[test]
+    fn continue_on_error_reports_every_statement() {
+        // #37: with `continueOnError` the tunnel answers after an error packet.
+        let mut body = build_packet_header(PYRO_TUNNEL_MAGIC, PYRO_TUNNEL_VERSION, 0);
+        append_result_header(&mut body, 0, 1, 0, 0, 0);
+        append_block(&mut body, b"");
+        body.push(0x01);
+        append_result_header(&mut body, 1146, 0, 0, 0, 0);
+        append_block(&mut body, b"Table 'x' doesn't exist");
+        body.push(0x01);
+        append_result_header(&mut body, 0, 2, 0, 0, 0);
+        append_block(&mut body, b"");
+        body.push(0x00);
+
+        let outcomes = parse_query_outcomes(&body, 1, DbEngine::MySql).unwrap();
+        assert_eq!(outcomes.len(), 3);
+        assert!(outcomes[1].is_err());
+        assert_eq!(outcomes[2].as_ref().unwrap().affected_rows, 2);
+
+        let statements: Vec<String> = ["UPDATE a", "UPDATE x", "UPDATE b"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let script = script_result(&statements, outcomes, None, Instant::now());
+        assert_eq!(script.statements.len(), 3);
+        assert_eq!(script.failed_statement_index, Some(1));
+        assert!(!script.success);
+        assert_eq!(script.statements[2].affected_rows, 2);
+
+        // The single-query parser still stops at the first error.
+        let (results, failure) = parse_query_batch(&body, 1, DbEngine::MySql).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(failure.unwrap().errno, 1146);
+
+        let mut form = Vec::new();
+        push_continue_on_error(&mut form, true);
+        assert!(form.is_empty());
+        push_continue_on_error(&mut form, false);
+        assert_eq!(form, vec![("continueOnError".to_string(), "1".to_string())]);
     }
 
     fn ok_result(columns: &[&str], affected_rows: u64) -> QueryExecutionResult {

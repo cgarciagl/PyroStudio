@@ -572,11 +572,11 @@ impl DatabaseBackend for TunnelBackend {
         statements: &'a [String],
         database: Option<&'a str>,
         query_id: Option<&'a str>,
-        _stop_on_error: bool,
+        stop_on_error: bool,
     ) -> BoxFuture<'a, Result<ScriptExecutionResult, PyroError>> {
         async move {
             self.client
-                .execute_script_batch(statements, database, query_id)
+                .execute_script_batch(statements, database, query_id, stop_on_error)
                 .await
         }
         .boxed()

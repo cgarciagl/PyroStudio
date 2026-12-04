@@ -229,12 +229,33 @@ pub fn compare_indexes(
     diffs
 }
 
+/// One entry per constraint name: the columns of a composite FK are joined in
+/// their original order (`a, b` -> `x, y`).
+fn merge_composite_foreign_keys(fks: &[ForeignKeyMetadata]) -> Vec<ForeignKeyMetadata> {
+    let mut merged: Vec<ForeignKeyMetadata> = Vec::new();
+    for fk in fks {
+        match merged.iter_mut().find(|m| m.name == fk.name) {
+            Some(existing) => {
+                existing.column_name = format!("{}, {}", existing.column_name, fk.column_name);
+                existing.referenced_column =
+                    format!("{}, {}", existing.referenced_column, fk.referenced_column);
+            }
+            None => merged.push(fk.clone()),
+        }
+    }
+    merged
+}
+
 /// Compares foreign keys of a table
 pub fn compare_foreign_keys(
     source_fks: &[ForeignKeyMetadata],
     target_fks: &[ForeignKeyMetadata],
 ) -> Vec<ForeignKeyDiff> {
     let mut diffs = Vec::new();
+    // Composite FKs arrive as one row per column: merge them first (#39), otherwise
+    // the map keeps only the last column and changes in the others go unnoticed.
+    let source_fks = merge_composite_foreign_keys(source_fks);
+    let target_fks = merge_composite_foreign_keys(target_fks);
     let src_map: HashMap<&str, &ForeignKeyMetadata> =
         source_fks.iter().map(|f| (f.name.as_str(), f)).collect();
     let tgt_map: HashMap<&str, &ForeignKeyMetadata> =
@@ -271,8 +292,13 @@ pub fn compare_foreign_keys(
             }
             (Some(&src), Some(&tgt)) => {
                 let mut changes = Vec::new();
-                if src.column_name != tgt.column_name
-                    || src.referenced_table != tgt.referenced_table
+                if src.column_name != tgt.column_name {
+                    changes.push(format!(
+                        "Columnas: ({}) -> ({})",
+                        tgt.column_name, src.column_name
+                    ));
+                }
+                if src.referenced_table != tgt.referenced_table
                     || src.referenced_column != tgt.referenced_column
                 {
                     changes.push(format!(
@@ -692,6 +718,28 @@ pub async fn compare_schemas(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fk(name: &str, col: &str, ref_col: &str) -> ForeignKeyMetadata {
+        ForeignKeyMetadata {
+            name: name.into(),
+            column_name: col.into(),
+            referenced_table: "parent".into(),
+            referenced_column: ref_col.into(),
+            update_rule: "RESTRICT".into(),
+            delete_rule: "RESTRICT".into(),
+        }
+    }
+
+    #[test]
+    fn composite_fk_change_in_first_column_is_detected() {
+        // #39: only the last column of a composite FK used to be compared.
+        let source = [fk("fk_c", "a2", "x"), fk("fk_c", "b", "y")];
+        let target = [fk("fk_c", "a", "x"), fk("fk_c", "b", "y")];
+        let diffs = compare_foreign_keys(&source, &target);
+        assert_eq!(diffs.len(), 1);
+        assert_eq!(diffs[0].source_fk.as_ref().unwrap().column_name, "a2, b");
+        assert!(compare_foreign_keys(&target, &target).is_empty());
+    }
 
     #[test]
     fn test_compare_columns_added_and_modified() {

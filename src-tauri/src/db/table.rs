@@ -619,33 +619,33 @@ pub fn is_keyset_eligible(
         }
     });
 
-    let mut first_dir: Option<&'static str> = expected_dir;
+    // Every term needs the same effective direction. A term without an explicit
+    // direction is `ASC` in SQL: it must not be ignored, or `ORDER BY a, b DESC`
+    // would be paged as `a DESC, b DESC` (#42). As in `order_clause`, `order_dir`
+    // only applies to a single-term `order_by`.
+    let default_dir = if terms.len() == 1 {
+        expected_dir.unwrap_or("ASC")
+    } else {
+        "ASC"
+    };
+    let mut first_dir: Option<&'static str> = None;
 
     for &(_, embedded) in &terms {
-        if let Some(dir) = embedded {
-            let norm_embedded = if dir.eq_ignore_ascii_case("DESC") {
-                "DESC"
-            } else if dir.eq_ignore_ascii_case("ASC") {
-                "ASC"
-            } else {
+        let effective = match embedded {
+            Some(dir) if dir.eq_ignore_ascii_case("DESC") => "DESC",
+            Some(dir) if dir.eq_ignore_ascii_case("ASC") => "ASC",
+            Some(_) => return false,
+            None => default_dir,
+        };
+        if let Some(expected) = expected_dir {
+            if effective != expected {
                 return false;
-            };
-
-            // If order_dir was provided, embedded must match it
-            if let Some(expected) = expected_dir {
-                if norm_embedded != expected {
-                    return false;
-                }
             }
-
-            // All terms with explicit directions must agree
-            if let Some(existing) = first_dir {
-                if norm_embedded != existing {
-                    return false; // Mixed directions!
-                }
-            } else {
-                first_dir = Some(norm_embedded);
-            }
+        }
+        match first_dir {
+            Some(existing) if existing != effective => return false, // Mixed directions
+            Some(_) => {}
+            None => first_dir = Some(effective),
         }
     }
 
@@ -846,6 +846,32 @@ mod tests {
             ),
             "Direcciones mezcladas (ASC + DESC) no deben ser elegibles"
         );
+
+        // 4b. Términos sin dirección explícita son ASC (#42)
+        assert!(
+            !is_keyset_eligible(
+                &composite_pk,
+                &composite_types,
+                Some("tenant_id, user_code DESC"),
+                None,
+                None
+            ),
+            "`a, b DESC` mezcla ASC implícito con DESC"
+        );
+        assert!(is_keyset_eligible(
+            &composite_pk,
+            &composite_types,
+            Some("tenant_id DESC, user_code DESC"),
+            None,
+            None
+        ));
+        assert!(is_keyset_eligible(
+            &single_pk,
+            &int_type,
+            Some("id"),
+            Some("DESC"),
+            None
+        ));
 
         // 5. Contradicción entre order_by embebido y order_dir -> no elegible
         assert!(

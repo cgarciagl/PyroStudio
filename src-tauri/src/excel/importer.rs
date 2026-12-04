@@ -13,7 +13,6 @@ use crate::db::dialect::Dialect;
 use crate::db::engine::DbEngine;
 use crate::db::param_query::{ParamQuery, SqlParam};
 use crate::db::service::{execute_query_session, get_session};
-use crate::db::sql_utils::quote_identifier;
 use crate::db::DbState;
 
 fn escape_sql_str(s: &str) -> String {
@@ -898,7 +897,8 @@ async fn import_batched(
     }
 
     let requested_batch_size = req.batch_size.unwrap_or(500).clamp(1, 1000);
-    let parameter_limited_batch = (60_000 / validation.mapped_columns.len().max(1)).max(1);
+    let parameter_limited_batch =
+        (max_bound_parameters(backend.engine()) / validation.mapped_columns.len().max(1)).max(1);
     let batch_limit = requested_batch_size.min(parameter_limited_batch);
     let mapped_columns = validation.mapped_columns.clone();
     let key_columns = validation.key_columns.clone();
@@ -1039,18 +1039,16 @@ async fn import_batched(
         let Some(table) = &req.new_table_config else {
             return original_error;
         };
-        let database = match quote_identifier(&req.database) {
-            Ok(identifier) => identifier,
+        // Engine quoting and an optional database (#41): SQLite imports usually come
+        // with an empty database and do not accept MySQL backticks semantics.
+        let dialect = session.backend.engine().dialect();
+        let database = crate::db::dialect::non_blank(Some(req.database.as_str()));
+        let table_ref = match dialect.qualify_table(database, &table.table_name) {
+            Ok(reference) => reference,
             Err(error) => return format!("{original_error}; no se pudo limpiar la tabla: {error}"),
         };
-        let table_name = match quote_identifier(&table.table_name) {
-            Ok(identifier) => identifier,
-            Err(error) => return format!("{original_error}; no se pudo limpiar la tabla: {error}"),
-        };
-        let drop_query = format!("DROP TABLE IF EXISTS {database}.{table_name}");
-        match crate::db::service::execute_query_session(session, &drop_query, Some(&req.database))
-            .await
-        {
+        let drop_query = format!("DROP TABLE IF EXISTS {table_ref}");
+        match crate::db::service::execute_query_session(session, &drop_query, database).await {
             Ok(_) => original_error,
             Err(cleanup_error) => format!(
                 "{original_error}; además, no se pudo eliminar la tabla creada: {cleanup_error}"
@@ -1123,6 +1121,7 @@ async fn import_strict_row_operations(
                     }
                     execute_strict_delete_batch(
                         transaction.as_mut(),
+                        backend.engine().dialect(),
                         &table_sql,
                         &validation.key_columns,
                         &batch,
@@ -1143,6 +1142,7 @@ async fn import_strict_row_operations(
             if !batch.is_empty() {
                 execute_strict_delete_batch(
                     transaction.as_mut(),
+                    backend.engine().dialect(),
                     &table_sql,
                     &validation.key_columns,
                     &batch,
@@ -1179,8 +1179,13 @@ async fn import_strict_row_operations(
                     drop(transaction);
                     return Err("Operación de importación cancelada por el usuario.".into());
                 }
-                let query =
-                    build_update_query(&table_sql, &update_columns, &validation.key_columns, row)?;
+                let query = build_update_query(
+                    backend.engine().dialect(),
+                    &table_sql,
+                    &update_columns,
+                    &validation.key_columns,
+                    row,
+                )?;
                 transaction.execute(&query).await.map_err(|error| {
                     let column = database_error_column(&error)
                         .map(|column| format!(", columna '{column}'"))
@@ -1241,11 +1246,12 @@ async fn import_strict_row_operations(
 
 async fn execute_strict_delete_batch(
     transaction: &mut dyn BackendTransaction,
+    dialect: &dyn Dialect,
     table_sql: &str,
     key_columns: &[(usize, String)],
     rows: &[(usize, &[Data])],
 ) -> Result<(), String> {
-    let query = build_delete_query(table_sql, key_columns, rows)?;
+    let query = build_delete_query(dialect, table_sql, key_columns, rows)?;
     transaction.execute(&query).await.map_err(|error| {
         let column = database_error_column(&error)
             .map(|column| format!(", columna '{column}'"))
@@ -1314,7 +1320,13 @@ async fn import_tolerant_row_operations(
                 if validation.invalid_rows.contains(&row_number) {
                     continue;
                 }
-                let query = build_update_query(&table_sql, &update_columns, &key_columns, row)?;
+                let query = build_update_query(
+                    backend.engine().dialect(),
+                    &table_sql,
+                    &update_columns,
+                    &key_columns,
+                    row,
+                )?;
                 match backend.execute_params(&query).await {
                     Ok(_) => imported_rows += 1,
                     Err(error) => {
@@ -1426,14 +1438,19 @@ async fn execute_tolerant_delete_batch(
     validation: &mut ImportValidation,
     database_failures: &mut usize,
 ) -> Result<usize, String> {
-    let query = build_delete_query(table_sql, key_columns, rows)?;
+    let query = build_delete_query(backend.engine().dialect(), table_sql, key_columns, rows)?;
     match backend.execute_params(&query).await {
         Ok(rows_affected) => Ok(rows_affected as usize),
         Err(_) => {
             let mut deleted_rows = 0;
             for (row_number, row) in rows {
                 let single_row = [(*row_number, *row)];
-                let query = build_delete_query(table_sql, key_columns, &single_row)?;
+                let query = build_delete_query(
+                    backend.engine().dialect(),
+                    table_sql,
+                    key_columns,
+                    &single_row,
+                )?;
                 match backend.execute_params(&query).await {
                     Ok(rows_affected) => deleted_rows += rows_affected as usize,
                     Err(error) => {
@@ -1454,6 +1471,7 @@ async fn execute_tolerant_delete_batch(
 }
 
 fn build_update_query(
+    dialect: &dyn Dialect,
     table_sql: &str,
     update_columns: &[(usize, String)],
     key_columns: &[(usize, String)],
@@ -1465,16 +1483,21 @@ fn build_update_query(
             query.push(", ");
         }
         query
-            .push(&quote_identifier(column).map_err(|error| error.to_string())?)
+            .push(
+                &dialect
+                    .quote_identifier(column)
+                    .map_err(|error| error.to_string())?,
+            )
             .push(" = ")
             .push_bind(import_cell_param(row_cell(row, *excel_index)));
     }
     query.push(" WHERE ");
-    push_key_conditions(&mut query, key_columns, row)?;
+    push_key_conditions(dialect, &mut query, key_columns, row)?;
     Ok(query)
 }
 
 fn build_delete_query(
+    dialect: &dyn Dialect,
     table_sql: &str,
     key_columns: &[(usize, String)],
     rows: &[(usize, &[Data])],
@@ -1485,13 +1508,14 @@ fn build_delete_query(
             query.push(" OR ");
         }
         query.push("(");
-        push_key_conditions(&mut query, key_columns, row)?;
+        push_key_conditions(dialect, &mut query, key_columns, row)?;
         query.push(")");
     }
     Ok(query)
 }
 
 fn push_key_conditions(
+    dialect: &dyn Dialect,
     query: &mut ParamQuery,
     key_columns: &[(usize, String)],
     row: &[Data],
@@ -1501,7 +1525,11 @@ fn push_key_conditions(
             query.push(" AND ");
         }
         query
-            .push(&quote_identifier(column).map_err(|error| error.to_string())?)
+            .push(
+                &dialect
+                    .quote_identifier(column)
+                    .map_err(|error| error.to_string())?,
+            )
             .push(" = ")
             .push_bind(import_cell_param(row_cell(row, *excel_index)));
     }
@@ -2551,9 +2579,49 @@ pub async fn import_excel(
     })
 }
 
+/// Bound parameters allowed in one statement, with a safety margin (#40): MySQL
+/// accepts 65,535 placeholders, SQLite at most 32,766 (`SQLITE_MAX_VARIABLE_NUMBER`).
+fn max_bound_parameters(engine: crate::db::engine::DbEngine) -> usize {
+    match engine {
+        crate::db::engine::DbEngine::MySql => 60_000,
+        crate::db::engine::DbEngine::Sqlite => 32_000,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sqlite_update_and_delete_use_sqlite_quoting() {
+        use crate::db::dialect::SQLITE_DIALECT;
+        // #41: MySQL backticks were used for SQLite imports in Update/Delete mode.
+        let row = vec![Data::Int(1), Data::String("x".into())];
+        let keys = vec![(0usize, "id".to_string())];
+        let update_cols = vec![(1usize, "na`me".to_string())];
+        let update =
+            build_update_query(&SQLITE_DIALECT, "\"t\"", &update_cols, &keys, &row).unwrap();
+        assert_eq!(
+            update.sql(),
+            "UPDATE \"t\" SET \"na`me\" = ? WHERE \"id\" = ?"
+        );
+        let rows = vec![(2usize, row.as_slice())];
+        let delete = build_delete_query(&SQLITE_DIALECT, "\"t\"", &keys, &rows).unwrap();
+        assert_eq!(delete.sql(), "DELETE FROM \"t\" WHERE (\"id\" = ?)");
+    }
+
+    #[test]
+    fn sqlite_batches_stay_under_its_variable_limit() {
+        use crate::db::engine::DbEngine;
+        // #40: 70 columns x 500 rows = 35,000 variables > 32,766 in SQLite.
+        let columns = 70;
+        let rows = (max_bound_parameters(DbEngine::Sqlite) / columns).min(500);
+        assert!(rows * columns <= 32_766);
+        assert_eq!(
+            (max_bound_parameters(DbEngine::MySql) / columns).min(500),
+            500
+        );
+    }
     use crate::db::dialect::MYSQL_DIALECT;
     use rust_xlsxwriter::Workbook;
     use std::path::PathBuf;

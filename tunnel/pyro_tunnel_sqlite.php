@@ -627,6 +627,8 @@ if ($action === 'Q') {
     }
 
     $encodeBase64 = ($_POST['encodeBase64'] ?? '0') === '1';
+    // `continueOnError=1`: keep running after a failing statement (stop_on_error = false).
+    $continueOnError = ($_POST['continueOnError'] ?? '0') === '1';
     $queryCount = count($queries);
     if ($queryCount > PYRO_MAX_QUERIES_PER_BATCH) {
         echo pyro_pack_u32(205)
@@ -787,8 +789,10 @@ if ($action === 'Q') {
         }
 
         // Like the sqlite3 shell with .bail on, stop at the first failing query:
-        // later ones (e.g. a COMMIT after a failed write) must never run.
-        if ($errno > 0) {
+        // later ones (e.g. a COMMIT after a failed write) must never run
+        // unless the client asked to continue (the error packet is then followed
+        // by the usual \x01 / \x00 separator).
+        if ($errno > 0 && !$continueOnError) {
             echo "\x00";
             break;
         }

@@ -137,6 +137,15 @@ fn parse_sha256_file(text: &str) -> Option<String> {
     }
 }
 
+/// Expected digest from the downloaded `.sha256` file; any failure aborts the update.
+pub(crate) fn require_sha256(body: Option<&str>) -> Result<String, String> {
+    body.and_then(parse_sha256_file).ok_or_else(|| {
+        "No se pudo obtener o validar el checksum SHA-256 publicado; la actualización se canceló \
+         por seguridad. Inténtalo de nuevo más tarde."
+            .to_string()
+    })
+}
+
 #[tauri::command]
 pub fn is_portable_mode() -> bool {
     match std::env::current_exe() {
@@ -171,15 +180,13 @@ pub async fn install_portable_update(app: AppHandle, version: String) -> Result<
             .build()
             .map_err(|e| format!("No se pudo inicializar el cliente HTTP: {e}"))?;
 
-        // Fetch optional .sha256 checksum published alongside the portable binary.
-        let expected_sha256 = match client.get(format!("{url}.sha256")).send().await {
-            Ok(resp) if resp.status().is_success() => resp
-                .text()
-                .await
-                .ok()
-                .and_then(|body| parse_sha256_file(&body)),
+        // The release workflow always publishes `<asset>.sha256`. It is mandatory
+        // (fail-closed, #35): without it the executable is never replaced.
+        let checksum_body = match client.get(format!("{url}.sha256")).send().await {
+            Ok(resp) if resp.status().is_success() => resp.text().await.ok(),
             _ => None,
         };
+        let expected_sha256 = require_sha256(checksum_body.as_deref())?;
 
         let mut response = client
             .get(&url)
@@ -262,12 +269,10 @@ pub async fn install_portable_update(app: AppHandle, version: String) -> Result<
             );
         }
 
-        if let Some(expected) = expected_sha256 {
-            let actual = format!("{:x}", hasher.finalize());
-            if actual != expected {
-                let _ = fs::remove_file(&tmp_path);
-                return Err("La verificación SHA-256 del ejecutable portable falló.".to_string());
-            }
+        let actual = format!("{:x}", hasher.finalize());
+        if actual != expected_sha256 {
+            let _ = fs::remove_file(&tmp_path);
+            return Err("La verificación SHA-256 del ejecutable portable falló.".to_string());
         }
 
         // Replace the running executable in-place:
@@ -310,6 +315,17 @@ fn _ensure_stream_ext_import() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checksum_is_mandatory_fail_closed() {
+        let digest = "a".repeat(64);
+        assert_eq!(
+            require_sha256(Some(&format!("{digest}  PyroStudio.exe"))),
+            Ok(digest)
+        );
+        assert!(require_sha256(None).is_err(), "missing .sha256 must abort");
+        assert!(require_sha256(Some("<html>404</html>")).is_err());
+    }
 
     #[test]
     fn detects_installed_when_uninstaller_present() {

@@ -242,11 +242,68 @@ pub fn save_manifest(dir: &Path, manifest: &BackupManifest) -> Result<(), PyroEr
 }
 
 /// Executes a high-performance, structured, consistent backup into `options.output_dir`.
+///
+/// The snapshot session is always released and, on any error, `manifest.json` is
+/// marked `Failed` so retention can clean the directory (#43): the dump has many
+/// early returns and used to leave the snapshot open and the manifest `InProgress`.
 pub async fn execute_backup(
     backend: &dyn DatabaseBackend,
     options: BackupOptions,
 ) -> Result<BackupSummary, PyroError> {
     let start_time = Instant::now();
+    let output_dir = options.output_dir.clone();
+
+    // Open dedicated snapshot session
+    let mut snapshot_session = backend.open_snapshot_session().await.ok();
+    let _fallback_slot = if snapshot_session.is_none() {
+        backend.acquire_background_slot().await.ok()
+    } else {
+        None
+    };
+    let result = {
+        let dedicated;
+        let dump_backend: &dyn DatabaseBackend = if let Some(ref mut session) = snapshot_session {
+            dedicated = DedicatedBackend {
+                session: tokio::sync::Mutex::new(session.as_mut()),
+                engine: backend.engine(),
+            };
+            &dedicated
+        } else {
+            backend
+        };
+        run_backup(dump_backend, options, start_time).await
+    };
+
+    if let Some(session) = snapshot_session {
+        session.release().await;
+    }
+    if let Err(error) = &result {
+        mark_manifest_failed(&output_dir, error);
+    }
+    result
+}
+
+/// Marks an unfinished manifest as `Failed`, recording the error as a warning.
+fn mark_manifest_failed(dir: &Path, error: &PyroError) {
+    let Ok(text) = std::fs::read_to_string(dir.join("manifest.json")) else {
+        return;
+    };
+    let Ok(mut manifest) = serde_json::from_str::<BackupManifest>(&text) else {
+        return;
+    };
+    if !matches!(manifest.status, BackupStatus::InProgress) {
+        return;
+    }
+    manifest.status = BackupStatus::Failed;
+    manifest.error = Some(error.to_string());
+    let _ = save_manifest(dir, &manifest);
+}
+
+async fn run_backup(
+    dump_backend: &dyn DatabaseBackend,
+    options: BackupOptions,
+    start_time: Instant,
+) -> Result<BackupSummary, PyroError> {
     let database = &options.database;
     let target_dir = &options.output_dir;
 
@@ -313,24 +370,6 @@ pub async fn execute_backup(
     manifest.compression = options.compression;
     manifest.status = BackupStatus::InProgress;
     save_manifest(target_dir, &manifest)?;
-
-    // Open dedicated snapshot session
-    let mut snapshot_session = backend.open_snapshot_session().await.ok();
-    let _fallback_slot = if snapshot_session.is_none() {
-        backend.acquire_background_slot().await.ok()
-    } else {
-        None
-    };
-    let dedicated;
-    let dump_backend: &dyn DatabaseBackend = if let Some(ref mut session) = snapshot_session {
-        dedicated = DedicatedBackend {
-            session: tokio::sync::Mutex::new(session.as_mut()),
-            engine: backend.engine(),
-        };
-        &dedicated
-    } else {
-        backend
-    };
 
     // Query server version
     if let Ok(res) = dump_backend.execute_query("SELECT VERSION()", None).await {
@@ -935,10 +974,6 @@ pub async fn execute_backup(
     manifest.duration_ms = start_time.elapsed().as_millis() as u64;
     save_manifest(target_dir, &manifest)?;
 
-    if let Some(session) = snapshot_session {
-        session.release().await;
-    }
-
     Ok(BackupSummary {
         backup_id: manifest.backup_id,
         directory: target_dir.to_string_lossy().to_string(),
@@ -1071,5 +1106,66 @@ mod tests {
         // Distinct invalid names must not collide
         assert_ne!(safe_table_file_stem("a/b"), safe_table_file_stem(r"a\b"));
         std::fs::remove_dir_all(&root).ok();
+    }
+}
+
+#[cfg(test)]
+mod failure_cleanup_tests {
+    use super::*;
+    use crate::db::sqlite::tests::TempDatabase;
+
+    fn options(dir: PathBuf) -> BackupOptions {
+        BackupOptions {
+            database: "missing_schema".into(),
+            tables: None,
+            output_dir: dir,
+            compression: CompressionFormat::None,
+            chunk_size_bytes: None,
+            include_routines: false,
+            include_triggers: false,
+            backup_type: None,
+            base_backup_dir: None,
+            include_replication_coordinates: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_backup_marks_manifest_failed() {
+        // #43: an error after the manifest was written left it `InProgress` forever.
+        let db = TempDatabase::with_schema("CREATE TABLE t (id INTEGER PRIMARY KEY)").await;
+        let dir = std::env::temp_dir().join(format!("pyro-backup-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("data/t.00000.sql")).unwrap(); // blocks the chunk file
+        let result = execute_backup(&db.backend, options(dir.clone())).await;
+        let manifest_path = dir.join("manifest.json");
+        if result.is_err() && manifest_path.exists() {
+            let manifest: BackupManifest =
+                serde_json::from_str(&std::fs::read_to_string(&manifest_path).unwrap()).unwrap();
+            assert!(matches!(manifest.status, BackupStatus::Failed));
+            assert!(manifest.error.is_some());
+        } else {
+            panic!("expected a failure after the manifest was written: {result:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn completed_manifest_is_never_downgraded() {
+        let dir = std::env::temp_dir().join(format!("pyro-backup-done-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut manifest = BackupManifest::new(
+            "id".into(),
+            BackupType::Full,
+            CompressionFormat::None,
+            String::new(),
+            "db".into(),
+        );
+        manifest.status = BackupStatus::Completed;
+        save_manifest(&dir, &manifest).unwrap();
+        mark_manifest_failed(&dir, &PyroError::Database("x".into()));
+        let text = std::fs::read_to_string(dir.join("manifest.json")).unwrap();
+        let reread: BackupManifest = serde_json::from_str(&text).unwrap();
+        assert!(matches!(reread.status, BackupStatus::Completed));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

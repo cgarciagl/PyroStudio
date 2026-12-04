@@ -231,72 +231,86 @@ Verificación tras las correcciones:
 ## Medios (31)
 
 ### Backend Rust
-- [ ] **#32 — Panic por frontera UTF-8 en `db::user::find_top_level`**
+- [x] **#32 — Panic por frontera UTF-8 en `db::user::find_top_level`**  
+  - **Resuelto:** `find_top_level` compara bytes (`upper.as_bytes()[i..]`) en lugar de rebanar el `&str`; test con identificadores no ASCII.
   - **Ubicación:** `src-tauri/src/db/user.rs:391-418` (`find_top_level`)
   - **Causa raíz:** Avanza byte a byte (`i += 1`) y realiza `upper[i..]` sobre `&str`.
   - **Impacto / Reproducción:** Identificadores o roles no-ASCII sin comillas en `SHOW GRANTS` provocan panic en el hilo de comandos Rust.
 
-- [ ] **#33 — `save_routine` y `save_trigger` borran el objeto original antes de crear el nuevo sin respaldo ni rollback**
+- [x] **#33 — `save_routine` y `save_trigger` borran el objeto original antes de crear el nuevo sin respaldo ni rollback**  
+  - **Resuelto:** `save_routine`/`save_trigger` guardan la definición original antes del `DROP` y, si el nuevo DDL falla, la recrean (`replace_with_rollback`); el error indica si se restauró o incluye la definición original. Test en SQLite.
   - **Ubicación:** `src-tauri/src/db/routine.rs:209-237` (`save_routine`), `src-tauri/src/db/trigger.rs:43-64` (`save_trigger`)
   - **Causa raíz:** Ejecutan `DROP ... IF EXISTS` antes del nuevo DDL (auto-commit en MySQL y sin transacción en SQLite).
   - **Impacto / Reproducción:** Guardar una edición con error de sintaxis destruye permanentemente la rutina o trigger original.
 
-- [ ] **#34 — Bypass de Privacy Mode en IA por coincidencia de subcadena ingenua**
+- [x] **#34 — Bypass de Privacy Mode en IA por coincidencia de subcadena ingenua**  
+  - **Resuelto:** `is_local_endpoint` parsea la URL y solo evalúa el host (loopback, rangos privados IPv4, `::1`, `fc00::/7`, `localhost` exacto); tests con URLs remotas que antes pasaban.
   - **Ubicación:** `src-tauri/src/db/ai/mod.rs:25-33,54-61` (`is_local_endpoint`, `create_ai_provider`)
   - **Causa raíz:** Comprueba `.contains("10.")`, `.contains("localhost")`, etc. sobre toda la URL en vez de parsear el host.
   - **Impacto / Reproducción:** URLs remotas como `https://api.provider.com/v10.0/...` o `https://localhost.example.com/...` eluden el bloqueo de Privacy Mode.
 
-- [ ] **#35 — Updater portable falla en abierto (fail-open) al verificar SHA-256**
+- [x] **#35 — Updater portable falla en abierto (fail-open) al verificar SHA-256**  
+  - **Resuelto:** El `.sha256` es obligatorio (fail-closed): si no se obtiene o no es válido se cancela la actualización (`require_sha256`). El workflow de release ya lo publica.
   - **Ubicación:** `src-tauri/src/updater.rs:174-182,265-271` (`install_portable_update`)
   - **Causa raíz:** Si falla la petición `.sha256` devuelve `None` y omite la validación criptográfica.
   - **Impacto / Reproducción:** Ante un fallo transitorio o manipulación de la petición `.sha256`, reemplaza y ejecuta `PyroStudio.exe` sin verificar hash.
 
-- [ ] **#36 — `check_sql_safety` hardcodea reglas de MySQL ignorando el motor de la sesión activa**
+- [x] **#36 — `check_sql_safety` hardcodea reglas de MySQL ignorando el motor de la sesión activa**  
+  - **Resuelto:** `check_sql_safety` usa el motor de la sesión activa (`service::check_sql_safety`); sin sesión aplica reglas MySQL.
   - **Ubicación:** `src-tauri/src/db/mod.rs:558-561` (`check_sql_safety`)
   - **Causa raíz:** Llama a `safe_mode::analyze_sql_safety(&sql)` (`DbEngine::MySql`) sin consultar el motor activo en `DbState`.
   - **Impacto / Reproducción:** En SQLite, sentencias como `SELECT '\'; DROP TABLE users;'` se reportan seguras en UI y luego fallan en `execute_query` con `SafeModeConfirmationRequired`.
 
-- [ ] **#37 — `TunnelBackend::execute_script` ignora `stop_on_error: false`**
+- [x] **#37 — `TunnelBackend::execute_script` ignora `stop_on_error: false`**  
+  - **Resuelto:** Nuevo campo `continueOnError` en ambos túneles PHP (retrocompatible) y `parse_query_outcomes` registra cada error y sigue leyendo; `TunnelBackend::execute_script` reenvía `stop_on_error`. Probado contra el PHP real.
   - **Ubicación:** `src-tauri/src/db/backend.rs:485-498`, `tunnel/pyro_tunnel.php:1494`, `tunnel/pyro_tunnel_sqlite.php:785`
   - **Causa raíz:** `_stop_on_error` no se reenvía y ambos scripts PHP ejecutan `break` incondicionalmente ante `$errno > 0`.
   - **Impacto / Reproducción:** Los scripts con `stop_on_error = false` sobre túnel HTTP abortan en el primer error.
 
-- [ ] **#38 — `manual_tx::next_status` falla con `ROLLBACK TO SAVEPOINT` y comentarios iniciales**
+- [x] **#38 — `manual_tx::next_status` falla con `ROLLBACK TO SAVEPOINT` y comentarios iniciales**  
+  - **Resuelto:** `next_status` tokeniza (ignora comentarios), evalúa cada sentencia y trata `ROLLBACK [WORK] TO [SAVEPOINT]` como parcial.
   - **Ubicación:** `src-tauri/src/db/manual_tx.rs:229-243` (`next_status`)
   - **Causa raíz:** Solo compara `sql.split_whitespace().next()` con `"COMMIT" | "ROLLBACK"`.
   - **Impacto / Reproducción:** `ROLLBACK TO SAVEPOINT sp1` reinicia `pending_statements` a `0` con la transacción abierta; `/* c */ COMMIT;` no lo reinicia.
 
-- [ ] **#39 — Schema Diff omite columnas anteriores de Foreign Keys compuestas**
+- [x] **#39 — Schema Diff omite columnas anteriores de Foreign Keys compuestas**  
+  - **Resuelto:** Schema Diff fusiona las filas de cada FK compuesta antes de comparar e informa el cambio de columnas.
   - **Ubicación:** `src-tauri/src/db/diff.rs:233-248` (`compare_foreign_keys`)
   - **Causa raíz:** Indexa el `HashMap` solo por `f.name`, sobrescribiendo las columnas previas de FKs compuestas.
   - **Impacto / Reproducción:** Cambios en columnas no finales de una FK compuesta pasan desapercibidos en Schema Diff.
 
-- [ ] **#40 — Importación por lotes en SQLite excede `SQLITE_MAX_VARIABLE_NUMBER` (32,766) en tablas anchas**
+- [x] **#40 — Importación por lotes en SQLite excede `SQLITE_MAX_VARIABLE_NUMBER` (32,766) en tablas anchas**  
+  - **Resuelto:** Límite de parámetros por motor (`max_bound_parameters`: 60.000 MySQL, 32.000 SQLite).
   - **Ubicación:** `src-tauri/src/excel/importer.rs:900-902` (`import_batched`)
   - **Causa raíz:** Calcula `60_000 / mapped_columns.len()` (límite MySQL) sin considerar el límite de 32,766 de SQLite.
   - **Impacto / Reproducción:** Importaciones en tablas SQLite de >65 columnas con lote 500 fallan con `too many SQL variables`.
 
-- [ ] **#41 — Importación `Update`/`Delete` y `cleanup_created_table` en SQLite hardcodean backticks de MySQL y fallan con `database` vacío**
+- [x] **#41 — Importación `Update`/`Delete` y `cleanup_created_table` en SQLite hardcodean backticks de MySQL y fallan con `database` vacío**  
+  - **Resuelto:** `build_update_query`/`build_delete_query`/`push_key_conditions` reciben el dialecto y `cleanup_created_table` usa `dialect.qualify_table` con base opcional; test con comillas SQLite.
   - **Ubicación:** `src-tauri/src/excel/importer.rs:1027-1035,1453,1489` (`cleanup_created_table`, `build_update_query`, `push_key_conditions`)
   - **Causa raíz:** Usa `quote_identifier` (MySQL) en lugar de `dialect.quote_identifier` y exige `req.database` no vacío en `cleanup_created_table`.
   - **Impacto / Reproducción:** No limpia la tabla temporal creada si falla un import estricto en SQLite con `database` vacío y rompe columnas con comillas/backticks.
 
-- [ ] **#42 — Paginación keyset con PK compuesta invierte el orden cuando la primera columna omite `ASC` explícito**
+- [x] **#42 — Paginación keyset con PK compuesta invierte el orden cuando la primera columna omite `ASC` explícito**  
+  - **Resuelto:** `is_keyset_eligible` trata los términos sin dirección como `ASC` (u `order_dir` si hay un solo término, igual que `order_clause`); tests añadidos.
   - **Ubicación:** `src-tauri/src/db/table.rs:448-460,622-652` (`fetch_table_chunk`, `is_keyset_eligible`)
   - **Causa raíz:** `is_keyset_eligible` ignora términos sin dirección explícita (que en SQL significan `ASC`) y toma `DESC` de una columna posterior para toda la PK.
   - **Impacto / Reproducción:** `ORDER BY col1, col2 DESC` se reescribe como `ORDER BY col1 DESC, col2 DESC`.
 
-- [ ] **#43 — Backup estructurado filtra la sesión snapshot y deja `manifest.json` en `InProgress` al fallar**
+- [x] **#43 — Backup estructurado filtra la sesión snapshot y deja `manifest.json` en `InProgress` al fallar**  
+  - **Resuelto:** `execute_backup` abre/libera la sesión snapshot en un envoltorio y, ante cualquier error, marca `manifest.json` como `Failed` con el error (`mark_manifest_failed`); tests añadidos.
   - **Ubicación:** `src-tauri/src/db/backup/engine.rs:317-937` (`execute_backup`)
   - **Causa raíz:** Más de 15 retornos tempranos `?` entre la apertura de `snapshot_session` y su cierre, sin marcar `BackupStatus::Failed` en error.
   - **Impacto / Reproducción:** Deja transacciones snapshot abiertas e impide que `retention.rs` limpie directorios de backups fallidos.
 
-- [ ] **#44 — Directory Restore silencia errores de vistas, rutinas y triggers**
+- [x] **#44 — Directory Restore silencia errores de vistas, rutinas y triggers**  
+  - **Resuelto:** `restore_object_file` cuenta éxitos/fallos de vistas, rutinas y triggers, los reporta en `errors` y respeta `stop_on_error` (reactivando las FK); test en SQLite.
   - **Ubicación:** `src-tauri/src/db/backup/restore.rs:203,219,370` (`execute_directory_restore`)
   - **Causa raíz:** `let _ = backend.execute_query(...)` descarta errores ignorando `stop_on_error` y el conteo de fallos.
   - **Impacto / Reproducción:** Errores al restaurar vistas, rutinas o triggers nunca aparecen en `DirectoryRestoreSummary`.
 
-- [ ] **#45 — Desajuste de ordenamiento en paginación de PK tipo `BIT` en SQL Dump y Backup**
+- [x] **#45 — Desajuste de ordenamiento en paginación de PK tipo `BIT` en SQL Dump y Backup**  
+  - **Resuelto:** `build_chunk_query_with_select_dialect` califica las columnas de la clave con la tabla en `WHERE`/`ORDER BY`, así nunca resuelven al alias `HEX(col) AS col`. Verificado en MariaDB (`10,3,9` → `3,9,10`).
   - **Ubicación:** `src-tauri/src/db/sql_dump.rs:23,248,861-867`, `src-tauri/src/db/backup/engine.rs:648-664,736-745`
   - **Causa raíz:** `ORDER BY` ordena lexicográficamente por el alias `HEX(id)` mientras `WHERE` compara numéricamente `0x...`.
   - **Impacto / Reproducción:** Tablas con PK `BIT` > 2,000 filas pueden omitir filas o entrar en bucle al exportar/respaldar.

@@ -219,21 +219,51 @@ pub async fn save_routine(
         Some(database)
     };
 
-    if let Some(name) = old_name {
-        if !name.trim().is_empty() {
-            let old_ref = qualify_table(db_arg, name.trim())?;
-            let r_type = if routine_type.eq_ignore_ascii_case("FUNCTION") {
-                "FUNCTION"
-            } else {
-                "PROCEDURE"
-            };
-            let drop_sql = format!("DROP {r_type} IF EXISTS {old_ref}");
-            backend.execute_query(&drop_sql, db_arg).await?;
-        }
+    let r_type = if routine_type.eq_ignore_ascii_case("FUNCTION") {
+        "FUNCTION"
+    } else {
+        "PROCEDURE"
+    };
+    let mut backup: Option<String> = None;
+    if let Some(name) = old_name.map(str::trim).filter(|n| !n.is_empty()) {
+        // DDL is auto-committed: keep the original definition so a failing new
+        // version (syntax error, missing table...) does not destroy the routine.
+        backup = get_routine_definition(backend, database, name, r_type)
+            .await
+            .ok()
+            .map(|detail| detail.ddl)
+            .filter(|ddl| !ddl.trim().is_empty());
+        let old_ref = qualify_table(db_arg, name)?;
+        let drop_sql = format!("DROP {r_type} IF EXISTS {old_ref}");
+        backend.execute_query(&drop_sql, db_arg).await?;
     }
 
-    backend.execute_query(ddl, db_arg).await?;
-    Ok(())
+    replace_with_rollback(backend, db_arg, ddl, backup.as_deref()).await
+}
+
+/// Runs `ddl`; if it fails, re-creates the previous object from `backup` and reports
+/// both outcomes. Shared by routines and triggers (#33).
+pub(crate) async fn replace_with_rollback(
+    backend: &dyn DatabaseBackend,
+    db_arg: Option<&str>,
+    ddl: &str,
+    backup: Option<&str>,
+) -> Result<(), PyroError> {
+    let Err(error) = backend.execute_query(ddl, db_arg).await else {
+        return Ok(());
+    };
+    let Some(original) = backup else {
+        return Err(error);
+    };
+    match backend.execute_query(original, db_arg).await {
+        Ok(_) => Err(PyroError::Database(format!(
+            "{error}. Se restauró la definición original."
+        ))),
+        Err(restore_error) => Err(PyroError::Database(format!(
+            "{error}. No se pudo restaurar la definición original ({restore_error}). \
+             Definición original:\n{original}"
+        ))),
+    }
 }
 
 /// Executes a stored procedure (CALL) or function (SELECT).

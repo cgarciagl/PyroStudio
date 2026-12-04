@@ -896,3 +896,25 @@ mod designer {
         assert_eq!(db.rows("SELECT b FROM t").await[0][0], "y");
     }
 }
+
+#[tokio::test]
+async fn failing_trigger_edit_restores_the_original_trigger() {
+    // #33: the DROP used to run first and a broken new version destroyed the trigger.
+    let db = TempDatabase::with_schema("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)").await;
+    db.rows("CREATE TABLE audit (n INTEGER)").await;
+    db.rows("CREATE TRIGGER trg_t AFTER INSERT ON t BEGIN INSERT INTO audit VALUES (NEW.n); END")
+        .await;
+
+    let broken = "CREATE TRIGGER trg_t AFTER INSERT ON missing_table BEGIN SELECT 1; END";
+    let error = trigger::save_trigger(&db.backend, "main", Some("trg_t"), broken)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("restauró"), "{error}");
+
+    let triggers = trigger::list_triggers(&db.backend, "main", Some("t"))
+        .await
+        .unwrap();
+    assert_eq!(triggers.len(), 1);
+    db.rows("INSERT INTO t (n) VALUES (7)").await;
+    assert_eq!(db.rows("SELECT n FROM audit").await, vec![vec![json!(7)]]);
+}

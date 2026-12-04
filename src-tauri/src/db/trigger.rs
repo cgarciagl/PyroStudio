@@ -48,17 +48,18 @@ pub async fn save_trigger(
 ) -> Result<(), PyroError> {
     let db_arg = target_database(database);
 
-    if let Some(name) = old_name {
-        if !name.trim().is_empty() {
-            let old_ref = backend
-                .engine()
-                .dialect()
-                .qualify_table(db_arg, name.trim())?;
-            let drop_sql = format!("DROP TRIGGER IF EXISTS {old_ref}");
-            backend.execute_query(&drop_sql, db_arg).await?;
-        }
+    let mut backup: Option<String> = None;
+    if let Some(name) = old_name.map(str::trim).filter(|n| !n.is_empty()) {
+        // Keep the original definition: the DROP is auto-committed (#33).
+        backup = get_trigger_definition(backend, database, name)
+            .await
+            .ok()
+            .map(|detail| detail.ddl)
+            .filter(|ddl| !ddl.trim().is_empty());
+        let old_ref = backend.engine().dialect().qualify_table(db_arg, name)?;
+        let drop_sql = format!("DROP TRIGGER IF EXISTS {old_ref}");
+        backend.execute_query(&drop_sql, db_arg).await?;
     }
 
-    backend.execute_query(ddl, db_arg).await?;
-    Ok(())
+    super::routine::replace_with_rollback(backend, db_arg, ddl, backup.as_deref()).await
 }

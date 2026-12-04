@@ -47,6 +47,77 @@ pub struct DirectoryRestoreSummary {
     pub bytes_processed: u64,
 }
 
+/// Counters a directory restore reports in its summary.
+struct ObjectTally<'a> {
+    successful: &'a mut u64,
+    failed: &'a mut u64,
+    errors: &'a mut Vec<String>,
+}
+
+/// Restores a views/routines/triggers file. Failures are counted and reported in
+/// the summary and honour `stop_on_error` (#44): they used to be discarded.
+/// Returns the bytes read.
+async fn restore_object_file(
+    backend: &dyn DatabaseBackend,
+    target_db: &str,
+    path: &Path,
+    kind: &str,
+    req: &DirectoryRestoreRequest,
+    tally: &mut ObjectTally<'_>,
+) -> Result<u64, PyroError> {
+    let sql = match std::fs::read_to_string(path) {
+        Ok(sql) => sql,
+        Err(error) => {
+            *tally.failed += 1;
+            let msg = format!(
+                "No se pudo leer el archivo de {kind} '{}': {error}",
+                path.display()
+            );
+            tally.errors.push(msg.clone());
+            if req.stop_on_error {
+                return Err(abort_restore(backend, target_db, req, msg).await);
+            }
+            return Ok(0);
+        }
+    };
+    for stmt in split_sql_statements(&sql) {
+        let trimmed = stmt.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        match backend.execute_query(trimmed, Some(target_db)).await {
+            Ok(_) => *tally.successful += 1,
+            Err(error) => {
+                *tally.failed += 1;
+                let msg = format!("Error restaurando {kind}: {error}");
+                tally.errors.push(msg.clone());
+                if req.stop_on_error {
+                    return Err(abort_restore(backend, target_db, req, msg).await);
+                }
+            }
+        }
+    }
+    Ok(sql.len() as u64)
+}
+
+/// Re-enables the checks disabled for the restore and builds the abort error.
+async fn abort_restore(
+    backend: &dyn DatabaseBackend,
+    target_db: &str,
+    req: &DirectoryRestoreRequest,
+    message: String,
+) -> PyroError {
+    if req.disable_foreign_keys {
+        let _ = backend
+            .execute_query(
+                "SET FOREIGN_KEY_CHECKS=1; SET UNIQUE_CHECKS=1;",
+                Some(target_db),
+            )
+            .await;
+    }
+    PyroError::Database(format!("Restauración abortada: {message}"))
+}
+
 /// Helper function to open and decompress a chunk file into a String of SQL statements.
 pub fn read_decompressed_chunk(
     path: &Path,
@@ -209,15 +280,14 @@ async fn execute_directory_restore_on(
     if let Some(ref views_file) = manifest.views_file {
         let views_path = resolve_contained_path(backup_dir, views_file)?;
         if views_path.exists() {
-            if let Ok(sql) = std::fs::read_to_string(&views_path) {
-                bytes_processed += sql.len() as u64;
-                for stmt in split_sql_statements(&sql) {
-                    let trimmed = stmt.trim();
-                    if !trimmed.is_empty() {
-                        let _ = backend.execute_query(trimmed, Some(target_db)).await;
-                    }
-                }
-            }
+            let mut tally = ObjectTally {
+                successful: &mut successful_statements,
+                failed: &mut failed_statements,
+                errors: &mut errors,
+            };
+            restore_object_file(backend, target_db, &views_path, "vistas", &req, &mut tally)
+                .await
+                .map(|bytes| bytes_processed += bytes)?;
         }
     }
 
@@ -225,15 +295,21 @@ async fn execute_directory_restore_on(
     if let Some(ref routines_file) = manifest.routines_file {
         let routines_path = resolve_contained_path(backup_dir, routines_file)?;
         if routines_path.exists() {
-            if let Ok(sql) = std::fs::read_to_string(&routines_path) {
-                bytes_processed += sql.len() as u64;
-                for stmt in split_sql_statements(&sql) {
-                    let trimmed = stmt.trim();
-                    if !trimmed.is_empty() {
-                        let _ = backend.execute_query(trimmed, Some(target_db)).await;
-                    }
-                }
-            }
+            let mut tally = ObjectTally {
+                successful: &mut successful_statements,
+                failed: &mut failed_statements,
+                errors: &mut errors,
+            };
+            restore_object_file(
+                backend,
+                target_db,
+                &routines_path,
+                "rutinas",
+                &req,
+                &mut tally,
+            )
+            .await
+            .map(|bytes| bytes_processed += bytes)?;
         }
     }
 
@@ -376,15 +452,21 @@ async fn execute_directory_restore_on(
     if let Some(ref triggers_file) = manifest.triggers_file {
         let triggers_path = resolve_contained_path(backup_dir, triggers_file)?;
         if triggers_path.exists() {
-            if let Ok(sql) = std::fs::read_to_string(&triggers_path) {
-                bytes_processed += sql.len() as u64;
-                for stmt in split_sql_statements(&sql) {
-                    let trimmed = stmt.trim();
-                    if !trimmed.is_empty() {
-                        let _ = backend.execute_query(trimmed, Some(target_db)).await;
-                    }
-                }
-            }
+            let mut tally = ObjectTally {
+                successful: &mut successful_statements,
+                failed: &mut failed_statements,
+                errors: &mut errors,
+            };
+            restore_object_file(
+                backend,
+                target_db,
+                &triggers_path,
+                "triggers",
+                &req,
+                &mut tally,
+            )
+            .await
+            .map(|bytes| bytes_processed += bytes)?;
         }
     }
 
@@ -481,5 +563,71 @@ mod tests {
         assert!(resolve_contained_path(&base, "chunks/../../secret").is_err());
         assert!(resolve_contained_path(&base, "/etc/passwd").is_err());
         assert!(resolve_contained_path(&base, "chunks/users_0001.sql.gz").is_ok());
+    }
+}
+
+#[cfg(test)]
+mod object_file_tests {
+    use super::*;
+    use crate::db::sqlite::tests::TempDatabase;
+
+    fn request(stop_on_error: bool) -> DirectoryRestoreRequest {
+        DirectoryRestoreRequest {
+            backup_dir: String::new(),
+            target_database: "main".into(),
+            create_database_if_not_exists: false,
+            disable_foreign_keys: false,
+            stop_on_error,
+            base_backup_dir: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn view_errors_are_counted_and_honour_stop_on_error() {
+        // #44: errors restoring views/routines/triggers were silently discarded.
+        let db = TempDatabase::with_schema("CREATE TABLE t (id INTEGER)").await;
+        let path = db.path.with_extension("views.sql");
+        std::fs::write(
+            &path,
+            "CREATE VIEW v_bad AS SELEC broken;\nCREATE VIEW v_ok AS SELECT id FROM t;\n",
+        )
+        .unwrap();
+
+        let (mut ok, mut failed, mut errors) = (0u64, 0u64, Vec::new());
+        let mut tally = ObjectTally {
+            successful: &mut ok,
+            failed: &mut failed,
+            errors: &mut errors,
+        };
+        restore_object_file(
+            &db.backend,
+            "main",
+            &path,
+            "vistas",
+            &request(false),
+            &mut tally,
+        )
+        .await
+        .unwrap();
+        assert_eq!((ok, failed, errors.len()), (1, 1, 1));
+        assert!(errors[0].contains("vistas"));
+
+        let (mut ok, mut failed, mut errors) = (0u64, 0u64, Vec::new());
+        let mut tally = ObjectTally {
+            successful: &mut ok,
+            failed: &mut failed,
+            errors: &mut errors,
+        };
+        let stopped = restore_object_file(
+            &db.backend,
+            "main",
+            &path,
+            "vistas",
+            &request(true),
+            &mut tally,
+        )
+        .await;
+        assert!(stopped.is_err());
+        let _ = std::fs::remove_file(&path);
     }
 }
