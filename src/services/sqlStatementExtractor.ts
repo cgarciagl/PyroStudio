@@ -46,9 +46,13 @@ function stripComments(text: string): string {
  */
 export function extractSqlStatements(
   sql: string,
-  options?: { backslashEscapes?: boolean },
+  options?: { backslashEscapes?: boolean; postgres?: boolean },
 ): SqlStatementSegment[] {
-  const backslashEscapes = options?.backslashEscapes ?? true;
+  // PostgreSQL: `$$`/`$tag$` bodies, backslash escapes only in E'...', no `#`
+  // comments, backticks or DELIMITER directives.
+  const postgres = options?.postgres ?? false;
+  const backslashEscapes = postgres ? false : (options?.backslashEscapes ?? true);
+  let inEscapeString = false;
   const statements: SqlStatementSegment[] = [];
   if (!sql || !sql.trim()) return statements;
 
@@ -110,7 +114,7 @@ export function extractSqlStatements(
 
     // 3. Inside single quote string
     if (inSingleQuote) {
-      if (backslashEscapes && ch === "\\") {
+      if ((backslashEscapes || inEscapeString) && ch === "\\") {
         i++; // skip escaped char
       } else if (ch === "'") {
         if (nextCh === "'") {
@@ -150,6 +154,7 @@ export function extractSqlStatements(
 
     // 6. DELIMITER directive at the start of a statement (comments may precede it)
     if (
+      !postgres &&
       !hasContent &&
       (ch === "D" || ch === "d") &&
       /^DELIMITER[ \t]+\S/i.test(sql.slice(i, i + 64))
@@ -170,7 +175,7 @@ export function extractSqlStatements(
       i++;
       continue;
     }
-    if (ch === "#") {
+    if (ch === "#" && !postgres) {
       inLineComment = true;
       continue;
     }
@@ -180,22 +185,31 @@ export function extractSqlStatements(
       continue;
     }
     if (!/\s/.test(ch)) hasContent = true;
+    if (postgres && ch === "$" && (i === 0 || !isWordChar(sql[i - 1]))) {
+      const tag = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(i, i + 64))?.[0];
+      if (tag) {
+        const close = sql.indexOf(tag, i + tag.length);
+        i = close === -1 ? len - 1 : close + tag.length - 1;
+        continue;
+      }
+    }
     if (ch === "'") {
       inSingleQuote = true;
+      inEscapeString = postgres && i > 0 && /[Ee]/.test(sql[i - 1]) && (i < 2 || !isWordChar(sql[i - 2]));
       continue;
     }
     if (ch === '"') {
       inDoubleQuote = true;
       continue;
     }
-    if (ch === "`") {
+    if (ch === "`" && !postgres) {
       inBacktick = true;
       continue;
     }
 
     // 8. Keywords that open/close stored program blocks (only with ";" as delimiter;
     //    a custom delimiter already keeps the body together).
-    if (delimiter === ";" && isWordChar(ch) && (i === 0 || !isWordChar(sql[i - 1]))) {
+    if (!postgres && delimiter === ";" && isWordChar(ch) && (i === 0 || !isWordChar(sql[i - 1]))) {
       let j = i;
       while (j < len && isWordChar(sql[j])) j++;
       const word = sql.slice(i, j).toUpperCase();
@@ -259,12 +273,14 @@ export function resolveExecutionTarget({
   cursorOffset,
   preferredMode = "auto",
   backslashEscapes = true,
+  postgres = false,
 }: {
   fullText: string;
   selectionText?: string | null;
   cursorOffset?: number | null;
   preferredMode?: ExecutionTargetMode;
   backslashEscapes?: boolean;
+  postgres?: boolean;
 }): ExecutionTargetResult {
   const trimmedFull = (fullText || "").trim();
   const trimmedSelection = (selectionText || "").trim();
@@ -283,7 +299,7 @@ export function resolveExecutionTarget({
 
   // 2. Explicit "all" mode
   if (preferredMode === "all") {
-    const statements = extractSqlStatements(trimmedFull, { backslashEscapes });
+    const statements = extractSqlStatements(trimmedFull, { backslashEscapes, postgres });
     return {
       sql: trimmedFull,
       mode: "all",
@@ -294,7 +310,7 @@ export function resolveExecutionTarget({
   }
 
   // 3. Statement mode (or auto without selection)
-  const statements = extractSqlStatements(fullText, { backslashEscapes });
+  const statements = extractSqlStatements(fullText, { backslashEscapes, postgres });
 
   if (statements.length === 0) {
     return {

@@ -64,7 +64,7 @@ import { useSchemaStore } from "./stores/schemaStore";
 import { useUIStore } from "./stores/uiStore";
 import { useWorkspaceStore } from "./stores/workspaceStore";
 import { useEnvVariablesStore } from "./stores/envVariablesStore";
-import { activeSavedConnectionId } from "./types/database";
+import { activeSavedConnectionId, initialTreeDatabase } from "./types/database";
 import { useAiStore } from "./stores/aiStore";
 import { useFeatureGate } from "./stores/capabilitiesStore";
 import { activeSqlDialect } from "./services/sqlDialect";
@@ -443,7 +443,7 @@ export const App: React.FC = () => {
     let isMounted = true;
     checkInitialStatus().then((status) => {
       if (isMounted && status.is_connected) {
-        const initialDb = status.config?.database?.trim() || undefined;
+        const initialDb = initialTreeDatabase(status.config, status.server_info);
         loadDatabases(initialDb);
         reopenSavedTabs(status.config);
       }
@@ -455,10 +455,10 @@ export const App: React.FC = () => {
 
   const handleConnect = async (config: ConnectionConfig) => {
     try {
-      await connect(config);
+      const serverInfo = await connect(config);
       closeConnectModal();
       setSelectedDatabase(null);
-      const initialDb = config.database?.trim() || undefined;
+      const initialDb = initialTreeDatabase(config, serverInfo);
       await loadDatabases(initialDb);
       reopenSavedTabs(config);
 

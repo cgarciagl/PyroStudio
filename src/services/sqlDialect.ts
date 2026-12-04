@@ -1,4 +1,4 @@
-import { MySQL, SQLite, type SQLDialect } from "@codemirror/lang-sql";
+import { MySQL, PostgreSQL, SQLite, type SQLDialect } from "@codemirror/lang-sql";
 import { useConnectionStore } from "../stores/connectionStore";
 import { connectionEngine, type DbEngine } from "../types/database";
 import type { SqlFormatLanguage } from "./sqlFormat";
@@ -32,6 +32,15 @@ export const SQL_DIALECTS: Record<DbEngine, EngineSqlDialect> = {
     formatterLanguage: "sqlite",
     starterQuery: "SELECT type, name, tbl_name FROM sqlite_master ORDER BY type, name;",
     sessionInfoQuery: "SELECT sqlite_version() AS version;",
+  },
+  postgres: {
+    ...SQL_LITERALS.postgres,
+    engine: "postgres",
+    codeMirror: PostgreSQL,
+    formatterLanguage: "postgresql",
+    starterQuery:
+      "SELECT table_name, table_type FROM information_schema.tables WHERE table_schema = current_schema() ORDER BY table_name LIMIT 100;",
+    sessionInfoQuery: "SELECT version(), current_database(), current_schema(), current_user;",
   },
 };
 

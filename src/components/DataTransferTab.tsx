@@ -67,6 +67,7 @@ const SYSTEM_SCHEMAS = new Set(["information_schema", "mysql", "performance_sche
 const ENGINE_LABEL: Record<DbEngine, string> = {
   mysql: "MariaDB / MySQL",
   sqlite: "SQLite",
+  postgres: "PostgreSQL",
 };
 
 function profileToConfig(profile: SavedConnection, database: string): ConnectionConfig {

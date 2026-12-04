@@ -32,6 +32,13 @@ export const SQL_LITERALS: Record<DbEngine, SqlLiteralRules> = {
     stringLiteral: (text) => `'${text.replace(/'/g, "''")}'`,
     singleRowLimit: "",
   },
+  postgres: {
+    quoteIdentifier: (name) => `"${name.replace(/"/g, '""')}"`,
+    // Sessions run with standard_conforming_strings = on: only quotes are doubled.
+    stringLiteral: (text) => `'${text.replace(/\0/g, "").replace(/'/g, "''")}'`,
+    // Rows are identified by their key; PostgreSQL has no UPDATE … LIMIT.
+    singleRowLimit: "",
+  },
 };
 
 /** `schema.table`, or just `table` without a schema. */

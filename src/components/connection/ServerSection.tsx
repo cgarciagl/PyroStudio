@@ -9,7 +9,9 @@ import { monoInput, labelCls, sectionTitle } from "./formConstants";
 import type { ConnectionForm } from "./useConnectionForm";
 
 /** Servidor, usuario, contraseña y base de datos. */
-export function ServerSection({ isEditingExisting, host, setHost, port, setPort, user, setUser, password, setPassword, database, setDatabase, showPassword, setShowPassword, hasSavedPassword, workspaceActive, isSqlite, transport }: Pick<ConnectionForm, "isEditingExisting" | "host" | "setHost" | "port" | "setPort" | "user" | "setUser" | "password" | "setPassword" | "database" | "setDatabase" | "showPassword" | "setShowPassword" | "hasSavedPassword" | "workspaceActive" | "isSqlite" | "transport">) {
+export function ServerSection({ isEditingExisting, host, setHost, port, setPort, user, setUser, password, setPassword, database, setDatabase, showPassword, setShowPassword, hasSavedPassword, workspaceActive, isSqlite, transport, engine }: Pick<ConnectionForm, "isEditingExisting" | "host" | "setHost" | "port" | "setPort" | "user" | "setUser" | "password" | "setPassword" | "database" | "setDatabase" | "showPassword" | "setShowPassword" | "hasSavedPassword" | "workspaceActive" | "isSqlite" | "transport" | "engine">) {
+  // PostgreSQL connects to one database; its schemas are listed in the tree.
+  const isPostgres = engine === "postgres";
   const { t } = useTranslation("connection");
 
   return (
@@ -99,13 +101,14 @@ export function ServerSection({ isEditingExisting, host, setHost, port, setPort,
 
       <div className="space-y-1">
         <label className={labelCls}>
-          {t("server.initialDatabase")} <span className="font-normal">{t("server.optional")}</span>
+          {isPostgres ? t("server.postgresDatabase") : t("server.initialDatabase")}{" "}
+          <span className="font-normal">{t("server.optional")}</span>
         </label>
         <input
           type="text"
           value={database}
           onChange={(e) => setDatabase(e.target.value)}
-          placeholder={t("server.initialDatabasePlaceholder")}
+          placeholder={isPostgres ? "postgres" : t("server.initialDatabasePlaceholder")}
           className={monoInput}
         />
       </div>

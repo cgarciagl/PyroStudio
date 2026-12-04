@@ -24,7 +24,7 @@ export function TransportSection({ tunnelUrl, setTunnelUrl, tunnelUser, setTunne
     <section className="space-y-2.5">
       <div className={sectionTitle}>{t("transport.title")}</div>
       <div
-        className={`grid ${isSqlite ? "grid-cols-2" : "grid-cols-3"} gap-1 p-0.5 rounded-lg bg-canvas border border-line`}
+        className={`grid ${TRANSPORT_OPTIONS.length === 2 ? "grid-cols-2" : "grid-cols-3"} gap-1 p-0.5 rounded-lg bg-canvas border border-line`}
       >
         {TRANSPORT_OPTIONS.map(({ id, label, Icon }) => (
           <button

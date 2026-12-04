@@ -7,6 +7,10 @@ import type { CapabilityAvailability, DbEngine, EngineFeature, ServerCapabilitie
  * capabilities could not be loaded. */
 const SQLITE_FEATURES: EngineFeature[] = ["fileBackup", "locksInspector"];
 
+/** Features of PostgreSQL so far (mirrors `EngineFeature::supported_by`): the
+ * list grows as each screen learns PostgreSQL (docs/POSTGRESQL_PLAN.md). */
+const POSTGRES_FEATURES: EngineFeature[] = [];
+
 interface CapabilitiesState {
   capabilities: ServerCapabilities | null;
   /** Engine of the session the capabilities belong to (fallback when they fail to load). */
@@ -60,6 +64,7 @@ export const useCapabilitiesStore = create<CapabilitiesState>((set, get) => ({
     if (caps?.features) return caps.features.includes(feature);
     // Not loaded (or failed): SQLite never offers the server-only features.
     if (get().engine === "sqlite") return SQLITE_FEATURES.includes(feature);
+    if (get().engine === "postgres") return POSTGRES_FEATURES.includes(feature);
     return true;
   },
 

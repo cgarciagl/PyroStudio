@@ -570,12 +570,21 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, o
   const selectEngine = (next: DbEngine) => {
     setEngine(next);
     if (next === "sqlite") setUseSshTunnel(false);
+    // No PostgreSQL HTTP tunnel yet (plan, phase 6).
+    if (next === "postgres") setUseTunnel(false);
+    // Default ports follow the engine while the user has not typed another one.
+    const defaultPort = (e: DbEngine) => (e === "postgres" ? 5432 : 3306);
+    if (port === defaultPort(engine)) setPort(defaultPort(next));
+    if (sshRemotePort === defaultPort(engine)) setSshRemotePort(defaultPort(next));
     // Ajusta el nombre sugerido mientras el usuario no lo haya personalizado.
-    const defaultMaria = i18n.t("connection:form.defaultMariaName");
-    const defaultSqlite = i18n.t("connection:form.defaultSqliteName");
-    if (!isEditingExisting && (profileName === defaultMaria || profileName === defaultSqlite || profileName === "Servidor MariaDB" || profileName === "Base SQLite")) {
-      setProfileName(next === "sqlite" ? defaultSqlite : defaultMaria);
-    }
+    const defaultNames: Record<DbEngine, string> = {
+      mysql: i18n.t("connection:form.defaultMariaName"),
+      sqlite: i18n.t("connection:form.defaultSqliteName"),
+      postgres: i18n.t("connection:form.defaultPostgresName"),
+    };
+    const isDefaultName =
+      Object.values(defaultNames).includes(profileName) || profileName === "Servidor MariaDB" || profileName === "Base SQLite";
+    if (!isEditingExisting && isDefaultName) setProfileName(defaultNames[next]);
     if (tunnelUrl === DEFAULT_TUNNEL_URL[engine]) setTunnelUrl(DEFAULT_TUNNEL_URL[next]);
   };
   const pickSqliteFile = async (create: boolean) => {
@@ -599,7 +608,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, o
       });
     }
   };
-  const TRANSPORT_OPTIONS = transportOptions(isSqlite);
+  const TRANSPORT_OPTIONS = transportOptions(isSqlite, engine);
 
   return {
     savedProfiles,

@@ -1,12 +1,25 @@
 export type EnvironmentTag = "local" | "development" | "staging" | "production";
 
 /** Database engine. Profiles saved before SQLite support have none: MariaDB/MySQL. */
-export type DbEngine = "mysql" | "sqlite";
+export type DbEngine = "mysql" | "sqlite" | "postgres";
 
 export const DEFAULT_ENGINE: DbEngine = "mysql";
 
 export function connectionEngine(connection?: { engine?: DbEngine }): DbEngine {
   return connection?.engine ?? DEFAULT_ENGINE;
+}
+
+/**
+ * Tree node selected after connecting. In PostgreSQL the profile names the
+ * database and the tree lists its schemas, so the server's current schema is
+ * selected instead.
+ */
+export function initialTreeDatabase(
+  config: { engine?: DbEngine; database?: string } | undefined,
+  serverInfo?: { current_database?: string },
+): string | undefined {
+  if (connectionEngine(config) === "postgres") return serverInfo?.current_database?.trim() || undefined;
+  return config?.database?.trim() || undefined;
 }
 
 /** Vault id of the database password; SQLite files have none. */

@@ -2,7 +2,7 @@ import { format, type ParamTypes } from "sql-formatter";
 import type { SqlFormatOptions } from "../stores/preferenceStore";
 
 /** `sql-formatter` grammar of each supported engine. */
-export type SqlFormatLanguage = "mariadb" | "sqlite";
+export type SqlFormatLanguage = "mariadb" | "sqlite" | "postgresql";
 
 /**
  * Placeholders kept intact: `:name` SQL variables everywhere, plus SQLite's
@@ -11,6 +11,7 @@ export type SqlFormatLanguage = "mariadb" | "sqlite";
 const PARAM_TYPES: Record<SqlFormatLanguage, ParamTypes> = {
   mariadb: { named: [":"] },
   sqlite: { positional: true, numbered: ["?"], named: [":", "@", "$"] },
+  postgresql: { numbered: ["$"], named: [":"] },
 };
 
 /**

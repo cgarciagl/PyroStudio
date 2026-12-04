@@ -18,6 +18,7 @@
     "defaultNewName": "Nueva Conexión",
     "defaultMariaName": "Servidor MariaDB",
     "defaultSqliteName": "Base SQLite",
+    "defaultPostgresName": "Servidor PostgreSQL",
     "thisProfileFallback": "este perfil"
   },
   "deleteModal": {
@@ -72,6 +73,7 @@
     "show": "Mostrar",
     "passwordUnchangedPlaceholder": "•••••••• (sin cambios)",
     "initialDatabase": "Base de datos inicial",
+    "postgresDatabase": "Base de datos (sus esquemas se muestran en el árbol)",
     "optional": "(opcional)",
     "initialDatabasePlaceholder": "Vacío para explorar todas"
   },

@@ -40,7 +40,7 @@ import {
 import { isClientTimeoutError, isTunnelTimeoutError, liveTunnelConfig, switchLiveTransport } from "./connectionTransport";
 import { ManualTxBar } from "./ManualTxBar";
 import { ghostBtn, tabClass } from "./ui/styles";
-import { activeSavedConnectionId } from "../types/database";
+import { activeSavedConnectionId, connectionEngine } from "../types/database";
 
 const ResultChart = React.lazy(() => import("./charts/ResultChart"));
 
@@ -407,13 +407,14 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
         cursorOffset = sel.head;
       }
 
-      const backslashEscapes = connectionStatus.config?.engine !== "sqlite";
+      const engine = connectionEngine(connectionStatus.config);
       return resolveExecutionTarget({
         fullText: query,
         selectionText,
         cursorOffset,
         preferredMode,
-        backslashEscapes,
+        backslashEscapes: engine === "mysql",
+        postgres: engine === "postgres",
       });
     },
     [query, executionMode, connectionStatus.config?.engine],
@@ -423,8 +424,10 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
   /** Select the statement that failed so the user sees where the script stopped. */
   const highlightStatement = (sqlText: string, index: number) => {
     try {
+      const engine = connectionEngine(connectionStatus.config);
       const segment = extractSqlStatements(sqlText, {
-        backslashEscapes: connectionStatus.config?.engine !== "sqlite",
+        backslashEscapes: engine === "mysql",
+        postgres: engine === "postgres",
       })[index];
       const view = editorViewRef.current;
       if (!segment || !view) return;

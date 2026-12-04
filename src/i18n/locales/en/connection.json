@@ -18,6 +18,7 @@
     "defaultNewName": "New Connection",
     "defaultMariaName": "MariaDB Server",
     "defaultSqliteName": "SQLite Database",
+    "defaultPostgresName": "PostgreSQL Server",
     "thisProfileFallback": "this profile"
   },
   "deleteModal": {
@@ -72,6 +73,7 @@
     "show": "Show",
     "passwordUnchangedPlaceholder": "•••••••• (unchanged)",
     "initialDatabase": "Initial database",
+    "postgresDatabase": "Database (its schemas are shown in the tree)",
     "optional": "(optional)",
     "initialDatabasePlaceholder": "Empty to browse all"
   },
