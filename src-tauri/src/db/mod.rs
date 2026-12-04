@@ -31,6 +31,7 @@ pub mod mysql;
 pub mod operations;
 pub mod param_query;
 pub mod partition;
+pub mod postgres;
 pub mod query;
 pub mod read_only;
 pub mod restore;
