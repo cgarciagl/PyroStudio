@@ -20,6 +20,7 @@ import {
 import { dbService } from "../services/tauriDb";
 import { downloadFile } from "../services/diagnosticExport";
 import type { DatabaseTablesOverview } from "../types/database";
+import { isViewTableType } from "../types/database";
 import { useUIStore } from "../stores/uiStore";
 import { primaryBtn } from "./ui/styles";
 import { EmptyState, Spinner } from "./ui/Modal";
@@ -322,7 +323,7 @@ export const DatabaseTablesOverviewTab: React.FC<DatabaseTablesOverviewTabProps>
         <div data-tables-storage className="rounded-lg border border-line bg-surface p-3">
           <div className="text-[11px] text-fg-muted mb-2">{t("tablesOverview.storageDistTitle")}</div>
           <React.Suspense fallback={<div className="h-40 flex items-center justify-center text-[11px] text-fg-muted">{t("tablesOverview.loadingChart")}</div>}>
-            <TableSizeTreemap tables={data.tables.filter((t) => t.table_type !== "VIEW")} />
+            <TableSizeTreemap tables={data.tables.filter((t) => !isViewTableType(t.table_type))} />
           </React.Suspense>
         </div>
       )}
@@ -434,7 +435,7 @@ export const DatabaseTablesOverviewTab: React.FC<DatabaseTablesOverviewTabProps>
                 </tr>
               ) : (
                 filteredTables.map((tbl) => {
-                  const isView = tbl.table_type === "VIEW";
+                  const isView = isViewTableType(tbl.table_type);
 
                   return (
                     <tr

@@ -46,7 +46,7 @@ import { getFolders, type GroupKind } from "../utils/objectGroups";
 import { ObjectIcon, type DbObjectKind } from "./objectIcons";
 import { openObjectBrowser, type BrowsableKind } from "./objectBrowser";
 import { useConnectionStore } from "../stores/connectionStore";
-import { activeSavedConnectionId } from "../types/database";
+import { activeSavedConnectionId, isViewTableType } from "../types/database";
 import { useSchemaStore } from "../stores/schemaStore";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 
@@ -260,7 +260,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [databases, tables, routines, triggers, normalizedSearch]);
 
   const renderTableRow = (dbName: string, table: TableMetadata) => {
-    const isView = table.table_type === "VIEW";
+    const isView = isViewTableType(table.table_type);
                                   const isCurrent = activeTable === `${dbName}.${table.name}`;
 
                                   return (
@@ -601,7 +601,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               if (normalizedSearch) {
                 for (const tbl of dbTables) {
                   if (tbl.name.toLowerCase().includes(normalizedSearch)) {
-                    if (tbl.table_type === "VIEW") views.push(tbl);
+                    if (isViewTableType(tbl.table_type)) views.push(tbl);
                     else baseTables.push(tbl);
                   }
                 }
@@ -616,7 +616,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 filteredEvents = dbEvents.filter((ev) => ev.name.toLowerCase().includes(normalizedSearch));
               } else {
                 for (const tbl of dbTables) {
-                  if (tbl.table_type === "VIEW") views.push(tbl);
+                  if (isViewTableType(tbl.table_type)) views.push(tbl);
                   else baseTables.push(tbl);
                 }
                 for (const r of dbRoutines) {
@@ -1049,7 +1049,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           y={contextMenu.y}
           dbName={contextMenu.dbName}
           tableName={contextMenu.tableName}
-          isView={(tables[contextMenu.dbName] || []).some((tbl) => tbl.name === contextMenu.tableName && tbl.table_type === "VIEW")}
+          isView={(tables[contextMenu.dbName] || []).some((tbl) => tbl.name === contextMenu.tableName && isViewTableType(tbl.table_type))}
           onClose={() => setContextMenu(null)}
           onOpen={(db, name) =>
             onSelectTable(db, (tables[db] || []).find((tbl) => tbl.name === name) || { name, table_type: "BASE TABLE" })

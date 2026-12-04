@@ -28,6 +28,7 @@ import { qualifiedTable } from "../../services/sqlLiterals";
 
 
 import type { GridEditingParams } from "./useGridEditing";
+import { isNumericColumnType } from "../../utils/columnTypes";
 import { errorText } from "../../utils/errors";
 export type RecordActionsParams = Pick<
   GridEditingParams,
@@ -240,13 +241,7 @@ export function useRecordActions({
       }
 
       const colType = (dataResult?.column_types?.[i] || "").toUpperCase();
-      const isColNumeric =
-        colType.includes("INT") ||
-        colType.includes("DECIMAL") ||
-        colType.includes("FLOAT") ||
-        colType.includes("DOUBLE") ||
-        colType.includes("NUMERIC") ||
-        colType.includes("REAL");
+      const isColNumeric = isNumericColumnType(colType);
       if (isColNumeric && typeof val === "string") {
         val = standardizeNumericString(val);
       }

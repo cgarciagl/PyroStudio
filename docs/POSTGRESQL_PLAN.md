@@ -133,8 +133,9 @@ gantt
 | `inet`, `cidr`, `macaddr` | texto | texto |
 | PostGIS, `tsvector`, otros | texto, solo lectura al inicio | — |
 
-- Filas sin PK: PG no tiene `rowid` estable (`ctid` cambia con `UPDATE`/`VACUUM`), así que esas tablas quedan **de solo lectura** en el grid, con aviso.
-- Selector "Cambiar base de datos" del servidor.
+- Filas sin PK: PG no tiene `rowid` estable (`ctid` cambia con `UPDATE`/`VACUUM`). ~~Esas tablas quedan de solo lectura.~~ **Hecho distinto:** se editan con el modo "usar todas las columnas" de siempre; la sentencia se acota a un solo `ctid` (`... AND ctid = (SELECT ctid ... LIMIT 1)`), que equivale al `LIMIT 1` de MariaDB. Las columnas sin operador `=` (`json`, `xml`, geométricas) se comparan como texto.
+- ~~Selector "Cambiar base de datos" del servidor.~~ Con los esquemas en el nivel de BD, cambiar de esquema ya funciona; la BD de PG se cambia en el perfil.
+- Pendiente para después: combo para enums (`pg_enum`); hoy se editan como texto y el servidor valida. Tampoco existe para los `ENUM` de MariaDB.
 
 ### Fase 3. Edición de datos y diseño de tablas (≈2 semanas) · riesgo alto
 - `update_cell` / `delete_row` / `EditRecordModal` con `RETURNING`.

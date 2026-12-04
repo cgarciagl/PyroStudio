@@ -2243,3 +2243,8 @@ export interface TransferResult {
   elapsed_ms: number;
   items: TransferItemResult[];
 }
+
+/** Views of any kind: `VIEW`, PostgreSQL's `MATERIALIZED VIEW`, `SYSTEM VIEW`. */
+export function isViewTableType(tableType: string | undefined | null): boolean {
+  return /VIEW/i.test(tableType ?? "");
+}

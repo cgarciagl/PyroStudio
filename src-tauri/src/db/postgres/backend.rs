@@ -28,7 +28,7 @@ use crate::db::models::{
     ScriptStatementResult,
 };
 use crate::db::param_query::{ParamQuery, SqlParam};
-use crate::db::row_filter::{cell_update_query, row_delete_query};
+use crate::db::row_filter::{cell_update_query_with, row_delete_query_with, target_database};
 use crate::db::sqlx_support::{
     collect_all_result_sets, collect_first_result_set, run_in_transaction, statement_result,
 };
@@ -66,6 +66,67 @@ impl PostgresBackend {
         let mut conn = self.acquire().await?;
         set_search_path(&mut conn, schema).await?;
         Ok(conn)
+    }
+
+    /// Runs a grid edit in its own transaction and keeps it only when it
+    /// touched exactly one row. Tables already narrow the key to one `ctid`;
+    /// on views a key that matches several rows is rolled back instead of
+    /// changing all of them.
+    async fn edit_single_row(&self, query: &ParamQuery) -> Result<(), PyroError> {
+        let sql = inline_params(query).map_err(|error| PyroError::Database(error.to_string()))?;
+        let mut conn = self.acquire().await?;
+        conn.execute("BEGIN").await.map_err(database_error)?;
+        let outcome = conn.execute(sql.as_str()).await;
+        let affected = match outcome {
+            Ok(result) => result.rows_affected(),
+            Err(error) => {
+                if conn.execute("ROLLBACK").await.is_err() {
+                    let _ = conn.close().await;
+                }
+                return Err(database_error(error));
+            }
+        };
+        if affected == 1 {
+            conn.execute("COMMIT").await.map_err(database_error)?;
+            Ok(())
+        } else {
+            if conn.execute("ROLLBACK").await.is_err() {
+                let _ = conn.close().await;
+            }
+            ensure_single_row(affected)
+        }
+    }
+
+    /// How a grid edit addresses one row of `table`: columns whose type has
+    /// no `=` operator (`json`, `xml`, geometric types and arrays of them) are
+    /// compared as text, which matches since the grid read that text form;
+    /// tables (not views) also narrow the key to one `ctid`, like `LIMIT 1`.
+    async fn edit_target(&self, schema: &str, table: &str) -> Result<EditTarget, PyroError> {
+        let schema = target_database(schema).unwrap_or("public");
+        let row: Option<(String, Vec<String>)> = sqlx::query_as(
+            "SELECT c.relkind::text, COALESCE(array_agg(a.attname::text) FILTER (WHERE \
+                 COALESCE(e.typname, t.typname) IN \
+                 ('json', 'xml', 'point', 'line', 'lseg', 'box', 'path', 'polygon', 'circle')), '{}') \
+             FROM pg_class c \
+             JOIN pg_namespace n ON n.oid = c.relnamespace \
+             LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
+             LEFT JOIN pg_type t ON t.oid = a.atttypid \
+             LEFT JOIN pg_type e ON e.oid = t.typelem AND t.typcategory = 'A' \
+             WHERE n.nspname = $1 AND c.relname = $2 \
+             GROUP BY c.relkind",
+        )
+        .bind(schema)
+        .bind(table)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(database_error)?;
+        Ok(match row {
+            Some((relkind, text_columns)) => EditTarget {
+                text_columns,
+                by_ctid: matches!(relkind.as_str(), "r" | "p"),
+            },
+            None => EditTarget::default(),
+        })
     }
 
     async fn register(&self, conn: &mut PgConnection, query_id: Option<&str>) {
@@ -198,23 +259,32 @@ impl DatabaseBackend for PostgresBackend {
         req: &'a CellUpdateRequest,
     ) -> BoxFuture<'a, Result<(), PyroError>> {
         async move {
-            let query = cell_update_query(&POSTGRES_DIALECT, req)?;
-            let affected = self.execute_params(&query).await.map_err(|error| {
-                PyroError::Database(format!("Error actualizando celda: {error}"))
-            })?;
-            ensure_single_row(affected)
+            let target = self.edit_target(&req.database, &req.table).await?;
+            let query = cell_update_query_with(
+                &POSTGRES_DIALECT,
+                req,
+                &target.text_columns,
+                target.by_ctid,
+            )?;
+            self.edit_single_row(&query)
+                .await
+                .map_err(|error| prefix_error("Error actualizando celda", error))
         }
         .boxed()
     }
 
     fn delete_row<'a>(&'a self, req: &'a DeleteRowRequest) -> BoxFuture<'a, Result<(), PyroError>> {
         async move {
-            let query = row_delete_query(&POSTGRES_DIALECT, req)?;
-            let affected = self
-                .execute_params(&query)
+            let target = self.edit_target(&req.database, &req.table).await?;
+            let query = row_delete_query_with(
+                &POSTGRES_DIALECT,
+                req,
+                &target.text_columns,
+                target.by_ctid,
+            )?;
+            self.edit_single_row(&query)
                 .await
-                .map_err(|error| PyroError::Database(format!("Error eliminando fila: {error}")))?;
-            ensure_single_row(affected)
+                .map_err(|error| prefix_error("Error eliminando fila", error))
         }
         .boxed()
     }
@@ -357,6 +427,23 @@ async fn is_idle(conn: &mut PgConnection) -> bool {
             .await,
         Ok(true)
     )
+}
+
+#[derive(Default)]
+struct EditTarget {
+    text_columns: Vec<String>,
+    by_ctid: bool,
+}
+
+fn database_error(error: sqlx::Error) -> PyroError {
+    PyroError::Database(error.to_string())
+}
+
+fn prefix_error(prefix: &str, error: PyroError) -> PyroError {
+    match error {
+        PyroError::Database(message) => PyroError::Database(format!("{prefix}: {message}")),
+        other => other,
+    }
 }
 
 /// Grid edits target one row by its key; anything else means the key did

@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { RoutineMetadata, SqlFavorite, TableMetadata } from "../types/database";
+import { isViewTableType } from "../types/database";
 import { useSchemaStore } from "../stores/schemaStore";
 import { useUIStore } from "../stores/uiStore";
 import { useWorkspaceStore } from "../stores/workspaceStore";
@@ -200,7 +201,7 @@ export const ObjectBrowserTab: React.FC<ObjectBrowserTabProps> = ({
       case "tables":
       case "views":
         return (tables ?? [])
-          .filter((t) => (kind === "views") === (t.table_type === "VIEW"))
+          .filter((t) => (kind === "views") === (isViewTableType(t.table_type)))
           .map((t) => ({
             key: t.name,
             name: t.name,
@@ -1083,7 +1084,7 @@ export const ObjectBrowserTab: React.FC<ObjectBrowserTabProps> = ({
           y={menu.y}
           dbName={database}
           tableName={menu.item.name}
-          isView={menu.item.table.table_type === "VIEW"}
+          isView={isViewTableType(menu.item.table.table_type)}
           onClose={() => setMenu(null)}
           {...tableMenu}
           onOpen={() => openItem(menu.item)}

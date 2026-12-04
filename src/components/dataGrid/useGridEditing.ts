@@ -28,6 +28,7 @@ import {
   resolveSelectedRowIndices,
 } from "./selection";
 import { useStagedTableChanges } from "./useStagedTableChanges";
+import { isNumericColumnType } from "../../utils/columnTypes";
 import { useTableDataLoader } from "./useTableDataLoader";
 import { useSqlLiteralRules } from "../../services/sqlLiterals";
 
@@ -210,13 +211,7 @@ export function useGridEditing({
 
       const colType = (rawColIdx !== -1 ? dataResult?.column_types?.[rawColIdx] : "")?.toUpperCase() || "";
       const isColNumeric =
-        colType.includes("INT") ||
-        colType.includes("DECIMAL") ||
-        colType.includes("FLOAT") ||
-        colType.includes("DOUBLE") ||
-        colType.includes("NUMERIC") ||
-        colType.includes("REAL") ||
-        typeof rowData[rawColIdx] === "number";
+        isNumericColumnType(colType) || typeof rowData[rawColIdx] === "number";
 
       if (isColNumeric && typeof payloadValue === "string") {
         const trimmed = payloadValue.trim();
@@ -370,13 +365,7 @@ export function useGridEditing({
         let cellPayloadValue = payloadValue;
         const colType = (rawColIdx !== -1 ? dataResult?.column_types?.[rawColIdx] : "")?.toUpperCase() || "";
         const isColNumeric =
-          colType.includes("INT") ||
-          colType.includes("DECIMAL") ||
-          colType.includes("FLOAT") ||
-          colType.includes("DOUBLE") ||
-          colType.includes("NUMERIC") ||
-          colType.includes("REAL") ||
-          typeof rowData[rawColIdx] === "number";
+          isNumericColumnType(colType) || typeof rowData[rawColIdx] === "number";
 
         if (isColNumeric && typeof cellPayloadValue === "string") {
           cellPayloadValue = standardizeNumericString(cellPayloadValue);

@@ -66,18 +66,28 @@ const tableKey = (db: string, tbl: string) => `${db}.${tbl}`;
 
 export const formatSqlValue = (val: any, rules: SqlLiteralRules = SQL_LITERALS.mysql): string => {
   if (val === null || val === undefined) return "NULL";
-  if (typeof val === "boolean") return val ? "1" : "0";
+  if (typeof val === "boolean") return rules.booleanLiteral?.(val) ?? (val ? "1" : "0");
   if (typeof val === "number") return isNaN(val) ? "NULL" : String(val);
   if (typeof val === "object") return rules.stringLiteral(JSON.stringify(val));
   return rules.stringLiteral(String(val));
 };
 
 /** ` WHERE pk1 = v1 AND pk2 IS NULL`, or empty when there is no key. */
+const keyColumn = (rules: SqlLiteralRules, column: string, value: unknown): string => {
+  const quoted = rules.quoteIdentifier(column);
+  return rules.keyColumn ? rules.keyColumn(quoted, value) : quoted;
+};
+
+const singleRow = (rules: SqlLiteralRules, head: string, target: string, filter: string): string =>
+  rules.singleRowStatement
+    ? `${rules.singleRowStatement(head, target, filter)};`
+    : `${head}${filter}${rules.singleRowLimit};`;
+
 const primaryKeyFilter = (primaryKeys: PrimaryKeyCondition[], rules: SqlLiteralRules): string => {
   const conditions = primaryKeys.map((pk) =>
     pk.value === null || pk.value === undefined
       ? `${rules.quoteIdentifier(pk.column)} IS NULL`
-      : `${rules.quoteIdentifier(pk.column)} = ${formatSqlValue(pk.value, rules)}`,
+      : `${keyColumn(rules, pk.column, pk.value)} = ${formatSqlValue(pk.value, rules)}`,
   );
   return conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
 };
@@ -332,9 +342,7 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
       const setClauses = updates.map(
         (u) => `${rules.quoteIdentifier(u.columnName)} = ${formatSqlValue(u.stagedValue, rules)}`,
       );
-      sqlStatements.push(
-        `UPDATE ${target} SET ${setClauses.join(", ")}${filter}${rules.singleRowLimit};`,
-      );
+      sqlStatements.push(singleRow(rules, `UPDATE ${target} SET ${setClauses.join(", ")}`, target, filter));
     }
 
     // 2. DELETE statements
@@ -343,7 +351,7 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
       if (!filter) {
         throw new Error(`Refusing to generate DELETE without WHERE clause for ${target}.`);
       }
-      sqlStatements.push(`DELETE FROM ${target}${filter}${rules.singleRowLimit};`);
+      sqlStatements.push(singleRow(rules, `DELETE FROM ${target}`, target, filter));
     }
 
     // 3. INSERT statements

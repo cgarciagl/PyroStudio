@@ -110,3 +110,45 @@ describe("initialTreeDatabase", () => {
     expect(initialTreeDatabase(undefined)).toBeUndefined();
   });
 });
+
+describe("PostgreSQL staged grid changes", () => {
+  it("narrow keyless edits to one row, compare json as text and write booleans", async () => {
+    const { useStagedChangesStore } = await import("../../stores/stagedChangesStore");
+    const store = useStagedChangesStore.getState();
+    store.clearAll();
+    const primaryKeys = [
+      { column: "msg", value: "dup" },
+      { column: "payload", value: '{"a": 1}' },
+      { column: "at", value: null },
+    ];
+    store.stageCellUpdate({
+      database: "public",
+      table: "log",
+      rowIndex: 0,
+      rowKey: "row:1",
+      colIndex: 3,
+      columnName: "flag",
+      originalValue: false,
+      stagedValue: true,
+      primaryKeys,
+    });
+    store.stageRowDelete({
+      database: "public",
+      table: "log",
+      rowIndex: 1,
+      rowKey: "row:2",
+      originalRow: [],
+      primaryKeys,
+    });
+    const filter = `WHERE "msg" = 'dup' AND "payload"::text = '{"a": 1}' AND "at" IS NULL`;
+    expect(useStagedChangesStore.getState().generateSqlForTable("public", "log", SQL_LITERALS.postgres)).toEqual([
+      `UPDATE "public"."log" SET "flag" = TRUE ${filter} AND ctid = (SELECT ctid FROM "public"."log" ${filter} LIMIT 1);`,
+      `DELETE FROM "public"."log" ${filter} AND ctid = (SELECT ctid FROM "public"."log" ${filter} LIMIT 1);`,
+    ]);
+    // MySQL keeps its own syntax.
+    expect(useStagedChangesStore.getState().generateSqlForTable("public", "log")[0]).toMatch(
+      /SET `flag` = 1 WHERE `msg` = 'dup' AND `payload` = .* LIMIT 1;$/,
+    );
+    store.clearAll();
+  });
+});

@@ -233,22 +233,29 @@ pub async fn count_table_rows(
         .unwrap_or(0))
 }
 
-/// Instant row estimate from engine statistics (`information_schema.TABLES`).
-/// Only MariaDB/MySQL provide it; other engines return `None`.
+/// Instant row estimate from engine statistics: `information_schema.TABLES`
+/// in MariaDB/MySQL, `pg_class.reltuples` in PostgreSQL (-1 until the table
+/// is first analyzed). SQLite returns `None`.
 async fn estimate_table_rows(
     backend: &dyn DatabaseBackend,
     database: &str,
     table: &str,
 ) -> Option<i64> {
-    if backend.engine() != DbEngine::MySql {
-        return None;
-    }
     let dialect = backend.engine().dialect();
-    let sql = format!(
-        "SELECT TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA = {} AND TABLE_NAME = {}",
-        sql_string_literal(dialect, database),
-        sql_string_literal(dialect, table)
-    );
+    let sql = match backend.engine() {
+        DbEngine::MySql => format!(
+            "SELECT TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA = {} AND TABLE_NAME = {}",
+            sql_string_literal(dialect, database),
+            sql_string_literal(dialect, table)
+        ),
+        DbEngine::Postgres => format!(
+            "SELECT c.reltuples::bigint FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE n.nspname = {} AND c.relname = {} AND c.reltuples >= 0",
+            sql_string_literal(dialect, target_database(database).unwrap_or("public")),
+            sql_string_literal(dialect, table)
+        ),
+        DbEngine::Sqlite => return None,
+    };
     let result = backend.execute_query(&sql, None).await.ok()?;
     result.rows.first()?.first().and_then(value_to_i64)
 }

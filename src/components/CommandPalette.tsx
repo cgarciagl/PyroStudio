@@ -55,7 +55,7 @@ import { queryHistoryStorage } from "../services/queryHistoryStorage";
 import { connectionStorage } from "../services/connectionStorage";
 import { favoritesStorage } from "../services/favoritesStorage";
 import { openSavedQuery, useSavedQueriesVersion } from "./SavedQueriesFolder";
-import { activeSavedConnectionId } from "../types/database";
+import { activeSavedConnectionId, isViewTableType } from "../types/database";
 import { uid } from "../utils/uid";
 import { formatGeneratedSql } from "../services/generatedSql";
 
@@ -709,7 +709,7 @@ export const CommandPalette: React.FC = () => {
 
       // Tables & Views
       dbTables.forEach((tbl) => {
-        const isView = tbl.table_type === "VIEW";
+        const isView = isViewTableType(tbl.table_type);
         list.push({
           id: `obj-tbl-${db.name}-${tbl.name}`,
           category: t("palette.categories.tablesAndViews"),

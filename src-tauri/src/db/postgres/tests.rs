@@ -411,3 +411,212 @@ async fn running_queries_can_be_cancelled() {
     assert!(result.unwrap_err().to_string().contains("cancel"));
     backend.close().await;
 }
+
+#[tokio::test]
+async fn keyless_edits_touch_one_row_or_roll_back() {
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = [
+        "DROP SCHEMA IF EXISTS pyro_nokey CASCADE".to_string(),
+        "CREATE SCHEMA pyro_nokey".to_string(),
+        "CREATE TABLE pyro_nokey.log (msg text, payload json, at point)".to_string(),
+        "INSERT INTO pyro_nokey.log VALUES ('dup', '{\"a\": 1}', '(1,2)'), ('dup', '{\"a\": 1}', '(1,2)'), ('dup', '{\"a\": 1}', '(1,2)'), ('solo', '[1, 2]', NULL)".to_string(),
+        "CREATE VIEW pyro_nokey.dups AS SELECT msg FROM pyro_nokey.log".to_string(),
+    ];
+    let script = backend
+        .execute_script(&setup, None, None, true)
+        .await
+        .unwrap();
+    assert!(script.success, "{:?}", script.error);
+
+    let key = |msg: &str, payload: &str, at: Value| {
+        vec![
+            PrimaryKeyCondition {
+                column: "msg".into(),
+                value: json!(msg),
+            },
+            PrimaryKeyCondition {
+                column: "payload".into(),
+                value: json!(payload),
+            },
+            PrimaryKeyCondition {
+                column: "at".into(),
+                value: at,
+            },
+        ]
+    };
+    let update = |primary_keys| CellUpdateRequest {
+        database: "pyro_nokey".into(),
+        table: "log".into(),
+        primary_keys,
+        column_name: "msg".into(),
+        new_value: json!("cambiado"),
+        primary_key_column: None,
+        primary_key_value: None,
+    };
+
+    // json and point have no `=` operator: they are compared as text.
+    backend
+        .update_cell(&update(key("solo", "[1, 2]", Value::Null)))
+        .await
+        .unwrap();
+
+    // Two identical rows: like LIMIT 1 in MySQL, only one of them changes.
+    backend
+        .update_cell(&update(key("dup", "{\"a\": 1}", json!("(1,2)"))))
+        .await
+        .unwrap();
+    backend
+        .delete_row(&DeleteRowRequest {
+            database: "pyro_nokey".into(),
+            table: "log".into(),
+            primary_keys: key("dup", "{\"a\": 1}", json!("(1,2)")),
+        })
+        .await
+        .unwrap();
+
+    // On a view (no ctid) a key matching two rows is rolled back.
+    let error = backend
+        .update_cell(&CellUpdateRequest {
+            table: "dups".into(),
+            ..update(vec![PrimaryKeyCondition {
+                column: "msg".into(),
+                value: json!("cambiado"),
+            }])
+        })
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("2 filas"), "{error}");
+
+    let result = backend
+        .execute_query(
+            "SELECT msg, count(*) FROM pyro_nokey.log GROUP BY msg ORDER BY msg",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        result.rows,
+        vec![
+            vec![json!("cambiado"), json!(2)],
+            vec![json!("dup"), json!(1)]
+        ]
+    );
+
+    backend
+        .execute_script(
+            &["DROP SCHEMA pyro_nokey CASCADE".to_string()],
+            None,
+            None,
+            true,
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn table_pages_use_keyset_and_report_types() {
+    use crate::db::models::{TableChunkRequest, TableDataRequest};
+    use crate::db::table::{fetch_table_chunk, query_table_data};
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = [
+        "DROP SCHEMA IF EXISTS pyro_pages CASCADE".to_string(),
+        "CREATE SCHEMA pyro_pages".to_string(),
+        "CREATE TABLE pyro_pages.items (id bigint PRIMARY KEY, label text, price numeric(30,10), tags int[], active boolean, span interval)".to_string(),
+        "INSERT INTO pyro_pages.items SELECT g, 'item ' || g, g * 1.5, ARRAY[g, g + 1], g % 2 = 0, make_interval(days => g) FROM generate_series(1, 25) g".to_string(),
+        "INSERT INTO pyro_pages.items VALUES (9007199254740993, 'grande', 12345678901234567890.0123456789, NULL, NULL, NULL)".to_string(),
+        "ANALYZE pyro_pages.items".to_string(),
+    ];
+    let script = backend
+        .execute_script(&setup, None, None, true)
+        .await
+        .unwrap();
+    assert!(script.success, "{:?}", script.error);
+
+    let page = query_table_data(
+        &backend,
+        TableDataRequest {
+            database: "pyro_pages".into(),
+            table: "items".into(),
+            limit: 10,
+            offset: 0,
+            order_by: Some("id".into()),
+            order_dir: Some("DESC".into()),
+            filter_sql: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        page.column_types,
+        vec![
+            "bigint",
+            "text",
+            "numeric(30,10)",
+            "integer[]",
+            "boolean",
+            "interval"
+        ]
+    );
+    assert!(page.has_more);
+    assert_eq!(page.total_rows, Some(26));
+    assert!(page.total_rows_estimated);
+    // Beyond 2^53 and long numerics stay exact as text.
+    assert_eq!(page.rows[0][0], json!("9007199254740993"));
+    assert_eq!(page.rows[0][2], json!("12345678901234567890.0123456789"));
+    assert_eq!(page.rows[1][3], json!("{25,26}"));
+    assert_eq!(page.rows[1][4], json!(false));
+    assert_eq!(page.rows[1][5], json!("25 days"));
+
+    let first = fetch_table_chunk(
+        &backend,
+        TableChunkRequest {
+            database: "pyro_pages".into(),
+            table: "items".into(),
+            chunk_size: 10,
+            offset: 0,
+            order_by: None,
+            order_dir: None,
+            filter_sql: Some("active".into()),
+            last_primary_key_values: None,
+            include_total_count: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(first.rows.len(), 10);
+    assert!(first.has_more);
+    let second = fetch_table_chunk(
+        &backend,
+        TableChunkRequest {
+            database: "pyro_pages".into(),
+            table: "items".into(),
+            chunk_size: 10,
+            offset: first.next_offset,
+            order_by: None,
+            order_dir: None,
+            filter_sql: Some("active".into()),
+            last_primary_key_values: first.next_primary_key_values.clone(),
+            include_total_count: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(second.rows.len(), 2);
+    assert_eq!(second.rows[0][0], json!(22));
+
+    backend
+        .execute_script(
+            &["DROP SCHEMA pyro_pages CASCADE".to_string()],
+            None,
+            None,
+            true,
+        )
+        .await
+        .unwrap();
+}

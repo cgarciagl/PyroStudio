@@ -1,4 +1,5 @@
 import type { PrimaryKeyCondition } from "../types/database";
+import { isIntegerColumnType, isNumericColumnType } from "./columnTypes";
 
 export interface ParsedPasteCell {
   col: number;
@@ -79,10 +80,7 @@ export const checkTypeCompatibility = (
   const upperType = colType.toUpperCase();
 
   // Integer types
-  if (
-    upperType.includes("INT") &&
-    !upperType.includes("POINT")
-  ) {
+  if (isIntegerColumnType(upperType)) {
     const rawStr = typeof value === "string" ? standardizeNumericString(value) : String(value);
     const num = Number(rawStr);
     if (isNaN(num) || !Number.isInteger(num)) {
@@ -91,13 +89,7 @@ export const checkTypeCompatibility = (
   }
 
   // Decimal / Float / Double / Numeric
-  if (
-    upperType.includes("DECIMAL") ||
-    upperType.includes("FLOAT") ||
-    upperType.includes("DOUBLE") ||
-    upperType.includes("NUMERIC") ||
-    upperType.includes("REAL")
-  ) {
+  if (isNumericColumnType(upperType) && !isIntegerColumnType(upperType)) {
     const rawStr = typeof value === "string" ? standardizeNumericString(value) : String(value);
     const num = Number(rawStr);
     if (isNaN(num)) {
@@ -243,13 +235,7 @@ export const parseClipboardMatrix = ({
 
       let proposedVal = coercePasteValue(rowValues[c]);
       const upperColType = colType?.toUpperCase() || "";
-      const isColNumeric =
-        upperColType.includes("INT") ||
-        upperColType.includes("DECIMAL") ||
-        upperColType.includes("FLOAT") ||
-        upperColType.includes("DOUBLE") ||
-        upperColType.includes("NUMERIC") ||
-        upperColType.includes("REAL");
+      const isColNumeric = isNumericColumnType(upperColType);
       if (isColNumeric && typeof proposedVal === "string") {
         proposedVal = standardizeNumericString(proposedVal);
       }

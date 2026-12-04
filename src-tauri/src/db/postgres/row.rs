@@ -51,7 +51,8 @@ pub fn row_to_text(row: &PgRow) -> Result<Vec<Option<String>>, sqlx::Error> {
 }
 
 /// Kind of JSON value a PostgreSQL type becomes in the grid. Anything not
-/// listed stays text, which keeps `numeric` and `int8` beyond 2^53 exact.
+/// listed stays text, which keeps `numeric` exact; integers beyond 2^53
+/// also stay text because JavaScript numbers would round them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CellKind {
     Integer,
@@ -59,6 +60,9 @@ enum CellKind {
     Boolean,
     Text,
 }
+
+/// Largest integer a JavaScript number holds exactly (2^53 - 1).
+const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 
 fn cell_kind(type_name: &str) -> CellKind {
     match type_name {
@@ -71,10 +75,10 @@ fn cell_kind(type_name: &str) -> CellKind {
 
 fn text_to_json(kind: CellKind, text: String) -> Value {
     match kind {
-        CellKind::Integer => text
-            .parse::<i64>()
-            .map(Value::from)
-            .unwrap_or(Value::String(text)),
+        CellKind::Integer => match text.parse::<i64>() {
+            Ok(n) if n.unsigned_abs() <= MAX_SAFE_INTEGER => Value::from(n),
+            _ => Value::String(text),
+        },
         CellKind::Float => text
             .parse::<f64>()
             .ok()
@@ -142,8 +146,12 @@ mod tests {
             Value::from(42)
         );
         assert_eq!(
-            text_to_json(cell_kind("INT8"), "9007199254740993".into()),
-            Value::from(9_007_199_254_740_993_i64)
+            text_to_json(cell_kind("INT8"), "9007199254740991".into()),
+            Value::from(9_007_199_254_740_991_i64)
+        );
+        assert_eq!(
+            text_to_json(cell_kind("INT8"), "-9007199254740993".into()),
+            Value::String("-9007199254740993".into())
         );
         assert_eq!(
             text_to_json(cell_kind("FLOAT8"), "1.5".into()),

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { standardizeNumericString } from "../utils/pasteParser";
 import { iconBtn, modalHeader, modalTitle, secondaryBtn } from "./ui/styles";
+import { isNumericColumnType } from "../utils/columnTypes";
 
 interface EditRecordModalProps {
   isOpen: boolean;
@@ -68,14 +69,7 @@ export const EditRecordModal: React.FC<EditRecordModalProps> = ({
         } else {
           let str = typeof val === "object" ? JSON.stringify(val) : String(val);
           const colType = (columnTypes?.[idx] || "").toUpperCase();
-          const isColNumeric =
-            colType.includes("INT") ||
-            colType.includes("DECIMAL") ||
-            colType.includes("FLOAT") ||
-            colType.includes("DOUBLE") ||
-            colType.includes("NUMERIC") ||
-            colType.includes("REAL") ||
-            typeof val === "number";
+          const isColNumeric = isNumericColumnType(colType) || typeof val === "number";
           if (isColNumeric && typeof str === "string") {
             str = standardizeNumericString(str);
           }
@@ -136,13 +130,7 @@ export const EditRecordModal: React.FC<EditRecordModalProps> = ({
       if (!field || field.isNull) return null;
       let val = field.value;
       const colType = (columnTypes?.[idx] || "").toUpperCase();
-      const isColNumeric =
-        colType.includes("INT") ||
-        colType.includes("DECIMAL") ||
-        colType.includes("FLOAT") ||
-        colType.includes("DOUBLE") ||
-        colType.includes("NUMERIC") ||
-        colType.includes("REAL");
+      const isColNumeric = isNumericColumnType(colType);
       if (isColNumeric && typeof val === "string") {
         val = standardizeNumericString(val);
       }
@@ -236,14 +224,7 @@ export const EditRecordModal: React.FC<EditRecordModalProps> = ({
 
                   <div className="col-span-6">
                     {(() => {
-                      const upperType = (colType || "").toUpperCase();
-                      const isColNumeric =
-                        upperType.includes("INT") ||
-                        upperType.includes("DECIMAL") ||
-                        upperType.includes("FLOAT") ||
-                        upperType.includes("DOUBLE") ||
-                        upperType.includes("NUMERIC") ||
-                        upperType.includes("REAL");
+                      const isColNumeric = isNumericColumnType(colType);
                       return (
                         <input
                           id={`field-${col}`}

@@ -1,0 +1,63 @@
+/**
+ * Classifies result-set column types for the grid and record editors.
+ *
+ * Types come from every engine: MySQL (`INT(11)`, `TINYINT(1)`, `DECIMAL(10,2)`),
+ * SQLite (declared types) and PostgreSQL, both wire names (`INT4`, `FLOAT8`,
+ * `BOOL`, `INT4[]`) and catalog names (`integer`, `double precision`,
+ * `integer[]`, `interval`, `int4range`, user enums...). A substring test
+ * for "INT" alone would wrongly treat `INTERVAL`, `POINT`, ranges and arrays as
+ * numbers, and number formatting would then mangle their text.
+ */
+
+function normalize(type: string | undefined | null): string {
+  return (type ?? "").trim().toUpperCase();
+}
+
+/** PostgreSQL arrays: `INT4[]` as reported by the driver, `_int4` in catalogs. */
+export function isArrayColumnType(type: string | undefined | null): boolean {
+  const t = normalize(type);
+  return t.endsWith("[]") || /^_[A-Z0-9]/.test(t);
+}
+
+/** Whole words only, so `POINT`, `INTERVAL` or an enum named `hint` do not count. */
+const INTEGER_TYPE = /(^|[^A-Z])(TINY|SMALL|MEDIUM|BIG)?INT(EGER|[248])?($|[^A-Z])/;
+const FRACTIONAL_TYPE = /(^|[^A-Z])(DECIMAL|DEC|NUMERIC|NUMBER|FLOAT[48]?|DOUBLE|REAL)($|[^A-Z])/;
+/** Ranges such as `INT4RANGE` would pass the integer pattern. */
+const NOT_A_NUMBER = /RANGE/;
+
+export function isIntegerColumnType(type: string | undefined | null): boolean {
+  const t = normalize(type);
+  if (!t || isArrayColumnType(t) || NOT_A_NUMBER.test(t)) return false;
+  return INTEGER_TYPE.test(t) && !FRACTIONAL_TYPE.test(t);
+}
+
+export function isNumericColumnType(type: string | undefined | null): boolean {
+  const t = normalize(type);
+  if (!t || isArrayColumnType(t) || NOT_A_NUMBER.test(t)) return false;
+  return INTEGER_TYPE.test(t) || FRACTIONAL_TYPE.test(t);
+}
+
+export function isBooleanColumnType(type: string | undefined | null): boolean {
+  const t = normalize(type);
+  return t === "BOOLEAN" || t === "BOOL" || t.startsWith("TINYINT(1)");
+}
+
+export function isJsonColumnType(type: string | undefined | null): boolean {
+  const t = normalize(type);
+  return !isArrayColumnType(t) && t.includes("JSON");
+}
+
+/**
+ * Number for a numeric cell's text, or null when showing it as a JavaScript
+ * number would change it (PostgreSQL sends big `int8` and `numeric` as text).
+ */
+export function exactNumber(text: string): number | null {
+  const trimmed = text.trim();
+  const n = Number(trimmed);
+  if (trimmed === "" || !Number.isFinite(n)) return null;
+  if (/^[-+]?\d+$/.test(trimmed)) return Number.isSafeInteger(n) ? n : null;
+  // Decimals: doubles hold 15 significant digits exactly.
+  const mantissa = trimmed.replace(/^[-+]/, "").replace(/[eE].*$/, "").replace(".", "");
+  const significant = mantissa.replace(/^0+/, "").replace(/0+$/, "");
+  return significant.length <= 15 ? n : null;
+}

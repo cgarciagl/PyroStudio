@@ -7,7 +7,7 @@ import { SQL_LITERALS, qualifiedTable, type SqlLiteralRules } from "../services/
 /** SQL literal for a grid cell; the text `NULL` means SQL `NULL`. */
 export const formatCellForSql = (val: any, rules: SqlLiteralRules = SQL_LITERALS.mysql): string => {
   if (val === null || val === undefined) return "NULL";
-  if (typeof val === "boolean") return val ? "1" : "0";
+  if (typeof val === "boolean") return rules.booleanLiteral?.(val) ?? (val ? "1" : "0");
   if (typeof val === "number") return isNaN(val) ? "NULL" : String(val);
   if (typeof val === "object") return rules.stringLiteral(JSON.stringify(val));
   const str = String(val);
@@ -43,7 +43,7 @@ export const formatValueForCommaSeparated = (
   rules: SqlLiteralRules = SQL_LITERALS.mysql,
 ): string => {
   if (val === null || val === undefined) return "NULL";
-  if (typeof val === "boolean") return val ? "1" : "0";
+  if (typeof val === "boolean") return rules.booleanLiteral?.(val) ?? (val ? "1" : "0");
   if (typeof val === "number") return isNaN(val) ? "NULL" : String(val);
   const str = String(val);
   if (str.toUpperCase() === "NULL") return "NULL";

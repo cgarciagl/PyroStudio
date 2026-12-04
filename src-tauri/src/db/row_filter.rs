@@ -50,7 +50,7 @@ pub fn bound_row_filter<'a>(
     conditions: &'a [PrimaryKeyCondition],
 ) -> Result<BoundRowFilter<'a>, PyroError> {
     let mut values = Vec::new();
-    let clause = row_filter_clause(dialect, conditions, |value| {
+    let clause = row_filter_clause(dialect, conditions, &[], |value| {
         values.push(value);
         "?".to_string()
     })?;
@@ -63,13 +63,30 @@ pub fn literal_row_filter(
     dialect: &dyn Dialect,
     conditions: &[PrimaryKeyCondition],
 ) -> Result<String, PyroError> {
-    row_filter_clause(dialect, conditions, |value| dialect.value_literal(value))
+    row_filter_clause(dialect, conditions, &[], |value| {
+        dialect.value_literal(value)
+    })
 }
 
 /// `UPDATE` of one cell with every value bound, in the dialect's syntax.
 pub fn cell_update_query(
     dialect: &dyn Dialect,
     req: &CellUpdateRequest,
+) -> Result<ParamQuery, PyroError> {
+    cell_update_query_with(dialect, req, &[], false)
+}
+
+/// Single-row edit. `text_columns` are compared by their text form
+/// (`col::text = ?`): PostgreSQL needs it for types without an equality
+/// operator (`json`, `xml`, geometric types). With `by_ctid` (PostgreSQL),
+/// the key filter is
+/// narrowed to the first matching row's `ctid`, which acts as `LIMIT 1` for
+/// tables (views have no `ctid`).
+pub fn cell_update_query_with(
+    dialect: &dyn Dialect,
+    req: &CellUpdateRequest,
+    text_columns: &[String],
+    by_ctid: bool,
 ) -> Result<ParamQuery, PyroError> {
     let conditions = update_row_conditions(req)?;
     let table_ref = dialect.qualify_table(target_database(&req.database), &req.table)?;
@@ -78,20 +95,61 @@ pub fn cell_update_query(
     query
         .push_bind(SqlParam::from_json(&req.new_value))
         .push(" WHERE ");
-    push_row_filter(&mut query, dialect, &conditions)?;
-    query.push(dialect.single_row_limit());
+    push_single_row_filter(
+        &mut query,
+        dialect,
+        &table_ref,
+        &conditions,
+        text_columns,
+        by_ctid,
+    )?;
     Ok(query)
+}
+
+fn push_single_row_filter(
+    query: &mut ParamQuery,
+    dialect: &dyn Dialect,
+    table_ref: &str,
+    conditions: &[PrimaryKeyCondition],
+    text_columns: &[String],
+    by_ctid: bool,
+) -> Result<(), PyroError> {
+    push_row_filter(query, dialect, conditions, text_columns)?;
+    if by_ctid {
+        query.push(&format!(" AND ctid = (SELECT ctid FROM {table_ref} WHERE "));
+        push_row_filter(query, dialect, conditions, text_columns)?;
+        query.push(" LIMIT 1)");
+    } else {
+        query.push(dialect.single_row_limit());
+    }
+    Ok(())
 }
 
 pub fn row_delete_query(
     dialect: &dyn Dialect,
     req: &DeleteRowRequest,
 ) -> Result<ParamQuery, PyroError> {
+    row_delete_query_with(dialect, req, &[], false)
+}
+
+/// See [`cell_update_query_with`].
+pub fn row_delete_query_with(
+    dialect: &dyn Dialect,
+    req: &DeleteRowRequest,
+    text_columns: &[String],
+    by_ctid: bool,
+) -> Result<ParamQuery, PyroError> {
     let conditions = delete_row_conditions(req)?;
     let table_ref = dialect.qualify_table(target_database(&req.database), &req.table)?;
     let mut query = ParamQuery::new(format!("DELETE FROM {table_ref} WHERE "));
-    push_row_filter(&mut query, dialect, &conditions)?;
-    query.push(dialect.single_row_limit());
+    push_single_row_filter(
+        &mut query,
+        dialect,
+        &table_ref,
+        &conditions,
+        text_columns,
+        by_ctid,
+    )?;
     Ok(query)
 }
 
@@ -99,8 +157,14 @@ fn push_row_filter(
     query: &mut ParamQuery,
     dialect: &dyn Dialect,
     conditions: &[PrimaryKeyCondition],
+    text_columns: &[String],
 ) -> Result<(), PyroError> {
-    let filter = bound_row_filter(dialect, conditions)?;
+    let mut values = Vec::new();
+    let clause = row_filter_clause(dialect, conditions, text_columns, |value| {
+        values.push(value);
+        "?".to_string()
+    })?;
+    let filter = BoundRowFilter { clause, values };
     query.push_bound_fragment(
         &filter.clause,
         filter.values.into_iter().map(SqlParam::from_json),
@@ -121,6 +185,7 @@ fn require_conditions(
 fn row_filter_clause<'a>(
     dialect: &dyn Dialect,
     conditions: &'a [PrimaryKeyCondition],
+    text_columns: &[String],
     mut render_value: impl FnMut(&'a Value) -> String,
 ) -> Result<String, PyroError> {
     let mut clauses = Vec::with_capacity(conditions.len());
@@ -128,6 +193,11 @@ fn row_filter_clause<'a>(
         let column = dialect.quote_identifier(&condition.column)?;
         if condition.value.is_null() {
             clauses.push(format!("{column} IS NULL"));
+        } else if text_columns.iter().any(|c| c == &condition.column) {
+            clauses.push(format!(
+                "{column}::text = {}",
+                render_value(&condition.value)
+            ));
         } else {
             clauses.push(format!("{column} = {}", render_value(&condition.value)));
         }

@@ -8,6 +8,19 @@ export interface SqlLiteralRules {
   stringLiteral: (text: string) => string;
   /** Clause closing a single-row UPDATE/DELETE (SQLite builds usually reject `LIMIT` there). */
   singleRowLimit: string;
+  /**
+   * Left side of a key comparison. PostgreSQL compares values that look like
+   * json, xml, geometric or composite text as text, since those types may have
+   * no `=` operator; for text keys the cast is a no-op that keeps index use.
+   */
+  keyColumn?: (quotedColumn: string, value: unknown) => string;
+  /** Boolean literal; `1`/`0` when absent (PostgreSQL rejects integers for booleans). */
+  booleanLiteral?: (value: boolean) => string;
+  /**
+   * Single-row UPDATE/DELETE for engines without `LIMIT` there: receives the
+   * statement up to `WHERE`, the target and the key filter (` WHERE ...`).
+   */
+  singleRowStatement?: (head: string, target: string, filter: string) => string;
 }
 
 /** MariaDB/MySQL string escapes, including backslash sequences. */
@@ -36,8 +49,16 @@ export const SQL_LITERALS: Record<DbEngine, SqlLiteralRules> = {
     quoteIdentifier: (name) => `"${name.replace(/"/g, '""')}"`,
     // Sessions run with standard_conforming_strings = on: only quotes are doubled.
     stringLiteral: (text) => `'${text.replace(/\0/g, "").replace(/'/g, "''")}'`,
-    // Rows are identified by their key; PostgreSQL has no UPDATE … LIMIT.
+    // PostgreSQL has no UPDATE … LIMIT: see singleRowStatement.
     singleRowLimit: "",
+    booleanLiteral: (value) => (value ? "TRUE" : "FALSE"),
+    keyColumn: (quotedColumn, value) =>
+      typeof value === "string" && /^\s*[{["(<]/.test(value) ? `${quotedColumn}::text` : quotedColumn,
+    // Like LIMIT 1 in MySQL: of identical rows (tables without a key) only one
+    // changes. The key filter is repeated so partitions, which number their
+    // ctid separately, cannot match a row of another partition.
+    singleRowStatement: (head, target, filter) =>
+      `${head}${filter} AND ctid = (SELECT ctid FROM ${target}${filter} LIMIT 1)`,
   },
 };
 

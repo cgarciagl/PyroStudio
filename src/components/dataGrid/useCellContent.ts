@@ -4,6 +4,7 @@ import type { TableDataResult } from "../../types/database";
 import type { StagedCellUpdate } from "../../stores/stagedChangesStore";
 import { formatCellDisplay } from "./cellFormat";
 import { rowKeyOf } from "./rowIdentity";
+import { exactNumber, isBooleanColumnType, isJsonColumnType, isNumericColumnType } from "../../utils/columnTypes";
 
 export interface CellContentParams {
   activeFont: string;
@@ -71,20 +72,10 @@ export function useCellContent({
       }
 
       const colType = (rawColIdx !== -1 ? dataResult?.column_types?.[rawColIdx] : "")?.toUpperCase() || "";
-      const isBoolean =
-        colType === "TINYINT(1)" ||
-        colType === "BOOLEAN" ||
-        colType.startsWith("TINYINT(1)");
+      const isBoolean = isBooleanColumnType(colType);
       const isNumeric =
-        !isBoolean &&
-        (colType.includes("INT") ||
-          colType.includes("DECIMAL") ||
-          colType.includes("FLOAT") ||
-          colType.includes("DOUBLE") ||
-          colType.includes("NUMERIC") ||
-          colType.includes("REAL") ||
-          typeof originalVal === "number");
-      const isJson = colType.includes("JSON");
+        !isBoolean && (isNumericColumnType(colType) || typeof originalVal === "number");
+      const isJson = isJsonColumnType(colType);
 
       if (value === null || value === undefined) {
         if (isBoolean && !isRowDeleted && !stagedCell) {
@@ -144,8 +135,8 @@ export function useCellContent({
           strVal = strVal.replace(/\./g, "").replace(",", ".");
         }
 
-        const numVal = Number(strVal);
-        if (!isNaN(numVal)) {
+        const numVal = typeof value === "number" ? value : exactNumber(strVal);
+        if (numVal !== null && !isNaN(numVal)) {
           return {
             kind: GridCellKind.Number,
             data: numVal,
