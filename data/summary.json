@@ -1,21 +1,21 @@
 {
   "repo": "cgarciagl/PyroStudio",
   "repoUrl": "https://github.com/cgarciagl/PyroStudio",
-  "updatedAt": "2026-12-04T13:55:09.434Z",
+  "updatedAt": "2026-12-04T23:21:37.713Z",
   "historyDays": 7,
   "firstDate": "2026-11-27",
   "lastDate": "2026-12-04",
   "totals": {
-    "downloads": 58,
+    "downloads": 66,
     "platforms": {
-      "windows": 29,
-      "macos": 10,
-      "linux": 19,
+      "windows": 33,
+      "macos": 11,
+      "linux": 22,
       "other": 0
     },
-    "updaterChecks": 29,
-    "checksumDownloads": 40,
-    "releasesCount": 5
+    "updaterChecks": 31,
+    "checksumDownloads": 48,
+    "releasesCount": 6
   },
   "community": {
     "stars": 0,
@@ -243,179 +243,179 @@
   "deltas": {
     "lastDay": {
       "fromDate": "2026-12-03",
-      "total": 0,
-      "windows": 0,
-      "macos": 0,
-      "linux": 0,
-      "updaterChecks": 0,
+      "total": 8,
+      "windows": 4,
+      "macos": 1,
+      "linux": 3,
+      "updaterChecks": 2,
       "stars": 0
     },
     "last7d": {
       "fromDate": "2026-11-27",
-      "total": 16,
-      "windows": 10,
-      "macos": 3,
-      "linux": 3,
-      "updaterChecks": 12,
+      "total": 24,
+      "windows": 14,
+      "macos": 4,
+      "linux": 6,
+      "updaterChecks": 14,
       "stars": 0
     },
     "last30d": {
       "fromDate": "2026-11-27",
-      "total": 16,
-      "windows": 10,
-      "macos": 3,
-      "linux": 3,
-      "updaterChecks": 12,
+      "total": 24,
+      "windows": 14,
+      "macos": 4,
+      "linux": 6,
+      "updaterChecks": 14,
       "stars": 0
     }
   },
   "latestRelease": {
-    "tag": "v1.5.0",
-    "name": "Pyro Studio v1.5.0",
-    "publishedAt": "2026-11-29T05:52:32Z",
-    "ageDays": 5,
-    "downloadsPerDay": 2.4,
+    "tag": "v1.6.0",
+    "name": "Pyro Studio v1.6.0",
+    "publishedAt": "2026-12-04T20:10:33Z",
+    "ageDays": 1,
+    "downloadsPerDay": 7,
     "prerelease": false,
-    "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.5.0",
-    "total": 12,
+    "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.6.0",
+    "total": 7,
     "platforms": {
-      "windows": 8,
-      "macos": 1,
+      "windows": 4,
+      "macos": 0,
       "linux": 3,
       "other": 0
     },
-    "updaterChecks": 8,
-    "checksumDownloads": 8,
+    "updaterChecks": 1,
+    "checksumDownloads": 7,
     "assets": [
       {
         "name": "latest.json",
-        "downloads": 8,
+        "downloads": 1,
         "size": 7879,
         "kind": "updater",
         "platform": "updater",
         "format": "Updater manifest (latest.json)",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/latest.json",
-        "updatedAt": "2026-11-29T05:57:41Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/latest.json",
+        "updatedAt": "2026-12-04T20:27:21Z"
       },
       {
-        "name": "Pyro.Studio-1.5.0-1.x86_64.rpm",
+        "name": "Pyro.Studio-1.6.0-1.x86_64.rpm",
         "downloads": 1,
-        "size": 16411137,
+        "size": 16477908,
         "kind": "binary",
         "platform": "linux",
         "format": "Linux RPM (.rpm)",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio-1.5.0-1.x86_64.rpm",
-        "updatedAt": "2026-11-29T05:52:35Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio-1.6.0-1.x86_64.rpm",
+        "updatedAt": "2026-12-04T20:10:37Z"
       },
       {
-        "name": "Pyro.Studio-1.5.0-1.x86_64.rpm.sig",
+        "name": "Pyro.Studio-1.6.0-1.x86_64.rpm.sig",
         "downloads": 1,
         "size": 440,
         "kind": "checksum",
         "platform": "meta",
         "format": "Signature / Checksum",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio-1.5.0-1.x86_64.rpm.sig",
-        "updatedAt": "2026-11-29T05:52:36Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio-1.6.0-1.x86_64.rpm.sig",
+        "updatedAt": "2026-12-04T20:10:38Z"
       },
       {
-        "name": "Pyro.Studio_1.5.0_amd64.AppImage",
+        "name": "Pyro.Studio_1.6.0_amd64.AppImage",
         "downloads": 1,
-        "size": 95312376,
+        "size": 95369720,
         "kind": "binary",
         "platform": "linux",
         "format": "Linux AppImage",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio_1.5.0_amd64.AppImage",
-        "updatedAt": "2026-11-29T05:52:39Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_amd64.AppImage",
+        "updatedAt": "2026-12-04T20:10:43Z"
       },
       {
-        "name": "Pyro.Studio_1.5.0_amd64.AppImage.sig",
+        "name": "Pyro.Studio_1.6.0_amd64.AppImage.sig",
         "downloads": 1,
         "size": 444,
         "kind": "checksum",
         "platform": "meta",
         "format": "Signature / Checksum",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio_1.5.0_amd64.AppImage.sig",
-        "updatedAt": "2026-11-29T05:52:40Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_amd64.AppImage.sig",
+        "updatedAt": "2026-12-04T20:10:44Z"
       },
       {
-        "name": "Pyro.Studio_1.5.0_amd64.deb",
+        "name": "Pyro.Studio_1.6.0_amd64.deb",
         "downloads": 1,
-        "size": 16410680,
+        "size": 16477704,
         "kind": "binary",
         "platform": "linux",
         "format": "Linux DEB (.deb)",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio_1.5.0_amd64.deb",
-        "updatedAt": "2026-11-29T05:52:34Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_amd64.deb",
+        "updatedAt": "2026-12-04T20:10:35Z"
       },
       {
-        "name": "Pyro.Studio_1.5.0_amd64.deb.sig",
+        "name": "Pyro.Studio_1.6.0_amd64.deb.sig",
         "downloads": 1,
         "size": 436,
         "kind": "checksum",
         "platform": "meta",
         "format": "Signature / Checksum",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio_1.5.0_amd64.deb.sig",
-        "updatedAt": "2026-11-29T05:52:34Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_amd64.deb.sig",
+        "updatedAt": "2026-12-04T20:10:36Z"
       },
       {
-        "name": "Pyro.Studio_1.5.0_universal.dmg",
-        "downloads": 1,
-        "size": 30091265,
+        "name": "Pyro.Studio_1.6.0_universal.dmg",
+        "downloads": 0,
+        "size": 30073001,
         "kind": "binary",
         "platform": "macos",
         "format": "macOS DMG (.dmg)",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio_1.5.0_universal.dmg",
-        "updatedAt": "2026-11-29T05:57:37Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_universal.dmg",
+        "updatedAt": "2026-12-04T20:27:15Z"
       },
       {
-        "name": "Pyro.Studio_1.5.0_x64-setup.exe",
-        "downloads": 3,
-        "size": 10909502,
+        "name": "Pyro.Studio_1.6.0_x64-setup.exe",
+        "downloads": 1,
+        "size": 10928375,
         "kind": "binary",
         "platform": "windows",
         "format": "Windows Setup (.exe)",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio_1.5.0_x64-setup.exe",
-        "updatedAt": "2026-11-29T05:56:27Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_x64-setup.exe",
+        "updatedAt": "2026-12-04T20:13:19Z"
       },
       {
-        "name": "Pyro.Studio_1.5.0_x64-setup.exe.sig",
+        "name": "Pyro.Studio_1.6.0_x64-setup.exe.sig",
         "downloads": 1,
         "size": 440,
         "kind": "checksum",
         "platform": "meta",
         "format": "Signature / Checksum",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio_1.5.0_x64-setup.exe.sig",
-        "updatedAt": "2026-11-29T05:56:28Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_x64-setup.exe.sig",
+        "updatedAt": "2026-12-04T20:13:19Z"
       },
       {
-        "name": "Pyro.Studio_1.5.0_x64_en-US.msi",
+        "name": "Pyro.Studio_1.6.0_x64_en-US.msi",
         "downloads": 1,
-        "size": 15224832,
+        "size": 15257600,
         "kind": "binary",
         "platform": "windows",
         "format": "Windows MSI (.msi)",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio_1.5.0_x64_en-US.msi",
-        "updatedAt": "2026-11-29T05:56:26Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_x64_en-US.msi",
+        "updatedAt": "2026-12-04T20:13:17Z"
       },
       {
-        "name": "Pyro.Studio_1.5.0_x64_en-US.msi.sig",
+        "name": "Pyro.Studio_1.6.0_x64_en-US.msi.sig",
         "downloads": 1,
         "size": 440,
         "kind": "checksum",
         "platform": "meta",
         "format": "Signature / Checksum",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio_1.5.0_x64_en-US.msi.sig",
-        "updatedAt": "2026-11-29T05:56:26Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_x64_en-US.msi.sig",
+        "updatedAt": "2026-12-04T20:13:17Z"
       },
       {
         "name": "Pyro.Studio_universal.app.tar.gz",
         "downloads": 0,
-        "size": 29492893,
+        "size": 29475568,
         "kind": "binary",
         "platform": "macos",
         "format": "macOS Updater (.app.tar.gz)",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio_universal.app.tar.gz",
-        "updatedAt": "2026-11-29T05:57:39Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_universal.app.tar.gz",
+        "updatedAt": "2026-12-04T20:27:18Z"
       },
       {
         "name": "Pyro.Studio_universal.app.tar.gz.sig",
@@ -424,87 +424,267 @@
         "kind": "checksum",
         "platform": "meta",
         "format": "Signature / Checksum",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/Pyro.Studio_universal.app.tar.gz.sig",
-        "updatedAt": "2026-11-29T05:57:39Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_universal.app.tar.gz.sig",
+        "updatedAt": "2026-12-04T20:27:19Z"
       },
       {
-        "name": "PyroStudio_v1.5.0_x64_portable.exe",
-        "downloads": 4,
-        "size": 41501696,
+        "name": "PyroStudio_v1.6.0_x64_portable.exe",
+        "downloads": 2,
+        "size": 41427456,
         "kind": "binary",
         "platform": "windows",
         "format": "Windows Portable (.exe)",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/PyroStudio_v1.5.0_x64_portable.exe",
-        "updatedAt": "2026-11-29T05:56:35Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/PyroStudio_v1.6.0_x64_portable.exe",
+        "updatedAt": "2026-12-04T20:13:28Z"
       },
       {
-        "name": "PyroStudio_v1.5.0_x64_portable.exe.sha256",
-        "downloads": 3,
+        "name": "PyroStudio_v1.6.0_x64_portable.exe.sha256",
+        "downloads": 2,
         "size": 101,
         "kind": "checksum",
         "platform": "meta",
         "format": "Signature / Checksum",
-        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.5.0/PyroStudio_v1.5.0_x64_portable.exe.sha256",
-        "updatedAt": "2026-11-29T05:56:33Z"
+        "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/PyroStudio_v1.6.0_x64_portable.exe.sha256",
+        "updatedAt": "2026-12-04T20:13:25Z"
       }
     ]
   },
   "formats": [
     {
       "format": "Windows Portable (.exe)",
-      "downloads": 14
+      "downloads": 16
     },
     {
       "format": "Windows Setup (.exe)",
-      "downloads": 9
+      "downloads": 10
     },
     {
       "format": "Linux AppImage",
-      "downloads": 7
+      "downloads": 8
     },
     {
       "format": "Linux RPM (.rpm)",
-      "downloads": 6
+      "downloads": 7
     },
     {
       "format": "Linux DEB (.deb)",
-      "downloads": 6
+      "downloads": 7
+    },
+    {
+      "format": "Windows MSI (.msi)",
+      "downloads": 7
     },
     {
       "format": "macOS DMG (.dmg)",
       "downloads": 6
     },
     {
-      "format": "Windows MSI (.msi)",
-      "downloads": 6
-    },
-    {
       "format": "macOS Updater (.app.tar.gz)",
-      "downloads": 4
+      "downloads": 5
     }
   ],
   "releases": [
     {
-      "tag": "v1.5.0",
-      "name": "Pyro Studio v1.5.0",
-      "publishedAt": "2026-11-29T05:52:32Z",
-      "ageDays": 5,
-      "downloadsPerDay": 2.4,
+      "tag": "v1.6.0",
+      "name": "Pyro Studio v1.6.0",
+      "publishedAt": "2026-12-04T20:10:33Z",
+      "ageDays": 1,
+      "downloadsPerDay": 7,
       "prerelease": false,
-      "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.5.0",
-      "total": 12,
+      "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.6.0",
+      "total": 7,
       "platforms": {
-        "windows": 8,
-        "macos": 1,
+        "windows": 4,
+        "macos": 0,
         "linux": 3,
         "other": 0
       },
-      "updaterChecks": 8,
-      "checksumDownloads": 8,
+      "updaterChecks": 1,
+      "checksumDownloads": 7,
       "assets": [
         {
           "name": "latest.json",
-          "downloads": 8,
+          "downloads": 1,
+          "size": 7879,
+          "kind": "updater",
+          "platform": "updater",
+          "format": "Updater manifest (latest.json)",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/latest.json",
+          "updatedAt": "2026-12-04T20:27:21Z"
+        },
+        {
+          "name": "Pyro.Studio-1.6.0-1.x86_64.rpm",
+          "downloads": 1,
+          "size": 16477908,
+          "kind": "binary",
+          "platform": "linux",
+          "format": "Linux RPM (.rpm)",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio-1.6.0-1.x86_64.rpm",
+          "updatedAt": "2026-12-04T20:10:37Z"
+        },
+        {
+          "name": "Pyro.Studio-1.6.0-1.x86_64.rpm.sig",
+          "downloads": 1,
+          "size": 440,
+          "kind": "checksum",
+          "platform": "meta",
+          "format": "Signature / Checksum",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio-1.6.0-1.x86_64.rpm.sig",
+          "updatedAt": "2026-12-04T20:10:38Z"
+        },
+        {
+          "name": "Pyro.Studio_1.6.0_amd64.AppImage",
+          "downloads": 1,
+          "size": 95369720,
+          "kind": "binary",
+          "platform": "linux",
+          "format": "Linux AppImage",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_amd64.AppImage",
+          "updatedAt": "2026-12-04T20:10:43Z"
+        },
+        {
+          "name": "Pyro.Studio_1.6.0_amd64.AppImage.sig",
+          "downloads": 1,
+          "size": 444,
+          "kind": "checksum",
+          "platform": "meta",
+          "format": "Signature / Checksum",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_amd64.AppImage.sig",
+          "updatedAt": "2026-12-04T20:10:44Z"
+        },
+        {
+          "name": "Pyro.Studio_1.6.0_amd64.deb",
+          "downloads": 1,
+          "size": 16477704,
+          "kind": "binary",
+          "platform": "linux",
+          "format": "Linux DEB (.deb)",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_amd64.deb",
+          "updatedAt": "2026-12-04T20:10:35Z"
+        },
+        {
+          "name": "Pyro.Studio_1.6.0_amd64.deb.sig",
+          "downloads": 1,
+          "size": 436,
+          "kind": "checksum",
+          "platform": "meta",
+          "format": "Signature / Checksum",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_amd64.deb.sig",
+          "updatedAt": "2026-12-04T20:10:36Z"
+        },
+        {
+          "name": "Pyro.Studio_1.6.0_universal.dmg",
+          "downloads": 0,
+          "size": 30073001,
+          "kind": "binary",
+          "platform": "macos",
+          "format": "macOS DMG (.dmg)",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_universal.dmg",
+          "updatedAt": "2026-12-04T20:27:15Z"
+        },
+        {
+          "name": "Pyro.Studio_1.6.0_x64-setup.exe",
+          "downloads": 1,
+          "size": 10928375,
+          "kind": "binary",
+          "platform": "windows",
+          "format": "Windows Setup (.exe)",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_x64-setup.exe",
+          "updatedAt": "2026-12-04T20:13:19Z"
+        },
+        {
+          "name": "Pyro.Studio_1.6.0_x64-setup.exe.sig",
+          "downloads": 1,
+          "size": 440,
+          "kind": "checksum",
+          "platform": "meta",
+          "format": "Signature / Checksum",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_x64-setup.exe.sig",
+          "updatedAt": "2026-12-04T20:13:19Z"
+        },
+        {
+          "name": "Pyro.Studio_1.6.0_x64_en-US.msi",
+          "downloads": 1,
+          "size": 15257600,
+          "kind": "binary",
+          "platform": "windows",
+          "format": "Windows MSI (.msi)",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_x64_en-US.msi",
+          "updatedAt": "2026-12-04T20:13:17Z"
+        },
+        {
+          "name": "Pyro.Studio_1.6.0_x64_en-US.msi.sig",
+          "downloads": 1,
+          "size": 440,
+          "kind": "checksum",
+          "platform": "meta",
+          "format": "Signature / Checksum",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_x64_en-US.msi.sig",
+          "updatedAt": "2026-12-04T20:13:17Z"
+        },
+        {
+          "name": "Pyro.Studio_universal.app.tar.gz",
+          "downloads": 0,
+          "size": 29475568,
+          "kind": "binary",
+          "platform": "macos",
+          "format": "macOS Updater (.app.tar.gz)",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_universal.app.tar.gz",
+          "updatedAt": "2026-12-04T20:27:18Z"
+        },
+        {
+          "name": "Pyro.Studio_universal.app.tar.gz.sig",
+          "downloads": 0,
+          "size": 428,
+          "kind": "checksum",
+          "platform": "meta",
+          "format": "Signature / Checksum",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_universal.app.tar.gz.sig",
+          "updatedAt": "2026-12-04T20:27:19Z"
+        },
+        {
+          "name": "PyroStudio_v1.6.0_x64_portable.exe",
+          "downloads": 2,
+          "size": 41427456,
+          "kind": "binary",
+          "platform": "windows",
+          "format": "Windows Portable (.exe)",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/PyroStudio_v1.6.0_x64_portable.exe",
+          "updatedAt": "2026-12-04T20:13:28Z"
+        },
+        {
+          "name": "PyroStudio_v1.6.0_x64_portable.exe.sha256",
+          "downloads": 2,
+          "size": 101,
+          "kind": "checksum",
+          "platform": "meta",
+          "format": "Signature / Checksum",
+          "downloadUrl": "https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/PyroStudio_v1.6.0_x64_portable.exe.sha256",
+          "updatedAt": "2026-12-04T20:13:25Z"
+        }
+      ]
+    },
+    {
+      "tag": "v1.5.0",
+      "name": "Pyro Studio v1.5.0",
+      "publishedAt": "2026-11-29T05:52:32Z",
+      "ageDays": 6,
+      "downloadsPerDay": 2.17,
+      "prerelease": false,
+      "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.5.0",
+      "total": 13,
+      "platforms": {
+        "windows": 8,
+        "macos": 2,
+        "linux": 3,
+        "other": 0
+      },
+      "updaterChecks": 9,
+      "checksumDownloads": 9,
+      "assets": [
+        {
+          "name": "latest.json",
+          "downloads": 9,
           "size": 7879,
           "kind": "updater",
           "platform": "updater",
@@ -624,7 +804,7 @@
         },
         {
           "name": "Pyro.Studio_universal.app.tar.gz",
-          "downloads": 0,
+          "downloads": 1,
           "size": 29492893,
           "kind": "binary",
           "platform": "macos",
@@ -634,7 +814,7 @@
         },
         {
           "name": "Pyro.Studio_universal.app.tar.gz.sig",
-          "downloads": 0,
+          "downloads": 1,
           "size": 428,
           "kind": "checksum",
           "platform": "meta",
