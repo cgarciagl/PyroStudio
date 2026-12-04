@@ -61,123 +61,147 @@
 ## Altos (24)
 
 ### Backend Rust
-- [ ] **#8 — Renombrar una consulta guardada cambiando solo mayúsculas/minúsculas borra el archivo `.sql` en Windows y macOS**
+- [x] **#8 — Renombrar una consulta guardada cambiando solo mayúsculas/minúsculas borra el archivo `.sql` en Windows y macOS**  
+  - **Resuelto:** `save_query` compara rutas canónicas/mismo archivo antes de eliminar el anterior en `query_files.rs`.
   - **Ubicación:** `src-tauri/src/workspace/query_files.rs:377-380,488-497` (`target_path`, `save_query`)
   - **Causa raíz:** `atomic_write` sobrescribe el archivo existente en sistemas de archivos insensibles a mayúsculas (NTFS/APFS), pero luego `if old != target` (comparación sensible) resulta `true` y ejecuta `fs::remove_file(&old)`, eliminando el archivo recién guardado.
   - **Impacto / Reproducción:** Cambiar solo la capitalización del título, categoría o carpeta de una consulta guardada en Windows/macOS elimina permanentemente el `.sql` del disco.
 
-- [ ] **#9 — `AnthropicProvider::complete` rompe turnos multi-tool del agente y duplica salidas de herramientas**
+- [x] **#9 — `AnthropicProvider::complete` rompe turnos multi-tool del agente y duplica salidas de herramientas**  
+  - **Resuelto:** `build_anthropic_messages` agrupa `tool_result` consecutivos en un único mensaje `user` sin bloque `text` duplicado; test añadido.
   - **Ubicación:** `src-tauri/src/db/ai/anthropic.rs:50-88` (`AnthropicProvider::complete`), `src-tauri/src/db/ai/agent.rs:429-459` (`run_database_agent`)
   - **Causa raíz:** Emite un mensaje `user` separado por cada `AiMessageRole::Tool` en vez de agrupar todos los `tool_result` del turno en un único mensaje `user`, y además emite un bloque `text` antes de `tool_result` duplicando la salida.
   - **Impacto / Reproducción:** El Agente de BD con Anthropic falla con HTTP 400 cuando Claude invoca 2 o más herramientas en un turno, y duplica payloads incluso en turnos de una herramienta.
 
-- [ ] **#10 — Túnel HTTP de SQLite: función indefinida `pyro_stream_flush()` y paquetes de error truncados a 24 bytes**
+- [x] **#10 — Túnel HTTP de SQLite: función indefinida `pyro_stream_flush()` y paquetes de error truncados a 24 bytes**  
+  - **Resuelto:** Reemplazada llamada inexistente `pyro_stream_flush()` y corregidos encabezados de error en `tunnel/pyro_tunnel_sqlite.php` incluyendo `num_rows` y `\x00`.
   - **Ubicación:** `tunnel/pyro_tunnel_sqlite.php:631-638,656-678`, `src-tauri/src/db/tunnel.rs:745-754,1020-1036` (`parse_query_batch`, `skip_result`)
   - **Causa raíz:** Las líneas 663 y 675 llaman a `pyro_stream_flush()`, función inexistente (Fatal Error en PHP). Además, las líneas 632–636, 657–661 y 669–673 emiten encabezados de 24 bytes omitiendo `num_rows` (`pyro_pack_u32(0)`) y el `\x00` final.
   - **Impacto / Reproducción:** En modo stream, exceder 4 MiB o usar `ATTACH`/`DETACH` restringido provoca Fatal Error PHP y corrompe la respuesta; en modo normal, `tunnel.rs` interpreta el texto del error como `num_rows` y devuelve `"Respuesta fuera de límites"`.
 
-- [ ] **#11 — Contaminación de esquema y estado de sesión en conexiones del pool de `DirectBackend` MySQL**
+- [x] **#11 — Contaminación de esquema y estado de sesión en conexiones del pool de `DirectBackend` MySQL**  
+  - **Resuelto:** `DirectBackend` cierra conexiones con estado alterado (`USE`/`SET SESSION`) y `statement_alters_session_state` inspecciona sentencias multi-statement.
   - **Ubicación:** `src-tauri/src/db/mysql/backend.rs:142-151,166-196,222-228,252-258,280-290,307-322,583-590`, `src-tauri/src/db/sql_utils.rs:87-126` (`statement_alters_session_state`)
   - **Causa raíz:** Varios métodos ejecutan `USE <db>` y `SET SESSION net_read_timeout / net_write_timeout` sobre conexiones del pool sin cerrarlas ni restaurar el esquema al devolverlas. Además, `statement_alters_session_state` solo inspecciona `words.first()`.
   - **Impacto / Reproducción:** Consultas con `database = None` o scripts multi-sentencia (`SELECT 1; USE otra_db;`) pueden heredar una conexión contaminada y leer/modificar la base de datos equivocada.
 
-- [ ] **#12 — `split_sql_statements_for_engine` trata `\` como carácter de escape en SQLite, corrompiendo scripts y restores**
+- [x] **#12 — `split_sql_statements_for_engine` trata `\` como carácter de escape en SQLite, corrompiendo scripts y restores**  
+  - **Resuelto:** `split_sql_statements_for_engine` solo trata `\` como escape en MySQL/MariaDB y `execute_sql_restore` usa `backend.engine()`.
   - **Ubicación:** `src-tauri/src/db/restore.rs:97-110,331` (`split_sql_statements_for_engine`, `execute_sql_restore`)
   - **Causa raíz:** Trata `\` dentro de comillas como escape sin importar el motor (en SQLite `\` es literal), y `execute_sql_restore` línea 331 llama a `split_sql_statements` (hardcodeado a `MySql`) en lugar de usar `backend.engine()`.
   - **Impacto / Reproducción:** Cadenas SQLite terminadas en barra invertida (p. ej. rutas Windows `'C:\'`) invierten el estado de comillas y corrompen la división de sentencias.
 
-- [ ] **#13 — Pérdida silenciosa de precisión en enteros de 64 bits (> 999,999,999,999,999) en exportación Excel y CSV**
+- [x] **#13 — Pérdida silenciosa de precisión en enteros de 64 bits (> 999,999,999,999,999) en exportación Excel y CSV**  
+  - **Resuelto:** `json_export_cell` delega en `ExportCell::integer`/`unsigned` preservando enteros > 15 dígitos como texto exacto.
   - **Ubicación:** `src-tauri/src/db/backend.rs:409-422` (`json_export_cell`), `src-tauri/src/excel/exporter.rs:167` (`forward_keyset_rows`)
   - **Causa raíz:** A diferencia de `ExportCell::integer`/`unsigned` (que emiten texto por encima de `EXACT_INTEGER_LIMIT`), `json_export_cell` convierte `i64`/`u64` incondicionalmente a `f64`.
   - **Impacto / Reproducción:** Exportar tablas con `BIGINT` > 15 dígitos (IDs Snowflake, cuentas, etc.) redondea silenciosamente los dígitos menos significativos en `.xlsx` y `.csv`.
 
-- [ ] **#14 — Exportación keyset en SQLite usa escape y sintaxis hex de MySQL**
+- [x] **#14 — Exportación keyset en SQLite usa escape y sintaxis hex de MySQL**  
+  - **Resuelto:** `build_chunk_query_with_select_dialect` usa el dialecto del motor (identificadores, escape `''` y hex `X'...'` en SQLite).
   - **Ubicación:** `src-tauri/src/excel/exporter.rs:64,102-112` (`forward_keyset_rows`), `src-tauri/src/db/sql_dump.rs:198-250` (`build_chunk_query_with_select`)
   - **Causa raíz:** `build_chunk_query_with_select` hardcodea comillas invertidas de MySQL y `format_sql_value_typed` (`\'` y `0x...` en lugar de `''` y `X'...'` de SQLite).
   - **Impacto / Reproducción:** Exportar tablas SQLite con >4,000 filas y PK `TEXT` con `'` o `\` o PK `BLOB` falla con error de sintaxis o salta/duplica filas.
 
-- [ ] **#15 — Data Transfer corrompe columnas `BLOB`/`BINARY`/`VARBINARY`/`BIT` a texto ASCII literal `'0x...'`**
+- [x] **#15 — Data Transfer corrompe columnas `BLOB`/`BINARY`/`VARBINARY`/`BIT` a texto ASCII literal `'0x...'`**  
+  - **Resuelto:** `format_value_for_target` detecta tipos binarios/bit y emite literales hex del dialecto destino en lugar de cadenas `'0x...'`.
   - **Ubicación:** `src-tauri/src/db/transfer.rs:1521-1569` (`transfer_table_rows`, `format_value_for_target`)
   - **Causa raíz:** `transfer_table_rows` obtiene filas vía `source.execute_query` (que codifica binarios como strings `"0x..."`) y `format_value_for_target` los envuelve con `dialect.string_literal(s)`.
   - **Impacto / Reproducción:** Transferir tablas con columnas binarias inserta texto ASCII `'0xABCD...'` en el destino, corrompiendo los datos binarios.
 
-- [ ] **#16 — Inyección SQL en importación Excel/CSV por túnel HTTP al crear tabla nueva**
+- [x] **#16 — Inyección SQL en importación Excel/CSV por túnel HTTP al crear tabla nueva**  
+  - **Resuelto:** Ruta de túnel HTTP reutiliza `create_new_table` con validación `is_safe_ddl_token`/`is_safe_column_type`.
   - **Ubicación:** `src-tauri/src/excel/importer.rs:1979-2028` (`import_excel`, ruta fallback no transaccional)
   - **Causa raíz:** A diferencia de `create_new_table`, la ruta de túnel HTTP interpola `col.data_type`, `new_tbl.engine` y `new_tbl.collation` directamente en `CREATE TABLE` sin validar con `is_safe_ddl_token`/`is_safe_column_type`.
   - **Impacto / Reproducción:** Campos manipulados en `new_table_config` permiten inyección SQL arbitraria en conexiones por túnel HTTP.
 
-- [ ] **#17 — Deadlock en Data Compare al comparar dos tablas de la misma conexión**
+- [x] **#17 — Deadlock en Data Compare al comparar dos tablas de la misma conexión**  
+  - **Resuelto:** `compare_table_data` detecta `same_backend` y adquiere un único permiso de `background_semaphore`; test añadido.
   - **Ubicación:** `src-tauri/src/db/data_compare.rs:403-404` (`compare_table_data`)
   - **Causa raíz:** Hace `await` secuencial a `source_backend.acquire_background_slot()` y `target_backend.acquire_background_slot()` sobre el mismo `background_semaphore` cuando ambas tablas están en la misma conexión.
   - **Impacto / Reproducción:** Si `max_background_tasks == 1` o solo queda 1 permiso disponible, el segundo `acquire` se bloquea indefinidamente reteniendo el primer permiso.
 
-- [ ] **#18 — Valor de texto literal `"NULL"` se corrompe a SQL `NULL` en edición, borrado y filtros de fila**
+- [x] **#18 — Valor de texto literal `"NULL"` se corrompe a SQL `NULL` en edición, borrado y filtros de fila**  
+  - **Resuelto:** Eliminada la coerción de texto `"NULL"` a SQL NULL (dialect, param_query, mysql/row); solo `Value::Null` es NULL.
   - **Ubicación:** `src-tauri/src/db/dialect.rs:62-71` (`Dialect::value_literal`), `src-tauri/src/db/row_filter.rs:62-67,121-136` (`literal_row_filter`, `row_filter_clause`), `src-tauri/src/db/param_query.rs:30` (`SqlParam::from_json`), `src-tauri/src/db/mysql/row.rs:204` (`bind_json_value`), `src-tauri/src/db/backend.rs:514-515`
   - **Causa raíz:** `Value::String("NULL")` / `"Null"` se convierte a SQL `NULL` al enlazar parámetros o generar literales, mientras `condition.value.is_null()` es `false`.
   - **Impacto / Reproducción:** Editar o borrar filas cuya clave contiene el texto literal `"NULL"` emite `WHERE col = NULL` (afecta 0 filas); en túnel HTTP escribir `"Null"` en una celda guarda SQL `NULL`.
 
 ### Frontend (DataGrid, QueryEditor, Stores, UI y Modales)
-- [ ] **#19 — Confirmar cualquier `showConfirm` también dispara `onCancel`, y cierra diálogos encadenados**
+- [x] **#19 — Confirmar cualquier `showConfirm` también dispara `onCancel`, y cierra diálogos encadenados**  
+  - **Resuelto:** `App.tsx` marca la confirmación con ref: no dispara `onCancel` y cierra el diálogo antes de `onConfirm` (diálogos encadenados sobreviven).
   - **Ubicación:** `src/components/ConfirmModal.tsx:79-89`, `src/App.tsx:1368-1401`, `src/stores/uiStore.ts:644-670` (`showConfirm`)
   - **Causa raíz:** El botón Confirmar de `ConfirmModal` llama `onConfirm?.()` y luego siempre `onClose()`, que `App.tsx` y `uiStore.ts` enlazan a `onCancel`. Además `App.tsx:1392` llama `closeDialog()` después de `activeDialog.onConfirm()`.
   - **Impacto / Reproducción:** En conflictos de guardado (`FavoritesModal.tsx:277-278`, `useSavedQueryLink.ts:65-66`), pulsar «Sobrescribir» ejecuta sobrescritura y copia duplicada a la vez; si `onConfirm` abre otro diálogo, este se cierra al instante.
 
-- [ ] **#20 — Triggers existentes con nombre `trg_*` se abren como nuevos y se sobrescriben con plantilla al guardar**
+- [x] **#20 — Triggers existentes con nombre `trg_*` se abren como nuevos y se sobrescriben con plantilla al guardar**  
+  - **Resuelto:** `isNew` solo para `trg_nuevo_trigger`/`nuevo_trigger` o plantilla con tabla inicial.
   - **Ubicación:** `src/components/TriggerEditorTab.tsx:42,50-52,62-68,186`
   - **Causa raíz:** La línea 42 evalúa `triggerName.startsWith("trg_")` como `isNew = true` (incluyendo la propia convención de nombres de PyroStudio en `App.tsx:691`), manteniendo `originalName = triggerName`.
   - **Impacto / Reproducción:** Abrir un trigger existente `trg_*` omite cargar su definición real, muestra la plantilla de ejemplo y al guardar elimina y reemplaza el trigger real.
 
-- [ ] **#21 — Crear una nueva Rutina falla inmediatamente con error de BD en lugar de cargar la plantilla**
+- [x] **#21 — Crear una nueva Rutina falla inmediatamente con error de BD en lugar de cargar la plantilla**  
+  - **Resuelto:** `isNew` reconoce `sp_nuevo_procedimiento`/`fn_nueva_funcion`.
   - **Ubicación:** `src/components/RoutineEditorTab.tsx:45`, `src/App.tsx:672-687` (`handleOpenCreateRoutine`)
   - **Causa raíz:** `App.tsx` abre la pestaña con `sp_nuevo_procedimiento` / `fn_nueva_funcion`, pero `RoutineEditorTab.tsx:45` comprueba `nuevo_procedimiento` / `nueva_funcion` (sin prefijos `sp_`/`fn_`).
   - **Impacto / Reproducción:** Al pulsar «Nuevo Procedimiento» o «Nueva Función», `isNew` es `false`, intenta consultar el DDL en la BD y falla dejando el editor vacío.
 
-- [ ] **#22 — El modal de Backup/Restore se reinicia y expulsa al usuario a la pestaña Backup al terminar cualquier Restore**
+- [x] **#22 — El modal de Backup/Restore se reinicia y expulsa al usuario a la pestaña Backup al terminar cualquier Restore**  
+  - **Resuelto:** `databases`/`selectedDatabase` fuera de deps del efecto de init; efecto aparte rellena solo el default.
   - **Ubicación:** `src/components/backupRestore/useBackupRestoreState.ts:147-195`, `src/components/backupRestore/useRestoreActions.ts:88-93,127-132,164-170`
   - **Causa raíz:** El `useEffect` de inicialización incluye `databases` en sus dependencias. Al completar un restore, `loadDatabases()` actualiza `databases` y re-ejecuta el efecto mientras el modal sigue abierto, limpiando el resumen y volviendo a `"backup"`.
   - **Impacto / Reproducción:** Impide ver el resumen de restauración tras completar un restore SQL, de directorio o Point-in-Time.
 
-- [ ] **#23 — Columnas duplicadas en resultados de `JOIN` muestran/copian datos incorrectos y se pierden al guardar layout**
+- [x] **#23 — Columnas duplicadas en resultados de `JOIN` muestran/copian datos incorrectos y se pierden al guardar layout**  
+  - **Resuelto:** Mapeo por ordinal de duplicados (`resolveRawColIndex`), `mergeColumnOrder` multiconjunto, ids únicos en columnas; tests añadidos.
   - **Ubicación:** `src/components/dataGrid/selection.ts:15-25,93-97` (`resolveRawColIndex`, `buildSelectedDataMatrix`), `src/components/dataGrid/gridRows.ts:18-52` (`buildGridColumns`), `src/components/dataGrid/layout.ts:54-58` (`mergeColumnOrder`), `src/components/dataGrid/useColumnLayout.ts:24-38`
   - **Causa raíz:** Uso de `rawColumns.indexOf(colName)` (siempre devuelve la primera ocurrencia) y `mergeColumnOrder` filtrando por nombres no únicos en la clave compartida `pyro_grid_layout_${db}_query_results`.
   - **Impacto / Reproducción:** Consultas `JOIN` con columnas homónimas (`id`, `created_at`) muestran o copian los valores de la primera tabla en ambas columnas o ocultan las columnas duplicadas.
 
-- [ ] **#24 — `rowKeyOf` cachea permanentemente claves `row:N` si las filas llegan antes que la metadata de PK**
+- [x] **#24 — `rowKeyOf` cachea permanentemente claves `row:N` si las filas llegan antes que la metadata de PK**  
+  - **Resuelto:** `rowKeyOf` recalcula claves provisionales `row:N` al llegar PKs; `useTableKeys` limpia PK al cambiar de tabla; tests añadidos.
   - **Ubicación:** `src/components/dataGrid/rowIdentity.ts:17-36` (`rowKeyOf`), `src/components/dataGrid/useCellContent.ts:49-51`, `src/components/dataGrid/useTableKeys.ts:77-106`
   - **Causa raíz:** Si los datos se renderizan antes de resolver las PKs, `rowKeyOf` guarda `"row:N"` en un `WeakMap` y nunca lo recalcula cuando llegan las PKs. Además `useTableKeys` no limpia `fetchedPkColumns` al cambiar a una tabla sin PK.
   - **Impacto / Reproducción:** Rompe el resaltado de cambios en staging y genera entradas duplicadas en `stagedChangesStore` (emitiendo `UPDATE` conflictivos) tras ordenar/paginar/recargar.
 
-- [ ] **#25 — `targetTableOverride` / `targetPkOverride` nunca se reinician al ejecutar nuevas consultas o cambiar de result set**
+- [x] **#25 — `targetTableOverride` / `targetPkOverride` nunca se reinician al ejecutar nuevas consultas o cambiar de result set**  
+  - **Resuelto:** Efecto en `useEditableTarget` limpia `targetTableOverride` y `targetPkOverride` al cambiar `sql` o `result`.
   - **Ubicación:** `src/components/queryEditor/useEditableTarget.ts:20-27` (`useEditableTarget`)
   - **Causa raíz:** `targetTableOverride` y `targetPkOverride` no tienen un efecto que los limpie cuando cambian `sql` o `result`.
   - **Impacto / Reproducción:** Editar celdas tras cambiar de consulta o de pestaña de resultados puede generar `UPDATE` contra la tabla anterior si comparten nombres de columna/PK.
 
-- [ ] **#26 — Scroll infinito entra en deadlock permanente si `loadData` interrumpe `fetchNextChunk`, y duplica bloques en scroll rápido**
+- [x] **#26 — Scroll infinito entra en deadlock permanente si `loadData` interrumpe `fetchNextChunk`, y duplica bloques en scroll rápido**  
+  - **Resuelto:** `loadData` reinicia `isLoadingMore` y ref de reentrada síncrona en `useTableDataLoader`.
   - **Ubicación:** `src/components/dataGrid/useTableDataLoader.ts:72-92,204-241,258-270` (`loadData`, `fetchNextChunk`, `handleVisibleRegionChanged`)
   - **Causa raíz:** `loadData` incrementa `activeFetchIdRef.current` sin resetear `isLoadingMore`, impidiendo que el `finally` de `fetchNextChunk` lo ponga en `false`. La guarda de reentrada usa estado React en lugar de `ref`.
   - **Impacto / Reproducción:** Ordenar/filtrar durante una carga de scroll infinito bloquea futuras cargas; hacer scroll rápido duplica bloques de 500 filas.
 
-- [ ] **#27 — Cambiar de sub-pestaña desmonta `DataGridCanvas` y limpia `usePendingChangesStore`, saltándose la advertencia de cambios sin guardar**
+- [x] **#27 — Cambiar de sub-pestaña desmonta `DataGridCanvas` y limpia `usePendingChangesStore`, saltándose la advertencia de cambios sin guardar**  
+  - **Resuelto:** `useStagedTableChanges` no limpia `usePendingChangesStore` en el desmontaje cuando siguen existiendo cambios pendientes en `stagedChangesStore`.
   - **Ubicación:** `src/components/dataGrid/useStagedTableChanges.ts:30-38`, `src/components/TableViewer.tsx:405-416`, `src/components/QueryEditorTab.tsx:1355-1412`
   - **Causa raíz:** El cleanup de desmontaje de `useStagedTableChanges` limpia `usePendingChangesStore` para `tabId`, y tanto `TableViewer` como `QueryEditorTab` desmontan `DataGridCanvas` al cambiar a Estructura/DDL/Gráfico/Plan.
   - **Impacto / Reproducción:** Cerrar la pestaña o ventana estando en otra sub-pestaña omite el aviso de cambios sin guardar y deja cambios huérfanos.
 
-- [ ] **#28 — Conflicto de `Ctrl+S` en Modo Consulta: aplica cambios del grid Y guarda la consulta a la vez**
+- [x] **#28 — Conflicto de `Ctrl+S` en Modo Consulta: aplica cambios del grid Y guarda la consulta a la vez**  
+  - **Resuelto:** `dispatchGridKeyDown` llama `e.stopPropagation()` y `QueryEditorTab` ignora eventos con `e.defaultPrevented`; tests en `keyboard.test.ts`.
   - **Ubicación:** `src/components/dataGrid/keyboard.ts:45-63` (`dispatchGridKeyDown`), `src/components/DataGridCanvas.tsx:533-552,623`, `src/components/QueryEditorTab.tsx:934-980,1041`
   - **Causa raíz:** `dispatchGridKeyDown` no llama `e.stopPropagation()` y `QueryEditorTab` no comprueba `e.defaultPrevented`.
   - **Impacto / Reproducción:** Pulsar `Ctrl+S` con el foco en el grid de resultados ejecuta la transacción SQL pendiente y simultáneamente guarda la consulta o abre el modal de Favoritos.
 
-- [ ] **#29 — XSS almacenado en la exportación HTML del Health Report**
+- [x] **#29 — XSS almacenado en la exportación HTML del Health Report**  
+  - **Resuelto:** Escapado HTML en todos los campos interpolados de `exportHealthReportHtml`; tests en `diagnosticExport.test.ts`.
   - **Ubicación:** `src/services/diagnosticExport.ts:29-109` (`exportHealthReportHtml`)
   - **Causa raíz:** Interpola `database_name`, `server_version` y todos los campos de `issues` directamente en HTML sin escapar caracteres especiales.
   - **Impacto / Reproducción:** Nombres de BD/tablas o valores con `<img src=x onerror=...>` ejecutan JavaScript al abrir el `.html` exportado.
 
-- [ ] **#30 — Fuga de caché `explainCache` entre conexiones distintas**
+- [x] **#30 — Fuga de caché `explainCache` entre conexiones distintas**  
+  - **Resuelto:** `explainCache.clear()` invalida caché y `inFlight` con contador `epoch` al conectar, desconectar y limpiar esquema.
   - **Ubicación:** `src/services/explainCache.ts:34-38,151-154` (`buildExplainCacheKey`, `clear`), `src/stores/connectionStore.ts:58-83,105-117`, `src/stores/schemaStore.ts:199-214`
   - **Causa raíz:** La clave solo usa `${normDb}::${normSql}` sin identificador de conexión, y `explainCache.clear()` nunca se invoca al conectar, desconectar o limpiar esquema.
   - **Impacto / Reproducción:** Al cambiar de servidor dentro de 60 s con el mismo nombre de BD y consulta, se muestra el plan `EXPLAIN` del servidor anterior.
 
-- [ ] **#31 — Race condition en `schemaStore.loadSchemaObjects` contamina la nueva conexión**
+- [x] **#31 — Race condition en `schemaStore.loadSchemaObjects` contamina la nueva conexión**  
+  - **Resuelto:** Contador de generación en `schemaSession.ts` invalida respuestas en vuelo tras `clearSchema()`; tests en `schemaSessionRace.test.ts`.
   - **Ubicación:** `src/stores/schemaStore.ts:120-172,199-214` (`loadSchemaObjects`, `clearSchema`)
   - **Causa raíz:** `clearSchema()` limpia el mapa de deduplicación pero no invalida promesas en vuelo mediante un contador de generación/sesión.
   - **Impacto / Reproducción:** Si una carga lenta del Servidor A termina después de conectar al Servidor B, sobrescribe `tables`, `routines`, `triggers`, `sequences`, `events` y `completionSchemas` del Servidor B.

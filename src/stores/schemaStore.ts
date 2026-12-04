@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { dbService } from "../services/tauriDb";
 import { explainCache } from "../services/explainCache";
+import { bumpSchemaSession, currentSchemaSession } from "./schemaSession";
 import { useUIStore } from "./uiStore";
 import { useCapabilitiesStore } from "./capabilitiesStore";
 import type {
@@ -133,6 +134,7 @@ export const useSchemaStore = create<SchemaState>((set, get) => ({
       return existing;
     }
 
+    const session = currentSchemaSession();
     const loadPromise = (async () => {
       set((state) => ({
         isLoadingTables: { ...state.isLoadingTables, [dbName]: true },
@@ -148,6 +150,7 @@ export const useSchemaStore = create<SchemaState>((set, get) => ({
           dbService.getDatabaseCompletionSchema(dbName).catch(() => ({})),
         ]);
 
+        if (session !== currentSchemaSession()) return;
         set((state) => ({
           tables: { ...state.tables, [dbName]: tbls },
           routines: { ...state.routines, [dbName]: rts },
@@ -158,12 +161,16 @@ export const useSchemaStore = create<SchemaState>((set, get) => ({
           lastLoaded: { ...state.lastLoaded, [dbName]: Date.now() },
         }));
       } catch (err) {
-        reportError(`No se pudieron cargar los objetos de ${dbName}`, err);
+        if (session === currentSchemaSession()) {
+          reportError(`No se pudieron cargar los objetos de ${dbName}`, err);
+        }
       } finally {
-        inFlightSchemaLoads.delete(dbName);
-        set((state) => ({
-          isLoadingTables: { ...state.isLoadingTables, [dbName]: false },
-        }));
+        if (session === currentSchemaSession()) {
+          inFlightSchemaLoads.delete(dbName);
+          set((state) => ({
+            isLoadingTables: { ...state.isLoadingTables, [dbName]: false },
+          }));
+        }
       }
     })();
 
@@ -197,6 +204,8 @@ export const useSchemaStore = create<SchemaState>((set, get) => ({
   },
 
   clearSchema: () => {
+    bumpSchemaSession();
+    explainCache.clear();
     inFlightSchemaLoads.clear();
     set({
       databases: [],

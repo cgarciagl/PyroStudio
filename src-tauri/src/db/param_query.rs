@@ -27,7 +27,6 @@ impl SqlParam {
                     Self::Text(number.to_string())
                 }
             }
-            Value::String(text) if text.eq_ignore_ascii_case("NULL") => Self::Null,
             Value::String(text) => Self::Text(text.clone()),
             other => Self::Text(other.to_string()),
         }

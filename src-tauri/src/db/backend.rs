@@ -490,16 +490,21 @@ pub fn json_export_cell(value: &serde_json::Value) -> ExportCell {
     match value {
         serde_json::Value::Null => ExportCell::Blank,
         serde_json::Value::Bool(flag) => ExportCell::Bool(*flag),
-        serde_json::Value::Number(number) => match number.as_i64() {
-            Some(integer) => ExportCell::Number(integer as f64),
-            None => number
-                .as_f64()
-                .map(ExportCell::Number)
-                .unwrap_or_else(|| ExportCell::Text {
-                    value: number.to_string(),
-                    autosize: false,
-                }),
-        },
+        serde_json::Value::Number(number) => {
+            if let Some(integer) = number.as_i64() {
+                ExportCell::integer(integer)
+            } else if let Some(unsigned) = number.as_u64() {
+                ExportCell::unsigned(unsigned)
+            } else {
+                number
+                    .as_f64()
+                    .map(ExportCell::Number)
+                    .unwrap_or_else(|| ExportCell::Text {
+                        value: number.to_string(),
+                        autosize: false,
+                    })
+            }
+        }
         serde_json::Value::String(text) => ExportCell::Text {
             value: text.clone(),
             autosize: true,

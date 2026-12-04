@@ -20,8 +20,20 @@ export function resolveRawColIndex(
   if (!rawColumns) return visualCol;
   const colName = effectiveColumnNames[visualCol];
   if (!colName) return visualCol;
-  const idx = rawColumns.indexOf(colName);
-  return idx !== -1 ? idx : visualCol;
+  // Duplicate names (JOIN results): match the n-th visual occurrence with the
+  // n-th raw occurrence instead of always taking the first one.
+  let ordinal = 0;
+  for (let i = 0; i < visualCol; i++) {
+    if (effectiveColumnNames[i] === colName) ordinal++;
+  }
+  let seen = 0;
+  for (let i = 0; i < rawColumns.length; i++) {
+    if (rawColumns[i] === colName) {
+      if (seen === ordinal) return i;
+      seen++;
+    }
+  }
+  return visualCol;
 }
 
 /** Every [col, row] covered by the selection, deduplicated, in discovery order. */
@@ -91,8 +103,8 @@ export function buildSelectedDataMatrix(params: {
   } = params;
 
   const rowByName = (r: any[], cols: string[]) =>
-    cols.map((colName) => {
-      const rawIdx = rawColumns.indexOf(colName);
+    cols.map((_colName, visualCol) => {
+      const rawIdx = getRawColIndex(visualCol);
       return rawIdx !== -1 ? r[rawIdx] : null;
     });
 

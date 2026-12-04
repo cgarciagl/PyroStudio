@@ -394,6 +394,14 @@ async fn diff_range(
     Ok(())
 }
 
+/// True when both references point at the very same backend instance.
+fn same_backend(a: &dyn DatabaseBackend, b: &dyn DatabaseBackend) -> bool {
+    std::ptr::eq(
+        a as *const dyn DatabaseBackend as *const (),
+        b as *const dyn DatabaseBackend as *const (),
+    )
+}
+
 pub async fn compare_table_data(
     source_backend: &dyn DatabaseBackend,
     target_backend: &dyn DatabaseBackend,
@@ -401,7 +409,13 @@ pub async fn compare_table_data(
 ) -> Result<DataCompareResult, PyroError> {
     let started = Instant::now();
     let _source_slot = source_backend.acquire_background_slot().await.ok();
-    let _target_slot = target_backend.acquire_background_slot().await.ok();
+    // Both tables on the same connection share one slot semaphore: acquiring it
+    // twice while holding the first permit would deadlock when only one is free.
+    let _target_slot = if same_backend(source_backend, target_backend) {
+        None
+    } else {
+        target_backend.acquire_background_slot().await.ok()
+    };
     let (src, tgt) = (&request.source, &request.target);
 
     let source_columns: Vec<String> = introspector(source_backend)
@@ -579,6 +593,14 @@ mod tests {
         compare_table_data(&source.backend, &target.backend, &request)
             .await
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn same_backend_detects_shared_connection() {
+        let a = TempDatabase::with_schema(SCHEMA).await;
+        let b = TempDatabase::with_schema(SCHEMA).await;
+        assert!(same_backend(&a.backend, &a.backend));
+        assert!(!same_backend(&a.backend, &b.backend));
     }
 
     #[tokio::test]

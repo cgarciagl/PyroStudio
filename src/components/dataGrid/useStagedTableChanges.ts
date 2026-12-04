@@ -32,10 +32,9 @@ export function useStagedTableChanges(database: string, table: string) {
       usePendingChangesStore.getState().setStaged(tabId, { count: stagedChangeCount, database, table });
     }
   }, [tabId, database, table, stagedChangeCount]);
-  useEffect(() => {
-    if (!tabId) return;
-    return () => usePendingChangesStore.getState().clear(tabId);
-  }, [tabId]);
+  // No unmount cleanup: switching sub-tabs (Structure/DDL/Chart/Plan) unmounts the grid, but the
+  // staged edits live in stagedChangesStore and must keep counting as unsaved. The entry is
+  // removed when the count reaches 0, or when the tab is closed (discard/applyStagedChanges).
 
   // Staged maps for instant O(1) cell & row lookup
   const stagedUpdatesMap = useMemo(() => {

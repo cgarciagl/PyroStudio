@@ -2018,43 +2018,9 @@ pub async fn import_excel(
         );
         tokio::task::yield_now().await;
 
-        let mut col_defs = Vec::new();
-        let mut pk_cols = Vec::new();
-
-        for col in &new_tbl.columns {
-            let clean_col = col.name.replace('`', "``");
-            let null_clause = if col.is_nullable { "NULL" } else { "NOT NULL" };
-            let auto_inc_clause = if col.auto_increment {
-                "AUTO_INCREMENT"
-            } else {
-                ""
-            };
-            col_defs.push(format!(
-                "`{clean_col}` {} {} {}",
-                col.data_type, null_clause, auto_inc_clause
-            ));
-            if col.is_primary_key {
-                pk_cols.push(format!("`{clean_col}`"));
-            }
-        }
-
-        if !pk_cols.is_empty() {
-            col_defs.push(format!("PRIMARY KEY ({})", pk_cols.join(", ")));
-        }
-
-        let engine = new_tbl.engine.as_deref().unwrap_or("InnoDB");
-        let collation = new_tbl.collation.as_deref().unwrap_or("utf8mb4_unicode_ci");
-        let charset = collation.split('_').next().unwrap_or("utf8mb4");
-
-        let create_sql = format!(
-            "CREATE TABLE `{clean_db}`.`{clean_tbl}` (\n  {}\n) ENGINE={} DEFAULT CHARSET={} COLLATE={};",
-            col_defs.join(",\n  "),
-            engine,
-            charset,
-            collation
-        );
-
-        execute_query_session(&session, &create_sql, Some(&req.database))
+        // Same validated path as the transactional importers: column types, engine
+        // and collation are checked before being interpolated into the DDL.
+        create_new_table(&req, &session)
             .await
             .map_err(|e| format!("Error creando nueva tabla `{target_table_name}`: {e}"))?;
     }

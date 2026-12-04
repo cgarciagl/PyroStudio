@@ -123,3 +123,32 @@ describe("buildIndexAdvisorSqlScript", () => {
     expect(script).toContain("ADD INDEX `idx_fk` (`order_id`);");
   });
 });
+
+import { buildHealthReportHtml, escapeHtml } from "../diagnosticExport";
+
+describe("health report HTML escaping (#29)", () => {
+  it("escapes markup in database, version and issue fields", () => {
+    const evil = `<img src=x onerror="alert(1)">`;
+    const report = {
+      database_name: evil,
+      server_version: evil,
+      overall_score: 90,
+      summary: { critical_count: 1, warning_count: 0, info_count: 0 },
+      issues: [
+        {
+          title: evil,
+          description: evil,
+          severity: "Critical",
+          metric_name: evil,
+          metric_value: evil,
+          threshold: evil,
+          suggestion: evil,
+        },
+      ],
+    } as unknown as HealthReport;
+    const html = buildHealthReportHtml(report);
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+    expect(escapeHtml(`a&b'`)).toBe("a&amp;b&#39;");
+  });
+});

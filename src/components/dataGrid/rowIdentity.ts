@@ -12,6 +12,8 @@
  * when a cell is edited locally.
  */
 const ids = new WeakMap<object, string>();
+/** Keys handed out before the PK was known; recomputed once PK columns arrive. */
+const provisional = new WeakSet<object>();
 let seq = 0;
 
 export function rowKeyOf(
@@ -20,16 +22,18 @@ export function rowKeyOf(
   pkColumns: string[],
 ): string {
   const known = ids.get(row);
-  if (known) return known;
+  if (known && !(provisional.has(row) && pkColumns.length > 0 && columns)) return known;
+  provisional.delete(row);
   let key: string;
   if (pkColumns.length > 0 && columns) {
     const lower = columns.map((c) => c.toLowerCase());
     const idx = pkColumns.map((c) => lower.indexOf(c.toLowerCase()));
     key = idx.includes(-1)
-      ? `row:${++seq}`
+      ? (provisional.add(row), `row:${++seq}`)
       : `pk:${JSON.stringify(idx.map((i) => row[i] ?? null))}`;
   } else {
     key = `row:${++seq}`;
+    provisional.add(row);
   }
   ids.set(row, key);
   return key;
@@ -39,5 +43,8 @@ export function rowKeyOf(
 export function inheritRowKey(from: unknown[] | undefined, to: unknown[]): void {
   if (!from) return;
   const key = ids.get(from);
-  if (key) ids.set(to, key);
+  if (key) {
+    ids.set(to, key);
+    if (provisional.has(from)) provisional.add(to);
+  }
 }

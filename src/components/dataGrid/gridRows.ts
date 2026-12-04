@@ -1,5 +1,6 @@
 import type { GridColumn } from "@glideapps/glide-data-grid";
 import type { ForeignKeyMetadata, TableDataResult } from "../../types/database";
+import { resolveRawColIndex } from "./selection";
 import { evaluateFilterRuleClient, type FilterRule } from "../VisualFilterBuilder";
 
 /** Glide column definitions: key/FK prefix, type, sort indicator and estimated width. */
@@ -15,8 +16,11 @@ export function buildGridColumns(params: {
   const { dataResult, effectiveColumnNames, activePkColumns, fkByColumn, customWidths, sortColumn, sortDirection } =
     params;
   if (!dataResult || !dataResult.columns) return [];
-  return effectiveColumnNames.map((col) => {
-    const rawIdx = dataResult.columns.indexOf(col);
+  const seenNames = new Map<string, number>();
+  return effectiveColumnNames.map((col, visualCol) => {
+    const rawIdx = resolveRawColIndex(visualCol, effectiveColumnNames, dataResult.columns);
+    const occurrence = seenNames.get(col) ?? 0;
+    seenNames.set(col, occurrence + 1);
     const colType = rawIdx !== -1 && dataResult.column_types?.[rawIdx] ? ` (${dataResult.column_types[rawIdx]})` : "";
     const isPk = activePkColumns.includes(col);
     const fk = fkByColumn.get(col.toLowerCase());
@@ -45,7 +49,7 @@ export function buildGridColumns(params: {
 
     return {
       title: `${prefix}${col}${colType}${sortIndicator}`,
-      id: col,
+      id: occurrence === 0 ? col : `${col}#${occurrence + 1}`,
       width: customWidths[col] ?? Math.round(estimatedWidth),
       hasMenu: true,
     };

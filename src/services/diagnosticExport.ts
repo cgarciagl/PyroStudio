@@ -26,7 +26,17 @@ export function downloadFile(
 /**
  * Exports HealthReport to standalone interactive HTML document.
  */
-export function exportHealthReportHtml(report: HealthReport) {
+/** Escapes text interpolated into exported HTML so report data cannot inject markup. */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function buildHealthReportHtml(report: HealthReport): string {
   const issuesHtml = report.issues
     .map((issue) => {
       const color =
@@ -38,18 +48,18 @@ export function exportHealthReportHtml(report: HealthReport) {
       return `
       <div style="background:#141722; border:1px solid #232838; border-left:4px solid ${color}; border-radius:8px; padding:16px; margin-bottom:12px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <h3 style="margin:0; font-size:15px; color:#fff;">${issue.title}</h3>
-          <span style="background:${color}20; color:${color}; padding:3px 8px; border-radius:4px; font-size:11px; font-weight:bold; text-transform:uppercase;">${issue.severity}</span>
+          <h3 style="margin:0; font-size:15px; color:#fff;">${escapeHtml(issue.title)}</h3>
+          <span style="background:${color}20; color:${color}; padding:3px 8px; border-radius:4px; font-size:11px; font-weight:bold; text-transform:uppercase;">${escapeHtml(issue.severity)}</span>
         </div>
-        <p style="margin:0 0 8px 0; font-size:13px; color:#9ca3af;">${issue.description}</p>
+        <p style="margin:0 0 8px 0; font-size:13px; color:#9ca3af;">${escapeHtml(issue.description)}</p>
         ${
           issue.metric_name
-            ? `<div style="font-size:12px; color:#d1d5db; margin-bottom:6px;"><strong>${i18n.t("messages:diagnosticExport.metric")}:</strong> <code>${issue.metric_name}</code> = <code>${issue.metric_value || "N/A"}</code> (${i18n.t("messages:diagnosticExport.threshold")}: ${issue.threshold || "N/A"})</div>`
+            ? `<div style="font-size:12px; color:#d1d5db; margin-bottom:6px;"><strong>${i18n.t("messages:diagnosticExport.metric")}:</strong> <code>${escapeHtml(issue.metric_name)}</code> = <code>${escapeHtml(issue.metric_value || "N/A")}</code> (${i18n.t("messages:diagnosticExport.threshold")}: ${escapeHtml(issue.threshold || "N/A")})</div>`
             : ""
         }
         ${
           issue.suggestion
-            ? `<div style="background:#0c0e14; border:1px solid #1f2433; border-radius:6px; padding:10px; font-size:12px; color:#fb923c;"><strong>${i18n.t("messages:diagnosticExport.recommendation")}:</strong> ${issue.suggestion}</div>`
+            ? `<div style="background:#0c0e14; border:1px solid #1f2433; border-radius:6px; padding:10px; font-size:12px; color:#fb923c;"><strong>${i18n.t("messages:diagnosticExport.recommendation")}:</strong> ${escapeHtml(issue.suggestion)}</div>`
             : ""
         }
       </div>
@@ -61,7 +71,7 @@ export function exportHealthReportHtml(report: HealthReport) {
 <html lang="${i18n.t("messages:diagnosticExport.htmlLang")}">
 <head>
   <meta charset="UTF-8">
-  <title>${i18n.t("messages:diagnosticExport.htmlTitle", { db: report.database_name })}</title>
+  <title>${i18n.t("messages:diagnosticExport.htmlTitle", { db: escapeHtml(report.database_name), interpolation: { escapeValue: false } })}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #0a0c10; color: #e5e7eb; margin: 0; padding: 32px; }
     .container { max-width: 900px; margin: 0 auto; }
@@ -79,7 +89,7 @@ export function exportHealthReportHtml(report: HealthReport) {
     <div class="header">
       <div>
         <h1 style="margin:0 0 6px 0; font-size:22px; color:#fff;">${i18n.t("messages:diagnosticExport.htmlHeading")}</h1>
-        <div style="font-size:13px; color:#9ca3af;">${i18n.t("messages:diagnosticExport.htmlMeta", { db: report.database_name, version: report.server_version })}</div>
+        <div style="font-size:13px; color:#9ca3af;">${i18n.t("messages:diagnosticExport.htmlMeta", { db: escapeHtml(report.database_name), version: escapeHtml(report.server_version), interpolation: { escapeValue: false } })}</div>
       </div>
       <div class="score-badge">${report.overall_score}</div>
     </div>
@@ -104,7 +114,11 @@ export function exportHealthReportHtml(report: HealthReport) {
   </div>
 </body>
 </html>`;
+  return html;
+}
 
+export function exportHealthReportHtml(report: HealthReport) {
+  const html = buildHealthReportHtml(report);
   downloadFile(html, `health_report_${report.database_name}_${Date.now()}.html`, "text/html");
 }
 
@@ -138,7 +152,7 @@ export function buildIndexAdvisorSqlScript(
   const db = "`" + report.database_name.replace(/`/g, "``") + "`";
   const lines = [
     i18n.t("messages:diagnosticExport.scriptHeader"),
-    i18n.t("messages:diagnosticExport.scriptDb", { db: report.database_name }),
+    i18n.t("messages:diagnosticExport.scriptDb", { db: escapeHtml(report.database_name), interpolation: { escapeValue: false } }),
     i18n.t("messages:diagnosticExport.scriptDate", { date: new Date().toISOString() }),
     i18n.t("messages:diagnosticExport.scriptCount", { count: recommendations.length }),
     i18n.t("messages:diagnosticExport.scriptReview"),

@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { resolveGridShortcut } from "../keyboard";
+import { describe, it, expect, vi } from "vitest";
+import { resolveGridShortcut, dispatchGridKeyDown } from "../keyboard";
 
 const key = (k: string, mods: Partial<Record<"ctrlKey" | "metaKey" | "shiftKey" | "altKey", boolean>> = {}) => ({
   key: k,
@@ -29,5 +29,21 @@ describe("resolveGridShortcut", () => {
     expect(resolveGridShortcut(key(" "), { ...idle, hasSelectedCell: true })).toBe("inspect");
     expect(resolveGridShortcut(key("n", { altKey: true }), idle)).toBeNull();
     expect(resolveGridShortcut(key("n", { altKey: true }), { ...idle, hasSelectedCell: true })).toBe("setNull");
+  });
+});
+
+describe("dispatchGridKeyDown propagation (#28)", () => {
+  it("prevents default and stops propagation so Ctrl+S does not also save the query", () => {
+    const preventDefault = vi.fn();
+    const stopPropagation = vi.fn();
+    const apply = vi.fn();
+    dispatchGridKeyDown(
+      { target: null, key: "s", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, preventDefault, stopPropagation },
+      pending,
+      { apply, discard: vi.fn(), copyTsv: vi.fn(), inspect: vi.fn(), setNull: vi.fn() },
+    );
+    expect(apply).toHaveBeenCalled();
+    expect(preventDefault).toHaveBeenCalled();
+    expect(stopPropagation).toHaveBeenCalled();
   });
 });

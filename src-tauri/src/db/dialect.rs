@@ -64,7 +64,6 @@ pub trait Dialect: Send + Sync {
             Value::Null => "NULL".into(),
             Value::Bool(flag) => if *flag { "1" } else { "0" }.into(),
             Value::Number(number) => number.to_string(),
-            Value::String(text) if text.eq_ignore_ascii_case("NULL") => "NULL".into(),
             Value::String(text) => self.string_literal(text),
             other => self.string_literal(&other.to_string()),
         }

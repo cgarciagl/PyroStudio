@@ -8,10 +8,12 @@ use tokio::sync::mpsc;
 
 use super::models::{ExportProgressEvent, ExportRequest, ExportSummary};
 use crate::db::backend::{DatabaseBackend, EngineError, ExportCell, RowStream, RowStreamItem};
+use crate::db::dialect::Dialect;
 use crate::db::service::get_session;
-use crate::db::sql_dump::{build_chunk_query_with_select, extract_key, is_binary_column_type};
+use crate::db::sql_dump::{
+    build_chunk_query_with_select_dialect, extract_key, is_binary_column_type,
+};
 use crate::db::sql_utils::qualify_table;
-use crate::db::sql_utils::quote_ident_mysql;
 use crate::db::state::SessionBackend;
 use crate::db::DbState;
 use tauri::Emitter;
@@ -61,7 +63,10 @@ async fn forward_keyset_rows(
     sender: mpsc::Sender<Result<RowStreamItem, EngineError>>,
 ) -> Result<(), EngineError> {
     let db_arg = database.as_deref();
-    let qualified = qualify_table(db_arg, &table).map_err(|e| EngineError::new(e.to_string()))?;
+    let dialect = backend.engine().dialect();
+    let qualified = dialect
+        .qualify_table(db_arg, &table)
+        .map_err(|e| EngineError::new(e.to_string()))?;
 
     let columns_meta = crate::db::table::get_table_columns(&backend, db_arg.unwrap_or(""), &table)
         .await
@@ -87,7 +92,8 @@ async fn forward_keyset_rows(
         })
         .collect();
     let pk_type_refs: Vec<&str> = pk_types.iter().map(String::as_str).collect();
-    let (select_list, hidden_count) = keyset_select_list(&pk_columns, &pk_type_refs);
+    let (select_list, hidden_count) =
+        keyset_select_list_with_dialect(dialect, &pk_columns, &pk_type_refs);
 
     let mut last_key: Option<Vec<serde_json::Value>> = None;
     let mut columns_sent = false;
@@ -99,7 +105,8 @@ async fn forward_keyset_rows(
             ));
         }
 
-        let query = build_chunk_query_with_select(
+        let query = build_chunk_query_with_select_dialect(
+            dialect,
             &select_list,
             &qualified,
             &pk_columns,
@@ -192,15 +199,27 @@ fn hidden_pk_alias(index: usize) -> String {
 /// be turned back into the exact bytes needed for the cursor. Returns the select
 /// list and how many hidden columns were appended (always at the end).
 pub fn keyset_select_list(pk_columns: &[String], pk_types: &[&str]) -> (String, usize) {
+    keyset_select_list_with_dialect(&crate::db::dialect::MYSQL_DIALECT, pk_columns, pk_types)
+}
+
+/// [`keyset_select_list`] quoting identifiers with `dialect` (`HEX()` exists in MySQL and SQLite).
+pub fn keyset_select_list_with_dialect(
+    dialect: &dyn Dialect,
+    pk_columns: &[String],
+    pk_types: &[&str],
+) -> (String, usize) {
     let mut select = String::from("*");
     let mut hidden = 0;
     for (i, pk) in pk_columns.iter().enumerate() {
         if is_binary_column_type(pk_types.get(i).copied().unwrap_or("")) {
-            let col = quote_ident_mysql(pk.trim_matches(|ch| ch == '`' || ch == '"'));
-            select.push_str(&format!(
-                ", HEX({col}) AS {}",
-                quote_ident_mysql(&hidden_pk_alias(i))
-            ));
+            let Ok(col) = dialect.quote_identifier(pk.trim_matches(|ch| ch == '`' || ch == '"'))
+            else {
+                continue;
+            };
+            let Ok(alias) = dialect.quote_identifier(&hidden_pk_alias(i)) else {
+                continue;
+            };
+            select.push_str(&format!(", HEX({col}) AS {alias}"));
             hidden += 1;
         }
     }

@@ -247,6 +247,7 @@ export const App: React.FC = () => {
     return false;
   });
 
+  const dialogConfirmedRef = useRef(false);
   const isDraggingSidebarSplitterRef = useRef(false);
   const startDragXRef = useRef(0);
   const startSidebarWidthRef = useRef(sidebarWidth);
@@ -1386,12 +1387,17 @@ export const App: React.FC = () => {
             }
           }
           onConfirm={() => {
-            if (activeDialog.onConfirm) {
-              activeDialog.onConfirm();
-            }
+            // ConfirmModal invokes onClose right after onConfirm; mark it so
+            // the cancel callback does not fire and chained dialogs survive.
+            dialogConfirmedRef.current = true;
             closeDialog();
+            activeDialog.onConfirm?.();
           }}
           onClose={() => {
+            if (dialogConfirmedRef.current) {
+              dialogConfirmedRef.current = false;
+              return;
+            }
             if (activeDialog.onClose) {
               activeDialog.onClose();
             }

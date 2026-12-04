@@ -489,12 +489,21 @@ pub fn save_query(root: &Path, input: &SaveQueryInput) -> WsResult<WorkspaceQuer
 
     if let Some(ex) = &existing {
         let old = abs_from_rel(root, &ex.rel_path);
-        if old != target {
+        if old != target && !same_file(&old, &target) {
             ensure_within(root, &old)?;
             fs::remove_file(&old)?;
         }
     }
     read_query_file(root, &target)
+}
+
+/// True when both paths resolve to the same file (e.g. case-only renames on
+/// case-insensitive filesystems such as NTFS/APFS).
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => false,
+    }
 }
 
 pub fn delete_query(root: &Path, id: &str, expected_hash: Option<&str>) -> WsResult<()> {

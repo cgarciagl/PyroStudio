@@ -40,3 +40,17 @@ describe("staged changes keyed by row identity", () => {
     expect(rowKeyOf([1, "a"], cols, [])).not.toBe(rowKeyOf(noPk, cols, []));
   });
 });
+
+describe("rowKeyOf provisional keys", () => {
+  it("recomputes a row:N key once PK columns become known", () => {
+    const row = [7, "x"];
+    const cols = ["id", "name"];
+    expect(rowKeyOf(row, cols, [])).toMatch(/^row:/);
+    expect(rowKeyOf(row, cols, ["id"])).toBe("pk:[7]");
+    expect(rowKeyOf(row, cols, [])).toBe("pk:[7]");
+  });
+  it("keeps stable row:N identity for tables without PK", () => {
+    const row = [1];
+    expect(rowKeyOf(row, ["a"], [])).toBe(rowKeyOf(row, ["a"], []));
+  });
+});

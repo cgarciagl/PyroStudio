@@ -201,7 +201,6 @@ pub fn bind_json_value<'q>(query: MySqlQuery<'q>, value: &'q Value) -> MySqlQuer
                 query.bind(number.to_string())
             }
         }
-        Value::String(text) if text.eq_ignore_ascii_case("NULL") => query.bind(None::<String>),
         Value::String(text) => query.bind(text),
         other => query.bind(other.to_string()),
     }

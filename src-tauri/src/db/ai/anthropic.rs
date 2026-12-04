@@ -1,5 +1,5 @@
 use super::provider::{
-    AiCompletionRequest, AiCompletionResponse, AiMessageRole, AiProvider, ToolCall,
+    AiCompletionRequest, AiCompletionResponse, AiMessage, AiMessageRole, AiProvider, ToolCall,
 };
 use super::security::redact_sensitive_text;
 use crate::db::error::PyroError;
@@ -47,45 +47,7 @@ impl AiProvider for AnthropicProvider {
             let start = Instant::now();
             let url = "https://api.anthropic.com/v1/messages";
 
-            let mut messages = Vec::new();
-            for msg in &req.messages {
-                let role_str = match msg.role {
-                    AiMessageRole::User => "user",
-                    AiMessageRole::Assistant => "assistant",
-                    AiMessageRole::System => "user",
-                    AiMessageRole::Tool => "user",
-                };
-
-                let mut content_arr = Vec::new();
-                if !msg.content.is_empty() {
-                    content_arr.push(json!({
-                        "type": "text",
-                        "text": redact_sensitive_text(&msg.content)
-                    }));
-                }
-
-                for tc in &msg.tool_calls {
-                    content_arr.push(json!({
-                        "type": "tool_use",
-                        "id": tc.id,
-                        "name": tc.name,
-                        "input": tc.arguments
-                    }));
-                }
-
-                if let Some(ref tid) = msg.tool_call_id {
-                    content_arr.push(json!({
-                        "type": "tool_result",
-                        "tool_use_id": tid,
-                        "content": redact_sensitive_text(&msg.content)
-                    }));
-                }
-
-                messages.push(json!({
-                    "role": role_str,
-                    "content": content_arr
-                }));
-            }
+            let messages = build_anthropic_messages(&req.messages);
 
             let mut body = json!({
                 "model": self.model,
@@ -263,5 +225,71 @@ impl AiProvider for AnthropicProvider {
                 extra_content: None,
             })
         })
+    }
+}
+
+/// Builds Anthropic `messages`. Tool results are emitted only as `tool_result`
+/// blocks (no duplicate text) and consecutive same-role messages are merged so
+/// all `tool_result`s of a turn live in a single `user` message.
+fn build_anthropic_messages(msgs: &[AiMessage]) -> Vec<serde_json::Value> {
+    let mut out: Vec<(&'static str, Vec<serde_json::Value>)> = Vec::new();
+    for msg in msgs {
+        let role_str = match msg.role {
+            AiMessageRole::Assistant => "assistant",
+            _ => "user",
+        };
+        let mut content_arr = Vec::new();
+        if let (AiMessageRole::Tool, Some(tid)) = (&msg.role, msg.tool_call_id.as_ref()) {
+            content_arr.push(json!({
+                "type": "tool_result",
+                "tool_use_id": tid,
+                "content": redact_sensitive_text(&msg.content)
+            }));
+        } else {
+            if !msg.content.is_empty() {
+                content_arr.push(json!({
+                    "type": "text",
+                    "text": redact_sensitive_text(&msg.content)
+                }));
+            }
+            for tc in &msg.tool_calls {
+                content_arr.push(json!({
+                    "type": "tool_use",
+                    "id": tc.id,
+                    "name": tc.name,
+                    "input": tc.arguments
+                }));
+            }
+        }
+        match out.last_mut() {
+            Some((r, c)) if *r == role_str => c.extend(content_arr),
+            _ => out.push((role_str, content_arr)),
+        }
+    }
+    out.into_iter()
+        .map(|(r, c)| json!({ "role": r, "content": c }))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests_messages {
+    use super::*;
+
+    fn tool(id: &str, c: &str) -> AiMessage {
+        let mut m = AiMessage::user(c);
+        m.role = AiMessageRole::Tool;
+        m.tool_call_id = Some(id.into());
+        m
+    }
+
+    #[test]
+    fn groups_tool_results_without_duplicate_text() {
+        let msgs =
+            build_anthropic_messages(&[AiMessage::user("hi"), tool("a", "r1"), tool("b", "r2")]);
+        assert_eq!(msgs.len(), 1);
+        let c = msgs[0]["content"].as_array().unwrap();
+        assert_eq!(c.len(), 3);
+        assert_eq!(c[1]["type"], "tool_result");
+        assert_eq!(c[2]["tool_use_id"], "b");
     }
 }

@@ -51,6 +51,7 @@ export function dispatchGridKeyDown(
     shiftKey: boolean;
     altKey: boolean;
     preventDefault: () => void;
+    stopPropagation?: () => void;
   },
   state: { stagedChangeCount: number; hasSelectedCell: boolean; gridSelection: GridSelection | undefined },
   actions: Record<GridShortcut, () => void>,
@@ -59,6 +60,7 @@ export function dispatchGridKeyDown(
   const shortcut = resolveGridShortcut(e, state);
   if (!shortcut) return;
   e.preventDefault();
+  e.stopPropagation?.();
   actions[shortcut]();
 }
 

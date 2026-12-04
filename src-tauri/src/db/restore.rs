@@ -102,7 +102,7 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
             continue;
         }
 
-        if (in_single_quote || in_double_quote) && ch == '\\' {
+        if (in_single_quote || in_double_quote) && ch == '\\' && engine != DbEngine::Sqlite {
             current.push(ch);
             is_escaped = true;
             i += 1;
@@ -472,6 +472,15 @@ async fn execute_sql_restore_on(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sqlite_backslash_is_literal() {
+        let sql = "INSERT INTO t VALUES ('C:\\'); SELECT 1;";
+        assert_eq!(
+            split_sql_statements_for_engine(sql, DbEngine::Sqlite).len(),
+            2
+        );
+    }
 
     #[test]
     fn test_split_simple_statements() {

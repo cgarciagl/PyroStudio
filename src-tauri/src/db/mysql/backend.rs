@@ -146,7 +146,10 @@ impl DatabaseBackend for DirectBackend {
             };
             let result = run_query(&mut conn, sql, database, start).await;
             self.unregister_cancellable(registered).await;
-            if crate::db::sql_utils::statement_alters_session_state(sql) {
+            if non_blank(database).is_some()
+                || crate::db::sql_utils::statement_alters_session_state(sql)
+            {
+                // `USE <db>` was run on this connection: never return it to the pool.
                 conn.close_on_drop();
             }
             result
@@ -190,7 +193,7 @@ impl DatabaseBackend for DirectBackend {
             let alters_session = statements
                 .iter()
                 .any(|s| crate::db::sql_utils::statement_alters_session_state(s));
-            if alters_session {
+            if alters_session || non_blank(database).is_some() {
                 let raw_conn = sqlx::pool::PoolConnection::detach(conn);
                 let _ = sqlx::Connection::close(raw_conn).await;
             }
@@ -225,6 +228,7 @@ impl DatabaseBackend for DirectBackend {
                     PyroError::Database(error.to_string())
                 })
                 .await?;
+                conn.close_on_drop();
             }
             let query = bind_json_value(sqlx::query(&sql), &req.new_value);
             filter
@@ -255,6 +259,7 @@ impl DatabaseBackend for DirectBackend {
                     PyroError::Database(error.to_string())
                 })
                 .await?;
+                conn.close_on_drop();
             }
             filter
                 .values
@@ -287,6 +292,7 @@ impl DatabaseBackend for DirectBackend {
                     ))
                 })
                 .await?;
+                conn.close_on_drop();
             }
             run_in_transaction::<MySql>(&mut conn, "START TRANSACTION", statements).await
         }
@@ -319,6 +325,8 @@ impl DatabaseBackend for DirectBackend {
             let _ = conn
                 .execute("SET SESSION net_read_timeout = 3600, net_write_timeout = 3600")
                 .await;
+            // USE / SET SESSION altered this connection: discard it when the stream ends.
+            conn.close_on_drop();
             let stream = spawn_row_stream(conn, sql.to_string(), export_row);
             Ok(crate::db::backend::attach_slot_to_stream(stream, slot))
         }

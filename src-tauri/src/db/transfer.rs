@@ -31,6 +31,7 @@ use super::schema_design::{
     column_sql, design_column, foreign_key_clause, is_generated_extra, DesignColumn,
     DesignForeignKey,
 };
+use super::sql_dump::{format_sql_value_typed_with_dialect, is_binary_column_type};
 use super::sql_utils::sql_string_literal;
 use super::state::DbState;
 use super::trigger::{get_trigger_definition, list_triggers};
@@ -1491,10 +1492,21 @@ async fn transfer_table_rows(
     let src_table_ref = qualify(source_engine, &request.source_database, table_name)?;
     let tgt_table_ref = qualify(target_engine, &request.target_database, table_name)?;
 
+    let col_types: Vec<String> = insertable_cols.iter().map(|c| column_type_of(c)).collect();
+    // Binary columns are selected as HEX(col) so the exact bytes survive the JSON
+    // round trip (the default display encoding is lossy/ambiguous for binary data).
     let src_select_cols = insertable_cols
         .iter()
-        .map(|c| qi(source_engine, &c.name))
-        .collect::<Result<Vec<_>, _>>()?
+        .zip(&col_types)
+        .map(|(c, ty)| {
+            let quoted = qi(source_engine, &c.name)?;
+            Ok(if is_binary_column_type(ty) {
+                format!("HEX({quoted}) AS {quoted}")
+            } else {
+                quoted
+            })
+        })
+        .collect::<Result<Vec<_>, PyroError>>()?
         .join(", ");
 
     let tgt_insert_cols = insertable_cols
@@ -1539,7 +1551,7 @@ async fn transfer_table_rows(
             let row_literals: Vec<String> = (0..insertable_cols.len())
                 .map(|idx| {
                     let val = row.get(idx).unwrap_or(&Value::Null);
-                    format_value_for_target(target_dialect, val)
+                    format_value_for_target(target_dialect, val, &col_types[idx])
                 })
                 .collect();
             values_sql.push(format!("({})", row_literals.join(", ")));
@@ -1574,7 +1586,26 @@ async fn transfer_table_rows(
     Ok(copied)
 }
 
-fn format_value_for_target(dialect: &dyn Dialect, value: &Value) -> String {
+/// Declared type of a column, preferring the base `data_type` over the full `column_type`.
+fn column_type_of(column: &ColumnMetadata) -> String {
+    if column.data_type.is_empty() {
+        column.column_type.clone()
+    } else {
+        column.data_type.clone()
+    }
+}
+
+/// `value` is the hexadecimal text produced by `HEX()` for binary columns.
+fn format_value_for_target(dialect: &dyn Dialect, value: &Value, column_type: &str) -> String {
+    if is_binary_column_type(column_type) {
+        return match value {
+            Value::Null => "NULL".to_string(),
+            Value::String(hex) if hex.bytes().all(|b| b.is_ascii_hexdigit()) => {
+                dialect.hex_literal(hex)
+            }
+            other => format_sql_value_typed_with_dialect(other, column_type, dialect),
+        };
+    }
     match value {
         Value::Null => "NULL".to_string(),
         Value::Bool(b) => if *b { "1" } else { "0" }.to_string(),
@@ -1587,7 +1618,34 @@ fn format_value_for_target(dialect: &dyn Dialect, value: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::dialect::MYSQL_DIALECT;
     use crate::db::models::IndexColumn;
+
+    #[test]
+    fn binary_values_become_hex_literals_not_ascii_text() {
+        let hex = Value::String("ABCD01".into());
+        assert_eq!(
+            format_value_for_target(&MYSQL_DIALECT, &hex, "blob"),
+            "0xABCD01"
+        );
+        assert_eq!(
+            format_value_for_target(&SQLITE_DIALECT, &hex, "varbinary"),
+            "X'ABCD01'"
+        );
+        assert_eq!(
+            format_value_for_target(&MYSQL_DIALECT, &Value::Null, "blob"),
+            "NULL"
+        );
+        assert_eq!(
+            format_value_for_target(&MYSQL_DIALECT, &Value::String(String::new()), "binary"),
+            "''"
+        );
+        // Non-binary text that looks like hex stays a string.
+        assert_eq!(
+            format_value_for_target(&MYSQL_DIALECT, &Value::String("0xAB".into()), "varchar"),
+            "'0xAB'"
+        );
+    }
 
     #[test]
     fn maps_mysql_types_to_sqlite() {

@@ -39,7 +39,11 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
   const { t } = useTranslation("objects");
   const editorPrefs = useEditorPreferences();
   const isLight = useIsLightTheme();
-  const isNew = !triggerName || triggerName === "nuevo_trigger" || triggerName.startsWith("trg_");
+  const isNew =
+    !triggerName ||
+    triggerName === "nuevo_trigger" ||
+    triggerName === "trg_nuevo_trigger" ||
+    (!!initialTableName && triggerName === `trg_${initialTableName}_before_insert`);
   const targetTable = initialTableName || t("triggerEditor.targetTableFallback");
   const defaultTriggerName = initialTableName
     ? `trg_${initialTableName}_before_insert`
@@ -48,7 +52,7 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
     triggerName && triggerName !== "trg_nuevo_trigger" ? triggerName : defaultTriggerName
   );
   const [originalName, setOriginalName] = useState(
-    isNew && triggerName === "trg_nuevo_trigger" ? null : triggerName
+    isNew ? null : triggerName
   );
   const [tableName, setTableName] = useState(targetTable);
   const [timing, setTiming] = useState("BEFORE");

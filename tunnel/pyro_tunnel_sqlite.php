@@ -633,7 +633,9 @@ if ($action === 'Q') {
             . pyro_pack_u64(0)
             . pyro_pack_u64(0)
             . pyro_pack_u32(0)
-            . pyro_pack_block('Batch exceeds maximum of ' . PYRO_MAX_QUERIES_PER_BATCH . ' queries.');
+            . pyro_pack_u32(0)
+            . pyro_pack_block('Batch exceeds maximum of ' . PYRO_MAX_QUERIES_PER_BATCH . ' queries.')
+            . "\x00";
         pyro_finish_response($db);
     }
 
@@ -658,9 +660,11 @@ if ($action === 'Q') {
                 . pyro_pack_u64(0)
                 . pyro_pack_u64(0)
                 . pyro_pack_u32(0)
-                . pyro_pack_block('Single query exceeds 4 MiB limit.');
+                . pyro_pack_u32(0)
+                . pyro_pack_block('Single query exceeds 4 MiB limit.')
+                . "\x00";
             if ($pyroStream) {
-                pyro_stream_flush();
+                flush();
             }
             break;
         }
@@ -670,9 +674,11 @@ if ($action === 'Q') {
                 . pyro_pack_u64(0)
                 . pyro_pack_u64(0)
                 . pyro_pack_u32(0)
-                . pyro_pack_block('ATTACH/DETACH is disabled when PYRO_TUNNEL_SQLITE_DIR is configured.');
+                . pyro_pack_u32(0)
+                . pyro_pack_block('ATTACH/DETACH is disabled when PYRO_TUNNEL_SQLITE_DIR is configured.')
+                . "\x00";
             if ($pyroStream) {
-                pyro_stream_flush();
+                flush();
             }
             break;
         }

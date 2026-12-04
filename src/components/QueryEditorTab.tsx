@@ -968,6 +968,8 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
         e.stopPropagation();
         setIsHistoryModalOpen(true);
       } else if (e.key.toLowerCase() === "s") {
+        // Already handled by the results grid (apply staged changes): do not also save the query.
+        if (e.defaultPrevented) return;
         e.preventDefault();
         if (e.shiftKey) {
           setInitialFavToSave(query);

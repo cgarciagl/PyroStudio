@@ -50,9 +50,29 @@ export function estimateColumnWidth(
   return Math.max(90, Math.round(calculatedWidth));
 }
 
-/** Saved order first (dropping vanished columns), then any new columns. */
+/**
+ * Saved order first (dropping vanished columns), then any new columns.
+ * Multiset-aware so duplicate names (JOIN results) are preserved.
+ */
 export function mergeColumnOrder(order: string[], columns: string[]): string[] {
-  const existing = order.filter((c) => columns.includes(c));
-  const missing = columns.filter((c) => !existing.includes(c));
+  const remaining = new Map<string, number>();
+  for (const c of columns) remaining.set(c, (remaining.get(c) ?? 0) + 1);
+  const existing: string[] = [];
+  
+  for (const c of order) {
+    const left = remaining.get(c) ?? 0;
+    if (left > 0) {
+      existing.push(c);
+      remaining.set(c, left - 1);
+    }
+  }
+  const missing: string[] = [];
+  for (const c of columns) {
+    const left = remaining.get(c) ?? 0;
+    if (left > 0) {
+      missing.push(c);
+      remaining.set(c, left - 1);
+    }
+  }
   return [...existing, ...missing];
 }

@@ -90,11 +90,13 @@ export function useTableKeys(
       return;
     }
     let isMounted = true;
+    // Never keep the previous table's PK while the new one is being resolved.
+    setFetchedPkColumns([]);
     dbService
       .getTablePrimaryKey(database, table)
       .then((pk) => {
-        if (isMounted && pk?.columns) {
-          setFetchedPkColumns(pk.columns);
+        if (isMounted) {
+          setFetchedPkColumns(pk?.columns ?? []);
         }
       })
       .catch((err) => {

@@ -43,6 +43,8 @@ export function useTableDataLoader({
   const [nextOffset, setNextOffset] = useState<number>(0);
   const [lastPkValues, setLastPkValues] = useState<any[] | null>(null);
   const activeFetchIdRef = useRef<number>(0);
+  // Synchronous re-entrancy guard for infinite scroll (React state lags behind fast scroll events).
+  const isLoadingMoreRef = useRef(false);
   // Reuse an exact count across page turns of the same (database, table, filter)
   // so paging never re-runs COUNT(*) or reverts a user-requested exact count.
   const exactCountCacheRef = useRef<{ key: string; total: number } | null>(null);
@@ -85,6 +87,9 @@ export function useTableDataLoader({
       if (!table) return;
 
       const fetchId = ++activeFetchIdRef.current;
+      // Invalidates any in-flight chunk fetch: its finally no longer resets the flag, so do it here.
+      isLoadingMoreRef.current = false;
+      setIsLoadingMore(false);
       const cacheKey = `${database}\0${table}\0${filterSql ?? ""}`;
       if (resetContinuous) {
         exactCountCacheRef.current = null;
@@ -202,10 +207,11 @@ export function useTableDataLoader({
   );
 
   const fetchNextChunk = useCallback(async () => {
-    if (!infiniteScroll || !table || externalData || isLoading || isLoadingMore || !hasMore) {
+    if (!infiniteScroll || !table || externalData || isLoading || isLoadingMoreRef.current || !hasMore) {
       return;
     }
     const fetchId = activeFetchIdRef.current;
+    isLoadingMoreRef.current = true;
     setIsLoadingMore(true);
     try {
       const chunk = await dbService.fetchTableChunk({
@@ -236,6 +242,7 @@ export function useTableDataLoader({
       console.warn("Error cargando bloque de filas continuo:", err);
     } finally {
       if (fetchId === activeFetchIdRef.current) {
+        isLoadingMoreRef.current = false;
         setIsLoadingMore(false);
       }
     }

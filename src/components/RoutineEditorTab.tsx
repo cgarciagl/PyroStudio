@@ -42,7 +42,7 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
   const { t } = useTranslation("objects");
   const editorPrefs = useEditorPreferences();
   const isLight = useIsLightTheme();
-  const isNew = !routineName || routineName === "nuevo_procedimiento" || routineName === "nueva_funcion";
+  const isNew = !routineName || routineName === "nuevo_procedimiento" || routineName === "nueva_funcion" || routineName === "sp_nuevo_procedimiento" || routineName === "fn_nueva_funcion";
   const [name, setName] = useState(isNew ? (routineType === "PROCEDURE" ? "sp_nuevo_procedimiento" : "fn_nueva_funcion") : routineName);
   const [originalName, setOriginalName] = useState(isNew ? null : routineName);
   const currentType = routineType;

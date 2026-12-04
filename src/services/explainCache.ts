@@ -41,6 +41,7 @@ export class ExplainCache {
   private cache = new Map<string, ExplainCacheEntry>();
   private inFlight = new Map<string, Promise<SlowQueryAnalysis>>();
   private maxEntries: number;
+  private epoch = 0;
   private ttlMs: number;
 
   constructor(maxEntries = EXPLAIN_CACHE_MAX_ENTRIES, ttlMs = EXPLAIN_CACHE_TTL_MS) {
@@ -113,13 +114,15 @@ export class ExplainCache {
     // Deduplicate in-flight requests for the same query/database
     let pending = this.inFlight.get(key);
     if (!pending) {
+      const epoch = this.epoch;
       pending = (async () => {
         try {
           const result = await dbService.analyzeSlowQuery(sql, database);
-          this.set(sql, database, result);
+          // A clear() (connection change) while in flight: do not cache a stale plan.
+          if (epoch === this.epoch) this.set(sql, database, result);
           return result;
         } finally {
-          this.inFlight.delete(key);
+          if (epoch === this.epoch) this.inFlight.delete(key);
         }
       })();
       this.inFlight.set(key, pending);
@@ -149,6 +152,7 @@ export class ExplainCache {
    * Clears all cached entries and in-flight tracking.
    */
   clear(): void {
+    this.epoch += 1;
     this.cache.clear();
     this.inFlight.clear();
   }

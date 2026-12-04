@@ -189,10 +189,19 @@ export function useBackupRestoreState() {
     isBackupRestoreModalOpen,
     backupRestoreInitialTab,
     backupRestoreTargetDatabase,
-    selectedDatabase,
-    databases,
+    // `databases` / `selectedDatabase` intentionally excluded: refreshing the
+    // list after a restore must not reset the modal and wipe the summary.
     isSqlite,
   ]);
+
+  // If the database list arrives after opening, fill in the missing default only.
+  useEffect(() => {
+    if (isBackupRestoreModalOpen && !backupDb && databases.length > 0) {
+      const fallback = backupRestoreTargetDatabase || selectedDatabase || databases[0].name;
+      setBackupDb(fallback);
+      setRestoreTargetDb((current) => current || fallback);
+    }
+  }, [isBackupRestoreModalOpen, databases, backupDb, backupRestoreTargetDatabase, selectedDatabase]);
 
   // Load tables when backup DB changes
   useEffect(() => {

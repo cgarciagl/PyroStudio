@@ -22,6 +22,13 @@ export function useEditableTarget({ database, sql, result, readOnly, noPrimaryKe
   const [targetPkOverride, setTargetPkOverride] = useState("");
   const [tablePkColumns, setTablePkColumns] = useState<string[]>([]);
 
+  // Overrides belong to one result set: a new execution or another result tab starts clean,
+  // otherwise edits could be written against the previous query's table/key.
+  useEffect(() => {
+    setTargetTableOverride("");
+    setTargetPkOverride("");
+  }, [result]);
+
   const detectedTarget = useMemo(() => extractTargetTableAndDb(sql), [sql]);
   const activeTargetTable = targetTableOverride.trim() || detectedTarget.table || "";
   const activeTargetDb = detectedTarget.db || database;

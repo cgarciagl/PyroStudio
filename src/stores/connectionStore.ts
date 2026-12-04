@@ -4,6 +4,8 @@ import { dbService } from "../services/tauriDb";
 import { usePreferenceStore } from "./preferenceStore";
 import { useCapabilitiesStore } from "./capabilitiesStore";
 import { useStagedChangesStore } from "./stagedChangesStore";
+import { explainCache } from "../services/explainCache";
+import { bumpSchemaSession } from "./schemaSession";
 import type { ConnectionConfig, ConnectionStatus, ServerInfo } from "../types/database";
 
 interface ConnectionState {
@@ -60,6 +62,9 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     try {
       const serverInfo = await dbService.connect(config);
       useStagedChangesStore.getState().clearAll();
+      // New server: plans and in-flight schema loads of the previous one are stale.
+      explainCache.clear();
+      bumpSchemaSession();
       // Capabilities decide which panels exist (e.g. SQLite has no routines),
       // so they load before the session is shown. Failures are not fatal.
       await useCapabilitiesStore.getState().loadCapabilities();
@@ -109,6 +114,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       console.error("Error disconnecting from database:", err);
     } finally {
       useStagedChangesStore.getState().clearAll();
+      explainCache.clear();
+      bumpSchemaSession();
       useCapabilitiesStore.getState().clearCapabilities();
       set({
         connectionStatus: { is_connected: false },

@@ -85,7 +85,15 @@ pub fn qualify_table(database: Option<&str>, table: &str) -> Result<String, Pyro
 /// Returns true if `sql` alters session-level state (variables, temp tables, active schema, pragmas, etc.)
 /// which must not leak to subsequent pooled connections.
 pub fn statement_alters_session_state(sql: &str) -> bool {
+    use crate::db::safe_mode::Token;
     let tokens = crate::db::safe_mode::tokenize_sql(sql);
+    // Multi-statement text (`SELECT 1; USE other;`): inspect every statement.
+    tokens
+        .split(|t| matches!(t, Token::Semicolon))
+        .any(tokens_alter_session_state)
+}
+
+fn tokens_alter_session_state(tokens: &[crate::db::safe_mode::Token]) -> bool {
     let words: Vec<String> = tokens
         .iter()
         .filter_map(|t| match t {
@@ -227,5 +235,17 @@ mod tests {
             sql_string_literal(&SQLITE_DIALECT, "a\\' OR 1=1 -- "),
             "'a\\'' OR 1=1 -- '"
         );
+    }
+}
+
+#[cfg(test)]
+mod session_state_tests {
+    use super::*;
+
+    #[test]
+    fn detects_state_change_in_later_statement() {
+        assert!(statement_alters_session_state("SELECT 1; USE other_db;"));
+        assert!(statement_alters_session_state("SELECT 1;\nSET @a = 1"));
+        assert!(!statement_alters_session_state("SELECT 1; SELECT 2;"));
     }
 }

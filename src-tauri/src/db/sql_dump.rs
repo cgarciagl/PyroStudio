@@ -205,6 +205,33 @@ pub fn build_chunk_query_with_select(
     limit: usize,
     offset: usize,
 ) -> Result<String, PyroError> {
+    build_chunk_query_with_select_dialect(
+        &crate::db::dialect::MYSQL_DIALECT,
+        select_list,
+        qualified,
+        pk_columns,
+        pk_types,
+        column_count,
+        last_key,
+        limit,
+        offset,
+    )
+}
+
+/// Same as [`build_chunk_query_with_select`] but quotes identifiers and literals
+/// with the rules of `dialect` (MySQL backticks/`0x…` vs. SQLite `"…"`/`X'…'`).
+#[allow(clippy::too_many_arguments)]
+pub fn build_chunk_query_with_select_dialect(
+    dialect: &dyn crate::db::dialect::Dialect,
+    select_list: &str,
+    qualified: &str,
+    pk_columns: &[String],
+    pk_types: &[&str],
+    column_count: usize,
+    last_key: Option<&[serde_json::Value]>,
+    limit: usize,
+    offset: usize,
+) -> Result<String, PyroError> {
     if pk_columns.is_empty() {
         // No key: order by every column so OFFSET paging is deterministic.
         let order = (1..=column_count)
@@ -222,7 +249,7 @@ pub fn build_chunk_query_with_select(
     }
     let quoted = pk_columns
         .iter()
-        .map(|c| quote_identifier(c))
+        .map(|c| dialect.quote_identifier(c))
         .collect::<Result<Vec<_>, _>>()?;
     let key_list = quoted.join(", ");
     let where_clause = match last_key {
@@ -232,7 +259,7 @@ pub fn build_chunk_query_with_select(
                 .enumerate()
                 .map(|(i, val)| {
                     let pk_type = pk_types.get(i).copied().unwrap_or("");
-                    format_sql_value_typed(val, pk_type)
+                    format_sql_value_typed_with_dialect(val, pk_type, dialect)
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
