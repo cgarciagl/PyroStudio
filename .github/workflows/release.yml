@@ -168,7 +168,10 @@ jobs:
 
             ### 🔐 Verificación de Integridad
             Los paquetes y ejecutables son generados directamente en entornos limpios de GitHub Actions.
-          releaseDraft: false
+          # Se crea como borrador: /releases/latest ignora borradores, así el
+          # updater de las versiones instaladas no ve un latest.json a medias
+          # (p. ej. solo con Linux) mientras las demás plataformas compilan.
+          releaseDraft: true
           prerelease: false
 
       # Ejecutable portable de Windows: reutiliza el binario ya compilado por tauri-action
@@ -184,3 +187,14 @@ jobs:
           cp src-tauri/target/release/pyro-studio.exe "$PORTABLE"
           sha256sum "$PORTABLE" > "${PORTABLE}.sha256"
           gh release upload "$VERSION" "$PORTABLE" "${PORTABLE}.sha256" --clobber --repo "${{ github.repository }}"
+
+  publish-release:
+    name: Publicar release (cuando todas las plataformas terminaron)
+    needs: [validate-version, build-and-release]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quitar el borrador y marcar como latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.validate-version.outputs.release_version }}
+        run: gh release edit "$VERSION" --draft=false --latest --repo "${{ github.repository }}"
