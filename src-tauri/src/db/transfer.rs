@@ -36,6 +36,8 @@ use super::sql_dump::{format_sql_value_typed_with_dialect, is_binary_column_type
 use super::sql_utils::sql_string_literal;
 use super::state::DbState;
 use super::trigger::{get_trigger_definition, list_triggers};
+pub use super::type_mapping::map_column_type;
+use super::type_mapping::translate_default;
 
 pub const PROGRESS_EVENT: &str = "transfer-progress";
 const DEFAULT_BATCH_SIZE: usize = 250;
@@ -363,118 +365,6 @@ fn qi(engine: DbEngine, name: &str) -> Result<String, PyroError> {
 fn qualify(engine: DbEngine, database: &str, object: &str) -> Result<String, PyroError> {
     let db_arg = target_database(database);
     engine.dialect().qualify_table(db_arg, object)
-}
-
-/// Maps a column type from `source_engine` to `target_engine`.
-pub fn map_column_type(
-    source_engine: DbEngine,
-    target_engine: DbEngine,
-    raw_type: &str,
-    is_indexed_or_pk: bool,
-) -> String {
-    if source_engine == target_engine {
-        return raw_type.to_string();
-    }
-    let lower = raw_type.trim().to_ascii_lowercase();
-    let base = lower
-        .split('(')
-        .next()
-        .unwrap_or("")
-        .split_whitespace()
-        .next()
-        .unwrap_or("");
-
-    match (source_engine, target_engine) {
-        (DbEngine::MySql, DbEngine::Sqlite) => {
-            if lower.starts_with("tinyint(1)")
-                || base == "bool"
-                || base == "boolean"
-                || base == "bit"
-            {
-                "INTEGER".to_string()
-            } else if base.contains("int") {
-                "INTEGER".to_string()
-            } else if matches!(base, "float" | "double" | "real") {
-                "REAL".to_string()
-            } else if matches!(base, "decimal" | "numeric") {
-                "NUMERIC".to_string()
-            } else if base.contains("blob") || base.contains("binary") {
-                "BLOB".to_string()
-            } else {
-                // varchar, char, text, json, enum, set, date, datetime, timestamp, time, year
-                "TEXT".to_string()
-            }
-        }
-        (DbEngine::Sqlite, DbEngine::MySql) => {
-            if base.contains("int") {
-                "BIGINT".to_string()
-            } else if matches!(base, "real" | "float" | "double") {
-                "DOUBLE".to_string()
-            } else if matches!(base, "numeric" | "decimal") {
-                "DECIMAL(18,4)".to_string()
-            } else if base.contains("blob") {
-                "LONGBLOB".to_string()
-            } else if base.contains("char") {
-                if lower.contains('(') {
-                    raw_type.to_string()
-                } else {
-                    "VARCHAR(255)".to_string()
-                }
-            } else if is_indexed_or_pk {
-                // MySQL cannot index TEXT/BLOB columns without a prefix length.
-                "VARCHAR(255)".to_string()
-            } else {
-                "TEXT".to_string()
-            }
-        }
-        _ => raw_type.to_string(),
-    }
-}
-
-fn translate_default(
-    source_engine: DbEngine,
-    target_engine: DbEngine,
-    default_val: Option<String>,
-    is_expr: bool,
-) -> (Option<String>, bool) {
-    let Some(val) = default_val else {
-        return (None, false);
-    };
-    if source_engine == target_engine {
-        return (Some(val), is_expr);
-    }
-    let lower = val.trim().to_ascii_lowercase();
-    match (source_engine, target_engine) {
-        (DbEngine::MySql, DbEngine::Sqlite) => {
-            if lower.contains("current_timestamp") || lower == "now()" {
-                return (Some("(datetime('now'))".to_string()), true);
-            }
-            if lower.starts_with("b'") && lower.ends_with('\'') && lower.len() >= 3 {
-                let inner = &lower[2..lower.len() - 1];
-                return (
-                    Some(if inner == "1" { "1" } else { "0" }.to_string()),
-                    false,
-                );
-            }
-            (Some(val), is_expr)
-        }
-        (DbEngine::Sqlite, DbEngine::MySql) => {
-            if lower.contains("datetime('now')") || lower.contains("current_timestamp") {
-                return (Some("CURRENT_TIMESTAMP".to_string()), true);
-            }
-            if lower.contains("date('now')") || lower.contains("current_date") {
-                return (Some("(CURDATE())".to_string()), true);
-            }
-            let trimmed = val.trim();
-            // SQLite sometimes stores string defaults with surrounding single quotes in pragma_table_info
-            if trimmed.starts_with('\'') && trimmed.ends_with('\'') && trimmed.len() >= 2 {
-                let unquoted = trimmed[1..trimmed.len() - 1].replace("''", "'");
-                return (Some(unquoted), false);
-            }
-            (Some(val), is_expr)
-        }
-        _ => (Some(val), is_expr),
-    }
 }
 
 /// Builds the DDL statements (DROP optional + CREATE TABLE + CREATE INDEX) for a table

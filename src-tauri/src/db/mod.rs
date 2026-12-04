@@ -58,6 +58,7 @@ pub mod transfer;
 pub mod trigger;
 pub mod tunnel;
 pub mod tunnel_script;
+pub mod type_mapping;
 pub mod user;
 
 pub use ai::*;
