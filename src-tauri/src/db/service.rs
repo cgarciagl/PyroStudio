@@ -1193,23 +1193,7 @@ pub async fn apply_schema_migration(
             "{error} Si la base cambió después de revisar la migración, vuelve a revisarla."
         ))
     })?;
-    let statements: Vec<String> = migration.up.iter().map(|s| s.sql.clone()).collect();
-    let result = session
-        .backend
-        .execute_script(&statements, Some(&database), None, true)
-        .await?;
-    if !result.success {
-        let failed = result
-            .failed_statement_index
-            .and_then(|i| statements.get(i))
-            .map(|sql| format!(" Sentencia: {sql}"))
-            .unwrap_or_default();
-        return Err(PyroError::InvalidOperation(format!(
-            "La migración se detuvo: {}.{failed}",
-            result.error.as_deref().unwrap_or("error desconocido")
-        )));
-    }
-    Ok(result)
+    super::schema_design::run_migration(&session.backend, &database, &migration).await
 }
 
 /// Reversible UP/DOWN migration from the physical schema to the designed one.

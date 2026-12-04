@@ -19,11 +19,13 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use super::backend::DatabaseBackend;
-use super::dialect::{AlterStrategy, ColumnRename, DdlRules, Dialect, SQLITE_DIALECT};
+use super::dialect::{
+    AlterStrategy, ColumnRename, DdlRules, Dialect, ModifyColumn, SQLITE_DIALECT,
+};
 use super::engine::DbEngine;
 use super::error::PyroError;
 use super::introspect::introspector;
-use super::models::{ColumnMetadata, MigrationStatement};
+use super::models::{ColumnMetadata, MigrationStatement, ScriptExecutionResult};
 use super::safe_mode::DangerLevel;
 use super::sql_utils::sql_string_literal;
 
@@ -89,6 +91,9 @@ pub struct DesignTable {
     /// SQLite: original `CREATE TABLE`, rewritten (not regenerated) when only columns change.
     #[serde(default)]
     pub create_sql: Option<String>,
+    /// Name of the primary key constraint (PostgreSQL drops it by name).
+    #[serde(default)]
+    pub primary_key_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -165,6 +170,9 @@ pub(crate) fn parse_default(
     if trimmed.eq_ignore_ascii_case("null") {
         return (None, false);
     }
+    if engine == DbEngine::Postgres {
+        return parse_postgres_default(trimmed);
+    }
     if trimmed.len() >= 2 && trimmed.starts_with('\'') && trimmed.ends_with('\'') {
         return (
             Some(trimmed[1..trimmed.len() - 1].replace("''", "'")),
@@ -186,6 +194,28 @@ pub(crate) fn parse_default(
         }),
         is_expression,
     )
+}
+
+/// PostgreSQL catalog defaults (`pg_get_expr`): literals carry a cast
+/// (`'abc'::character varying`, `'-1'::integer`); anything else is an
+/// expression kept verbatim (`now()`, `true`, `ARRAY[]::text[]`).
+fn parse_postgres_default(trimmed: &str) -> (Option<String>, bool) {
+    if trimmed.to_ascii_uppercase().starts_with("NULL::") {
+        return (None, false);
+    }
+    if let Some(body) = trimmed.strip_prefix('\'') {
+        // The literal ends at the last quote; only a `::type` cast may follow.
+        if let Some(end) = body.rfind('\'') {
+            let rest = body[end + 1..].trim();
+            if rest.is_empty() || (rest.starts_with("::") && !rest.contains('\'')) {
+                return (Some(body[..end].replace("''", "'")), false);
+            }
+        }
+    }
+    if trimmed.parse::<f64>().is_ok() {
+        return (Some(trimmed.to_string()), false);
+    }
+    (Some(trimmed.to_string()), true)
 }
 
 /// `ON UPDATE current_timestamp()` from a MySQL `EXTRA` value.
@@ -276,12 +306,23 @@ pub(crate) fn design_column(
     c: ColumnMetadata,
     has_autoincrement: bool,
 ) -> DesignColumn {
-    let (default_value, default_is_expression) = parse_default(engine, c.column_default, &c.extra);
+    let (mut default_value, mut default_is_expression) =
+        parse_default(engine, c.column_default, &c.extra);
     let rules = ddl(engine);
+    let auto_increment =
+        c.extra.to_ascii_lowercase().contains("auto_increment") && has_autoincrement;
+    // A serial column's `nextval(...)` default is its auto-increment.
+    if auto_increment
+        && default_value
+            .as_deref()
+            .is_some_and(|d| d.to_ascii_lowercase().starts_with("nextval("))
+    {
+        default_value = None;
+        default_is_expression = false;
+    }
     DesignColumn {
         primary_key: c.column_key.eq_ignore_ascii_case("PRI"),
-        auto_increment: c.extra.to_ascii_lowercase().contains("auto_increment")
-            && has_autoincrement,
+        auto_increment,
         default_value,
         default_is_expression,
         on_update: if rules.on_update {
@@ -304,6 +345,35 @@ pub(crate) fn design_column(
     }
 }
 
+/// Primary key constraint name of each table of a PostgreSQL schema.
+async fn postgres_primary_key_names(
+    backend: &dyn DatabaseBackend,
+    schema: &str,
+) -> Result<HashMap<String, String>, PyroError> {
+    let schema = if schema.trim().is_empty() {
+        "public"
+    } else {
+        schema
+    };
+    let sql = format!(
+        "SELECT c.relname::text, k.conname::text FROM pg_constraint k \
+         JOIN pg_class c ON c.oid = k.conrelid \
+         JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE k.contype = 'p' AND n.nspname = {}",
+        sql_string_literal(backend.engine().dialect(), schema)
+    );
+    Ok(backend
+        .execute_query(&sql, None)
+        .await?
+        .rows
+        .into_iter()
+        .filter_map(|row| {
+            let text = |i: usize| row.get(i).and_then(|v| v.as_str()).map(str::to_string);
+            Some((text(0)?, text(1)?))
+        })
+        .collect())
+}
+
 /// Reads the physical schema of `database` as a design model (views excluded).
 pub async fn fetch_design_schema(
     backend: &dyn DatabaseBackend,
@@ -313,6 +383,11 @@ pub async fn fetch_design_schema(
     let schema = introspector(backend);
     let mut sqlite_extras = if ddl(engine).alter_strategy == AlterStrategy::RebuildTable {
         sqlite_table_extras(backend, database).await?
+    } else {
+        HashMap::new()
+    };
+    let mut primary_key_names = if ddl(engine).modify_column == ModifyColumn::AlterParts {
+        postgres_primary_key_names(backend, database).await?
     } else {
         HashMap::new()
     };
@@ -341,6 +416,7 @@ pub async fn fetch_design_schema(
         };
         tables.push(DesignTable {
             original_name: Some(meta.name.clone()),
+            primary_key_name: primary_key_names.remove(&meta.name),
             name: meta.name,
             columns,
             foreign_keys: Vec::new(),
@@ -401,7 +477,8 @@ pub(crate) fn is_safe_column_type(column_type: &str) -> bool {
         } else {
             match c {
                 '\'' => in_quotes = true,
-                c if c.is_ascii_alphanumeric() || matches!(c, ' ' | ',' | '(' | ')' | '_') => {}
+                c if c.is_ascii_alphanumeric()
+                    || matches!(c, ' ' | ',' | '(' | ')' | '_' | '[' | ']' | '.') => {}
                 _ => return false,
             }
         }
@@ -819,8 +896,50 @@ enum TypeFamily {
     Other,
 }
 
+/// PostgreSQL spells types in several ways (`character varying` / `varchar`,
+/// `int4` / `integer`, `timestamp with time zone` / `timestamptz`); the
+/// catalog uses the long forms and people type the short ones. Comparisons
+/// use one spelling so retyping to an alias is not a change.
+static TYPE_ALIASES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
+    [
+        (r"^character varying\b", "varchar"),
+        (r"^(character|bpchar)\b", "char"),
+        (r"^double precision\b", "double"),
+        (r"^float8\b", "double"),
+        (r"^float4\b", "real"),
+        (r"^int2\b", "smallint"),
+        (r"^(int4|int)\b", "integer"),
+        (r"^int8\b", "bigint"),
+        (r"^bool\b", "boolean"),
+        (r"^decimal\b", "numeric"),
+        (r"^timestamp(\(\d+\))? with time zone$", "timestamptz$1"),
+        (r"^timestamp(\(\d+\))? without time zone$", "timestamp$1"),
+        (r"^time(\(\d+\))? with time zone$", "timetz$1"),
+        (r"^time(\(\d+\))? without time zone$", "time$1"),
+    ]
+    .into_iter()
+    .map(|(pattern, canonical)| (Regex::new(pattern).expect("valid regex"), canonical))
+    .collect()
+});
+
+fn canonical_type(column_type: &str) -> String {
+    let mut lower = column_type
+        .trim()
+        .to_ascii_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for (pattern, canonical) in TYPE_ALIASES.iter() {
+        if pattern.is_match(&lower) {
+            lower = pattern.replace(&lower, *canonical).into_owned();
+            break;
+        }
+    }
+    lower
+}
+
 fn type_parts(column_type: &str) -> (String, Option<u32>) {
-    let lower = column_type.trim().to_ascii_lowercase();
+    let lower = canonical_type(column_type);
     let base = lower
         .split('(')
         .next()
@@ -844,11 +963,13 @@ fn type_family(base: &str) -> TypeFamily {
         "char" | "varchar" | "tinytext" | "text" | "mediumtext" | "longtext" | "enum" | "set" => {
             TypeFamily::Text
         }
-        "date" | "datetime" | "timestamp" | "time" | "year" => TypeFamily::Temporal,
-        "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob" | "longblob" => {
+        "date" | "datetime" | "timestamp" | "timestamptz" | "time" | "timetz" | "year" => {
+            TypeFamily::Temporal
+        }
+        "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob" | "longblob" | "bytea" => {
             TypeFamily::Binary
         }
-        "json" => TypeFamily::Json,
+        "json" | "jsonb" => TypeFamily::Json,
         _ => TypeFamily::Other,
     }
 }
@@ -884,12 +1005,7 @@ pub(crate) fn normalized_type(column_type: &str) -> String {
     if base == "tinyint" && length != Some(1) {
         return base;
     }
-    column_type
-        .trim()
-        .to_ascii_lowercase()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    canonical_type(column_type)
 }
 
 /// Why changing `from` into `to` can lose, truncate or reject existing data.
@@ -975,12 +1091,45 @@ fn foreign_keys_equal(a: &DesignForeignKey, b: &DesignForeignKey) -> bool {
         && a.on_update.trim().eq_ignore_ascii_case(b.on_update.trim())
 }
 
+/// Expression without redundant outer parentheses: `(now())` and `now()`
+/// are the same default.
+fn bare_expression(expression: &str) -> &str {
+    let mut e = expression.trim();
+    while e.starts_with('(') && e.ends_with(')') {
+        let inner = &e[1..e.len() - 1];
+        // Only strip when the first `(` closes at the very end.
+        let mut depth = 0i32;
+        let balanced = inner.chars().all(|c| {
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+            depth >= 0
+        });
+        if !balanced || depth != 0 {
+            break;
+        }
+        e = inner.trim();
+    }
+    e
+}
+
+fn same_default(a: &DesignColumn, b: &DesignColumn) -> bool {
+    a.default_is_expression == b.default_is_expression
+        && match (&a.default_value, &b.default_value) {
+            (Some(x), Some(y)) if a.default_is_expression => {
+                bare_expression(x) == bare_expression(y)
+            }
+            (x, y) => x == y,
+        }
+}
+
 fn columns_equal(a: &DesignColumn, b: &DesignColumn) -> bool {
     normalized_type(&a.column_type) == normalized_type(&b.column_type)
         && a.nullable == b.nullable
         && a.auto_increment == b.auto_increment
-        && a.default_value == b.default_value
-        && a.default_is_expression == b.default_is_expression
+        && same_default(a, b)
         && a.comment == b.comment
         && a.on_update == b.on_update
         && a.collation.as_deref().map(key) == b.collation.as_deref().map(key)
@@ -990,6 +1139,89 @@ fn key_set(names: &[String]) -> Vec<String> {
     let mut keys: Vec<String> = names.iter().map(|n| key(n)).collect();
     keys.sort();
     keys
+}
+
+/// `COMMENT ON COLUMN` for engines without inline column comments.
+fn comment_on_column(engine: DbEngine, table: &str, column: &str, comment: &str) -> Option<String> {
+    if ddl(engine).modify_column != ModifyColumn::AlterParts {
+        return None;
+    }
+    let value = if comment.is_empty() {
+        "NULL".to_string()
+    } else {
+        sql_string_literal(engine.dialect(), comment)
+    };
+    Some(format!(
+        "COMMENT ON COLUMN {}.{} IS {value};",
+        qi(engine, table),
+        qi(engine, column)
+    ))
+}
+
+/// Statements that turn column `old` into `new` (same name).
+///
+/// MariaDB/MySQL restate the whole definition with `MODIFY COLUMN`.
+/// PostgreSQL changes each attribute on its own, in an order that keeps every
+/// step valid: the old default and identity go first (the default may not
+/// cast to the new type), then the type, nullability, the new default and the
+/// identity, whose sequence continues after the largest existing value.
+pub(crate) fn modify_column_sql(
+    engine: DbEngine,
+    table: &str,
+    old: &DesignColumn,
+    new: &DesignColumn,
+) -> Vec<String> {
+    let table_sql = qi(engine, table);
+    if ddl(engine).modify_column == ModifyColumn::Modify {
+        return vec![format!(
+            "ALTER TABLE {table_sql} MODIFY COLUMN {};",
+            column_sql(engine, new, true)
+        )];
+    }
+    let column = qi(engine, &new.name);
+    let alter = |clause: String| format!("ALTER TABLE {table_sql} ALTER COLUMN {column} {clause};");
+    let mut out = Vec::new();
+    let default_changed = !same_default(old, new);
+    let identity_changed = old.auto_increment != new.auto_increment;
+    if old.auto_increment && !new.auto_increment {
+        // Identity columns drop the identity; serial ones their nextval default.
+        out.push(alter("DROP IDENTITY IF EXISTS".into()));
+        out.push(alter("DROP DEFAULT".into()));
+    } else if (default_changed || identity_changed) && old.default_value.is_some() {
+        out.push(alter("DROP DEFAULT".into()));
+    }
+    let new_type = new.column_type.trim();
+    if normalized_type(&old.column_type) != normalized_type(&new.column_type) {
+        out.push(alter(format!("TYPE {new_type} USING {column}::{new_type}")));
+    }
+    if old.nullable != new.nullable || (new.auto_increment && identity_changed) {
+        out.push(alter(if new.nullable && !new.auto_increment {
+            "DROP NOT NULL".into()
+        } else {
+            "SET NOT NULL".into()
+        }));
+    }
+    if !new.auto_increment {
+        if let Some(default) = &new.default_value {
+            if default_changed || identity_changed {
+                out.push(alter(format!(
+                    "SET DEFAULT {}",
+                    default_sql(engine, default, new.default_is_expression)
+                )));
+            }
+        }
+    } else if identity_changed {
+        out.push(alter(format!("ADD{}", ddl(engine).auto_increment)));
+        out.push(format!(
+            "SELECT setval(pg_get_serial_sequence({}, {}), COALESCE(MAX({column}), 0) + 1, false) FROM {table_sql};",
+            sql_string_literal(engine.dialect(), &table_sql),
+            sql_string_literal(engine.dialect(), &new.name),
+        ));
+    }
+    if old.comment != new.comment {
+        out.extend(comment_on_column(engine, table, &new.name, &new.comment));
+    }
+    out
 }
 
 /// Column, primary key and foreign key changes of one table present on both sides.
@@ -1023,7 +1255,9 @@ fn table_column_ops(
         if from_columns.contains_key(&key(&column.name)) {
             continue;
         }
-        let position = if index == 0 {
+        let position = if !ddl(engine).column_position {
+            String::new()
+        } else if index == 0 {
             " FIRST".to_string()
         } else {
             format!(" AFTER {}", qi(engine, &to.columns[index - 1].name))
@@ -1038,28 +1272,52 @@ fn table_column_ops(
             false,
             &to.name,
         ));
+        if !column.comment.is_empty() {
+            if let Some(sql) = comment_on_column(engine, &to.name, &column.name, &column.comment) {
+                out.push(statement(
+                    sql,
+                    format!("Comentar columna `{}` en `{}`", column.name, to.name),
+                    DangerLevel::Safe,
+                    false,
+                    &to.name,
+                ));
+            }
+        }
     }
 
     // 2. Columns that lose auto-increment must do so before the key changes.
     let mut early: HashSet<String> = HashSet::new();
+    let mut identity_dropped: HashSet<String> = HashSet::new();
     if pk_changes {
         for column in &to.columns {
             if let Some(old) = from_columns.get(&key(&column.name)) {
                 if old.auto_increment && !column.auto_increment {
-                    early.insert(key(&column.name));
-                    out.push(statement(
-                        format!(
-                            "ALTER TABLE {table} MODIFY COLUMN {};",
-                            column_sql(engine, column, true)
-                        ),
-                        format!(
-                            "Quitar autoincremento de `{}` en `{}`",
-                            column.name, to.name
-                        ),
-                        DangerLevel::Medium,
-                        false,
-                        &to.name,
-                    ));
+                    // PostgreSQL only drops the identity here: nullability
+                    // cannot change while the column is still in the key.
+                    let early_sql = if ddl(engine).modify_column == ModifyColumn::AlterParts {
+                        identity_dropped.insert(key(&column.name));
+                        let mut plain = (*old).clone();
+                        plain.auto_increment = false;
+                        plain.default_value = None;
+                        let mut sql = modify_column_sql(engine, &to.name, old, &plain);
+                        sql.truncate(2);
+                        sql
+                    } else {
+                        early.insert(key(&column.name));
+                        modify_column_sql(engine, &to.name, old, column)
+                    };
+                    for sql in early_sql {
+                        out.push(statement(
+                            sql,
+                            format!(
+                                "Quitar autoincremento de `{}` en `{}`",
+                                column.name, to.name
+                            ),
+                            DangerLevel::Medium,
+                            false,
+                            &to.name,
+                        ));
+                    }
                 }
             }
         }
@@ -1067,16 +1325,30 @@ fn table_column_ops(
 
     // 3. Primary key.
     if pk_changes && inline_key.is_none() {
+        let (drop_pk, add_pk) = if ddl(engine).modify_column == ModifyColumn::AlterParts {
+            // Constraints are named; new keys get PostgreSQL's default name.
+            let old_name = from
+                .primary_key_name
+                .clone()
+                .unwrap_or_else(|| format!("{}_pkey", from.name));
+            (
+                format!("DROP CONSTRAINT {}", qi(engine, &old_name)),
+                format!(
+                    "ADD CONSTRAINT {} PRIMARY KEY ({})",
+                    qi(engine, &format!("{}_pkey", to.name)),
+                    name_list(engine, &to_pk)
+                ),
+            )
+        } else {
+            (
+                "DROP PRIMARY KEY".to_string(),
+                format!("ADD PRIMARY KEY ({})", name_list(engine, &to_pk)),
+            )
+        };
         let sql = match (from_pk.is_empty(), to_pk.is_empty()) {
-            (true, _) => format!(
-                "ALTER TABLE {table} ADD PRIMARY KEY ({});",
-                name_list(engine, &to_pk)
-            ),
-            (false, true) => format!("ALTER TABLE {table} DROP PRIMARY KEY;"),
-            (false, false) => format!(
-                "ALTER TABLE {table} DROP PRIMARY KEY, ADD PRIMARY KEY ({});",
-                name_list(engine, &to_pk)
-            ),
+            (true, _) => format!("ALTER TABLE {table} {add_pk};"),
+            (false, true) => format!("ALTER TABLE {table} {drop_pk};"),
+            (false, false) => format!("ALTER TABLE {table} {drop_pk}, {add_pk};"),
         };
         if from_pk.is_empty() {
             warnings.push(format!(
@@ -1122,20 +1394,36 @@ fn table_column_ops(
         for risk in risks {
             warnings.push(format!("{}: {}", to.name, risk));
         }
-        out.push(statement(
-            format!(
-                "ALTER TABLE {table} MODIFY COLUMN {};",
-                column_sql(engine, column, true)
-            ),
-            format!("Modificar columna `{}` en `{}`", column.name, to.name),
-            if risky {
-                DangerLevel::Critical
-            } else {
-                DangerLevel::Medium
-            },
-            risky,
-            &to.name,
-        ));
+        let previous = from_columns.get(&column_key).copied();
+        let statements = match previous {
+            Some(old) if identity_dropped.contains(&column_key) => {
+                let mut plain = old.clone();
+                plain.auto_increment = false;
+                plain.default_value = None;
+                plain.default_is_expression = false;
+                modify_column_sql(engine, &to.name, &plain, column)
+            }
+            Some(old) => modify_column_sql(engine, &to.name, old, column),
+            // A new column that becomes auto-increment once the key exists.
+            None => {
+                let mut plain = column.clone();
+                plain.auto_increment = false;
+                modify_column_sql(engine, &to.name, &plain, column)
+            }
+        };
+        for sql in statements {
+            out.push(statement(
+                sql,
+                format!("Modificar columna `{}` en `{}`", column.name, to.name),
+                if risky {
+                    DangerLevel::Critical
+                } else {
+                    DangerLevel::Medium
+                },
+                risky,
+                &to.name,
+            ));
+        }
     }
 
     // 5. Dropped columns.
@@ -1726,8 +2014,9 @@ fn diff_schemas(
             if !kept {
                 statements.push(statement(
                     format!(
-                        "ALTER TABLE {} DROP FOREIGN KEY {};",
+                        "ALTER TABLE {} {} {};",
                         qi(engine, &old.name),
+                        ddl(engine).drop_foreign_key,
                         qi(engine, &fk.name)
                     ),
                     format!("Eliminar clave foránea `{}` en `{}`", fk.name, old.name),
@@ -1771,6 +2060,18 @@ fn diff_schemas(
             false,
             &table.name,
         ));
+        for column in table.columns.iter().filter(|c| !c.comment.is_empty()) {
+            if let Some(sql) = comment_on_column(engine, &table.name, &column.name, &column.comment)
+            {
+                statements.push(statement(
+                    sql,
+                    format!("Comentar columna `{}` en `{}`", column.name, table.name),
+                    DangerLevel::Safe,
+                    false,
+                    &table.name,
+                ));
+            }
+        }
     }
 
     // E. Foreign keys that appear or change on tables that stay.
@@ -1853,6 +2154,12 @@ fn reverse_for_down(
             continue;
         };
         designed.preserved_sql = original.preserved_sql.clone();
+        // After UP the key keeps its name unless UP replaces it, which uses
+        // the default name (the fallback when this is None).
+        designed.primary_key_name = (key_set(&primary_key_columns(designed))
+            == key_set(&primary_key_columns(original)))
+        .then(|| original.primary_key_name.clone())
+        .flatten();
         designed.rebuild_blocker = original.rebuild_blocker.clone();
         designed.create_sql = None;
         if source != key(&designed.name) {
@@ -1873,6 +2180,50 @@ fn reverse_for_down(
         }
     }
     (from, to)
+}
+
+/// Runs the UP statements of `migration`, inside one transaction where DDL
+/// is transactional (PostgreSQL).
+pub async fn run_migration(
+    backend: &dyn DatabaseBackend,
+    database: &str,
+    migration: &SchemaMigration,
+) -> Result<ScriptExecutionResult, PyroError> {
+    let statements: Vec<String> = migration.up.iter().map(|s| s.sql.clone()).collect();
+    // Engines with transactional DDL (PostgreSQL) apply all or nothing: a
+    // failed statement leaves the transaction aborted, and the script runner
+    // closes that connection, which rolls it back.
+    let transactional = backend.engine().dialect().ddl().transactional_ddl;
+    let script: Vec<String> = if transactional {
+        std::iter::once("BEGIN".to_string())
+            .chain(statements.iter().cloned())
+            .chain(std::iter::once("COMMIT".to_string()))
+            .collect()
+    } else {
+        statements.clone()
+    };
+    let offset = usize::from(transactional);
+    let result = backend
+        .execute_script(&script, Some(database), None, true)
+        .await?;
+    if !result.success {
+        let rolled_back = if transactional {
+            " No se aplicó ningún cambio (la transacción se revirtió)."
+        } else {
+            ""
+        };
+        let failed = result
+            .failed_statement_index
+            .and_then(|i| i.checked_sub(offset))
+            .and_then(|i| statements.get(i))
+            .map(|sql| format!(" Sentencia: {sql}"))
+            .unwrap_or_default();
+        return Err(PyroError::InvalidOperation(format!(
+            "La migración se detuvo: {}.{failed}{rolled_back}",
+            result.error.as_deref().unwrap_or("error desconocido")
+        )));
+    }
+    Ok(result)
 }
 
 /// Builds the reversible migration that turns `current` into `desired`.
@@ -2002,6 +2353,81 @@ mod tests {
             .iter()
             .position(|s| s.sql.contains(needle))
             .unwrap_or_else(|| panic!("no statement contains {needle}"))
+    }
+
+    #[test]
+    fn postgres_aliases_and_defaults_read_like_the_catalog() {
+        assert_eq!(
+            normalized_type("character varying(80)"),
+            normalized_type("VARCHAR(80)")
+        );
+        assert_eq!(
+            normalized_type("timestamp with time zone"),
+            normalized_type("timestamptz")
+        );
+        assert_eq!(normalized_type("int4"), normalized_type("integer"));
+        assert_ne!(normalized_type("timestamp"), normalized_type("timestamptz"));
+        assert_eq!(
+            parse_default(DbEngine::Postgres, Some("'it''s'::text".into()), ""),
+            (Some("it's".into()), false)
+        );
+        assert_eq!(
+            parse_default(DbEngine::Postgres, Some("'-1'::integer".into()), ""),
+            (Some("-1".into()), false)
+        );
+        assert_eq!(
+            parse_default(DbEngine::Postgres, Some("ARRAY[]::text[]".into()), ""),
+            (Some("ARRAY[]::text[]".into()), true)
+        );
+        assert_eq!(
+            parse_default(
+                DbEngine::Postgres,
+                Some("NULL::character varying".into()),
+                ""
+            ),
+            (None, false)
+        );
+        let mut a = col("a", "integer");
+        a.default_value = Some("(now())".into());
+        a.default_is_expression = true;
+        let mut b = a.clone();
+        b.default_value = Some("now()".into());
+        assert!(columns_equal(&a, &b));
+    }
+
+    #[test]
+    fn postgres_changes_columns_attribute_by_attribute() {
+        let old = DesignColumn {
+            name: "code".into(),
+            column_type: "integer".into(),
+            nullable: true,
+            default_value: Some("0".into()),
+            ..Default::default()
+        };
+        let mut new = old.clone();
+        new.column_type = "bigint".into();
+        new.nullable = false;
+        new.default_value = None;
+        new.auto_increment = true;
+        new.comment = "Código".into();
+        assert_eq!(
+            modify_column_sql(DbEngine::Postgres, "t", &old, &new),
+            vec![
+                r#"ALTER TABLE "t" ALTER COLUMN "code" DROP DEFAULT;"#.to_string(),
+                r#"ALTER TABLE "t" ALTER COLUMN "code" TYPE bigint USING "code"::bigint;"#.into(),
+                r#"ALTER TABLE "t" ALTER COLUMN "code" SET NOT NULL;"#.into(),
+                r#"ALTER TABLE "t" ALTER COLUMN "code" ADD GENERATED BY DEFAULT AS IDENTITY;"#.into(),
+                r#"SELECT setval(pg_get_serial_sequence('"t"', 'code'), COALESCE(MAX("code"), 0) + 1, false) FROM "t";"#.into(),
+                r#"COMMENT ON COLUMN "t"."code" IS 'Código';"#.into(),
+            ]
+        );
+        // Only the comment changed: nothing else is touched.
+        let mut commented = old.clone();
+        commented.comment = "x".into();
+        assert_eq!(
+            modify_column_sql(DbEngine::Postgres, "t", &old, &commented),
+            vec![r#"COMMENT ON COLUMN "t"."code" IS 'x';"#.to_string()]
+        );
     }
 
     #[test]

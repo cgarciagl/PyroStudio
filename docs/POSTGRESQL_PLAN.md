@@ -144,6 +144,8 @@ gantt
 - `src/services/ddl/postgresDdl.ts` y presets de columnas (`serial`/identity, `uuid` con `gen_random_uuid()`, `jsonb`, `timestamptz`).
 - Comentarios con `COMMENT ON`, índices (`btree`, `gin`, `gist`, `brin`, `CONCURRENTLY`), FK y PK editors.
 
+> **Hecho (fase 3):** el diseñador y el editor de columnas usan el mismo motor (`schema_design.rs`): `ALTER COLUMN` solo para lo que cambió, identity con `setval` para seguir tras el máximo existente, PK por nombre de constraint, `COMMENT ON COLUMN` y la migración completa en una transacción (si un paso falla, no se aplica nada). Índices GIN, GiST, BRIN y HASH en el gestor de índices. Pendiente: `CONCURRENTLY` (no puede ir dentro de una transacción).
+
 **Con las fases 0 a 3 ya se puede publicar una versión "PostgreSQL beta"**: conectar, explorar, consultar, editar datos y diseñar tablas.
 
 ### Fase 4. Backup, restore, importación y transferencia (≈2 semanas) · riesgo alto

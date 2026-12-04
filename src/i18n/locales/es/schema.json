@@ -250,6 +250,22 @@
       "SPATIAL": {
         "label": "SPATIAL",
         "description": "Índice geoespacial para columnas de geometría"
+      },
+      "GIN": {
+        "label": "GIN",
+        "description": "jsonb, arreglos y búsqueda de texto completo (tsvector)"
+      },
+      "GIST": {
+        "label": "GiST",
+        "description": "Tipos geométricos, rangos y búsquedas del más cercano"
+      },
+      "BRIN": {
+        "label": "BRIN",
+        "description": "Tablas muy grandes ordenadas por fecha o id; índice diminuto"
+      },
+      "HASH": {
+        "label": "HASH",
+        "description": "Solo búsquedas por igualdad (=)"
       }
     },
     "nameRequired": "El nombre del índice es obligatorio.",

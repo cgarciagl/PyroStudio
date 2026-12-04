@@ -250,6 +250,22 @@
       "SPATIAL": {
         "label": "SPATIAL",
         "description": "Geospatial index for geometry columns"
+      },
+      "GIN": {
+        "label": "GIN",
+        "description": "jsonb, arrays and full-text search (tsvector)"
+      },
+      "GIST": {
+        "label": "GiST",
+        "description": "Geometric types, ranges and nearest-neighbour searches"
+      },
+      "BRIN": {
+        "label": "BRIN",
+        "description": "Very large tables ordered by date or id; tiny index"
+      },
+      "HASH": {
+        "label": "HASH",
+        "description": "Equality lookups only (=)"
       }
     },
     "nameRequired": "Index name is required.",

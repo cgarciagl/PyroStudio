@@ -1,5 +1,6 @@
 import { dbService } from "../tauriDb";
 import { SQL_LITERALS, qualifiedTable } from "../sqlLiterals";
+import type { DesignedSchema } from "../../types/database";
 import type { AddColumnSpec, ChangeColumnSpec, ColumnSpec, CreateTableSpec, DdlBuilder } from "./types";
 
 export const POSTGRES_DATA_TYPES = [
@@ -18,6 +19,7 @@ export const POSTGRES_DATA_TYPES = [
   "JSON",
   "DATE",
   "TIME",
+  "TIMETZ",
   "TIMESTAMP",
   "TIMESTAMPTZ",
   "INTERVAL",
@@ -110,31 +112,89 @@ function addColumn({ database, table, column }: AddColumnSpec): string {
     .join("\n");
 }
 
-/**
- * One `ALTER TABLE` statement per change. They are sent together: PostgreSQL
- * runs a multi-statement request in one transaction, so a failing step rolls
- * back the others.
- */
-function columnChangeStatements({ database, table, column, definition }: ChangeColumnSpec): string[] {
-  const tableRef = qualifiedTable(rules, database, table);
-  const alter = `ALTER TABLE ${tableRef} ALTER COLUMN ${quote(column)}`;
-  const type = typeSql(definition);
-  const fallback = postgresDefault(definition.defaultValue);
-  const statements = [
-    `${alter} TYPE ${type} USING ${quote(column)}::${type};`,
-    `${alter} ${definition.nullable ? "DROP NOT NULL" : "SET NOT NULL"};`,
-    fallback ? `${alter} SET DEFAULT ${fallback};` : `${alter} DROP DEFAULT;`,
-  ];
-  const newName = definition.name.trim() || column;
-  if (newName !== column) {
-    statements.push(`ALTER TABLE ${tableRef} RENAME COLUMN ${quote(column)} TO ${quote(newName)};`);
+/** A typed default as the designer model stores it. */
+export function postgresDefaultModel(value: string | undefined): { value: string | null; isExpression: boolean } {
+  const raw = value?.trim();
+  if (!raw || raw.toUpperCase() === "NULL") return { value: null, isExpression: false };
+  if (PG_NUMBER.test(raw)) return { value: raw, isExpression: false };
+  if (PG_STRING.test(raw)) return { value: raw.slice(1, -1).replace(/''/g, "'"), isExpression: false };
+  const sql = postgresDefault(raw);
+  // Anything postgresDefault keeps unquoted is SQL: keywords, calls, (expressions).
+  return sql === raw || sql === raw.toUpperCase() ? { value: raw, isExpression: true } : { value: raw, isExpression: false };
+}
+
+/** How a model default is typed in the column dialog, so it round-trips through postgresDefaultModel. */
+export function postgresDefaultInput(value: string | null | undefined, isExpression: boolean): string {
+  if (value === null || value === undefined) return "";
+  if (!isExpression) {
+    const model = postgresDefaultModel(value);
+    return model.isExpression || model.value !== value ? rules.stringLiteral(value) : value;
   }
-  statements.push(
-    definition.comment?.trim()
-      ? columnComment(tableRef, newName, definition.comment)
-      : `COMMENT ON COLUMN ${tableRef}.${quote(newName)} IS NULL;`,
-  );
-  return statements;
+  return postgresDefaultModel(value).isExpression ? value : `(${value})`;
+}
+
+/** Catalog spellings (`format_type`) as the type picker names them. */
+const CATALOG_TYPES: [RegExp, string][] = [
+  [/^character varying$/, "VARCHAR"],
+  [/^character$/, "CHAR"],
+  [/^timestamp with time zone$/, "TIMESTAMPTZ"],
+  [/^timestamp without time zone$/, "TIMESTAMP"],
+  [/^time with time zone$/, "TIMETZ"],
+  [/^time without time zone$/, "TIME"],
+];
+
+/**
+ * Type and length for the column dialog from a PostgreSQL catalog type:
+ * `character varying(80)` → VARCHAR / 80, `timestamp(3) with time zone` →
+ * TIMESTAMPTZ / 3, `numeric(12,2)` → NUMERIC / 12,2. Arrays and other types
+ * are kept as written.
+ */
+export function parsePostgresType(columnType: string): { base: string; length: string } {
+  const text = columnType.trim().replace(/\s+/g, " ");
+  if (text.endsWith("]")) return { base: text.toUpperCase(), length: "" };
+  const match = /^([^(]*?)\s*(?:\(([^)]*)\))?\s*(with(?:out)? time zone)?$/i.exec(text);
+  if (!match) return { base: text.toUpperCase(), length: "" };
+  const name = [match[1], match[3]].filter(Boolean).join(" ").toLowerCase();
+  const mapped = CATALOG_TYPES.find(([pattern]) => pattern.test(name));
+  return { base: mapped ? mapped[1] : name.toUpperCase(), length: match[2]?.trim() ?? "" };
+}
+
+/**
+ * Column changes go through the schema designer engine, which compares with
+ * the current definition and only alters what changed (type, nullability,
+ * default, identity, comment), in one transaction.
+ */
+async function columnChangeMigration({ database, table, column, definition }: ChangeColumnSpec) {
+  const schema = await dbService.getDesignSchema(database);
+  const target = schema.tables.find((t) => t.name === table);
+  if (!target) throw new Error(`No se encontró la tabla ${table}.`);
+  if (!target.columns.some((c) => c.name === column)) throw new Error(`No se encontró la columna ${column}.`);
+  const fallback = postgresDefaultModel(definition.defaultValue);
+  const desired: DesignedSchema = {
+    tables: schema.tables.map((t) =>
+      t.name !== table
+        ? t
+        : {
+            ...t,
+            columns: t.columns.map((c) =>
+              c.name !== column
+                ? c
+                : {
+                    ...c,
+                    name: definition.name.trim() || column,
+                    original_name: column,
+                    column_type: typeSql(definition),
+                    nullable: definition.nullable && !c.primary_key && !definition.autoIncrement,
+                    auto_increment: !!definition.autoIncrement,
+                    default_value: definition.autoIncrement ? null : fallback.value,
+                    default_is_expression: !definition.autoIncrement && fallback.isExpression,
+                    comment: definition.comment?.trim() ?? "",
+                  },
+            ),
+          },
+    ),
+  };
+  return { desired, migration: await dbService.generateSchemaMigration(database, desired) };
 }
 
 export const POSTGRES_DDL: DdlBuilder = {
@@ -142,11 +202,21 @@ export const POSTGRES_DDL: DdlBuilder = {
   dataTypes: POSTGRES_DATA_TYPES,
   createTable,
   addColumn,
-  describeColumnChange: (spec) => columnChangeStatements(spec).join("\n"),
-  planColumnChange: async (spec) => columnChangeStatements(spec),
-  applyColumnChange: async (spec, statements) => {
-    await dbService.executeConfirmedQuery(statements.join("\n"), spec.database);
+  describeColumnChange: ({ database, table, column, definition }) => {
+    const tableRef = qualifiedTable(rules, database, table);
+    const newName = definition.name.trim() || column;
+    const rename =
+      newName !== column ? `ALTER TABLE ${tableRef} RENAME COLUMN ${quote(column)} TO ${quote(newName)};\n` : "";
+    return `${rename}ALTER TABLE ${tableRef} ALTER COLUMN ${quote(newName)} TYPE ${typeSql(definition)};`;
   },
-  previewsColumnChanges: false,
-  changesAutoIncrement: false,
+  planColumnChange: async (spec) => {
+    const { migration } = await columnChangeMigration(spec);
+    return migration.up.map((statement) => statement.sql);
+  },
+  applyColumnChange: async (spec) => {
+    const { desired, migration } = await columnChangeMigration(spec);
+    if (migration.has_changes) await dbService.applySchemaMigration(spec.database, desired, migration.up_sql);
+  },
+  previewsColumnChanges: true,
+  changesAutoIncrement: true,
 };

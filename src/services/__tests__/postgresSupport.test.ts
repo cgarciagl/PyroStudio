@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { POSTGRES_DDL, postgresDefault } from "../ddl/postgresDdl";
+import { describe, expect, it, vi } from "vitest";
+import {
+  POSTGRES_DDL,
+  parsePostgresType,
+  postgresDefault,
+  postgresDefaultInput,
+  postgresDefaultModel,
+} from "../ddl/postgresDdl";
 import { formatSql } from "../sqlFormat";
 import { SQL_LITERALS } from "../sqlLiterals";
 import { extractSqlStatements, resolveExecutionTarget } from "../sqlStatementExtractor";
@@ -78,20 +84,78 @@ describe("PostgreSQL literals, formatting and DDL", () => {
     expect(sql).toContain(`COMMENT ON COLUMN "public"."clientes"."nombre" IS 'Nombre';`);
   });
 
-  it("changes a column with one statement per step, renaming last", async () => {
-    const statements = await POSTGRES_DDL.planColumnChange({
+  it("reads catalog types and defaults back into the column dialog", () => {
+    expect(parsePostgresType("character varying(80)")).toEqual({ base: "VARCHAR", length: "80" });
+    expect(parsePostgresType("timestamp(3) with time zone")).toEqual({ base: "TIMESTAMPTZ", length: "3" });
+    expect(parsePostgresType("timestamp without time zone")).toEqual({ base: "TIMESTAMP", length: "" });
+    expect(parsePostgresType("numeric(12,2)")).toEqual({ base: "NUMERIC", length: "12,2" });
+    expect(parsePostgresType("double precision")).toEqual({ base: "DOUBLE PRECISION", length: "" });
+    expect(parsePostgresType("integer[]")).toEqual({ base: "INTEGER[]", length: "" });
+
+    for (const [value, isExpression] of [
+      ["sin nombre", false],
+      ["now()", false],
+      ["42", false],
+      ["now()", true],
+      ["true", true],
+      ["ARRAY[]::text[]", true],
+    ] as const) {
+      const typed = postgresDefaultInput(value, isExpression);
+      const model = postgresDefaultModel(typed);
+      expect(model.isExpression).toBe(isExpression);
+      // Expressions may come back wrapped in parentheses; the designer ignores them.
+      expect(isExpression ? model.value?.replace(/^\((.*)\)$/, "$1") : model.value).toBe(value);
+    }
+    expect(postgresDefaultInput(null, false)).toBe("");
+    expect(postgresDefaultModel("NULL")).toEqual({ value: null, isExpression: false });
+  });
+
+  it("plans column changes with the designer engine and applies them reviewed", async () => {
+    const { dbService } = await import("../tauriDb");
+    const schema = {
+      tables: [
+        {
+          name: "t",
+          columns: [
+            { name: "a", column_type: "integer", nullable: true, primary_key: false, auto_increment: false, default_value: null, comment: "" },
+          ],
+          foreign_keys: [],
+        },
+      ],
+    };
+    const migration = {
+      up: [{ sql: 'ALTER TABLE "t" RENAME COLUMN "a" TO "b";' }],
+      down: [],
+      up_sql: "UP",
+      down_sql: "",
+      warnings: [],
+      has_changes: true,
+    };
+    const getDesignSchema = vi.spyOn(dbService, "getDesignSchema").mockResolvedValue(schema as never);
+    const generate = vi.spyOn(dbService, "generateSchemaMigration").mockResolvedValue(migration as never);
+    const apply = vi.spyOn(dbService, "applySchemaMigration").mockResolvedValue({} as never);
+    const spec = {
       database: "public",
       table: "t",
       column: "a",
-      definition: { name: "b", dataType: "INTEGER", nullable: false },
+      definition: { name: "b", dataType: "BIGINT", nullable: false, defaultValue: "now()", comment: "Nota" },
+    };
+    expect(await POSTGRES_DDL.planColumnChange(spec)).toEqual(['ALTER TABLE "t" RENAME COLUMN "a" TO "b";']);
+    const desired = generate.mock.calls[0][1];
+    expect(desired.tables[0].columns[0]).toMatchObject({
+      name: "b",
+      original_name: "a",
+      column_type: "BIGINT",
+      nullable: false,
+      default_value: "now()",
+      default_is_expression: true,
+      comment: "Nota",
     });
-    expect(statements).toEqual([
-      'ALTER TABLE "public"."t" ALTER COLUMN "a" TYPE INTEGER USING "a"::INTEGER;',
-      'ALTER TABLE "public"."t" ALTER COLUMN "a" SET NOT NULL;',
-      'ALTER TABLE "public"."t" ALTER COLUMN "a" DROP DEFAULT;',
-      'ALTER TABLE "public"."t" RENAME COLUMN "a" TO "b";',
-      'COMMENT ON COLUMN "public"."t"."b" IS NULL;',
-    ]);
+    await POSTGRES_DDL.applyColumnChange(spec, []);
+    expect(apply).toHaveBeenCalledWith("public", desired, "UP");
+    getDesignSchema.mockRestore();
+    generate.mockRestore();
+    apply.mockRestore();
   });
 
   it("writes defaults as SQL or quoted text", () => {

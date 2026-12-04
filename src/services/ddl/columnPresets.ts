@@ -7,7 +7,13 @@ export const INTEGER_TYPES = [
   "SMALLINT",
   "TINYINT",
   "MEDIUMINT",
+  "INT2",
+  "INT4",
+  "INT8",
 ];
+
+/** Engines whose integer types take a display width (`BIGINT(20)`). */
+const integerLength = (engine: DbEngine, width: string): string => (engine === "mysql" ? width : "");
 
 export function isIntegerType(dataType: string): boolean {
   if (!dataType) return false;
@@ -34,7 +40,7 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
     createColumn: (engine: DbEngine) => ({
       name: "id",
       dataType: engine === "sqlite" ? "INTEGER" : "BIGINT",
-      length: engine === "sqlite" ? "" : "20",
+      length: integerLength(engine, "20"),
       isPrimaryKey: true,
       isAutoIncrement: true,
       isNullable: false,
@@ -50,13 +56,14 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
     badge: "Universal",
     createColumn: (engine: DbEngine) => ({
       name: "uuid",
-      dataType: engine === "sqlite" ? "TEXT" : "CHAR",
-      length: engine === "sqlite" ? "" : "36",
+      // PostgreSQL has a native type and generator (gen_random_uuid, PostgreSQL 13+).
+      dataType: engine === "sqlite" ? "TEXT" : engine === "postgres" ? "UUID" : "CHAR",
+      length: engine === "mysql" ? "36" : "",
       isPrimaryKey: true,
       isAutoIncrement: false,
       isNullable: false,
       isUnique: false,
-      defaultValue: "",
+      defaultValue: engine === "postgres" ? "gen_random_uuid()" : "",
       comment: "Identificador único universal (UUID)",
     }),
   },
@@ -128,7 +135,7 @@ export function synchronizeColumnAttributes<
     next.isNullable = false;
     if (!canAutoIncrement(next.dataType, engine)) {
       next.dataType = engine === "sqlite" ? "INTEGER" : "BIGINT";
-      next.length = engine === "sqlite" ? "" : "20";
+      next.length = integerLength(engine, "20");
     }
   }
 
@@ -215,8 +222,11 @@ export function uniqueColumnName(base: string, existing: string[]): string {
 }
 
 /** Default length for a type picked in a column dialog; never carries over the old one. */
-export function defaultLengthFor(dataType: string): string {
-  switch (dataType.toUpperCase()) {
+export function defaultLengthFor(dataType: string, engine: DbEngine = "mysql"): string {
+  const upper = dataType.toUpperCase();
+  if (engine !== "mysql" && ["INT", "BIGINT", "TINYINT"].includes(upper)) return "";
+  if (engine === "postgres" && upper === "NUMERIC") return "10,2";
+  switch (upper) {
     case "VARCHAR":
       return "255";
     case "CHAR":

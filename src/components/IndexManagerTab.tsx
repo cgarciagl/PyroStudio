@@ -14,6 +14,9 @@ import {
 } from "lucide-react";
 import type { ColumnMetadata, CreateIndexRequest, IndexMetadata } from "../types/database";
 import { dbService } from "../services/tauriDb";
+import { SQL_LITERALS, qualifiedTable } from "../services/sqlLiterals";
+import { useConnectionStore } from "../stores/connectionStore";
+import { connectionEngine, type DbEngine } from "../types/database";
 import { ConfirmModal } from "./ConfirmModal";
 import { modalHeader, modalTitle, primaryBtn, secondaryBtn } from "./ui/styles";
 import { errorText } from "../utils/errors";
@@ -38,6 +41,36 @@ interface AddIndexModalProps {
 }
 
 const INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "FULLTEXT", "SPATIAL"] as const;
+/** PostgreSQL access methods (the backend maps them to `USING gin` and so on). */
+const POSTGRES_INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "GIN", "GIST", "BRIN", "HASH"] as const;
+
+/** Preview of the statement the backend builds for this engine. */
+export function indexPreviewSql(
+  engine: DbEngine,
+  database: string,
+  table: string,
+  name: string,
+  type: string,
+  columns: string[],
+  comment: string,
+): string {
+  if (engine === "postgres") {
+    const rules = SQL_LITERALS.postgres;
+    const method = ["GIN", "GIST", "BRIN", "HASH"].includes(type) ? ` USING ${type.toLowerCase()}` : "";
+    const create = `CREATE ${type === "UNIQUE" ? "UNIQUE " : ""}INDEX ${rules.quoteIdentifier(name)} ON ${qualifiedTable(
+      rules,
+      database,
+      table,
+    )}${method} (${columns.map(rules.quoteIdentifier).join(", ")});`;
+    const schema = database ? `${rules.quoteIdentifier(database)}.` : "";
+    return comment
+      ? `${create}\nCOMMENT ON INDEX ${schema}${rules.quoteIdentifier(name)} IS ${rules.stringLiteral(comment)};`
+      : create;
+  }
+  return `ALTER TABLE \`${database}\`.\`${table}\` ADD ${type === "INDEX" ? "" : type + " "}INDEX \`${name}\` (${columns
+    .map((c) => `\`${c}\``)
+    .join(", ")})${comment ? ` COMMENT '${comment}'` : ""};`;
+}
 
 const AddIndexModal: React.FC<AddIndexModalProps> = ({
   isOpen,
@@ -48,6 +81,8 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
   onIndexAdded,
 }) => {
   const { t } = useTranslation("schema");
+  const engine = useConnectionStore((state) => connectionEngine(state.connectionStatus.config));
+  const indexTypes: readonly string[] = engine === "postgres" ? POSTGRES_INDEX_TYPE_VALUES : INDEX_TYPE_VALUES;
   const [indexName, setIndexName] = useState("");
   const [indexType, setIndexType] = useState("INDEX");
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
@@ -160,7 +195,7 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
           <div>
             <label className="block text-xs font-semibold text-fg mb-1.5">{t("indexManager.indexType")}</label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" data-index-manager-types>
-              {INDEX_TYPE_VALUES.map((typeVal) => (
+              {indexTypes.map((typeVal) => (
                 <button
                   key={typeVal}
                   onClick={() => setIndexType(typeVal)}
@@ -170,8 +205,12 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
                       : "border-line bg-surface text-fg-muted hover:border-line hover:text-fg"
                   }`}
                 >
-                  <div className="text-xs font-bold font-mono mb-0.5">{t(`indexManager.types.${typeVal}.label` as const)}</div>
-                  <div className="text-[11px] text-fg-subtle leading-tight">{t(`indexManager.types.${typeVal}.description` as const)}</div>
+                  <div className="text-xs font-bold font-mono mb-0.5">
+                    {t(`indexManager.types.${typeVal as (typeof POSTGRES_INDEX_TYPE_VALUES)[number]}.label` as const)}
+                  </div>
+                  <div className="text-[11px] text-fg-subtle leading-tight">
+                    {t(`indexManager.types.${typeVal as (typeof POSTGRES_INDEX_TYPE_VALUES)[number]}.description` as const)}
+                  </div>
                 </button>
               ))}
             </div>
@@ -258,11 +297,8 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
               <p className="text-[11px] text-fg-subtle mb-1.5 font-medium">
                 {t("indexManager.generatedSql")}
               </p>
-              <p className="text-xs font-mono text-success break-all">
-                ALTER TABLE `{database}`.`{table}` ADD{" "}
-                {indexType === "INDEX" ? "" : indexType + " "}INDEX `{indexName.trim()}` (
-                {selectedColumns.map((c) => `\`${c}\``).join(", ")})
-                {comment.trim() ? ` COMMENT '${comment.trim()}'` : ""};
+              <p className="text-xs font-mono text-success break-all whitespace-pre-wrap">
+                {indexPreviewSql(engine, database, table, indexName.trim(), indexType, selectedColumns, comment.trim())}
               </p>
             </div>
           )}

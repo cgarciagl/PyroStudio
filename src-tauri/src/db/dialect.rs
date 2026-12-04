@@ -140,6 +140,23 @@ pub struct DdlRules {
     pub index_names_per_schema: bool,
     /// `CREATE OR REPLACE VIEW` is available.
     pub create_or_replace_view: bool,
+    /// `FIRST` / `AFTER col` when adding a column.
+    pub column_position: bool,
+    pub modify_column: ModifyColumn,
+    /// Clause that drops a foreign key from `ALTER TABLE`.
+    pub drop_foreign_key: &'static str,
+    /// DDL runs inside a transaction, so a migration is all or nothing.
+    pub transactional_ddl: bool,
+}
+
+/// How an existing column is changed in place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModifyColumn {
+    /// `MODIFY COLUMN <full definition>` (MariaDB/MySQL).
+    Modify,
+    /// One `ALTER COLUMN` per changed attribute (`TYPE`, `SET NOT NULL`,
+    /// `SET DEFAULT`, identity) plus `COMMENT ON COLUMN` (PostgreSQL).
+    AlterParts,
 }
 
 pub static MYSQL_DDL: DdlRules = DdlRules {
@@ -155,6 +172,10 @@ pub static MYSQL_DDL: DdlRules = DdlRules {
     defaults_verbatim: false,
     index_names_per_schema: false,
     create_or_replace_view: true,
+    column_position: true,
+    modify_column: ModifyColumn::Modify,
+    drop_foreign_key: "DROP FOREIGN KEY",
+    transactional_ddl: false,
 };
 
 pub static SQLITE_DDL: DdlRules = DdlRules {
@@ -170,6 +191,11 @@ pub static SQLITE_DDL: DdlRules = DdlRules {
     defaults_verbatim: true,
     index_names_per_schema: true,
     create_or_replace_view: false,
+    // Tables are rebuilt: these are not used.
+    column_position: false,
+    modify_column: ModifyColumn::Modify,
+    drop_foreign_key: "DROP FOREIGN KEY",
+    transactional_ddl: false,
 };
 
 pub static POSTGRES_DDL: DdlRules = DdlRules {
@@ -186,6 +212,10 @@ pub static POSTGRES_DDL: DdlRules = DdlRules {
     defaults_verbatim: false,
     index_names_per_schema: true,
     create_or_replace_view: true,
+    column_position: false,
+    modify_column: ModifyColumn::AlterParts,
+    drop_foreign_key: "DROP CONSTRAINT",
+    transactional_ddl: true,
 };
 
 pub struct MySqlDialect;

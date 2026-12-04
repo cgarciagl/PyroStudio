@@ -111,7 +111,7 @@ export const AddColumnModal: React.FC<AddColumnModalProps> = ({
   const handleApplyPkPreset = () => {
     setColumnName(presetName);
     setDataType(ddl.engine === "sqlite" ? "INTEGER" : "BIGINT");
-    setLength(ddl.engine === "sqlite" ? "" : "20");
+    setLength(ddl.engine === "mysql" ? "20" : "");
     setIsPrimaryKey(true);
     setIsAutoIncrement(true);
     setIsNullable(false);
@@ -140,7 +140,7 @@ export const AddColumnModal: React.FC<AddColumnModalProps> = ({
   };
 
   const handleDataTypeChange = (newType: string) =>
-    applyChange({ dataType: newType, length: defaultLengthFor(newType) });
+    applyChange({ dataType: newType, length: defaultLengthFor(newType, ddl.engine) });
 
   const handlePrimaryKeyChange = (checked: boolean) => applyChange({ isPrimaryKey: checked });
 

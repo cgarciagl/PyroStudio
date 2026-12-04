@@ -620,3 +620,210 @@ async fn table_pages_use_keyset_and_report_types() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn schema_designer_migrates_in_one_transaction_and_reverts() {
+    use crate::db::schema_design::{
+        build_migration, fetch_design_schema, run_migration, DesignColumn, DesignForeignKey,
+        DesignTable,
+    };
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = [
+        "DROP SCHEMA IF EXISTS pyro_design CASCADE".to_string(),
+        "CREATE SCHEMA pyro_design".to_string(),
+        "CREATE TABLE pyro_design.customers (id serial PRIMARY KEY, name varchar(80) NOT NULL DEFAULT 'sin nombre', note text, active boolean DEFAULT true)".to_string(),
+        "CREATE TABLE pyro_design.orders (code integer, customer_id integer CONSTRAINT orders_customer REFERENCES pyro_design.customers (id), total numeric(10,2) DEFAULT '0'::numeric)".to_string(),
+        "INSERT INTO pyro_design.customers (name) VALUES ('Ana'), ('Luis')".to_string(),
+        "INSERT INTO pyro_design.orders VALUES (10, 1, 5), (11, 2, 7)".to_string(),
+    ];
+    let script = backend
+        .execute_script(&setup, None, None, true)
+        .await
+        .unwrap();
+    assert!(script.success, "{:?}", script.error);
+
+    let current = fetch_design_schema(&backend, "pyro_design").await.unwrap();
+    let customers = current
+        .tables
+        .iter()
+        .find(|t| t.name == "customers")
+        .unwrap();
+    assert_eq!(
+        customers.primary_key_name.as_deref(),
+        Some("customers_pkey")
+    );
+    let id = &customers.columns[0];
+    assert!(id.auto_increment && id.default_value.is_none(), "{id:?}");
+    assert_eq!(
+        customers.columns[1].default_value.as_deref(),
+        Some("sin nombre")
+    );
+    assert!(!customers.columns[1].default_is_expression);
+    assert_eq!(customers.columns[3].default_value.as_deref(), Some("true"));
+    assert!(customers.columns[3].default_is_expression);
+    let orders = current.tables.iter().find(|t| t.name == "orders").unwrap();
+    assert_eq!(orders.columns[2].default_value.as_deref(), Some("0"));
+
+    // Unchanged design: nothing to do, aliases included.
+    let mut same = current.clone();
+    same.tables[0].columns[1].column_type = "VARCHAR(80)".into();
+    assert!(
+        !build_migration("pyro_design", DbEngine::Postgres, &current, &same)
+            .unwrap()
+            .has_changes
+    );
+
+    let mut desired = current.clone();
+    {
+        let customers = desired
+            .tables
+            .iter_mut()
+            .find(|t| t.name == "customers")
+            .unwrap();
+        customers.columns[1].column_type = "varchar(120)".into();
+        customers.columns[1].default_value = Some("anónimo".into());
+        customers.columns[2].name = "notes".into();
+        customers.columns[2].comment = "Notas".into();
+        customers.columns.push(DesignColumn {
+            name: "created".into(),
+            column_type: "timestamptz".into(),
+            nullable: false,
+            default_value: Some("now()".into()),
+            default_is_expression: true,
+            comment: "Alta".into(),
+            ..Default::default()
+        });
+        let orders = desired
+            .tables
+            .iter_mut()
+            .find(|t| t.name == "orders")
+            .unwrap();
+        // The keyless table gets an identity key on `code`, which has data.
+        orders.columns[0].primary_key = true;
+        orders.columns[0].nullable = false;
+        orders.columns[0].auto_increment = true;
+        orders.columns[2].column_type = "numeric(12,2)".into();
+        orders.foreign_keys.clear();
+        desired.tables.push(DesignTable {
+            name: "items".into(),
+            columns: vec![
+                DesignColumn {
+                    name: "id".into(),
+                    column_type: "bigint".into(),
+                    primary_key: true,
+                    auto_increment: true,
+                    comment: "Clave".into(),
+                    ..Default::default()
+                },
+                DesignColumn {
+                    name: "order_code".into(),
+                    column_type: "integer".into(),
+                    nullable: true,
+                    ..Default::default()
+                },
+                DesignColumn {
+                    name: "data".into(),
+                    column_type: "jsonb".into(),
+                    nullable: true,
+                    default_value: Some("{}".into()),
+                    ..Default::default()
+                },
+            ],
+            foreign_keys: vec![DesignForeignKey {
+                name: "items_order".into(),
+                columns: vec!["order_code".into()],
+                referenced_table: "orders".into(),
+                referenced_columns: vec!["code".into()],
+                on_delete: "CASCADE".into(),
+                on_update: "NO ACTION".into(),
+            }],
+            ..Default::default()
+        });
+    }
+    let migration = build_migration("pyro_design", DbEngine::Postgres, &current, &desired).unwrap();
+    assert!(
+        migration.up.iter().all(|s| !s.sql.contains('`')),
+        "{}",
+        migration.up_sql
+    );
+    assert!(!migration.up_sql.contains("MODIFY"), "{}", migration.up_sql);
+    run_migration(&backend, "pyro_design", &migration)
+        .await
+        .unwrap_or_else(|e| panic!("{e}\n{}", migration.up_sql));
+
+    let after = fetch_design_schema(&backend, "pyro_design").await.unwrap();
+    let redo = build_migration("pyro_design", DbEngine::Postgres, &after, &desired).unwrap();
+    assert!(!redo.has_changes, "{}", redo.up_sql);
+    let customers = after.tables.iter().find(|t| t.name == "customers").unwrap();
+    assert_eq!(customers.columns[2].name, "notes");
+    assert_eq!(customers.columns[2].comment, "Notas");
+    assert_eq!(customers.columns[4].comment, "Alta");
+
+    // The identity continues after the existing codes.
+    let next = backend
+        .execute_query(
+            "INSERT INTO pyro_design.orders (customer_id) VALUES (1) RETURNING code",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(next.rows[0][0], json!(12));
+    backend
+        .execute_script(
+            &["DELETE FROM pyro_design.orders WHERE code = 12".to_string()],
+            None,
+            None,
+            true,
+        )
+        .await
+        .unwrap();
+
+    // DOWN restores the original structure.
+    let down = SchemaMigrationDown(&migration);
+    run_migration(&backend, "pyro_design", &down)
+        .await
+        .unwrap_or_else(|e| panic!("{e}\n{}", migration.down_sql));
+    let restored = fetch_design_schema(&backend, "pyro_design").await.unwrap();
+    let back = build_migration("pyro_design", DbEngine::Postgres, &restored, &current).unwrap();
+    assert!(!back.has_changes, "{}", back.up_sql);
+
+    // A failing step leaves nothing applied.
+    let mut broken = current.clone();
+    broken.tables[0].columns[2].name = "renamed".into();
+    broken.tables[0].columns[1].column_type = "integer".into(); // 'Ana' does not cast
+    let failing = build_migration("pyro_design", DbEngine::Postgres, &current, &broken).unwrap();
+    let error = run_migration(&backend, "pyro_design", &failing)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("revirtió"), "{error}");
+    let unchanged = fetch_design_schema(&backend, "pyro_design").await.unwrap();
+    assert_eq!(unchanged.tables[0].columns[2].name, "note");
+
+    backend
+        .execute_script(
+            &["DROP SCHEMA pyro_design CASCADE".to_string()],
+            None,
+            None,
+            true,
+        )
+        .await
+        .unwrap();
+}
+
+/// The DOWN half of a migration, shaped as one to run.
+#[allow(non_snake_case)]
+fn SchemaMigrationDown(
+    migration: &crate::db::schema_design::SchemaMigration,
+) -> crate::db::schema_design::SchemaMigration {
+    crate::db::schema_design::SchemaMigration {
+        up: migration.down.clone(),
+        down: migration.up.clone(),
+        up_sql: migration.down_sql.clone(),
+        down_sql: migration.up_sql.clone(),
+        warnings: Vec::new(),
+        has_changes: true,
+    }
+}

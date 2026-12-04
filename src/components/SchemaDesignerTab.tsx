@@ -93,6 +93,29 @@ const TYPE_SUGGESTIONS = [
   "json",
 ];
 
+const POSTGRES_TYPE_SUGGESTIONS = [
+  "bigint",
+  "integer",
+  "smallint",
+  "boolean",
+  "varchar(255)",
+  "text",
+  "uuid",
+  "numeric(10,2)",
+  "double precision",
+  "date",
+  "timestamp",
+  "timestamptz",
+  "jsonb",
+  "bytea",
+];
+
+const TYPE_SUGGESTIONS_BY_ENGINE: Record<DbEngine, string[]> = {
+  mysql: TYPE_SUGGESTIONS,
+  sqlite: [],
+  postgres: POSTGRES_TYPE_SUGGESTIONS,
+};
+
 const SQLITE_TYPE_SUGGESTIONS = [
   "INTEGER",
   "TEXT",
@@ -612,7 +635,7 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
     if (!schema) return;
     const name = uniqueColumnName("nueva_tabla", schema.tables.map((t) => t.name));
     const pk = PRIMARY_KEY_PRESETS[0].createColumn(engine);
-    const colType = engine === "sqlite" ? "INTEGER" : "bigint(20)";
+    const colType = engine === "sqlite" ? "INTEGER" : engine === "postgres" ? "bigint" : "bigint(20)";
     const next: DesignTable = {
       name,
       columns: [
@@ -1164,7 +1187,7 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
                     </div>
 
                     <datalist id="designer-type-suggestions">
-                      {(engine === "sqlite" ? SQLITE_TYPE_SUGGESTIONS : TYPE_SUGGESTIONS).map((t) => (
+                      {(engine === "sqlite" ? SQLITE_TYPE_SUGGESTIONS : TYPE_SUGGESTIONS_BY_ENGINE[engine]).map((t) => (
                         <option key={t} value={t} />
                       ))}
                     </datalist>

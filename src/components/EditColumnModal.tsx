@@ -9,6 +9,7 @@ import {
 import type { ColumnMetadata, DesignedSchema, MySqlColumnChangeRequest } from "../types/database";
 import { dbService } from "../services/tauriDb";
 import { useDdlBuilder, type ChangeColumnSpec } from "../services/ddl";
+import { parsePostgresType, postgresDefaultInput } from "../services/ddl/postgresDdl";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { PreviewStagedSqlModal } from "./PreviewStagedSqlModal";
 import { primaryBtn, secondaryBtn } from "./ui/styles";
@@ -98,11 +99,13 @@ export const EditColumnModal: React.FC<EditColumnModalProps> = ({
   onColumnUpdated,
 }) => {
   const { t } = useTranslation("schema");
-  const parsedType = parseColumnType(column.column_type || column.data_type || "VARCHAR");
+  const ddl = useDdlBuilder();
+  const isPostgres = ddl.engine === "postgres";
+  const rawType = column.column_type || column.data_type || "VARCHAR";
+  // PostgreSQL catalog types have spaces (`character varying(80)`, `timestamp with time zone`).
+  const parsedType = isPostgres ? { ...parsePostgresType(rawType), attributes: "" } : parseColumnType(rawType);
   const initialType = parsedType.base || (column.data_type || "VARCHAR").toUpperCase();
   const initialLength = parsedType.length;
-
-  const ddl = useDdlBuilder();
   const supportsFeature = useCapabilitiesStore((state) => state.supportsFeature);
   /** Planned statements awaiting confirmation (engines that rebuild tables). */
   const [pendingPlan, setPendingPlan] = useState<string[] | null>(null);
@@ -112,7 +115,8 @@ export const EditColumnModal: React.FC<EditColumnModalProps> = ({
   const [characterSet, setCharacterSet] = useState(column.character_set || "");
   const [collation, setCollation] = useState(column.collation || "");
   const [isNullable, setIsNullable] = useState(column.is_nullable);
-  const [defaultValue, setDefaultValue] = useState(column.column_default || "");
+  // PostgreSQL catalog defaults carry casts ('x'::text): the design model below has the plain value.
+  const [defaultValue, setDefaultValue] = useState(isPostgres ? "" : column.column_default || "");
   const [isAutoIncrement, setIsAutoIncrement] = useState(
     column.extra?.toLowerCase().includes("auto_increment") || false,
   );
@@ -144,6 +148,10 @@ export const EditColumnModal: React.FC<EditColumnModalProps> = ({
         if (!isMysql) {
           setIsAutoIncrement(!!design.auto_increment);
           setInitialAutoIncrement(!!design.auto_increment);
+          if (isPostgres) {
+            setDefaultValue(postgresDefaultInput(design.default_value, !!design.default_is_expression));
+            setIsGenerated(!!design.generated);
+          }
           return;
         }
         // The raw default is quoted by MariaDB ('abc'); the model has the plain value.
@@ -157,7 +165,7 @@ export const EditColumnModal: React.FC<EditColumnModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, isMysql, database, table, column.name]);
+  }, [isOpen, isMysql, isPostgres, database, table, column.name]);
 
   const [isExecuting, setIsExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -381,7 +389,7 @@ export const EditColumnModal: React.FC<EditColumnModalProps> = ({
                 }}
                 className="w-full px-3 py-2 text-xs bg-canvas border border-line rounded-md text-fg focus:outline-none focus:border-accent font-mono transition-colors"
               >
-                {ddl.dataTypes.map((t) => (
+                {(ddl.dataTypes.includes(dataType) ? ddl.dataTypes : [dataType, ...ddl.dataTypes]).map((t) => (
                   <option key={t} value={t}>
                     {t}
                   </option>
