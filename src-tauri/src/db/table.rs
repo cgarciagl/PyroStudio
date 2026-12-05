@@ -59,7 +59,23 @@ pub async fn query_table_data(
     let database = target_database(&req.database);
     let table_ref = dialect.qualify_table(database, &req.table)?;
     let where_clause = where_clause(req.filter_sql.as_deref());
-    let order_clause = order_clause(dialect, req.order_by.as_deref(), req.order_dir.as_deref())?;
+    let mut order_clause =
+        order_clause(dialect, req.order_by.as_deref(), req.order_dir.as_deref())?;
+    // PostgreSQL returns rows in heap order: without a key order, pages
+    // overlap and an edited row jumps to the last page (an UPDATE writes a
+    // new row version). MariaDB already reads InnoDB tables in key order.
+    if order_clause.is_empty() && backend.engine() == DbEngine::Postgres {
+        if let Ok(pk) = get_table_primary_key(backend, &req.database, &req.table).await {
+            let terms = pk
+                .columns
+                .iter()
+                .map(|column| dialect.quote_identifier(column))
+                .collect::<Result<Vec<_>, _>>()?;
+            if !terms.is_empty() {
+                order_clause = format!(" ORDER BY {}", terms.join(", "));
+            }
+        }
+    }
     let select_list = introspector(backend)
         .browse_select_list(backend, &req.database, &req.table)
         .await?;
