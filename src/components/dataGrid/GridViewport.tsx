@@ -16,6 +16,7 @@ import type { QueryExecutionResult, TableDataResult } from "../../types/database
 import { FirstTimeHint } from "../ui/FirstTimeHint";
 import { StagedChangesActionBar } from "../StagedChangesActionBar";
 import { EmptyResultOverlay } from "./EmptyResultOverlay";
+import { provideEnumEditor } from "./EnumCellEditor";
 
 export interface GridViewportProps {
   isLoading: boolean;
@@ -109,6 +110,7 @@ export const GridViewport: React.FC<GridViewportProps> = ({
         rows={displayRows.length}
         getCellContent={getCellContent}
         onCellEdited={onCellEdited}
+        provideEditor={provideEnumEditor}
         onColumnResize={handleColumnResize}
         onColumnMoved={handleColumnMoved}
         freezeColumns={freezeColumnsCount}

@@ -3,6 +3,7 @@ import { GridCellKind, type GridCell, type Item } from "@glideapps/glide-data-gr
 import type { TableDataResult } from "../../types/database";
 import type { StagedCellUpdate } from "../../stores/stagedChangesStore";
 import { formatCellDisplay } from "./cellFormat";
+import { withEnumValues } from "./enumCells";
 import { rowKeyOf } from "./rowIdentity";
 import { exactNumber, isBooleanColumnType, isJsonColumnType, isNumericColumnType } from "../../utils/columnTypes";
 
@@ -20,6 +21,8 @@ export interface CellContentParams {
   /** Primary key columns, used to identify rows (staged changes). */
   activePkColumns: string[];
   stagedUpdatesMap: Map<string, StagedCellUpdate>;
+  /** Allowed values of enum columns, by lowercase column name. */
+  enumByColumn?: Map<string, string[]>;
 }
 
 /**
@@ -38,8 +41,9 @@ export function useCellContent({
   stagedDeletedRows,
   stagedUpdatesMap,
   activePkColumns,
+  enumByColumn,
 }: CellContentParams) {
-  const getCellContent = useCallback(
+  const getBaseCell = useCallback(
     ([col, row]: Item): GridCell => {
       const rowData = displayRows[row];
       const rawColIdx = getRawColIndex(col);
@@ -216,6 +220,19 @@ export function useCellContent({
       activeFont,
       fontSize,
     ],
+  );
+
+  const getCellContent = useCallback(
+    (item: Item): GridCell => {
+      const cell = getBaseCell(item);
+      if (!enumByColumn?.size || cell.kind !== GridCellKind.Text || cell.readonly) return cell;
+      const [col] = item;
+      const rawColIdx = getRawColIndex(col);
+      const colName = effectiveColumnNames[col] || dataResult?.columns[rawColIdx] || "";
+      const values = enumByColumn.get(colName.toLowerCase());
+      return values ? withEnumValues(cell, values) : cell;
+    },
+    [getBaseCell, enumByColumn, getRawColIndex, effectiveColumnNames, dataResult],
   );
   return getCellContent;
 }

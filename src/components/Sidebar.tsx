@@ -73,6 +73,8 @@ interface SidebarProps {
   activeTrigger?: string;
   isDbListLoading: boolean;
   onOpenCreateDatabase?: () => void;
+  /** Drops a database (a schema on PostgreSQL); asks first. */
+  onDropDatabase?: (dbName: string) => void;
   onOpenCreateTable?: (dbName: string) => void;
   onOpenImportExcel?: (dbName: string, tableName?: string) => void;
   onOpenSqlExport?: (dbName: string, tableName?: string) => void;
@@ -129,6 +131,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeTrigger,
   isDbListLoading,
   onOpenCreateDatabase,
+  onDropDatabase,
   onOpenCreateTable,
   onOpenImportExcel,
   onOpenSqlExport,
@@ -509,7 +512,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {onOpenCreateDatabase && (
             <button
               onClick={onOpenCreateDatabase}
-              title={t("sidebar.createDbTitle")}
+              title={t(engine === "postgres" ? "sidebar.createSchemaTitle" : "sidebar.createDbTitle")}
               className="p-1 rounded hover:bg-hover text-fg-muted hover:text-fg transition-colors flex items-center space-x-0.5"
             >
               <Database className="w-3.5 h-3.5" />
@@ -1133,7 +1136,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className="w-full flex items-center space-x-2 px-3 py-1.5 hover:bg-hover hover:text-fg transition-colors text-left"
                 >
                   <Database className="w-3.5 h-3.5 text-fg-muted" />
-                  <span>{t("sidebar.menu.newDatabase")}</span>
+                  <span>{t(engine === "postgres" ? "sidebar.menu.newSchema" : "sidebar.menu.newDatabase")}</span>
                 </button>
               )}
 
@@ -1199,6 +1202,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   <FileCode2 className="w-3.5 h-3.5 text-fg-muted" />
                   <span>{t("sidebar.menu.exportDatabaseSql")}</span>
+                </button>
+              )}
+
+              {onDropDatabase && (
+                <button
+                  onClick={() => {
+                    onDropDatabase(contextMenu.dbName);
+                    setContextMenu(null);
+                  }}
+                  className="w-full flex items-center space-x-2 px-3 py-1.5 hover:bg-hover text-danger transition-colors text-left"
+                  data-drop-database
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t(engine === "postgres" ? "sidebar.menu.dropSchema" : "sidebar.menu.dropDatabase")}</span>
                 </button>
               )}
 

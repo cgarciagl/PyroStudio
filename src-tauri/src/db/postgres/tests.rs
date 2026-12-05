@@ -2329,3 +2329,33 @@ async fn designer_keeps_foreign_keys_into_another_schema() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn enum_columns_list_their_labels_in_order() {
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = split_sql_statements_for_engine(
+        "DROP SCHEMA IF EXISTS pyro_enum CASCADE; CREATE SCHEMA pyro_enum; \
+         CREATE TYPE pyro_enum.mood AS ENUM ('sad', 'ok', 'it''s great'); \
+         CREATE TABLE pyro_enum.people (id int PRIMARY KEY, name text, mood pyro_enum.mood);",
+        DbEngine::Postgres,
+    );
+    assert!(
+        backend
+            .execute_script(&setup, None, None, true)
+            .await
+            .unwrap()
+            .success
+    );
+    let values = crate::db::table::get_column_enum_values(&backend, "pyro_enum", "people")
+        .await
+        .unwrap();
+    assert_eq!(values.len(), 1);
+    assert_eq!(values["mood"], vec!["sad", "ok", "it's great"]);
+    backend
+        .execute_query("DROP SCHEMA pyro_enum CASCADE", None)
+        .await
+        .unwrap();
+}

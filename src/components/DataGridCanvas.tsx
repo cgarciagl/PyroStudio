@@ -266,7 +266,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageSize, infiniteScroll]);
 
-  const { foreignKeys, referencingConstraints, fkByColumn, activePkColumns } = useTableKeys(
+  const { foreignKeys, referencingConstraints, fkByColumn, activePkColumns, enumByColumn } = useTableKeys(
     database,
     table,
     primaryKeyColumns,
@@ -456,6 +456,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     stagedDeletedRows,
     stagedUpdatesMap,
     activePkColumns,
+    enumByColumn,
   });
 
   // Overlay pending staged cell updates for read-only consumers (modals, detail panel, copy)

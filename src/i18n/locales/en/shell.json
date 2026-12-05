@@ -365,7 +365,10 @@
       "eventBadge": "event",
       "disableEvent": "Disable Event",
       "enableEvent": "Enable Event",
-      "dropEvent": "Drop Event (DROP EVENT)"
+      "dropEvent": "Drop Event (DROP EVENT)",
+      "newSchema": "New schema...",
+      "dropDatabase": "Drop database...",
+      "dropSchema": "Drop schema..."
     },
     "confirmDropTableTitle": "Drop Table (DROP TABLE)",
     "confirmDropTableMessage": "Are you sure you want to permanently drop table '{{table}}' from database '{{db}}'?",
@@ -381,7 +384,8 @@
     "confirmDropEventButton": "Drop Event",
     "toggleEventError": "Could not change the state of event {{event}}",
     "dropSeqError": "Could not drop sequence {{seq}}",
-    "dropEventError": "Could not drop event {{event}}"
+    "dropEventError": "Could not drop event {{event}}",
+    "createSchemaTitle": "New schema"
   },
   "app": {
     "sessionRestoredTitle": "Session restored",
@@ -418,7 +422,14 @@
       "dataTransfer": "Migration & transfer"
     },
     "splitterTitle": "Drag to resize side explorer",
-    "tabErrorTitle": "Tab error: {{title}}"
+    "tabErrorTitle": "Tab error: {{title}}",
+    "dropDatabaseTitle": "Drop database",
+    "dropDatabaseMessage": "The database “{{db}}” will be dropped with all its tables and data. This cannot be undone.",
+    "dropDatabaseConfirm": "Drop database",
+    "dropSchemaTitle": "Drop schema",
+    "dropSchemaMessage": "The schema “{{db}}” will be dropped with all its objects (CASCADE). This cannot be undone.",
+    "dropSchemaConfirm": "Drop schema",
+    "dropDatabaseError": "“{{db}}” could not be dropped."
   },
   "dbTools": {
     "groups": {

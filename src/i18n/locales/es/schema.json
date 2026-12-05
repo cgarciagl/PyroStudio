@@ -26,7 +26,17 @@
     "collatePrefix": "Collate:",
     "cancel": "Cancelar",
     "creating": "Creando...",
-    "submit": "Crear Base de Datos"
+    "submit": "Crear Base de Datos",
+    "schema": {
+      "nameRequired": "Escribe un nombre para el esquema.",
+      "nameInvalid": "El nombre del esquema solo admite letras, números, guiones y guiones bajos.",
+      "createError": "No se pudo crear el esquema",
+      "title": "Nuevo esquema",
+      "subtitle": "Crea un esquema en la base de datos de esta conexión.",
+      "nameLabel": "Nombre del esquema",
+      "namePlaceholder": "p. ej. ventas, reportes, staging",
+      "submit": "Crear esquema"
+    }
   },
   "renameTable": {
     "error": "No se pudo renombrar la tabla",

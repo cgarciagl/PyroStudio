@@ -113,5 +113,29 @@ export function useTableKeys(
     return fetchedPkColumns;
   }, [primaryKeyColumns, primaryKeyColumn, fetchedPkColumns]);
 
-  return { foreignKeys, referencingConstraints, fkByColumn, activePkColumns };
+  // Enum columns: the grid edits them with a list of their values.
+  const [enumValues, setEnumValues] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    setEnumValues({});
+    if (!database || !table) return;
+    let isMounted = true;
+    dbService
+      .getColumnEnumValues(database, table)
+      .then((values) => {
+        if (isMounted && values) setEnumValues(values);
+      })
+      .catch((err) => {
+        console.warn("Could not retrieve enum values:", err);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [database, table]);
+  const enumByColumn = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const [column, values] of Object.entries(enumValues)) map.set(column.toLowerCase(), values);
+    return map;
+  }, [enumValues]);
+
+  return { foreignKeys, referencingConstraints, fkByColumn, activePkColumns, enumByColumn };
 }

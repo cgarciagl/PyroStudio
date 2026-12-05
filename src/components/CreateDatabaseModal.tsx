@@ -10,6 +10,8 @@ import { dbService } from "../services/tauriDb";
 import { primaryBtn, secondaryBtn } from "./ui/styles";
 import { Modal } from "./ui/Modal";
 import { errorText } from "../utils/errors";
+import { useCapabilitiesStore } from "../stores/capabilitiesStore";
+import { createDatabaseSql, DATABASE_NAME_PATTERN } from "../utils/databaseDdl";
 
 interface CreateDatabaseModalProps {
   isOpen: boolean;
@@ -38,6 +40,12 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
   const [selectedCollationIdx, setSelectedCollationIdx] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // PostgreSQL's schemas are PyroStudio's "database" level: this creates a schema.
+  const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine ?? "mysql");
+  const isPostgres = engine === "postgres";
+  const k = <K extends "nameRequired" | "nameInvalid" | "createError" | "title" | "subtitle" | "nameLabel" | "namePlaceholder" | "submit">(
+    key: K
+  ) => (isPostgres ? (`createDatabase.schema.${key}` as const) : (`createDatabase.${key}` as const));
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -57,13 +65,13 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
     const cleanName = dbName.trim();
 
     if (!cleanName) {
-      setError(t("createDatabase.nameRequired"));
+      setError(t(k("nameRequired")));
       return;
     }
 
-    // Identificador válido en MySQL/MariaDB (letras, números, guiones bajos o medios)
-    if (!/^[a-zA-Z0-9_\-]+$/.test(cleanName)) {
-      setError(t("createDatabase.nameInvalid"));
+    // Letras, números, guiones bajos o medios.
+    if (!DATABASE_NAME_PATTERN.test(cleanName)) {
+      setError(t(k("nameInvalid")));
       return;
     }
 
@@ -71,7 +79,7 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
     setError(null);
 
     const { charset, collation } = COMMON_CHARSETS_COLLATIONS[selectedCollationIdx];
-    const sql = `CREATE DATABASE \`${cleanName}\` CHARACTER SET ${charset} COLLATE ${collation};`;
+    const sql = createDatabaseSql(engine, cleanName, charset, collation);
 
     try {
       await dbService.executeConfirmedQuery(sql);
@@ -79,7 +87,7 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
       setDbName("");
       onClose();
     } catch (err: unknown) {
-      const msg = errorText(err, t("createDatabase.createError"));
+      const msg = errorText(err, t(k("createError")));
       setError(msg);
     } finally {
       setIsSubmitting(false);
@@ -90,8 +98,8 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
     <Modal
       isOpen={true}
       onClose={onClose}
-      title={<>{t("createDatabase.title")}</>}
-      subtitle={<>{t("createDatabase.subtitle")}</>}
+      title={<>{t(k("title"))}</>}
+      subtitle={<>{t(k("subtitle"))}</>}
       icon={<Database className="w-5 h-5" />}
       size="sm"
       bodyClassName="flex flex-col overflow-hidden"
@@ -106,18 +114,19 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
 
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-fg">
-              {t("createDatabase.nameLabel")} <span className="text-accent-text">*</span>
+              {t(k("nameLabel"))} <span className="text-accent-text">*</span>
             </label>
             <input
               type="text"
               autoFocus
               value={dbName}
               onChange={(e) => setDbName(e.target.value)}
-              placeholder={t("createDatabase.namePlaceholder")}
+              placeholder={t(k("namePlaceholder"))}
               className="w-full px-3 py-2 bg-canvas border border-line rounded-lg text-xs font-mono text-fg placeholder:text-fg-subtle focus:outline-hidden focus:border-accent transition-colors"
             />
           </div>
 
+          {!isPostgres && (
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-fg">
               {t("createDatabase.collationLabel")}
@@ -144,6 +153,7 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
               </span>
             </span>
           </div>
+          )}
 
           <div className="pt-2 flex items-center justify-end space-x-2 select-none">
             <button
@@ -167,7 +177,7 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
               ) : (
                 <>
                   <Plus className="w-3.5 h-3.5" />
-                  <span>{t("createDatabase.submit")}</span>
+                  <span>{t(k("submit"))}</span>
                 </>
               )}
             </button>

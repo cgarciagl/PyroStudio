@@ -708,6 +708,33 @@ fn flag(row: &[Value], index: usize) -> bool {
         || matches!(text(row, index).as_str(), "t" | "true" | "1")
 }
 
+/// Labels of each enum-typed column of a table, in the type's order.
+pub async fn column_enum_values(
+    backend: &dyn DatabaseBackend,
+    database: &str,
+    table: &str,
+) -> Result<Vec<(String, Vec<String>)>, PyroError> {
+    let sql = format!(
+        "SELECT a.attname, e.enumlabel \
+         FROM pg_attribute a \
+         JOIN pg_class c ON c.oid = a.attrelid \
+         JOIN pg_namespace n ON n.oid = c.relnamespace \
+         JOIN pg_enum e ON e.enumtypid = a.atttypid \
+         WHERE {} AND a.attnum > 0 AND NOT a.attisdropped \
+         ORDER BY a.attnum, e.enumsortorder",
+        relation_filter(database, table)
+    );
+    let mut columns: Vec<(String, Vec<String>)> = Vec::new();
+    for row in fetch_rows(backend, &sql).await? {
+        let (column, label) = (text(&row, 0), text(&row, 1));
+        match columns.last_mut() {
+            Some((name, labels)) if *name == column => labels.push(label),
+            _ => columns.push((column, vec![label])),
+        }
+    }
+    Ok(columns)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -177,6 +177,15 @@ pub async fn get_table_primary_key(
     table::get_table_primary_key(&session.backend, &database, &table).await
 }
 
+pub async fn get_column_enum_values(
+    database: String,
+    table: String,
+    state: &DbState,
+) -> Result<std::collections::HashMap<String, Vec<String>>, PyroError> {
+    let session = get_session(state).await?;
+    table::get_column_enum_values(&session.backend, &database, &table).await
+}
+
 /// Queries paginated table data.
 pub async fn query_table_data(
     req: TableDataRequest,

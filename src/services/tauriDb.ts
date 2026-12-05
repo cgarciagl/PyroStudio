@@ -180,6 +180,11 @@ export const dbService = {
     return await safeInvoke<Record<string, string[]>>("get_database_completion_schema", { database });
   },
 
+  /** Allowed values of each enum column of a table (empty on SQLite). */
+  async getColumnEnumValues(database: string, table: string): Promise<Record<string, string[]>> {
+    return await safeInvoke<Record<string, string[]>>("get_column_enum_values", { database, table });
+  },
+
   async getTablePrimaryKey(
     database: string,
     table: string,

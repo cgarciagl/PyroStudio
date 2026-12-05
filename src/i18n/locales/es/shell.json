@@ -365,7 +365,10 @@
       "eventBadge": "evento",
       "disableEvent": "Deshabilitar Evento",
       "enableEvent": "Habilitar Evento",
-      "dropEvent": "Eliminar Evento (DROP EVENT)"
+      "dropEvent": "Eliminar Evento (DROP EVENT)",
+      "newSchema": "Nuevo esquema...",
+      "dropDatabase": "Borrar base de datos...",
+      "dropSchema": "Borrar esquema..."
     },
     "confirmDropTableTitle": "Eliminar Tabla (DROP TABLE)",
     "confirmDropTableMessage": "¿Estás seguro de que deseas eliminar permanentemente la tabla '{{table}}' de la base de datos '{{db}}'?",
@@ -381,7 +384,8 @@
     "confirmDropEventButton": "Eliminar Evento",
     "toggleEventError": "No se pudo cambiar el estado del evento {{event}}",
     "dropSeqError": "No se pudo eliminar la secuencia {{seq}}",
-    "dropEventError": "No se pudo eliminar el evento {{event}}"
+    "dropEventError": "No se pudo eliminar el evento {{event}}",
+    "createSchemaTitle": "Nuevo esquema"
   },
   "app": {
     "sessionRestoredTitle": "Sesión restaurada",
@@ -418,7 +422,14 @@
       "dataTransfer": "Migración y transferencia"
     },
     "splitterTitle": "Arrastra para redimensionar el explorador lateral",
-    "tabErrorTitle": "Error en pestaña: {{title}}"
+    "tabErrorTitle": "Error en pestaña: {{title}}",
+    "dropDatabaseTitle": "Borrar base de datos",
+    "dropDatabaseMessage": "Se borrará la base de datos «{{db}}» con todas sus tablas y datos. No se puede deshacer.",
+    "dropDatabaseConfirm": "Borrar base de datos",
+    "dropSchemaTitle": "Borrar esquema",
+    "dropSchemaMessage": "Se borrará el esquema «{{db}}» con todos sus objetos (CASCADE). No se puede deshacer.",
+    "dropSchemaConfirm": "Borrar esquema",
+    "dropDatabaseError": "No se pudo borrar «{{db}}»."
   },
   "dbTools": {
     "groups": {

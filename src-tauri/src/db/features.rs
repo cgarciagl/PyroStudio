@@ -97,6 +97,7 @@ impl EngineFeature {
                 DatabaseAgent,
                 DatabaseReports,
                 AnalyzeExecution,
+                DatabaseManagement,
             ],
         }
     }

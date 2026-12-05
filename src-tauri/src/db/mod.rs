@@ -187,6 +187,15 @@ pub async fn get_table_primary_key(
 }
 
 #[tauri::command]
+pub async fn get_column_enum_values(
+    database: String,
+    table: String,
+    state: State<'_, DbState>,
+) -> Result<std::collections::HashMap<String, Vec<String>>, PyroError> {
+    service::get_column_enum_values(database, table, &state).await
+}
+
+#[tauri::command]
 pub async fn drop_table(
     database: String,
     table: String,

@@ -31,6 +31,65 @@ pub async fn get_table_columns(
         .await
 }
 
+/// Allowed values of each enum column (`ENUM(...)` in MariaDB/MySQL, enum
+/// types in PostgreSQL), so the grid can offer them in a list.
+pub async fn get_column_enum_values(
+    backend: &dyn DatabaseBackend,
+    database: &str,
+    table: &str,
+) -> Result<HashMap<String, Vec<String>>, PyroError> {
+    match backend.engine() {
+        DbEngine::Postgres => Ok(super::postgres::introspector::column_enum_values(
+            backend, database, table,
+        )
+        .await?
+        .into_iter()
+        .collect()),
+        DbEngine::MySql => Ok(get_table_columns(backend, database, table)
+            .await?
+            .into_iter()
+            .filter_map(|column| {
+                parse_mysql_enum(&column.column_type).map(|values| (column.name, values))
+            })
+            .collect()),
+        DbEngine::Sqlite => Ok(HashMap::new()),
+    }
+}
+
+/// Values of `enum('a','it''s')`; `None` for any other type.
+fn parse_mysql_enum(column_type: &str) -> Option<Vec<String>> {
+    let trimmed = column_type.trim();
+    if !trimmed.get(..5)?.eq_ignore_ascii_case("enum(") || !trimmed.ends_with(')') {
+        return None;
+    }
+    let body = &trimmed[5..trimmed.len() - 1];
+    let mut values = Vec::new();
+    let mut chars = body.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\'' {
+            continue;
+        }
+        let mut value = String::new();
+        while let Some(c) = chars.next() {
+            match c {
+                '\'' if chars.peek() == Some(&'\'') => {
+                    chars.next();
+                    value.push('\'');
+                }
+                '\'' => break,
+                '\\' => {
+                    if let Some(next) = chars.next() {
+                        value.push(next);
+                    }
+                }
+                other => value.push(other),
+            }
+        }
+        values.push(value);
+    }
+    Some(values)
+}
+
 /// Retrieves the ordered list of primary key columns for a table.
 /// Returns empty if table has no primary key.
 pub async fn get_table_primary_key(
@@ -767,6 +826,17 @@ pub fn extract_key_values(
 mod tests {
     use super::*;
     use crate::db::dialect::MySqlDialect;
+
+    #[test]
+    fn parses_mysql_enum_values() {
+        assert_eq!(
+            parse_mysql_enum("enum('small','it''s',' x,y ')"),
+            Some(vec!["small".into(), "it's".into(), " x,y ".into()])
+        );
+        assert_eq!(parse_mysql_enum("ENUM('a')"), Some(vec!["a".into()]));
+        assert_eq!(parse_mysql_enum("varchar(10)"), None);
+        assert_eq!(parse_mysql_enum("set('a')"), None);
+    }
 
     #[test]
     fn order_clause_single_quoted_term_with_direction() {

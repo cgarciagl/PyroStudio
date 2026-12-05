@@ -68,6 +68,7 @@ import { activeSavedConnectionId, initialTreeDatabase } from "./types/database";
 import { useAiStore } from "./stores/aiStore";
 import { useFeatureGate } from "./stores/capabilitiesStore";
 import { activeSqlDialect } from "./services/sqlDialect";
+import { dropDatabaseSql } from "./utils/databaseDdl";
 import { qualifiedTable } from "./services/sqlLiterals";
 import { usePreferenceStore } from "./stores/preferenceStore";
 import { fontZoomStep } from "./utils/fontZoom";
@@ -628,6 +629,39 @@ export const App: React.FC = () => {
     });
   };
 
+  /** Drops a database (on PostgreSQL, a schema with CASCADE) after a destructive confirmation. */
+  const handleDropDatabase = (dbName: string) => {
+    const engine = activeSqlDialect().engine;
+    const isPostgres = engine === "postgres";
+    showConfirm({
+      title: t(isPostgres ? "app.dropSchemaTitle" : "app.dropDatabaseTitle"),
+      message: t(isPostgres ? "app.dropSchemaMessage" : "app.dropDatabaseMessage", { db: dbName }),
+      details: dropDatabaseSql(engine, dbName),
+      confirmText: t(isPostgres ? "app.dropSchemaConfirm" : "app.dropDatabaseConfirm"),
+      variant: "danger",
+      icon: "trash",
+      onConfirm: async () => {
+        try {
+          await dbService.executeConfirmedQuery(dropDatabaseSql(engine, dbName));
+          useUIStore
+            .getState()
+            .tabs.filter((tab) => tab.database === dbName)
+            .forEach((tab) => closeTab(tab.id));
+          if (useSchemaStore.getState().selectedDatabase === dbName) setSelectedDatabase(null);
+          await loadDatabases();
+        } catch (err) {
+          showAlert({
+            title: t(isPostgres ? "app.dropSchemaTitle" : "app.dropDatabaseTitle"),
+            message: t("app.dropDatabaseError", { db: dbName }),
+            details: errorText(err),
+            variant: "danger",
+            icon: "trash",
+          });
+        }
+      },
+    });
+  };
+
   const handleSelectTable = (dbName: string, table: TableMetadata) => {
     const tabId = `table-${dbName}-${table.name}`;
     openTab({
@@ -919,6 +953,7 @@ export const App: React.FC = () => {
                 onSelectTrigger={handleSelectTrigger}
                 onNewQueryTab={handleNewQueryTab}
                 onOpenCreateDatabase={gate("databaseManagement", openCreateDatabaseModal)}
+                onDropDatabase={gate("databaseManagement", handleDropDatabase)}
                 onOpenCreateTable={handleOpenCreateTable}
                 onOpenImportExcel={(db, tbl) =>
                   openImportModal({ database: db, table: tbl })

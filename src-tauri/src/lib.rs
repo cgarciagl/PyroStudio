@@ -79,6 +79,7 @@ pub fn run() {
             db::get_table_columns,
             db::get_database_completion_schema,
             db::get_table_primary_key,
+            db::get_column_enum_values,
             db::drop_table,
             db::truncate_table,
             db::query_table_data,

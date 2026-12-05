@@ -26,7 +26,17 @@
     "collatePrefix": "Collate:",
     "cancel": "Cancel",
     "creating": "Creating...",
-    "submit": "Create Database"
+    "submit": "Create Database",
+    "schema": {
+      "nameRequired": "Enter a name for the schema.",
+      "nameInvalid": "The schema name may only contain letters, digits, hyphens and underscores.",
+      "createError": "The schema could not be created",
+      "title": "New schema",
+      "subtitle": "Creates a schema in this connection's database.",
+      "nameLabel": "Schema name",
+      "namePlaceholder": "e.g. sales, reports, staging",
+      "submit": "Create schema"
+    }
   },
   "renameTable": {
     "error": "Could not rename table",

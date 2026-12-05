@@ -26,6 +26,7 @@ const POSTGRES_FEATURES: EngineFeature[] = [
   "databaseAgent",
   "databaseReports",
   "analyzeExecution",
+  "databaseManagement",
 ];
 
 interface CapabilitiesState {
