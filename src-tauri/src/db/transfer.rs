@@ -609,7 +609,8 @@ fn build_table_ddl_parts(
         };
         if target_engine.dialect().ddl().index_names_per_schema {
             // Index names are schema-wide; prefix with table name if generic
-            let idx_name = if idx.key_name.starts_with(&format!("{table_name}_")) {
+            // Same engine: the names were already unique in the schema.
+            let idx_name = if !cross_engine || idx.key_name.starts_with(&format!("{table_name}_")) {
                 idx.key_name.clone()
             } else {
                 format!("{table_name}_{}", idx.key_name)

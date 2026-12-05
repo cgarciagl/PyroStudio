@@ -613,45 +613,36 @@ pub async fn compare_schemas(
         .unwrap_or_default();
     let mut trigger_diffs = Vec::new();
 
-    let s_trg_map: HashMap<&str, &str> = src_triggers
+    // Keyed by (table, name): PostgreSQL reuses a trigger name on several
+    // tables (pagila has one `last_updated` per table).
+    let s_trg: HashSet<(&str, &str)> = src_triggers
         .iter()
-        .map(|t| (t.name.as_str(), t.table_name.as_str()))
+        .map(|t| (t.table_name.as_str(), t.name.as_str()))
         .collect();
-    let t_trg_map: HashMap<&str, &str> = tgt_triggers
+    let t_trg: HashSet<(&str, &str)> = tgt_triggers
         .iter()
-        .map(|t| (t.name.as_str(), t.table_name.as_str()))
+        .map(|t| (t.table_name.as_str(), t.name.as_str()))
         .collect();
-    let all_trgs: HashSet<&str> = s_trg_map
-        .keys()
-        .copied()
-        .chain(t_trg_map.keys().copied())
-        .collect();
+    let mut all_trgs: Vec<(&str, &str)> = s_trg.union(&t_trg).copied().collect();
+    all_trgs.sort_unstable();
 
-    for trg_name in all_trgs {
-        match (s_trg_map.get(trg_name), t_trg_map.get(trg_name)) {
-            (Some(&tbl), None) => {
-                total_diffs += 1;
-                trigger_diffs.push(TriggerDiff {
-                    name: trg_name.to_string(),
-                    table_name: tbl.to_string(),
-                    diff_type: DiffType::Added,
-                    source_ddl: None,
-                    target_ddl: None,
-                });
-            }
-            (None, Some(&tbl)) => {
-                total_diffs += 1;
-                trigger_diffs.push(TriggerDiff {
-                    name: trg_name.to_string(),
-                    table_name: tbl.to_string(),
-                    diff_type: DiffType::Removed,
-                    source_ddl: None,
-                    target_ddl: None,
-                });
-            }
-            (Some(_), Some(_)) => {}
-            (None, None) => {}
-        }
+    for (tbl, trg_name) in all_trgs {
+        let diff_type = match (
+            s_trg.contains(&(tbl, trg_name)),
+            t_trg.contains(&(tbl, trg_name)),
+        ) {
+            (true, false) => DiffType::Added,
+            (false, true) => DiffType::Removed,
+            _ => continue,
+        };
+        total_diffs += 1;
+        trigger_diffs.push(TriggerDiff {
+            name: trg_name.to_string(),
+            table_name: tbl.to_string(),
+            diff_type,
+            source_ddl: None,
+            target_ddl: None,
+        });
     }
 
     // 4. Views
