@@ -9,6 +9,9 @@ pub async fn list_sequences(
     backend: &dyn DatabaseBackend,
     database: &str,
 ) -> Result<Vec<SequenceMetadata>, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::sequences::list_sequences(backend, database).await;
+    }
     let clean_db = sql_string_literal(backend.engine().dialect(), database);
 
     // 1. Find all tables with TABLE_TYPE = 'SEQUENCE'
@@ -90,6 +93,10 @@ pub async fn get_sequence_definition(
     database: &str,
     sequence_name: &str,
 ) -> Result<SequenceDetail, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::sequences::sequence_definition(backend, database, sequence_name)
+            .await;
+    }
     let q_db = quote_identifier(database)?;
     let q_seq = quote_identifier(sequence_name)?;
 
@@ -165,6 +172,9 @@ pub async fn drop_sequence(
     database: &str,
     sequence_name: &str,
 ) -> Result<(), PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::sequences::drop_sequence(backend, database, sequence_name).await;
+    }
     let q_db = quote_identifier(database)?;
     let q_seq = quote_identifier(sequence_name)?;
     let sql = format!("DROP SEQUENCE IF EXISTS {q_db}.{q_seq};");

@@ -12,6 +12,7 @@ pub mod dump;
 pub mod introspector;
 pub mod routines;
 pub mod row;
+pub mod sequences;
 pub mod server;
 
 pub use backend::PostgresBackend;

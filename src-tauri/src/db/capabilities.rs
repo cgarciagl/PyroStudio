@@ -570,12 +570,24 @@ async fn detect_postgres_capabilities(
             .and_then(|value| value.as_str())
             .map(str::to_string)
     };
-    Ok(ServerCapabilities::without_mariadb_features(
+    let mut capabilities = ServerCapabilities::without_mariadb_features(
         DbEngine::Postgres,
         ServerVersionInfo::parse(&text(0).unwrap_or_else(|| "PostgreSQL".into())),
         text(1).unwrap_or_default(),
         text(2),
-    ))
+    );
+    // Native in every supported PostgreSQL version.
+    capabilities.sequences.status = CapabilityAvailability::Compatible;
+    capabilities.sequences.name = "Secuencias (CREATE SEQUENCE)".into();
+    let sequences = capabilities.sequences.clone();
+    for item in capabilities
+        .items
+        .iter_mut()
+        .filter(|i| i.id == "sequences")
+    {
+        *item = sequences.clone();
+    }
+    Ok(capabilities)
 }
 
 async fn detect_sqlite_capabilities(

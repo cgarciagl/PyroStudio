@@ -16,6 +16,7 @@ const POSTGRES_FEATURES: EngineFeature[] = [
   "processList",
   "tableMaintenance",
   "routines",
+  "sequences",
 ];
 
 interface CapabilitiesState {

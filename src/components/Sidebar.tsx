@@ -147,7 +147,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     dropEvent,
     toggleEvent,
   } = useSchemaStore();
-  const { isSupported, supportsFeature } = useCapabilitiesStore();
+  const { isSupported, supportsFeature, engine } = useCapabilitiesStore();
 
   const [searchTerm, setSearchTerm] = useState("");
   const normalizedSearch = useMemo(() => searchTerm.trim().toLowerCase(), [searchTerm]);
@@ -892,7 +892,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                       key={seq.name}
                                       onClick={() => {
                                         onNewQueryTab?.(
-                                          `SELECT NEXT VALUE FOR \`${db.name}\`.\`${seq.name}\` AS next_value;`,
+                                          engine === "postgres"
+                                            ? // Reading the sequence row shows its state without advancing it.
+                                              `SELECT * FROM "${db.name.replace(/"/g, '""')}"."${seq.name.replace(/"/g, '""')}";`
+                                            : `SELECT NEXT VALUE FOR \`${db.name}\`.\`${seq.name}\` AS next_value;`,
                                           db.name
                                         );
                                       }}

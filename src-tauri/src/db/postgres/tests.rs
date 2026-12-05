@@ -1468,3 +1468,63 @@ COMMENT ON FUNCTION pyro_rt.series(integer) IS 'Serie';
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn sequences_list_define_and_drop() {
+    use crate::db::sequence;
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = "DROP SCHEMA IF EXISTS pyro_seq CASCADE; CREATE SCHEMA pyro_seq; \
+        CREATE SEQUENCE pyro_seq.invoice_no START 100 INCREMENT 5 CYCLE; \
+        COMMENT ON SEQUENCE pyro_seq.invoice_no IS 'Facturas'; \
+        CREATE TABLE pyro_seq.t (id integer GENERATED ALWAYS AS IDENTITY, s serial)";
+    let statements = split_sql_statements_for_engine(setup, DbEngine::Postgres);
+    assert!(
+        backend
+            .execute_script(&statements, None, None, true)
+            .await
+            .unwrap()
+            .success
+    );
+
+    let list = sequence::list_sequences(&backend, "pyro_seq")
+        .await
+        .unwrap();
+    // The identity sequence is hidden; the serial one stays.
+    let names: Vec<&str> = list.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, vec!["invoice_no", "t_s_seq"]);
+    assert_eq!(list[0].next_value, Some(100));
+    assert_eq!(list[0].increment, Some(5));
+    assert!(list[0].cycle);
+    assert_eq!(list[0].comment.as_deref(), Some("Facturas"));
+
+    backend
+        .execute_query("SELECT nextval('invoice_no')", Some("pyro_seq"))
+        .await
+        .unwrap();
+    let detail = sequence::get_sequence_definition(&backend, "pyro_seq", "invoice_no")
+        .await
+        .unwrap();
+    assert_eq!(detail.properties.next_value, Some(105));
+    assert!(detail.ddl.contains("START WITH 100"), "{}", detail.ddl);
+    // The generated DDL recreates the sequence.
+    backend
+        .execute_query("DROP SEQUENCE pyro_seq.invoice_no", None)
+        .await
+        .unwrap();
+    backend.execute_query(&detail.ddl, None).await.unwrap();
+
+    sequence::drop_sequence(&backend, "pyro_seq", "invoice_no")
+        .await
+        .unwrap();
+    let list = sequence::list_sequences(&backend, "pyro_seq")
+        .await
+        .unwrap();
+    assert_eq!(list.len(), 1);
+    backend
+        .execute_query("DROP SCHEMA pyro_seq CASCADE", None)
+        .await
+        .unwrap();
+}

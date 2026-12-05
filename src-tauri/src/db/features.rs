@@ -87,6 +87,7 @@ impl EngineFeature {
                 ProcessList,
                 TableMaintenance,
                 Routines,
+                Sequences,
             ],
         }
     }
