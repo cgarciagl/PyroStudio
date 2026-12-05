@@ -34,7 +34,7 @@ export type Transport = "direct" | "http" | "ssh";
 export function transportOptions(isSqlite: boolean, engine?: DbEngine) {
   if (engine === "postgres") {
     return [
-      { id: "direct" as const, label: i18n.t("connection:transport.options.directLabel"), Icon: Server, hint: i18n.t("connection:transport.options.directHint") },
+      { id: "direct" as const, label: i18n.t("connection:transport.options.directLabel"), Icon: Server, hint: i18n.t("connection:transport.options.pgDirectHint") },
       {
         id: "http" as const,
         label: i18n.t("connection:transport.options.httpLabel"),

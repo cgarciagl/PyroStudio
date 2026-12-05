@@ -2,6 +2,7 @@ import CodeMirror from "@uiw/react-codemirror";
 import { sql as sqlLang } from "@codemirror/lang-sql";
 import { AlertCircle, AlertTriangle, CheckCircle2, Loader2, Play, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { localizePlanNote } from "../../utils/planNotes";
 import { useIsLightTheme } from "../../stores/preferenceStore";
 import { ghostBtn, primaryBtn, sectionLabel } from "../ui/styles";
 import { QueryPlanViewer } from "../QueryPlanViewer";
@@ -117,7 +118,7 @@ export function ExplainAnalyzer({ query, setQuery, analysis, fromCache, isLoadin
                   {analysis.bottlenecks.map((b, i) => (
                     <li key={i} className="flex items-start gap-1.5">
                       <AlertCircle className="w-3.5 h-3.5 text-danger shrink-0 mt-0.5" />
-                      <span>{b}</span>
+                      <span>{localizePlanNote(b)}</span>
                     </li>
                   ))}
                 </ul>
@@ -130,7 +131,7 @@ export function ExplainAnalyzer({ query, setQuery, analysis, fromCache, isLoadin
               ) : (
                 <ul className="space-y-1 text-xs text-fg list-disc pl-4 marker:text-fg-subtle">
                   {analysis.potential_optimizations.map((o, i) => (
-                    <li key={i}>{o}</li>
+                    <li key={i}>{localizePlanNote(o)}</li>
                   ))}
                 </ul>
               )}

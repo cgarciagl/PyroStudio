@@ -456,5 +456,18 @@
     "users": { "label": "Usuarios y privilegios", "hint": "Cuentas, roles, GRANT y REVOKE" },
     "agent": { "label": "Agente de base de datos", "hint": "Diagnóstico autónomo con IA" },
     "reports": { "label": "Generador de informes", "hint": "Diccionario y reporte de salud (IA)" }
+  },
+  "objectKinds": {
+    "database": "Base de datos",
+    "tables": "Tablas",
+    "views": "Vistas",
+    "functions": "Funciones",
+    "procedures": "Procedimientos",
+    "triggers": "Triggers",
+    "events": "Eventos",
+    "sequences": "Secuencias",
+    "queries": "Consultas",
+    "folder": "Carpeta",
+    "summary": "Resumen"
   }
 }

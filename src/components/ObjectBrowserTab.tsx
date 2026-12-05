@@ -23,7 +23,7 @@ import { useUIStore } from "../stores/uiStore";
 import { useWorkspaceStore } from "../stores/workspaceStore";
 import { FAVORITES_CHANGED_EVENT, favoritesStorage } from "../services/favoritesStorage";
 import { dbService } from "../services/tauriDb";
-import { ObjectIcon, OBJECT_LABELS, type DbObjectKind } from "./objectIcons";
+import { ObjectIcon, objectLabel, type DbObjectKind } from "./objectIcons";
 import { openSavedQuery, savedQueryTabId } from "./SavedQueriesFolder";
 import { ghostBtn, iconBtn, menuIcon, menuItem, menuPanel, menuSeparator } from "./ui/styles";
 import { objectBrowserTabId, setObjectBrowserSelection, type BrowsableKind } from "./objectBrowser";
@@ -565,7 +565,7 @@ export const ObjectBrowserTab: React.FC<ObjectBrowserTabProps> = ({
 
     ui().showConfirm({
       title: single
-        ? t("objectBrowser.deleteSingleTitle", { kind: OBJECT_LABELS[single.kind].toLowerCase().replace(/s$/, "") })
+        ? t("objectBrowser.deleteSingleTitle", { kind: objectLabel(single.kind).toLowerCase().replace(/s$/, "") })
         : t("objectBrowser.deleteMultiTitle", { count: deletable.length }),
       message: single
         ? t("objectBrowser.deleteSingleMsg", {
@@ -777,7 +777,7 @@ export const ObjectBrowserTab: React.FC<ObjectBrowserTabProps> = ({
                     onClick={() => void moveItemsToFolder(selectedNonFolders, null)}
                   >
                     <FolderOpen className={menuIcon} />
-                    <span>{t("objectBrowser.rootLabel", { kind: OBJECT_LABELS[kind] })}</span>
+                    <span>{t("objectBrowser.rootLabel", { kind: objectLabel(kind) })}</span>
                   </button>
                 )}
                 {availableTargetFolders.length > 0 && folder !== null && <div className={menuSeparator} />}
@@ -882,7 +882,7 @@ export const ObjectBrowserTab: React.FC<ObjectBrowserTabProps> = ({
           {...(supportsFolders && folder !== null ? dropProps("__root__", null) : {})}
         >
           <ObjectIcon kind={kind} className="w-3 h-3" />
-          {OBJECT_LABELS[kind]}
+          {objectLabel(kind)}
         </button>
         {folder !== null && (
           <>
@@ -920,7 +920,7 @@ export const ObjectBrowserTab: React.FC<ObjectBrowserTabProps> = ({
               ? folder
                 ? t("objectBrowser.emptyFolderHint")
                 : t("objectBrowser.noSavedQueries")
-              : t("objectBrowser.emptyKind", { kind: OBJECT_LABELS[kind].toLowerCase(), database })}
+              : t("objectBrowser.emptyKind", { kind: objectLabel(kind).toLowerCase(), database })}
           </div>
         ) : viewMode === "list" ? (
           <table className="w-full text-xs border-collapse">
@@ -1160,7 +1160,7 @@ export const ObjectBrowserTab: React.FC<ObjectBrowserTabProps> = ({
                       }
                     >
                       <FolderOpen className={menuIcon} />
-                      <span>{t("objectBrowser.rootLabel", { kind: OBJECT_LABELS[kind] })}</span>
+                      <span>{t("objectBrowser.rootLabel", { kind: objectLabel(kind) })}</span>
                     </button>
                   )}
                   {folderNames

@@ -229,3 +229,5 @@ quadrantChart
 ## 6. Qué haría primero
 
 Antes de la fase 1 recomiendo una **fase "−1" de limpieza (≈1 semana)**: mover a `Dialect` / `SchemaIntrospector` las ramas `engine == Sqlite` de `schema_design.rs`, `transfer.rs` y `restore.rs`. Así PostgreSQL se suma implementando métodos, en vez de agregar un tercer `if` en cada lugar, y la lógica de MariaDB queda cubierta por las pruebas existentes.
+
+> **Hecho (cierre antes de 2.0):** `DatabaseManagement` activo en PG: «Nuevo esquema» (`CREATE SCHEMA`) y «Borrar esquema» (`DROP SCHEMA ... CASCADE`) desde el explorador; MariaDB/MySQL ganan «Borrar base de datos». Combo de enums en la rejilla: `get_column_enum_values` lee `pg_enum` en PG y `ENUM(...)` en MariaDB/MySQL, y la rejilla usa una lista propia como editor. Demo con Docker en `docs/demo/postgres/` (PG 17, esquemas `shop` y `geo`) y capturas de PG en los README, tomadas de la app real. Quedan para después de 2.0: particiones y respaldos por directorio, binlog o programados.

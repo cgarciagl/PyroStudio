@@ -1,0 +1,21 @@
+# PostgreSQL demo for PyroStudio.
+#   docker compose up -d
+# Then connect from PyroStudio with: host localhost, port 5432,
+# user pyro, password pyro, database pyrodemo. Open the "shop" schema.
+# Port 5432 taken? PYRO_DEMO_PORT=55432 docker compose up -d
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: pyro
+      POSTGRES_PASSWORD: pyro
+      POSTGRES_DB: pyrodemo
+    ports:
+      - "${PYRO_DEMO_PORT:-5432}:5432"
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pyrodemo:/var/lib/postgresql/data
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+
+volumes:
+  pyrodemo:

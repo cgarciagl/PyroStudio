@@ -469,7 +469,7 @@ pub async fn analyze_execution(
 
     let mut node_telemetry = Vec::new();
     let mut discrepancies = Vec::new();
-    collect_telemetry(root, &mut node_telemetry, &mut discrepancies);
+    collect_telemetry(root, false, &mut node_telemetry, &mut discrepancies);
 
     let loops = root
         .get("Actual Loops")
@@ -493,9 +493,11 @@ pub async fn analyze_execution(
 }
 
 /// One telemetry entry per plan node, depth first; estimates far from the
-/// actual rows become discrepancies.
+/// actual rows become discrepancies. Below a Limit, nodes stop early, so
+/// fewer rows than estimated is expected there.
 fn collect_telemetry(
     node: &Value,
+    under_limit: bool,
     telemetry: &mut Vec<NodeTelemetry>,
     discrepancies: &mut Vec<PlanDiscrepancy>,
 ) {
@@ -540,7 +542,7 @@ fn collect_telemetry(
                 HealthSeverity::Warning,
                 "Filas reales (subestimación moderada)",
             ))
-        } else if ratio <= 0.1 && estimated >= 500.0 {
+        } else if ratio <= 0.1 && estimated >= 500.0 && !under_limit {
             Some((
                 HealthSeverity::Information,
                 "Filas reales (sobreestimación)",
@@ -581,8 +583,10 @@ fn collect_telemetry(
         discrepancy_ratio: ratio,
     });
     if let Some(children) = node.get("Plans").and_then(Value::as_array) {
+        let under_limit =
+            under_limit || node.get("Node Type").and_then(Value::as_str) == Some("Limit");
         for child in children {
-            collect_telemetry(child, telemetry, discrepancies);
+            collect_telemetry(child, under_limit, telemetry, discrepancies);
         }
     }
 }
@@ -590,6 +594,27 @@ fn collect_telemetry(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rows_cut_short_by_a_limit_are_no_discrepancy() {
+        let plan = json!({
+            "Node Type": "Limit", "Plan Rows": 20.0, "Actual Rows": 20.0, "Actual Loops": 1,
+            "Plans": [{
+                "Node Type": "Sort", "Plan Rows": 2000.0, "Actual Rows": 20.0, "Actual Loops": 1,
+                "Plans": [{
+                    "Node Type": "Seq Scan", "Relation Name": "big", "Schema": "s",
+                    "Plan Rows": 10.0, "Actual Rows": 5000.0, "Actual Loops": 1
+                }]
+            }]
+        });
+        let (mut telemetry, mut discrepancies) = (Vec::new(), Vec::new());
+        collect_telemetry(&plan, false, &mut telemetry, &mut discrepancies);
+        assert_eq!(telemetry.len(), 3);
+        assert_eq!(telemetry[2].table_name, "s.big");
+        // The Sort below the Limit is fine; the scan's underestimate is not.
+        assert_eq!(discrepancies.len(), 1);
+        assert_eq!(discrepancies[0].target, "s.big");
+    }
 
     #[test]
     fn plan_nodes_become_rows_in_preorder() {

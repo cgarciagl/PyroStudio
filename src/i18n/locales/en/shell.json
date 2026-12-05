@@ -456,5 +456,18 @@
     "users": { "label": "Users & privileges", "hint": "Accounts, roles, GRANT, and REVOKE" },
     "agent": { "label": "Database agent", "hint": "Autonomous AI diagnostics" },
     "reports": { "label": "Report generator", "hint": "Data dictionary and health report (AI)" }
+  },
+  "objectKinds": {
+    "database": "Database",
+    "tables": "Tables",
+    "views": "Views",
+    "functions": "Functions",
+    "procedures": "Procedures",
+    "triggers": "Triggers",
+    "events": "Events",
+    "sequences": "Sequences",
+    "queries": "Queries",
+    "folder": "Folder",
+    "summary": "Summary"
   }
 }

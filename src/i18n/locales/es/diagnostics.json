@@ -401,6 +401,20 @@
       "downloadTitle": "Descargar archivo .json",
       "download": "Descargar"
     },
+    "notes": {
+      "fullTableScan": "Full Table Scan en tabla '{{table}}' (~{{rows}} filas examinadas)",
+      "seqScan": "Seq Scan en tabla '{{table}}' (~{{rows}} filas leídas)",
+      "fullIndexScan": "Full Index Scan en tabla '{{table}}' (escaneo de todo el árbol de índice)",
+      "filesort": "Operación 'Using filesort' en tabla '{{table}}': ordenamiento en memoria/disco",
+      "temporary": "Operación 'Using temporary' en tabla '{{table}}': creación de tabla temporal",
+      "explicitSort": "Ordenamiento explícito de ~{{rows}} filas",
+      "indexForScan": "Crear un índice en '{{table}}' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla (tipo 'ALL').",
+      "indexForSeqScan": "Crear un índice en '{{table}}' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido secuencial.",
+      "indexForFilesort": "Agregar un índice compuesto en '{{table}}' que incluya las columnas de ORDER BY para evitar 'Using filesort'.",
+      "avoidTemporary": "Optimizar cláusulas GROUP BY / DISTINCT en '{{table}}' para evitar la creación de tablas temporales en disco.",
+      "indexForOrderBy": "Un índice con las columnas de ORDER BY puede entregar las filas ya ordenadas.",
+      "optimized": "La consulta está optimizada y utiliza los índices disponibles eficazmente."
+    },
     "analyze": {
       "run": "Ejecutar con ANALYZE",
       "running": "Ejecutando…",
@@ -411,7 +425,7 @@
       "actual": "Filas reales",
       "rolledBack": "Se ejecutó dentro de una transacción que se revirtió: no quedaron cambios.",
       "noDiscrepancies": "Las estimaciones del optimizador coinciden con la ejecución real.",
-      "discrepancy": "{{target}}: estimó {{estimated}} filas y obtuvo {{actual}} (×{{ratio}}).",
+      "discrepancy": "{{target}}: estimó {{estimated}} filas y obtuvo {{actual}} ({{ratio}}).",
       "colNode": "Nodo",
       "colTable": "Tabla",
       "colEstimated": "Estimadas",

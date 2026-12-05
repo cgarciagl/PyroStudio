@@ -1,5 +1,5 @@
 import { useUIStore } from "../stores/uiStore";
-import { OBJECT_LABELS } from "./objectIcons";
+import { objectLabel } from "./objectIcons";
 
 export type BrowsableKind = "tables" | "views" | "functions" | "procedures" | "queries";
 
@@ -7,7 +7,7 @@ export type BrowsableKind = "tables" | "views" | "functions" | "procedures" | "q
 export function openObjectBrowser(database: string, kind: BrowsableKind) {
   useUIStore.getState().openTab({
     id: objectBrowserTabId(database, kind),
-    title: `${OBJECT_LABELS[kind]} · ${database}`,
+    title: `${objectLabel(kind)} · ${database}`,
     type: "objects",
     database,
     objectKind: kind,

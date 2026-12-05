@@ -93,6 +93,7 @@
       "sqliteHttpHint": "Through the pyro_tunnel_sqlite.php script hosted on the web server, which opens the file on the server.",
       "directLabel": "Direct",
       "directHint": "Direct TCP to the MariaDB/MySQL server.",
+      "pgDirectHint": "Direct TCP to the PostgreSQL server.",
       "httpLabel": "HTTP tunnel",
       "httpHint": "Through the pyro_tunnel.php script hosted on the web server. Host and port are resolved from the server.",
       "pgHttpHint": "Through the pyro_tunnel_pgsql.php script hosted on the web server (needs PHP's pgsql extension). Host and port are resolved from the server.",

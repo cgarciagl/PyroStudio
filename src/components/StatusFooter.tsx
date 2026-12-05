@@ -20,6 +20,12 @@ interface StatusFooterProps {
   activeTable?: string;
 }
 
+/** PostgreSQL's version() also names the platform and compiler: keep "PostgreSQL 17.2". */
+export const shortServerVersion = (version: string) => {
+  const match = /^PostgreSQL \S+/.exec(version);
+  return match ? match[0] : version;
+};
+
 export const StatusFooter: React.FC<StatusFooterProps> = ({
   connectionStatus,
   activeDatabase,
@@ -211,7 +217,9 @@ export const StatusFooter: React.FC<StatusFooterProps> = ({
       <div className="flex items-center gap-2 shrink-0 font-mono">
         {connectionStatus.is_connected && connectionStatus.server_info && (
           <>
-            <span title={t("statusBar.serverVersionTitle")}>{connectionStatus.server_info.version}</span>
+            <span title={`${t("statusBar.serverVersionTitle")}: ${connectionStatus.server_info.version}`}>
+              {shortServerVersion(connectionStatus.server_info.version)}
+            </span>
             {sep}
             <button
               onClick={handlePing}

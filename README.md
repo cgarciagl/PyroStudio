@@ -146,16 +146,39 @@ Unlike generic database clients, PyroStudio natively integrates:
 - **PostgreSQL:** 13 or newer (tested on 16 and 17), directly, through SSH or via the `tunnel/pyro_tunnel_pgsql.php` HTTP tunnel.
 
 ### PostgreSQL Support & Features
-- **Schemas as databases:** the connection profile picks the PostgreSQL database and the explorer lists its schemas; `search_path` follows the selected schema.
-- **Editing and design:** grid edits (tables without a primary key are narrowed to one row with `ctid`), schema designer with transactional migrations (`ALTER COLUMN ... TYPE ... USING`, identity columns, `COMMENT ON`).
+- **Schemas as databases:** the connection profile picks the PostgreSQL database and the explorer lists its schemas; `search_path` follows the selected schema. Schemas are created and dropped from the explorer.
+- **Editing and design:** grid edits (tables without a primary key are narrowed to one row with `ctid`; enum columns are edited from a list of their values), schema designer with transactional migrations (`ALTER COLUMN ... TYPE ... USING`, identity columns, `COMMENT ON`).
 - **Dump, restore and transfer:** schema-independent `.sql` dumps that restore without superuser rights, plus transfers between PostgreSQL, MariaDB/MySQL and SQLite.
 - **Server tools:** dashboard and health monitor (`pg_stat_database`), process list with cancel/terminate, slow queries (`pg_stat_statements`), visual EXPLAIN and `EXPLAIN ANALYZE` (always rolled back, so it never leaves changes), lock inspector (`pg_blocking_pids`), VACUUM/ANALYZE/REINDEX, functions, procedures, triggers, sequences, roles and privileges.
 - **Index advisor, schema diff, test data and ER diagram:** with PostgreSQL syntax; foreign keys that point into another schema are drawn too.
 - **AI assistant:** prompts and safety rules for the PostgreSQL dialect, including EXPLAIN plans in the context.
 - **HTTP tunnel:** `pyro_tunnel_pgsql.php` needs PHP's `pgsql` extension and has the same security as the MySQL tunnel.
 
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/en/postgres-rejilla-enum.png" alt="PostgreSQL grid editing an enum column from a list" /></td>
+    <td width="33%"><img src="docs/screenshots/en/postgres-diagrama-er.png" alt="ER diagram with a foreign key into another schema" /></td>
+    <td width="33%"><img src="docs/screenshots/en/postgres-explain-analyze.png" alt="EXPLAIN ANALYZE with estimated and actual rows per node" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Enum columns edited from a list</sub></td>
+    <td align="center"><sub>ER diagram across schemas</sub></td>
+    <td align="center"><sub>EXPLAIN ANALYZE, rolled back</sub></td>
+  </tr>
+</table>
+
+#### Try it with Docker
+`docs/demo/postgres/` has a `docker-compose.yml` that starts PostgreSQL 17 with a small store spread over two schemas (`shop` and `geo`), with enums, a trigger, a view and a few thousand rows:
+
+```bash
+cd docs/demo/postgres
+docker compose up -d   # or PYRO_DEMO_PORT=55432 docker compose up -d if 5432 is taken
+```
+
+Then connect with host `localhost`, port `5432`, user `pyro`, password `pyro` and database `pyrodemo`, and open the `shop` schema.
+
 ### PostgreSQL Limitations
-- Not yet available: partitions, creating/dropping databases, events (pg_cron), directory/binlog/scheduled backups.
+- Not yet available: partitions, events (pg_cron), directory/binlog/scheduled backups.
 - Over the HTTP tunnel each request opens its own connection, so session state (temporary tables, `SET`) does not persist between requests.
 
 ### SQLite Support & Features

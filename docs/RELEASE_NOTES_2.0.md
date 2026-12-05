@@ -35,6 +35,14 @@ tercer motor, junto a MariaDB/MySQL y SQLite.
 
 ## Otras mejoras
 
+- Explorador: crear y borrar esquemas en PostgreSQL; en MariaDB/MySQL se suma
+  «Borrar base de datos». Ambos piden confirmación.
+- Rejilla: las columnas enum (PostgreSQL y MariaDB/MySQL) se editan con una
+  lista de sus valores.
+- Demo con Docker en `docs/demo/postgres/` (PostgreSQL 17 con una tienda en dos
+  esquemas) y capturas de PostgreSQL en el README.
+- Diagnósticos del plan EXPLAIN en el idioma de la interfaz; la barra de estado
+  muestra solo la versión corta de PostgreSQL.
 - Comparación de esquemas: las claves foráneas de tablas nuevas se crean al
   final del script, cuando ya existen las tablas a las que apuntan (también en
   MariaDB/MySQL).
@@ -49,5 +57,5 @@ tercer motor, junto a MariaDB/MySQL y SQLite.
 
 ## Pendiente para después de 2.0
 
-- Particiones y crear/borrar bases de datos en PostgreSQL.
+- Particiones en PostgreSQL.
 - Respaldos por directorio, binlog y programados para PostgreSQL.

@@ -1,0 +1,35 @@
+import i18n from "../i18n";
+
+/**
+ * The backend writes plan bottlenecks and suggestions in Spanish (the AI
+ * context reads them too). This puts the known ones in the interface
+ * language; anything else is shown as it came.
+ */
+type NoteKey =
+  | "fullTableScan" | "seqScan" | "fullIndexScan" | "filesort" | "temporary" | "explicitSort"
+  | "indexForScan" | "indexForSeqScan" | "indexForFilesort" | "avoidTemporary" | "indexForOrderBy" | "optimized";
+
+const PATTERNS: { re: RegExp; key: NoteKey; names: string[] }[] = [
+  { re: /^Full Table Scan en tabla '(.*)' \(~(\d+) filas examinadas\)$/, key: "fullTableScan", names: ["table", "rows"] },
+  { re: /^Seq Scan en tabla '(.*)' \(~(\d+) filas leídas\)$/, key: "seqScan", names: ["table", "rows"] },
+  { re: /^Full Index Scan en tabla '(.*)' \(escaneo de todo el árbol de índice\)$/, key: "fullIndexScan", names: ["table"] },
+  { re: /^Operación 'Using filesort' en tabla '(.*)': ordenamiento en memoria\/disco$/, key: "filesort", names: ["table"] },
+  { re: /^Operación 'Using temporary' en tabla '(.*)': creación de tabla temporal$/, key: "temporary", names: ["table"] },
+  { re: /^Ordenamiento explícito de ~(\d+) filas$/, key: "explicitSort", names: ["rows"] },
+  { re: /^Crear un índice en '(.*)' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla \(tipo 'ALL'\)\.$/, key: "indexForScan", names: ["table"] },
+  { re: /^Crear un índice en '(.*)' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido secuencial\.$/, key: "indexForSeqScan", names: ["table"] },
+  { re: /^Agregar un índice compuesto en '(.*)' que incluya las columnas de ORDER BY para evitar 'Using filesort'\.$/, key: "indexForFilesort", names: ["table"] },
+  { re: /^Optimizar cláusulas GROUP BY \/ DISTINCT en '(.*)' para evitar la creación de tablas temporales en disco\.$/, key: "avoidTemporary", names: ["table"] },
+  { re: /^Un índice con las columnas de ORDER BY puede entregar las filas ya ordenadas\.$/, key: "indexForOrderBy", names: [] },
+  { re: /^La consulta está optimizada y utiliza los índices disponibles eficazmente\.$/, key: "optimized", names: [] },
+];
+
+export function localizePlanNote(text: string): string {
+  for (const { re, key, names } of PATTERNS) {
+    const match = re.exec(text);
+    if (!match) continue;
+    const value = (name: string) => (names.includes(name) ? match[names.indexOf(name) + 1] : "");
+    return i18n.t(`diagnostics:plan.notes.${key}`, { table: value("table"), rows: value("rows") });
+  }
+  return text;
+}

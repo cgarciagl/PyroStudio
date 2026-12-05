@@ -401,6 +401,20 @@
       "downloadTitle": "Download .json file",
       "download": "Download"
     },
+    "notes": {
+      "fullTableScan": "Full table scan on '{{table}}' (~{{rows}} rows examined)",
+      "seqScan": "Seq Scan on '{{table}}' (~{{rows}} rows read)",
+      "fullIndexScan": "Full index scan on '{{table}}' (reads the whole index tree)",
+      "filesort": "'Using filesort' on '{{table}}': sorting in memory or on disk",
+      "temporary": "'Using temporary' on '{{table}}': a temporary table is created",
+      "explicitSort": "Explicit sort of ~{{rows}} rows",
+      "indexForScan": "Create an index on '{{table}}' over the columns used in WHERE or JOIN to avoid a full table scan (type 'ALL').",
+      "indexForSeqScan": "Create an index on '{{table}}' over the columns used in WHERE or JOIN to avoid the sequential scan.",
+      "indexForFilesort": "Add a composite index on '{{table}}' that includes the ORDER BY columns to avoid 'Using filesort'.",
+      "avoidTemporary": "Tune GROUP BY / DISTINCT on '{{table}}' to avoid temporary tables on disk.",
+      "indexForOrderBy": "An index with the ORDER BY columns can return the rows already sorted.",
+      "optimized": "The query is optimized and uses the available indexes well."
+    },
     "analyze": {
       "run": "Run with ANALYZE",
       "running": "Running…",
@@ -411,7 +425,7 @@
       "actual": "Actual rows",
       "rolledBack": "It ran inside a transaction that was rolled back: no changes were kept.",
       "noDiscrepancies": "The optimizer's estimates match the actual execution.",
-      "discrepancy": "{{target}}: estimated {{estimated}} rows and got {{actual}} (×{{ratio}}).",
+      "discrepancy": "{{target}}: estimated {{estimated}} rows and got {{actual}} ({{ratio}}).",
       "colNode": "Node",
       "colTable": "Table",
       "colEstimated": "Estimated",

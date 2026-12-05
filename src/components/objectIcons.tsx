@@ -1,4 +1,5 @@
 import React from "react";
+import i18n from "../i18n";
 import {
   CalendarClock,
   Database,
@@ -46,19 +47,10 @@ const ICONS: Record<DbObjectKind, { icon: React.ElementType; tint: string }> = {
   summary: { icon: LayoutDashboard, tint: "text-fg-muted" },
 };
 
-export const OBJECT_LABELS: Record<DbObjectKind, string> = {
-  database: "Base de datos",
-  tables: "Tablas",
-  views: "Vistas",
-  functions: "Funciones",
-  procedures: "Procedimientos",
-  triggers: "Triggers",
-  events: "Eventos",
-  sequences: "Secuencias",
-  queries: "Consultas",
-  folder: "Carpeta",
-  summary: "Resumen",
-};
+/** Localized name of an object kind ("Tables", "Tablas"…). */
+export function objectLabel(kind: DbObjectKind): string {
+  return i18n.t(`shell:objectKinds.${kind}`);
+}
 
 interface ObjectIconProps {
   kind: DbObjectKind;

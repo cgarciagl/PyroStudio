@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { localizePlanNote } from "../utils/planNotes";
 import {
   Activity,
   AlertTriangle,
@@ -392,7 +393,7 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
                   <span className="font-medium text-fg block text-[11px]">{t("plan.diagnostic.bottlenecks")}</span>
                   <ul className="list-disc list-inside space-y-0.5 text-[11px] text-fg-muted">
                     {bottlenecks.map((b, idx) => (
-                      <li key={idx}>{b}</li>
+                      <li key={idx}>{localizePlanNote(b)}</li>
                     ))}
                   </ul>
                 </div>
@@ -403,7 +404,7 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
                   <span className="font-medium text-fg block text-[11px]">{t("plan.diagnostic.suggestions")}</span>
                   <ul className="list-disc list-inside space-y-0.5 text-[11px] text-fg-muted">
                     {potentialOptimizations.map((opt, idx) => (
-                      <li key={idx}>{opt}</li>
+                      <li key={idx}>{localizePlanNote(opt)}</li>
                     ))}
                   </ul>
                 </div>
@@ -483,6 +484,14 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
 const formatRows = (value: number) =>
   Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 1 });
 
+/** "×12" when the engine got more rows than estimated, "÷40" when fewer. */
+const formatRatio = (ratio: number) => {
+  if (ratio >= 1) return `×${ratio >= 10 ? Math.round(ratio) : ratio.toFixed(1)}`;
+  if (ratio <= 0) return "÷∞";
+  const inverse = 1 / ratio;
+  return `÷${inverse >= 10 ? Math.round(inverse) : inverse.toFixed(1)}`;
+};
+
 const severityColor: Record<string, string> = {
   Critical: "text-danger",
   Warning: "text-warning",
@@ -537,7 +546,7 @@ const AnalyzePanel: React.FC<{
                 target: d.target,
                 estimated: formatRows(d.estimated),
                 actual: formatRows(d.actual),
-                ratio: d.ratio >= 10 ? Math.round(d.ratio) : d.ratio.toFixed(1),
+                ratio: formatRatio(d.ratio),
               })}
             </li>
           ))}

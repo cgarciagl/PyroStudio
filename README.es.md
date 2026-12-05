@@ -145,16 +145,39 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 - **PostgreSQL:** 13 o superior (probado con 16 y 17), en conexión directa, por SSH o mediante el túnel HTTP `tunnel/pyro_tunnel_pgsql.php`.
 
 ### Soporte y Características de PostgreSQL
-- **Esquemas como bases de datos:** el perfil de conexión elige la base de PostgreSQL y el explorador muestra sus esquemas; el `search_path` sigue al esquema seleccionado.
-- **Edición y diseño:** edición en la rejilla (las tablas sin clave primaria se acotan a una fila con `ctid`) y diseñador de esquemas con migraciones transaccionales (`ALTER COLUMN ... TYPE ... USING`, columnas identity, `COMMENT ON`).
+- **Esquemas como bases de datos:** el perfil de conexión elige la base de PostgreSQL y el explorador muestra sus esquemas; el `search_path` sigue al esquema seleccionado. Los esquemas se crean y se borran desde el explorador.
+- **Edición y diseño:** edición en la rejilla (las tablas sin clave primaria se acotan a una fila con `ctid`; las columnas enum se editan con la lista de sus valores) y diseñador de esquemas con migraciones transaccionales (`ALTER COLUMN ... TYPE ... USING`, columnas identity, `COMMENT ON`).
 - **Volcado, restauración y transferencia:** volcados `.sql` independientes del esquema que se restauran sin superusuario, y transferencias entre PostgreSQL, MariaDB/MySQL y SQLite.
 - **Herramientas de servidor:** dashboard y monitor de salud (`pg_stat_database`), lista de procesos con cancelar/terminar, consultas lentas (`pg_stat_statements`), EXPLAIN visual y `EXPLAIN ANALYZE` (siempre se revierte, así que no deja cambios), inspector de bloqueos (`pg_blocking_pids`), VACUUM/ANALYZE/REINDEX, funciones, procedimientos, triggers, secuencias, roles y privilegios.
 - **Asesor de índices, comparación de esquemas, datos de prueba y diagrama ER:** con sintaxis de PostgreSQL; también se dibujan las claves foráneas que apuntan a otro esquema.
 - **Asistente de IA:** instrucciones y reglas de seguridad para el dialecto de PostgreSQL, con planes EXPLAIN en el contexto.
 - **Túnel HTTP:** `pyro_tunnel_pgsql.php` requiere la extensión `pgsql` de PHP y tiene la misma seguridad que el túnel de MySQL.
 
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/postgres-rejilla-enum.png" alt="Rejilla de PostgreSQL editando una columna enum desde una lista" /></td>
+    <td width="33%"><img src="docs/screenshots/postgres-diagrama-er.png" alt="Diagrama ER con una clave foránea hacia otro esquema" /></td>
+    <td width="33%"><img src="docs/screenshots/postgres-explain-analyze.png" alt="EXPLAIN ANALYZE con filas estimadas y reales por nodo" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Columnas enum con su lista de valores</sub></td>
+    <td align="center"><sub>Diagrama ER entre esquemas</sub></td>
+    <td align="center"><sub>EXPLAIN ANALYZE que se revierte</sub></td>
+  </tr>
+</table>
+
+#### Pruébalo con Docker
+`docs/demo/postgres/` trae un `docker-compose.yml` que levanta PostgreSQL 17 con una tienda pequeña repartida en dos esquemas (`shop` y `geo`), con enums, un trigger, una vista y unos miles de filas:
+
+```bash
+cd docs/demo/postgres
+docker compose up -d   # o PYRO_DEMO_PORT=55432 docker compose up -d si el 5432 está ocupado
+```
+
+Después conéctate con host `localhost`, puerto `5432`, usuario `pyro`, contraseña `pyro` y base `pyrodemo`, y abre el esquema `shop`.
+
 ### Limitaciones de PostgreSQL
-- Aún no disponibles: particiones, crear y borrar bases de datos, eventos (pg_cron) y respaldos por directorio, binlog o programados.
+- Aún no disponibles: particiones, eventos (pg_cron) y respaldos por directorio, binlog o programados.
 - Por el túnel HTTP cada petición abre su propia conexión, así que el estado de sesión (tablas temporales, `SET`) no se conserva entre peticiones.
 
 ### Soporte y Características de SQLite
