@@ -379,6 +379,11 @@ pub async fn execute_analyze_format_json(
     allow_execution: bool,
 ) -> Result<AnalyzeExecutionResult, PyroError> {
     let trimmed = sql.trim().trim_end_matches(';');
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        // Always rolled back, so it needs no confirmation.
+        return super::postgres::server::analyze_execution(backend, database, sql, trimmed.trim())
+            .await;
+    }
 
     // 1. Safety check: ANALYZE executes the query!
     let safety = analyze_sql_safety(trimmed);

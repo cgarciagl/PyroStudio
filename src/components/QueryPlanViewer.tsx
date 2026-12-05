@@ -7,6 +7,9 @@ import {
   CheckCircle2,
   Database,
   FileJson,
+  Gauge,
+  Loader2,
+  X,
   GitFork,
   Layers,
   Sparkles,
@@ -14,6 +17,7 @@ import {
   Zap,
 } from "lucide-react";
 import type {
+  AnalyzeExecutionResult,
   ExplainNode,
   ExplainRow,
 } from "../types/database";
@@ -36,9 +40,14 @@ interface QueryPlanViewerProps {
   potentialOptimizations?: string[];
   querySql?: string;
   initialTab?: "table" | "tree" | "json";
-  analyzeTelemetry?: any;
+  /** Result of EXPLAIN ANALYZE, shown above the plan. */
+  analyzeTelemetry?: AnalyzeExecutionResult;
+  /** Shows the "Run with ANALYZE" button when the engine supports it. */
   onRunAnalyze?: () => void;
+  onCloseAnalyze?: () => void;
   isAnalyzing?: boolean;
+  /** The engine ran it in a transaction that was rolled back. */
+  analyzeRolledBack?: boolean;
 }
 
 export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
@@ -52,6 +61,11 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
   potentialOptimizations,
   querySql,
   initialTab = "table",
+  analyzeTelemetry,
+  onRunAnalyze,
+  onCloseAnalyze,
+  isAnalyzing = false,
+  analyzeRolledBack = false,
 }) => {
   const { t } = useTranslation("diagnostics");
   const [activeView, setActiveView] = useState<"table" | "tree" | "json">(
@@ -244,9 +258,34 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
             {rawResult && (
               <span className="font-mono text-fg-subtle">{rawResult.execution_time_ms} ms</span>
             )}
+            {onRunAnalyze && (
+              <button
+                type="button"
+                onClick={onRunAnalyze}
+                disabled={isAnalyzing}
+                title={t("plan.analyze.runTooltip")}
+                className="px-2 py-0.5 rounded border border-line bg-raised text-fg hover:bg-surface flex items-center gap-1.5 disabled:opacity-50"
+                data-plan-analyze
+              >
+                {isAnalyzing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Gauge className="w-3.5 h-3.5" />
+                )}
+                {isAnalyzing ? t("plan.analyze.running") : t("plan.analyze.run")}
+              </button>
+            )}
           </div>
         </div>
       </div>
+
+      {analyzeTelemetry && (
+        <AnalyzePanel
+          result={analyzeTelemetry}
+          rolledBack={analyzeRolledBack}
+          onClose={onCloseAnalyze}
+        />
+      )}
 
       {/* View Content Area */}
       <div className="flex-1 overflow-auto">
@@ -437,6 +476,99 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
           </div>
         )}
       </div>
+    </div>
+  );
+};
+
+const formatRows = (value: number) =>
+  Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 1 });
+
+const severityColor: Record<string, string> = {
+  Critical: "text-danger",
+  Warning: "text-warning",
+  Information: "text-info",
+};
+
+/** Actual numbers from EXPLAIN ANALYZE next to the optimizer's estimates. */
+const AnalyzePanel: React.FC<{
+  result: AnalyzeExecutionResult;
+  rolledBack: boolean;
+  onClose?: () => void;
+}> = ({ result, rolledBack, onClose }) => {
+  const { t } = useTranslation("diagnostics");
+  return (
+    <div className="shrink-0 max-h-[45%] overflow-auto border-b border-line bg-surface px-3 py-2 space-y-2 text-[11px]" data-plan-analyze-result>
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex items-center gap-1.5 font-medium text-fg">
+          <Gauge className="w-3.5 h-3.5" />
+          {t("plan.analyze.title")}
+        </span>
+        {onClose && (
+          <button type="button" onClick={onClose} title={t("plan.analyze.close")} className="text-fg-muted hover:text-fg">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-x-5 gap-y-1 text-fg-muted">
+        <span>
+          {t("plan.analyze.time")} <span className="font-mono text-fg">{result.total_execution_time_ms.toFixed(2)} ms</span>
+        </span>
+        <span>
+          {t("plan.analyze.estimated")} <span className="font-mono text-fg">{formatRows(result.estimated_total_rows)}</span>
+        </span>
+        <span>
+          {t("plan.analyze.actual")} <span className="font-mono text-fg">{formatRows(result.actual_total_rows)}</span>
+        </span>
+      </div>
+      {rolledBack && (
+        <p className="flex items-center gap-1.5 text-fg-muted">
+          <CheckCircle2 className="w-3.5 h-3.5 text-success" />
+          {t("plan.analyze.rolledBack")}
+        </p>
+      )}
+      {result.discrepancies.length === 0 ? (
+        <p className="text-fg-muted">{t("plan.analyze.noDiscrepancies")}</p>
+      ) : (
+        <ul className="space-y-0.5">
+          {result.discrepancies.map((d, i) => (
+            <li key={i} className="flex items-center gap-1.5 text-fg">
+              <AlertTriangle className={`w-3.5 h-3.5 shrink-0 ${severityColor[d.severity] ?? "text-fg-muted"}`} />
+              {t("plan.analyze.discrepancy", {
+                target: d.target,
+                estimated: formatRows(d.estimated),
+                actual: formatRows(d.actual),
+                ratio: d.ratio >= 10 ? Math.round(d.ratio) : d.ratio.toFixed(1),
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
+      {result.node_telemetry.length > 0 && (
+        <table className="w-full font-mono">
+          <thead className="text-fg-muted text-left">
+            <tr>
+              <th className="font-normal pr-3">{t("plan.analyze.colNode")}</th>
+              <th className="font-normal pr-3">{t("plan.analyze.colTable")}</th>
+              <th className="font-normal pr-3 text-right">{t("plan.analyze.colEstimated")}</th>
+              <th className="font-normal pr-3 text-right">{t("plan.analyze.colActual")}</th>
+              <th className="font-normal pr-3 text-right">{t("plan.analyze.colLoops")}</th>
+              <th className="font-normal text-right">{t("plan.analyze.colTime")}</th>
+            </tr>
+          </thead>
+          <tbody className="text-fg">
+            {result.node_telemetry.map((node, i) => (
+              <tr key={i}>
+                <td className="pr-3">{node.access_type}</td>
+                <td className="pr-3">{node.table_name || "—"}</td>
+                <td className="pr-3 text-right">{formatRows(node.estimated_rows)}</td>
+                <td className="pr-3 text-right">{node.actual_rows == null ? "—" : formatRows(node.actual_rows)}</td>
+                <td className="pr-3 text-right">{node.loops ?? "—"}</td>
+                <td className="text-right">{node.read_time_ms == null ? "—" : node.read_time_ms.toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 };

@@ -758,7 +758,7 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
               ...t,
               name: t.name === old ? name : t.name,
               foreign_keys: t.foreign_keys.map((f) =>
-                f.referenced_table === old ? { ...f, referenced_table: name } : f,
+                f.referenced_table === old && !f.referenced_schema ? { ...f, referenced_table: name } : f,
               ),
             })),
           }
@@ -1329,15 +1329,21 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
                                 <span className={mutedText}>→</span>
                                 <select
                                   className={`${inputClass} flex-1`}
-                                  value={f.referenced_table}
+                                  value={f.referenced_schema ? "" : f.referenced_table}
                                   onChange={(e) => {
                                     const t = tables.find((x) => x.name === e.target.value);
                                     updateForeignKey(i, {
                                       referenced_table: e.target.value,
                                       referenced_columns: [t?.columns[0]?.name ?? ""],
+                                      referenced_schema: undefined,
                                     });
                                   }}
                                 >
+                                  {f.referenced_schema && (
+                                    <option value="">
+                                      {f.referenced_schema}.{f.referenced_table}
+                                    </option>
+                                  )}
                                   {tables.map((t, k) => (
                                     <option key={k} value={t.name}>
                                       {t.name}
@@ -1353,7 +1359,10 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
                                     })
                                   }
                                 >
-                                  {(refTable?.columns ?? []).map((c, k) => (
+                                  {f.referenced_schema && (
+                                    <option value={f.referenced_columns[0]}>{f.referenced_columns[0]}</option>
+                                  )}
+                                  {(f.referenced_schema ? [] : refTable?.columns ?? []).map((c, k) => (
                                     <option key={k} value={c.name}>
                                       {c.name}
                                     </option>

@@ -271,6 +271,10 @@
     "createViewTooltip": "Convert the query into a view (CREATE OR REPLACE VIEW)",
     "excel": "Excel",
     "excelTooltip": "Export all results to Excel or CSV",
-    "loadingChart": "Loading chart…"
+    "loadingChart": "Loading chart…",
+    "analyzeConfirmTitle": "Run the statement?",
+    "analyzeConfirmMsg": "EXPLAIN ANALYZE really runs the statement to measure it. On this server, the changes it makes are kept.",
+    "analyzeConfirm": "Run and measure",
+    "analyzeErrorFallback": "EXPLAIN ANALYZE could not be run."
   }
 }

@@ -400,6 +400,25 @@
       "copy": "Copy JSON",
       "downloadTitle": "Download .json file",
       "download": "Download"
+    },
+    "analyze": {
+      "run": "Run with ANALYZE",
+      "running": "Running…",
+      "runTooltip": "Runs the query and compares estimated rows with actual rows.",
+      "title": "Actual execution (EXPLAIN ANALYZE)",
+      "time": "Actual time",
+      "estimated": "Estimated rows",
+      "actual": "Actual rows",
+      "rolledBack": "It ran inside a transaction that was rolled back: no changes were kept.",
+      "noDiscrepancies": "The optimizer's estimates match the actual execution.",
+      "discrepancy": "{{target}}: estimated {{estimated}} rows and got {{actual}} (×{{ratio}}).",
+      "colNode": "Node",
+      "colTable": "Table",
+      "colEstimated": "Estimated",
+      "colActual": "Actual",
+      "colLoops": "Loops",
+      "colTime": "Time (ms)",
+      "close": "Hide"
     }
   },
   "indexAdvisor": {

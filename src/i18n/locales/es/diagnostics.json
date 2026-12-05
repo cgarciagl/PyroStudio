@@ -400,6 +400,25 @@
       "copy": "Copiar JSON",
       "downloadTitle": "Descargar archivo .json",
       "download": "Descargar"
+    },
+    "analyze": {
+      "run": "Ejecutar con ANALYZE",
+      "running": "Ejecutando…",
+      "runTooltip": "Ejecuta la consulta y compara las filas estimadas con las reales.",
+      "title": "Ejecución real (EXPLAIN ANALYZE)",
+      "time": "Tiempo real",
+      "estimated": "Filas estimadas",
+      "actual": "Filas reales",
+      "rolledBack": "Se ejecutó dentro de una transacción que se revirtió: no quedaron cambios.",
+      "noDiscrepancies": "Las estimaciones del optimizador coinciden con la ejecución real.",
+      "discrepancy": "{{target}}: estimó {{estimated}} filas y obtuvo {{actual}} (×{{ratio}}).",
+      "colNode": "Nodo",
+      "colTable": "Tabla",
+      "colEstimated": "Estimadas",
+      "colActual": "Reales",
+      "colLoops": "Ciclos",
+      "colTime": "Tiempo (ms)",
+      "close": "Ocultar"
     }
   },
   "indexAdvisor": {

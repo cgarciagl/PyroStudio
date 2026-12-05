@@ -22,7 +22,8 @@ tercer motor, junto a MariaDB/MySQL y SQLite.
   en cualquier esquema, transferencia entre PostgreSQL, MariaDB/MySQL y
   SQLite, comparación de esquemas con scripts en sintaxis de PostgreSQL.
 - **Diagnóstico:** dashboard, monitor de salud, lista de procesos,
-  consultas lentas (`pg_stat_statements`), EXPLAIN visual, inspector de
+  consultas lentas (`pg_stat_statements`), EXPLAIN visual y `EXPLAIN ANALYZE` (corre en una
+  transacción que se revierte, así que no deja cambios), inspector de
   bloqueos, asesor de índices y mantenimiento (VACUUM, ANALYZE, REINDEX).
 - **Seguridad:** roles y privilegios (atributos, esquemas, tablas,
   membresías) aplicados en una transacción; las conexiones de solo lectura
@@ -37,11 +38,16 @@ tercer motor, junto a MariaDB/MySQL y SQLite.
 - Comparación de esquemas: las claves foráneas de tablas nuevas se crean al
   final del script, cuando ya existen las tablas a las que apuntan (también en
   MariaDB/MySQL).
+- Editor de consultas: botón «Ejecutar con ANALYZE» en la pestaña del plan,
+  con filas estimadas frente a reales por nodo (también en MariaDB, donde pide
+  confirmación si la sentencia cambia datos).
+- Diseñador de esquemas: conserva las claves foráneas que apuntan a otro
+  esquema al modificar la tabla.
 - Datos de prueba: valores booleanos y uuid correctos, y claves foráneas hacia
   otro esquema.
 - Los tres scripts del túnel quedan idénticos en `cgarciagl/Tunel-For-Python`.
 
 ## Pendiente para después de 2.0
 
-- `EXPLAIN ANALYZE`, particiones y crear/borrar bases de datos en PostgreSQL.
+- Particiones y crear/borrar bases de datos en PostgreSQL.
 - Respaldos por directorio, binlog y programados para PostgreSQL.

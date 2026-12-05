@@ -71,6 +71,10 @@ pub struct DesignForeignKey {
     pub on_delete: String,
     #[serde(default)]
     pub on_update: String,
+    /// Schema of the referenced table when it is not the edited one; that
+    /// table is outside the design and is referenced qualified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referenced_schema: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -448,6 +452,7 @@ pub async fn fetch_design_schema(
                     referenced_columns: vec![fk.referenced_column],
                     on_delete: fk.delete_rule,
                     on_update: fk.update_rule,
+                    referenced_schema: fk.referenced_schema,
                 }),
             }
         }
@@ -645,6 +650,10 @@ fn normalize_design(design: &DesignedSchema) -> Result<DesignedSchema, PyroError
                     )));
                 }
             }
+            if fk.referenced_schema.is_some() {
+                // A table of another schema: the server checks it.
+                continue;
+            }
             let target = snapshot
                 .tables
                 .iter()
@@ -776,7 +785,14 @@ pub(crate) fn foreign_key_clause(engine: DbEngine, fk: &DesignForeignKey) -> Str
         "{}FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {}",
         constraint_prefix,
         name_list(engine, &fk.columns),
-        qi(engine, &fk.referenced_table),
+        match &fk.referenced_schema {
+            Some(schema) => format!(
+                "{}.{}",
+                qi(engine, schema),
+                qi(engine, &fk.referenced_table)
+            ),
+            None => qi(engine, &fk.referenced_table),
+        },
         name_list(engine, &fk.referenced_columns),
         fk.on_delete,
         fk.on_update
@@ -854,6 +870,9 @@ fn creation_order<'a>(tables: &[&'a DesignTable]) -> Result<Vec<&'a DesignTable>
     while !remaining.is_empty() {
         let ready = remaining.iter().position(|table| {
             table.foreign_keys.iter().all(|fk| {
+                if fk.referenced_schema.is_some() {
+                    return true;
+                }
                 let dependency = key(&fk.referenced_table);
                 dependency == key(&table.name)
                     || !names.contains(&dependency)
@@ -1086,6 +1105,7 @@ fn foreign_keys_equal(a: &DesignForeignKey, b: &DesignForeignKey) -> bool {
     let lower = |names: &[String]| names.iter().map(|n| key(n)).collect::<Vec<_>>();
     lower(&a.columns) == lower(&b.columns)
         && key(&a.referenced_table) == key(&b.referenced_table)
+        && a.referenced_schema.as_deref().map(key) == b.referenced_schema.as_deref().map(key)
         && lower(&a.referenced_columns) == lower(&b.referenced_columns)
         && a.on_delete.trim().eq_ignore_ascii_case(b.on_delete.trim())
         && a.on_update.trim().eq_ignore_ascii_case(b.on_update.trim())
@@ -1520,7 +1540,7 @@ fn apply_renames(
         }
         for table in &mut renamed.tables {
             for fk in &mut table.foreign_keys {
-                if key(&fk.referenced_table) == source {
+                if fk.referenced_schema.is_none() && key(&fk.referenced_table) == source {
                     fk.referenced_table = target.name.clone();
                 }
             }
@@ -1617,7 +1637,9 @@ fn apply_renames(
             }
             for other in &mut renamed.tables {
                 for fk in &mut other.foreign_keys {
-                    if key(&fk.referenced_table) == key(&table_name) {
+                    if fk.referenced_schema.is_none()
+                        && key(&fk.referenced_table) == key(&table_name)
+                    {
                         for c in &mut fk.referenced_columns {
                             if key(c) == source {
                                 *c = column.name.clone();
@@ -1997,10 +2019,10 @@ fn diff_schemas(
         fk.columns
             .iter()
             .any(|c| retyped.contains(&(key(table), key(c))))
-            || fk
-                .referenced_columns
-                .iter()
-                .any(|c| retyped.contains(&(key(&fk.referenced_table), key(c))))
+            || fk.referenced_columns.iter().any(|c| {
+                fk.referenced_schema.is_none()
+                    && retyped.contains(&(key(&fk.referenced_table), key(c)))
+            })
     };
 
     // A. Foreign keys that disappear or change on tables that stay.
@@ -2299,6 +2321,7 @@ mod tests {
             referenced_columns: vec!["id".into()],
             on_delete: "CASCADE".into(),
             on_update: "RESTRICT".into(),
+            referenced_schema: None,
         }
     }
 

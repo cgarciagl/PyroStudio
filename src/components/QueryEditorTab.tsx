@@ -60,7 +60,9 @@ import type {
   ScriptStatementResult,
   SqlSafetyAnalysis,
   SlowQueryAnalysis,
+  AnalyzeExecutionResult,
 } from "../types/database";
+import { isQueryStatement } from "../utils/queryStatement";
 import { QueryPlanViewer } from "./QueryPlanViewer";
 import { SafeExecutionModal } from "./SafeExecutionModal";
 import { QueryHistoryModal } from "./QueryHistoryModal";
@@ -151,6 +153,14 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
   const [exportProgress, setExportProgress] = useState<ExportProgressEvent | null>(null);
   const [explainResult, setExplainResult] = useState<QueryExecutionResult | null>(null);
   const [explainAnalysis, setExplainAnalysis] = useState<SlowQueryAnalysis | null>(null);
+  const [analyzeResult, setAnalyzeResult] = useState<AnalyzeExecutionResult | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  // MariaDB needs ANALYZE FORMAT=JSON (10.1+); PostgreSQL always has it.
+  const canAnalyze = useCapabilitiesStore(
+    (state) =>
+      state.supportsFeature("analyzeExecution") &&
+      (state.capabilities?.engine === "postgres" || state.isAvailable("analyze_format_json"))
+  );
   const [saveStatus, setSaveStatus] = useState<{
     success?: boolean;
     message?: string;
@@ -797,6 +807,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
   const handleExplainQuery = useCallback(async () => {
     if (!query.trim()) return;
     setIsExplaining(true);
+    setAnalyzeResult(null);
     dispatch({ type: "setError", message: null });
     try {
       const isSqlite = useCapabilitiesStore.getState().capabilities?.engine === "sqlite";
@@ -830,6 +841,38 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
     } finally {
       setIsExplaining(false);
     }
+  }, [query, database, t]);
+
+  // EXPLAIN ANALYZE runs the statement. PostgreSQL rolls it back; MariaDB
+  // keeps its changes, so anything but a query asks first.
+  const handleRunAnalyze = useCallback(() => {
+    const sql = query.trim();
+    if (!sql) return;
+    const run = async () => {
+      setIsAnalyzing(true);
+      dispatch({ type: "setError", message: null });
+      try {
+        setAnalyzeResult(await dbService.executeAnalyzeFormatJson(sql, database, true));
+      } catch (err: unknown) {
+        dispatch({ type: "setError", message: errorText(err, t("editor.analyzeErrorFallback")) });
+      } finally {
+        setIsAnalyzing(false);
+      }
+    };
+    const engine = useCapabilitiesStore.getState().capabilities?.engine;
+    if (engine === "postgres" || isQueryStatement(sql)) {
+      void run();
+      return;
+    }
+    useUIStore.getState().showConfirm({
+      title: t("editor.analyzeConfirmTitle"),
+      message: t("editor.analyzeConfirmMsg"),
+      details: sql,
+      variant: "warning",
+      icon: "alert",
+      confirmText: t("editor.analyzeConfirm"),
+      onConfirm: () => void run(),
+    });
   }, [query, database, t]);
 
   const handleExportExcel = useCallback(async () => {
@@ -1395,6 +1438,11 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
             bottlenecks={explainAnalysis?.bottlenecks}
             potentialOptimizations={explainAnalysis?.potential_optimizations}
             querySql={query}
+            analyzeTelemetry={analyzeResult ?? undefined}
+            onRunAnalyze={canAnalyze ? handleRunAnalyze : undefined}
+            onCloseAnalyze={() => setAnalyzeResult(null)}
+            isAnalyzing={isAnalyzing}
+            analyzeRolledBack={useCapabilitiesStore.getState().capabilities?.engine === "postgres"}
           />
         ) : result ? (
           result.columns.length > 0 ? (

@@ -149,13 +149,13 @@ Unlike generic database clients, PyroStudio natively integrates:
 - **Schemas as databases:** the connection profile picks the PostgreSQL database and the explorer lists its schemas; `search_path` follows the selected schema.
 - **Editing and design:** grid edits (tables without a primary key are narrowed to one row with `ctid`), schema designer with transactional migrations (`ALTER COLUMN ... TYPE ... USING`, identity columns, `COMMENT ON`).
 - **Dump, restore and transfer:** schema-independent `.sql` dumps that restore without superuser rights, plus transfers between PostgreSQL, MariaDB/MySQL and SQLite.
-- **Server tools:** dashboard and health monitor (`pg_stat_database`), process list with cancel/terminate, slow queries (`pg_stat_statements`), visual EXPLAIN, lock inspector (`pg_blocking_pids`), VACUUM/ANALYZE/REINDEX, functions, procedures, triggers, sequences, roles and privileges.
+- **Server tools:** dashboard and health monitor (`pg_stat_database`), process list with cancel/terminate, slow queries (`pg_stat_statements`), visual EXPLAIN and `EXPLAIN ANALYZE` (always rolled back, so it never leaves changes), lock inspector (`pg_blocking_pids`), VACUUM/ANALYZE/REINDEX, functions, procedures, triggers, sequences, roles and privileges.
 - **Index advisor, schema diff, test data and ER diagram:** with PostgreSQL syntax; foreign keys that point into another schema are drawn too.
 - **AI assistant:** prompts and safety rules for the PostgreSQL dialect, including EXPLAIN plans in the context.
 - **HTTP tunnel:** `pyro_tunnel_pgsql.php` needs PHP's `pgsql` extension and has the same security as the MySQL tunnel.
 
 ### PostgreSQL Limitations
-- Not yet available: `EXPLAIN ANALYZE`, partitions, creating/dropping databases, events (pg_cron), directory/binlog/scheduled backups.
+- Not yet available: partitions, creating/dropping databases, events (pg_cron), directory/binlog/scheduled backups.
 - Over the HTTP tunnel each request opens its own connection, so session state (temporary tables, `SET`) does not persist between requests.
 
 ### SQLite Support & Features
