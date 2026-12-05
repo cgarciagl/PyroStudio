@@ -5,7 +5,7 @@ use crate::db::explain::analyze_slow_query;
 use crate::db::models::{ColumnMetadata, ExplainRow, IndexMetadata};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 /// Structured representation of table metadata within a database context.
@@ -241,34 +241,6 @@ pub fn extract_referenced_tables(sql: &str) -> HashSet<String> {
 /// Upper bound of table names listed without schema in a context.
 const MAX_OTHER_TABLES: usize = 300;
 
-/// Tables whose name appears as a word in `text`, tolerating singular/plural
-/// (`pedido` ↔ `pedidos`, `cliente` ↔ `clientes`, `user` ↔ `users`).
-fn tables_mentioned_in<'a>(text: &str, tables: impl Iterator<Item = &'a str>) -> HashSet<String> {
-    let forms = |w: &str| -> Vec<String> {
-        let mut out = vec![w.to_string()];
-        for suffix in ["s", "es"] {
-            if let Some(stem) = w.strip_suffix(suffix).filter(|s| s.len() >= 3) {
-                out.push(stem.to_string());
-            }
-        }
-        out
-    };
-    let word_forms: HashSet<String> = text
-        .to_lowercase()
-        .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
-        .filter(|w| w.len() >= 3)
-        .flat_map(forms)
-        .collect();
-    tables
-        .filter(|t| {
-            forms(&t.to_lowercase())
-                .iter()
-                .any(|f| word_forms.contains(f))
-        })
-        .map(str::to_lowercase)
-        .collect()
-}
-
 /// Context builder to gather on-demand database context with relevance filtering and redaction.
 pub struct ContextBuilder<'a> {
     backend: &'a dyn DatabaseBackend,
@@ -370,12 +342,42 @@ impl<'a> ContextBuilder<'a> {
 
         let mut other_tables = Vec::new();
         let introspector = crate::db::introspect::introspector(self.backend);
+        let all_fks = introspector.foreign_keys(self.backend, &db_name).await.ok();
         if let Ok(all_tables) = introspector.list_tables(self.backend, &db_name).await {
             if let Some(ref hint) = self.hint {
-                target_tables.extend(tables_mentioned_in(
-                    hint,
-                    all_tables.iter().map(|t| t.name.as_str()),
-                ));
+                // Requests name tables loosely ("clientes" for `customer`), so
+                // tables are ranked by name, columns, comment and a glossary.
+                let columns = introspector
+                    .completion_schema(self.backend, &db_name)
+                    .await
+                    .unwrap_or_default();
+                let no_columns = Vec::new();
+                let facts: Vec<super::table_relevance::TableFacts> = all_tables
+                    .iter()
+                    .map(|t| super::table_relevance::TableFacts {
+                        name: &t.name,
+                        comment: t.comment.as_deref(),
+                        columns: columns.get(&t.name).unwrap_or(&no_columns),
+                    })
+                    .collect();
+                let links: HashMap<String, Vec<String>> = all_fks
+                    .iter()
+                    .flatten()
+                    .map(|(table, fks)| {
+                        let targets = fks
+                            .iter()
+                            .filter(|fk| fk.referenced_schema.is_none())
+                            .map(|fk| fk.referenced_table.clone())
+                            .collect();
+                        (table.clone(), targets)
+                    })
+                    .collect();
+                let room = self.max_tables.saturating_sub(target_tables.len());
+                target_tables.extend(
+                    super::table_relevance::rank_tables(hint, &facts, &links, room)
+                        .into_iter()
+                        .map(|t| t.to_lowercase()),
+                );
             }
             let list_others = self.hint.is_some() || target_tables.is_empty();
             let mut matched_count = 0;
@@ -430,7 +432,7 @@ impl<'a> ContextBuilder<'a> {
 
         // 4. Fetch foreign key relationships for target tables via introspector
         let mut relationships = Vec::new();
-        if let Ok(all_fks) = introspector.foreign_keys(self.backend, &db_name).await {
+        if let Some(all_fks) = all_fks {
             for (tbl_name, fks) in all_fks {
                 if !target_tables.is_empty() && !target_tables.contains(&tbl_name.to_lowercase()) {
                     continue;
@@ -513,19 +515,6 @@ mod tests {
         for t in ["a", "b", "c"] {
             assert!(tables.contains(t), "{t} missing in {tables:?}");
         }
-    }
-
-    #[test]
-    fn picks_tables_mentioned_in_a_request() {
-        let names = ["clientes", "pedido", "productos", "log"];
-        let found = tables_mentioned_in(
-            "Total de pedidos por cliente en 2024",
-            names.iter().copied(),
-        );
-        assert!(found.contains("clientes"), "{found:?}");
-        assert!(found.contains("pedido"), "{found:?}");
-        assert!(!found.contains("productos"), "{found:?}");
-        assert!(!found.contains("log"), "{found:?}");
     }
 
     #[test]

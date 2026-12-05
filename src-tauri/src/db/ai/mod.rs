@@ -10,6 +10,7 @@ pub mod openai;
 pub mod provider;
 pub mod reports;
 pub mod security;
+pub mod table_relevance;
 
 pub use agent::*;
 pub use context::*;
