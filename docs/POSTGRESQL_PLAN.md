@@ -178,6 +178,8 @@ gantt
 
 Cada una se activa en `features.rs` solo cuando esté lista, así no hace falta terminar todas a la vez.
 
+> **Hecho (fase 5):** activos en PG `TableMaintenance` (ANALYZE, VACUUM, VACUUM FULL, REINDEX), `ProcessList` (cancelar consulta o cerrar sesión), `SlowQueryAnalyzer` (`pg_stat_statements` si está instalada, más las consultas en curso; el análisis usa `EXPLAIN (FORMAT JSON)` y avisa de Seq Scan en tablas grandes), `Routines` (funciones y procedimientos con `pg_get_functiondef`, plantillas plpgsql, ejecutar con `SELECT`/`CALL`; los triggers de PG ya se transfieren), `Sequences` (sin las de identity), `Dashboard`, `HealthMonitor`, `LocksInspector` (`pg_blocking_pids`) y `Users` (roles: atributos en el ámbito global, `USAGE`/`CREATE` por esquema, privilegios por tabla, membresías, límite de conexiones y NOLOGIN, aplicados en una transacción). Pendientes: `AnalyzeExecution` (`EXPLAIN ANALYZE` ejecuta la consulta, falta decidir cómo protegerlo), `Partitions` y `DatabaseManagement`.
+
 ### Fase 6. Túnel PHP con pdo_pgsql (≈1 semana) · riesgo medio
 - Nuevo `tunnel/pyro_tunnel_pgsql.php` con `pdo_pgsql`, misma seguridad que `pyro_tunnel.php` (token, validación de hosts/IPs, anti DNS rebinding) y el mismo formato de respuesta; tipos reportados con `getColumnMeta()` (`native_type`, `pgsql:oid`).
 - `tunnel.rs`: decodificar las celdas PG y `tunnel_script.rs` / `SaveTunnelScriptModal` para ofrecer el script.
