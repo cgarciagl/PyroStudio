@@ -202,7 +202,7 @@ pub fn keyset_select_list(pk_columns: &[String], pk_types: &[&str]) -> (String, 
     keyset_select_list_with_dialect(&crate::db::dialect::MYSQL_DIALECT, pk_columns, pk_types)
 }
 
-/// [`keyset_select_list`] quoting identifiers with `dialect` (`HEX()` exists in MySQL and SQLite).
+/// [`keyset_select_list`] quoting identifiers with `dialect` (binary keys read through [`Dialect::hex_expression`]).
 pub fn keyset_select_list_with_dialect(
     dialect: &dyn Dialect,
     pk_columns: &[String],
@@ -219,7 +219,7 @@ pub fn keyset_select_list_with_dialect(
             let Ok(alias) = dialect.quote_identifier(&hidden_pk_alias(i)) else {
                 continue;
             };
-            select.push_str(&format!(", HEX({col}) AS {alias}"));
+            select.push_str(&format!(", {} AS {alias}", dialect.hex_expression(&col)));
             hidden += 1;
         }
     }

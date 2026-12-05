@@ -157,6 +157,8 @@ gantt
 - `transfer.rs` y `data_compare.rs`: mapeo de tipos MariaDB ↔ PostgreSQL ↔ SQLite. Esto abre una función muy atractiva: **migrar de MariaDB a PostgreSQL** desde PyroStudio.
 - Importar/exportar Excel (`excel/importer.rs` tiene ramas por motor).
 
+> **Hecho (fase 4):** volcado SQL propio en `postgres/dump.rs` dentro de una instantánea `REPEATABLE READ`: tipos (enums, dominios), secuencias, funciones (con `check_function_bodies = false`), tablas sin FKs, datos con `INSERT` multi-fila (`OVERRIDING SYSTEM VALUE` para identity `ALWAYS`), `setval`, índices, FKs, comentarios, vistas, vistas materializadas y triggers. Los nombres salen sin esquema, así que el archivo se restaura en cualquier esquema y **sin superusuario**: las FKs se crean después de los datos. Restaurar crea el esquema si no existe. Funciona también el enmascaramiento de datos. La transferencia copia entre esquemas de PG y entre PG, SQLite y MariaDB (valores con el tipo de la columna destino, `bytea` en hex, identity ajustada tras copiar); las rutinas, eventos y triggers no se copian entre motores distintos, y los triggers de PG esperan a la fase 5 (dependen de funciones). Importar Excel crea tablas con tipos de PG, y la comparación de datos usa literales de PG. Fuera por ahora: `COPY` (los `INSERT` bastan con el protocolo simple), respaldos por directorio, binlog y programados (siguen siendo de MariaDB).
+
 ### Fase 5. Herramientas de servidor (≈2 semanas, en paralelo con la 4) · riesgo medio
 
 | EngineFeature | En PostgreSQL |

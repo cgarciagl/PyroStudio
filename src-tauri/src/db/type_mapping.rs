@@ -182,6 +182,8 @@ pub fn parse_default(engine: DbEngine, value: String, is_expression: bool) -> Lo
                 LogicalDefault::CurrentTimestamp
             } else if lower.starts_with("current_date") {
                 LogicalDefault::CurrentDate
+            } else if lower == "true" || lower == "false" {
+                LogicalDefault::Bit(lower == "true")
             } else if let Some(quoted) = trimmed.strip_prefix('\'') {
                 // Catalog defaults carry a cast: 'abc'::character varying
                 match quoted.rfind('\'') {
@@ -373,6 +375,15 @@ mod tests {
             (Some("(CURDATE())".into()), true)
         );
         assert_eq!(to_mysql("'it''s'", true), (Some("it's".into()), false));
+        assert_eq!(
+            translate_default(
+                DbEngine::Postgres,
+                DbEngine::Sqlite,
+                Some("true".into()),
+                true
+            ),
+            (Some("1".into()), false)
+        );
         assert_eq!(
             translate_default(DbEngine::MySql, DbEngine::MySql, Some("x".into()), true),
             (Some("x".into()), true)

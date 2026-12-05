@@ -328,7 +328,7 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
       setSelectedViews(new Set(cat.views));
       setSelectedRoutines(
         new Set(
-          target.engine === "sqlite"
+          crossEngine || target.engine === "sqlite"
             ? []
             : cat.routines.map((r) => `${r.routine_type}:${r.name}`),
         ),
@@ -337,7 +337,7 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
         new Set(crossEngine ? [] : cat.triggers.map((t) => t.name)),
       );
       setSelectedEvents(
-        new Set(target.engine === "sqlite" ? [] : cat.events.map((e) => e.name)),
+        new Set(crossEngine || target.engine === "sqlite" ? [] : cat.events.map((e) => e.name)),
       );
       setActiveCategory("tables");
     } catch (err) {
@@ -746,9 +746,8 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
                   </p>
                   <p>
                     {t("dataTransfer.crossEngineDesc")}{" "}
-                    {target.engine === "sqlite"
-                      ? t("dataTransfer.crossEngineSqlite")
-                      : t("dataTransfer.crossEngineTriggers")}
+                    {t("dataTransfer.crossEngineRoutines")}{" "}
+                    {t("dataTransfer.crossEngineNoTriggers")}
                   </p>
                 </div>
               </div>
@@ -994,10 +993,10 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
 
                   {activeCategory === "routines" && (
                     <>
-                      {target.engine === "sqlite" && (
+                      {(crossEngine || target.engine === "sqlite") && (
                         <div className="px-4 py-2 bg-raised text-[11px] text-warning flex items-center gap-2">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t("dataTransfer.sqliteNoRoutines")}</span>
+                          <span>{t(target.engine === "sqlite" ? "dataTransfer.sqliteNoRoutines" : "dataTransfer.crossEngineRoutines")}</span>
                         </div>
                       )}
                       {filteredRoutines.length === 0 ? (
@@ -1087,10 +1086,10 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
 
                   {activeCategory === "events" && (
                     <>
-                      {target.engine === "sqlite" && (
+                      {(crossEngine || target.engine === "sqlite") && (
                         <div className="px-4 py-2 bg-raised text-[11px] text-warning flex items-center gap-2">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t("dataTransfer.sqliteNoEvents")}</span>
+                          <span>{t(target.engine === "sqlite" ? "dataTransfer.sqliteNoEvents" : "dataTransfer.crossEngineRoutines")}</span>
                         </div>
                       )}
                       {filteredEvents.length === 0 ? (

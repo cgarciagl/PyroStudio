@@ -39,6 +39,17 @@ pub trait Dialect: Send + Sync {
         }
     }
 
+    /// Uppercase hexadecimal text of a binary column (`HEX()` in MySQL and SQLite).
+    fn hex_expression(&self, quoted_column: &str) -> String {
+        format!("HEX({quoted_column})")
+    }
+
+    /// Statement that moves the sequence behind `column` past the rows copied
+    /// with explicit ids; `None` where auto-increment follows the data itself.
+    fn sync_sequence(&self, _table_ref: &str, _column: &str) -> Option<String> {
+        None
+    }
+
     /// Statement that opens an explicit transaction.
     fn begin_transaction(&self) -> &'static str;
 
@@ -511,6 +522,25 @@ impl Dialect for PostgresDialect {
         } else {
             format!("'\\x{hex}'::bytea")
         }
+    }
+
+    fn hex_expression(&self, quoted_column: &str) -> String {
+        format!("upper(encode({quoted_column}, 'hex'))")
+    }
+
+    /// Identity and serial columns keep their own counter; the cast lets keys
+    /// without a sequence parse (`HAVING` skips them before it runs).
+    fn sync_sequence(&self, table_ref: &str, column: &str) -> Option<String> {
+        let sequence = format!(
+            "pg_get_serial_sequence({}, {})",
+            self.string_literal(table_ref),
+            self.string_literal(column)
+        );
+        let column_ref = self.quote_name(column);
+        Some(format!(
+            "SELECT setval({sequence}, max({column_ref})::bigint) FROM {table_ref} \
+             HAVING {sequence} IS NOT NULL AND max({column_ref}) IS NOT NULL"
+        ))
     }
 
     fn begin_transaction(&self) -> &'static str {

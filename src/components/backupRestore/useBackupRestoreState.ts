@@ -36,6 +36,9 @@ export function useBackupRestoreState() {
 
   const { capabilities } = useCapabilitiesStore();
   const isSqlite = capabilities?.engine === "sqlite";
+  /** PostgreSQL: single-file SQL dumps only (directory, binlog and scheduled backups are MariaDB/MySQL). */
+  const isPostgres = capabilities?.engine === "postgres";
+  const hasServerBackups = !isSqlite && !isPostgres;
 
   const { databases, selectedDatabase, tables, loadDatabases, loadSchemaObjects } =
     useSchemaStore();
@@ -180,7 +183,7 @@ export function useBackupRestoreState() {
         void loadSchemaObjects(defaultDb);
       }
 
-      if (!isSqlite) {
+      if (hasServerBackups) {
         void loadProfiles();
         void loadHistory();
       }
@@ -192,6 +195,7 @@ export function useBackupRestoreState() {
     // `databases` / `selectedDatabase` intentionally excluded: refreshing the
     // list after a restore must not reset the modal and wipe the summary.
     isSqlite,
+    hasServerBackups,
   ]);
 
   // If the database list arrives after opening, fill in the missing default only.
@@ -268,6 +272,8 @@ export function useBackupRestoreState() {
     openConnectModal,
     capabilities,
     isSqlite,
+    isPostgres,
+    hasServerBackups,
     databases,
     selectedDatabase,
     tables,

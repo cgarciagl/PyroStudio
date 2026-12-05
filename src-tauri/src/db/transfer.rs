@@ -33,7 +33,6 @@ use super::schema_design::{
     DesignForeignKey,
 };
 use super::sql_dump::{format_sql_value_typed_with_dialect, is_binary_column_type};
-use super::sql_utils::sql_string_literal;
 use super::state::DbState;
 use super::trigger::{get_trigger_definition, list_triggers};
 pub use super::type_mapping::map_column_type;
@@ -336,9 +335,15 @@ async fn read_objects_catalog(
         Vec::new()
     };
 
-    let triggers = list_triggers(backend, database, None)
-        .await
-        .unwrap_or_default();
+    // PostgreSQL triggers call a function, and functions are not offered
+    // until the Routines screen speaks PostgreSQL (docs/POSTGRESQL_PLAN.md).
+    let triggers = if engine == DbEngine::Postgres && !features.contains(&EngineFeature::Routines) {
+        Vec::new()
+    } else {
+        list_triggers(backend, database, None)
+            .await
+            .unwrap_or_default()
+    };
 
     let events = if features.contains(&EngineFeature::Events) {
         list_events(backend, database).await.unwrap_or_default()
@@ -740,13 +745,13 @@ async fn build_transfer_preview(
 
     if cross_engine && (!request.routines.is_empty() || !request.events.is_empty()) {
         warnings.push(
-            "Rutinas (funciones/procedimientos) y eventos no son compatibles con SQLite y serán omitidos."
+            "Rutinas (funciones/procedimientos) y eventos no se copian entre motores distintos y serán omitidos."
                 .to_string(),
         );
     }
     if cross_engine && !request.triggers.is_empty() {
         warnings.push(
-            "La sintaxis de triggers difiere entre MariaDB/MySQL y SQLite; es posible que fallen si usan bloques específicos del motor."
+            "Los triggers no se copian entre motores distintos: su sintaxis difiere y requieren traducción manual."
                 .to_string(),
         );
     }
@@ -815,7 +820,7 @@ async fn set_foreign_keys_enabled(backend: &dyn DatabaseBackend, database: &str,
     let _ = backend.execute_query(sql, db_arg).await;
 }
 
-async fn run_transfer(
+pub(crate) async fn run_transfer(
     source: &dyn DatabaseBackend,
     target: &dyn DatabaseBackend,
     request: &TransferRequest,
@@ -1382,7 +1387,10 @@ async fn transfer_table_rows(
     let src_table_ref = qualify(source_engine, &request.source_database, table_name)?;
     let tgt_table_ref = qualify(target_engine, &request.target_database, table_name)?;
 
-    let col_types: Vec<String> = insertable_cols.iter().map(|c| column_type_of(c)).collect();
+    let col_types: Vec<String> = insertable_cols
+        .iter()
+        .map(|c| transfer_column_type(source_engine, c))
+        .collect();
     // Binary columns are selected as HEX(col) so the exact bytes survive the JSON
     // round trip (the default display encoding is lossy/ambiguous for binary data).
     // The alias must not reuse the column name: `ORDER BY <pk>` would then sort by
@@ -1395,7 +1403,10 @@ async fn transfer_table_rows(
             let quoted = qi(source_engine, &c.name)?;
             Ok(if is_binary_column_type(ty) {
                 let alias = qi(source_engine, &binary_hex_alias(idx))?;
-                format!("HEX({quoted}) AS {alias}")
+                format!(
+                    "{} AS {alias}",
+                    source_engine.dialect().hex_expression(&quoted)
+                )
             } else {
                 quoted
             })
@@ -1477,12 +1488,33 @@ async fn transfer_table_rows(
         }
     }
 
+    if copied > 0 {
+        for column in insertable_cols
+            .iter()
+            .filter(|c| c.column_key.eq_ignore_ascii_case("pri"))
+        {
+            if let Some(sql) = target_dialect.sync_sequence(&tgt_table_ref, &column.name) {
+                target.execute_query(&sql, tgt_db_arg).await?;
+            }
+        }
+    }
+
     Ok(copied)
 }
 
 /// Alias of the `HEX()` projection of the binary column at `index` (rows are read by position).
 fn binary_hex_alias(index: usize) -> String {
     format!("__pyro_hex_{index}")
+}
+
+/// Type that decides how a source value is read and written. PostgreSQL's
+/// `bit` is a bit string read as `0101` text, not bytes like MySQL's BIT.
+fn transfer_column_type(engine: DbEngine, column: &ColumnMetadata) -> String {
+    let ty = column_type_of(column);
+    if engine == DbEngine::Postgres && ty.trim().to_ascii_lowercase().starts_with("bit") {
+        return "text".into();
+    }
+    ty
 }
 
 /// Declared type of a column, preferring the base `data_type` over the full `column_type`.
@@ -1505,13 +1537,9 @@ fn format_value_for_target(dialect: &dyn Dialect, value: &Value, column_type: &s
             other => format_sql_value_typed_with_dialect(other, column_type, dialect),
         };
     }
-    match value {
-        Value::Null => "NULL".to_string(),
-        Value::Bool(b) => if *b { "1" } else { "0" }.to_string(),
-        Value::Number(n) => n.to_string(),
-        Value::String(s) => dialect.string_literal(s),
-        other => sql_string_literal(dialect, &other.to_string()),
-    }
+    // PostgreSQL quotes every value so its type comes from the target column
+    // (a `1` read from MySQL's TINYINT(1) lands in a BOOLEAN).
+    dialect.value_literal(value)
 }
 
 #[cfg(test)]

@@ -389,16 +389,22 @@ async fn execute_sql_restore_on(
 
     // Create database if requested
     let target_db = req.target_database.trim();
+    let engine = backend.engine();
     if req.create_database_if_not_exists && !target_db.is_empty() {
-        let quoted_db = quote_identifier(target_db)?;
-        let create_sql = format!(
-            "CREATE DATABASE IF NOT EXISTS {} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;",
-            quoted_db
-        );
+        // PyroStudio's database level is a schema in PostgreSQL.
+        let create_sql = if engine == DbEngine::Postgres {
+            format!(
+                "CREATE SCHEMA IF NOT EXISTS {};",
+                engine.dialect().quote_identifier(target_db)?
+            )
+        } else {
+            format!(
+                "CREATE DATABASE IF NOT EXISTS {} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;",
+                quote_identifier(target_db)?
+            )
+        };
         backend.execute_query(&create_sql, None).await?;
     }
-
-    let engine = backend.engine();
 
     // Disable foreign keys if requested
     if req.disable_foreign_keys {

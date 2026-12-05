@@ -80,7 +80,7 @@ impl EngineFeature {
             DbEngine::Sqlite => vec![FileBackup, LocksInspector],
             // Grows phase by phase (docs/POSTGRESQL_PLAN.md): each screen is
             // listed once it speaks PostgreSQL.
-            DbEngine::Postgres => vec![Comments],
+            DbEngine::Postgres => vec![Comments, SqlDump],
         }
     }
 }

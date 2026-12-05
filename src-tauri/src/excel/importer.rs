@@ -666,6 +666,10 @@ async fn create_new_table(
         return Ok(());
     }
 
+    if session.backend.engine() == DbEngine::Postgres {
+        return create_postgres_table(session, req, table).await;
+    }
+
     let engine = table.engine.as_deref().unwrap_or("InnoDB");
     let collation = table.collation.as_deref().unwrap_or("utf8mb4_unicode_ci");
     if !["InnoDB", "MyISAM", "Aria"]
@@ -733,6 +737,75 @@ async fn create_new_table(
         .await
         .map_err(|error| format!("No se pudo crear la tabla destino: {error}"))?;
     Ok(())
+}
+
+/// The wizard offers MySQL type names; PostgreSQL gets its own spelling and an
+/// identity column instead of `AUTO_INCREMENT`, with no storage options.
+async fn create_postgres_table(
+    session: &crate::db::state::ActiveSession,
+    req: &ImportRequest,
+    table: &crate::excel::models::NewTableConfig,
+) -> Result<(), String> {
+    let dialect = session.backend.engine().dialect();
+    let mut definitions = Vec::new();
+    let mut primary_keys = Vec::new();
+    let mut seen_names = HashSet::new();
+    for column in &table.columns {
+        if !seen_names.insert(column.name.to_ascii_lowercase())
+            || !is_safe_column_type(&column.data_type)
+        {
+            return Err(format!(
+                "Definición inválida para la columna '{}'.",
+                column.name
+            ));
+        }
+        let name = dialect
+            .quote_identifier(&column.name)
+            .map_err(|error| error.to_string())?;
+        let data_type = postgres_import_type(&column.data_type);
+        let identity = if column.auto_increment && data_type.contains("INT") {
+            dialect.ddl().auto_increment
+        } else {
+            ""
+        };
+        let nullability = if column.is_nullable && !column.is_primary_key {
+            ""
+        } else {
+            " NOT NULL"
+        };
+        definitions.push(format!("{name} {data_type}{identity}{nullability}"));
+        if column.is_primary_key {
+            primary_keys.push(name);
+        }
+    }
+    if !primary_keys.is_empty() {
+        definitions.push(format!("PRIMARY KEY ({})", primary_keys.join(", ")));
+    }
+    let table_ref = dialect
+        .qualify_table(Some(&req.database), &table.table_name)
+        .map_err(|e| e.to_string())?;
+    let query = format!("CREATE TABLE {table_ref} ({})", definitions.join(", "));
+    crate::db::service::execute_query_session(session, &query, Some(&req.database))
+        .await
+        .map_err(|error| format!("No se pudo crear la tabla destino: {error}"))?;
+    Ok(())
+}
+
+/// PostgreSQL spelling of a type picked in the import wizard.
+fn postgres_import_type(data_type: &str) -> String {
+    let upper = data_type.trim().to_ascii_uppercase();
+    let base = upper.split('(').next().unwrap_or("").trim();
+    match base {
+        "INT" | "INTEGER" | "MEDIUMINT" => "INTEGER".into(),
+        "TINYINT" if upper == "TINYINT(1)" => "BOOLEAN".into(),
+        "TINYINT" | "SMALLINT" => "SMALLINT".into(),
+        "DOUBLE" | "FLOAT" => "DOUBLE PRECISION".into(),
+        "DECIMAL" => upper.replacen("DECIMAL", "NUMERIC", 1),
+        "DATETIME" => "TIMESTAMP".into(),
+        "LONGTEXT" | "MEDIUMTEXT" | "TINYTEXT" => "TEXT".into(),
+        "BLOB" | "LONGBLOB" | "MEDIUMBLOB" => "BYTEA".into(),
+        _ => upper,
+    }
 }
 
 fn is_safe_ddl_token(value: &str) -> bool {
@@ -2593,6 +2666,17 @@ fn max_bound_parameters(engine: crate::db::engine::DbEngine) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wizard_types_are_spelled_for_postgres() {
+        assert_eq!(postgres_import_type("INT"), "INTEGER");
+        assert_eq!(postgres_import_type("TINYINT(1)"), "BOOLEAN");
+        assert_eq!(postgres_import_type("DOUBLE"), "DOUBLE PRECISION");
+        assert_eq!(postgres_import_type("DECIMAL(12,2)"), "NUMERIC(12,2)");
+        assert_eq!(postgres_import_type("DATETIME"), "TIMESTAMP");
+        assert_eq!(postgres_import_type("varchar(255)"), "VARCHAR(255)");
+        assert_eq!(postgres_import_type("BIGINT"), "BIGINT");
+    }
 
     #[test]
     fn sqlite_update_and_delete_use_sqlite_quoting() {

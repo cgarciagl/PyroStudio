@@ -20,7 +20,7 @@ pub fn is_binary_column_type(column_type: &str) -> bool {
     let base = t.split('(').next().unwrap_or(&t).trim();
     matches!(
         base,
-        "BINARY" | "VARBINARY" | "TINYBLOB" | "BLOB" | "MEDIUMBLOB" | "LONGBLOB" | "BIT"
+        "BINARY" | "VARBINARY" | "TINYBLOB" | "BLOB" | "MEDIUMBLOB" | "LONGBLOB" | "BIT" | "BYTEA"
     )
 }
 
@@ -105,13 +105,43 @@ pub fn format_sql_value_typed_with_dialect(
 }
 
 /// Helper writer that writes either to an async file or an in-memory buffer.
-enum DumpWriter {
+pub(crate) enum DumpWriter {
     File(tokio::io::BufWriter<tokio::fs::File>),
     Memory(String),
 }
 
 impl DumpWriter {
-    async fn write_str(&mut self, s: &str) -> Result<(), PyroError> {
+    /// Writer for `path`, or an in-memory buffer when there is none.
+    pub(crate) async fn open(path: Option<&str>) -> Result<Self, PyroError> {
+        Ok(match path {
+            Some(path) => {
+                let file = tokio::fs::File::create(path).await.map_err(|e| {
+                    PyroError::Io(format!("No se pudo crear el archivo '{path}': {e}"))
+                })?;
+                DumpWriter::File(tokio::io::BufWriter::with_capacity(128 * 1024, file))
+            }
+            None => DumpWriter::Memory(String::with_capacity(32 * 1024)),
+        })
+    }
+
+    /// Size written and, for in-memory dumps, the SQL itself.
+    pub(crate) async fn finish(self, path: Option<&str>) -> (u64, Option<String>) {
+        match self {
+            DumpWriter::File(_) => {
+                let size = match path {
+                    Some(path) => tokio::fs::metadata(path)
+                        .await
+                        .map(|m| m.len())
+                        .unwrap_or(0),
+                    None => 0,
+                };
+                (size, None)
+            }
+            DumpWriter::Memory(buf) => (buf.len() as u64, Some(buf)),
+        }
+    }
+
+    pub(crate) async fn write_str(&mut self, s: &str) -> Result<(), PyroError> {
         match self {
             DumpWriter::File(writer) => {
                 writer.write_all(s.as_bytes()).await.map_err(|e| {
@@ -125,7 +155,7 @@ impl DumpWriter {
         Ok(())
     }
 
-    async fn flush(&mut self) -> Result<(), PyroError> {
+    pub(crate) async fn flush(&mut self) -> Result<(), PyroError> {
         match self {
             DumpWriter::File(writer) => {
                 writer.flush().await.map_err(|e| {
@@ -632,7 +662,11 @@ async fn write_sql_dump(
         backend
     };
 
-    let result = write_sql_dump_inner(dump_backend, req, consistent_snapshot).await;
+    let result = if backend.engine() == DbEngine::Postgres {
+        super::postgres::dump::write_dump(dump_backend, req, consistent_snapshot).await
+    } else {
+        write_sql_dump_inner(dump_backend, req, consistent_snapshot).await
+    };
 
     if let Some(session) = snapshot_session {
         session.release().await;

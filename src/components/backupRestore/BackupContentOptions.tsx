@@ -23,6 +23,7 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
     disableFkChecks,
     includeCreateDb,
     includeReplicationCoords,
+    isPostgres,
     includeRoutines,
     includeTriggers,
     includeViews,
@@ -252,7 +253,10 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
                 className="w-4 h-4 rounded bg-surface border-line-strong text-accent-text focus:ring-accent"
               />
               <span>
-                {t("contentOptions.includeCreateDb")} <code className="text-accent-text text-[11px]">CREATE DATABASE IF NOT EXISTS</code>
+                {t("contentOptions.includeCreateDb")}{" "}
+                <code className="text-accent-text text-[11px]">
+                  {isPostgres ? "CREATE SCHEMA IF NOT EXISTS" : "CREATE DATABASE IF NOT EXISTS"}
+                </code>
               </span>
             </label>
           )}
@@ -311,6 +315,8 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
             </label>
           )}
 
+          {/* PostgreSQL dumps add foreign keys after the data, and there are no binlog coordinates. */}
+          {!isPostgres && (
           <label className="flex items-center space-x-2.5 cursor-pointer text-fg hover:text-fg">
             <input
               type="checkbox"
@@ -321,7 +327,9 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
             />
             <span>{t("contentOptions.disableFk")}</span>
           </label>
+          )}
 
+          {!isPostgres && (
           <label className="flex items-center space-x-2.5 cursor-pointer text-fg hover:text-fg col-span-1 sm:col-span-2">
             <input
               type="checkbox"
@@ -332,6 +340,7 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
             />
             <span>{t("contentOptions.includeReplication")}</span>
           </label>
+          )}
         </div>
 
         {contentMode !== "structure_only" && (

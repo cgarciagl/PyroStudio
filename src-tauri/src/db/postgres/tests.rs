@@ -827,3 +827,375 @@ fn SchemaMigrationDown(
         has_changes: true,
     }
 }
+
+const DUMP_FIXTURE: &str = r#"
+DROP SCHEMA IF EXISTS pyro_dump CASCADE;
+DROP SCHEMA IF EXISTS pyro_dump_copy CASCADE;
+CREATE SCHEMA pyro_dump;
+SET search_path TO pyro_dump;
+CREATE TYPE mood AS ENUM ('feliz', 'triste', 'it''s');
+CREATE DOMAIN positive AS integer DEFAULT 1 NOT NULL CHECK (VALUE > 0);
+CREATE SEQUENCE invoice_seq START 100 INCREMENT 5;
+CREATE FUNCTION touch() RETURNS trigger AS $$
+BEGIN
+    NEW.updated := now(); -- ; inside
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE FUNCTION double_it(x integer) RETURNS integer LANGUAGE sql IMMUTABLE AS 'SELECT x * 2';
+CREATE TABLE people (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL,
+    feeling mood DEFAULT 'feliz',
+    qty positive,
+    best_friend integer,
+    invoice integer DEFAULT nextval('invoice_seq'),
+    doubled integer GENERATED ALWAYS AS (double_it(qty)) STORED,
+    photo bytea,
+    tags text[],
+    extra jsonb,
+    updated timestamptz
+);
+CREATE TABLE pets (
+    id serial PRIMARY KEY,
+    owner integer REFERENCES people (id),
+    name varchar(40) UNIQUE
+);
+ALTER TABLE people ADD CONSTRAINT people_best_friend FOREIGN KEY (best_friend) REFERENCES people (id);
+CREATE TABLE notes (body text, at point);
+CREATE INDEX people_extra_idx ON people USING gin (extra);
+CREATE TRIGGER people_touch BEFORE UPDATE ON people FOR EACH ROW EXECUTE FUNCTION touch();
+CREATE VIEW happy AS SELECT id, name FROM people WHERE feeling = 'feliz';
+CREATE VIEW happy_names AS SELECT name FROM happy;
+CREATE MATERIALIZED VIEW pet_counts AS SELECT owner, count(*) AS n FROM pets GROUP BY owner;
+COMMENT ON TABLE people IS 'Gente';
+COMMENT ON COLUMN people.name IS 'Nombre ''completo''';
+INSERT INTO people (name, feeling, qty, photo, tags, extra) VALUES
+    ('Ana', 'feliz', 2, '\xdeadbeef', '{a,"b c"}', '{"k": [1, 2]}'),
+    ('Luis', 'it''s', 3, NULL, NULL, NULL);
+UPDATE people SET best_friend = 1 WHERE name = 'Luis';
+INSERT INTO pets (owner, name) VALUES (1, 'Firulais'), (2, 'Michi');
+INSERT INTO notes VALUES ('sin clave', '(1,2)'), ('sin clave', '(1,2)');
+"#;
+
+#[tokio::test]
+async fn dump_restores_into_another_schema() {
+    use crate::db::models::{SqlDumpRequest, SqlRestoreRequest};
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let statements = split_sql_statements_for_engine(DUMP_FIXTURE, DbEngine::Postgres);
+    let script = backend
+        .execute_script(&statements, None, None, true)
+        .await
+        .unwrap();
+    assert!(script.success, "{:?}", script.error);
+
+    let dir = std::env::temp_dir().join(format!("pyro_pg_dump_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("dump.sql");
+    let summary = crate::db::sql_dump::export_sql_dump(
+        &backend,
+        SqlDumpRequest {
+            database: "pyro_dump".into(),
+            tables: None,
+            export_mode: "structure_and_data".into(),
+            include_drop_table: true,
+            include_routines: true,
+            include_triggers: true,
+            include_views: true,
+            include_create_database: Some(false),
+            insert_batch_size: Some(100),
+            output_file_path: Some(path.to_string_lossy().into_owned()),
+            include_replication_coordinates: None,
+            masking: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(summary.consistent_snapshot);
+    assert_eq!(summary.total_tables, 3);
+    assert_eq!(summary.total_views, 3);
+    assert_eq!(summary.total_rows_exported, 6);
+    let sql = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        !sql.contains("pyro_dump."),
+        "the dump names its schema:\n{sql}"
+    );
+    assert!(sql.contains("OVERRIDING SYSTEM VALUE"), "{sql}");
+
+    let restore = crate::db::restore::execute_sql_restore(
+        &backend,
+        None,
+        SqlRestoreRequest {
+            file_path: path.to_string_lossy().into_owned(),
+            target_database: "pyro_dump_copy".into(),
+            create_database_if_not_exists: true,
+            stop_on_error: true,
+            disable_foreign_keys: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(restore.failed_statements, 0, "{:?}\n{sql}", restore.errors);
+
+    let query = |sql: &'static str| {
+        let backend = &backend;
+        async move {
+            backend
+                .execute_query(sql, Some("pyro_dump_copy"))
+                .await
+                .unwrap()
+                .rows
+        }
+    };
+    assert_eq!(
+        query("SELECT id, name, feeling::text, qty, doubled, encode(photo, 'hex'), tags::text, extra::text, best_friend FROM people ORDER BY id").await,
+        vec![
+            vec![json!(1), json!("Ana"), json!("feliz"), json!(2), json!(4), json!("deadbeef"), json!("{a,\"b c\"}"), json!("{\"k\": [1, 2]}"), Value::Null],
+            vec![json!(2), json!("Luis"), json!("it's"), json!(3), json!(6), Value::Null, Value::Null, Value::Null, json!(1)],
+        ]
+    );
+    // Sequences continue where they were; the identity too.
+    assert_eq!(
+        query("INSERT INTO people (name) VALUES ('Eva') RETURNING id, invoice").await,
+        vec![vec![json!(3), json!(110)]]
+    );
+    assert_eq!(
+        query("INSERT INTO pets (owner, name) VALUES (3, 'Rex') RETURNING id").await,
+        vec![vec![json!(3)]]
+    );
+    // Trigger, views, matview, comments, FK and the keyless table came back.
+    assert_eq!(
+        query("UPDATE people SET name = 'Eva M' WHERE id = 3 RETURNING updated IS NOT NULL").await,
+        vec![vec![json!(true)]]
+    );
+    assert_eq!(
+        query("SELECT count(*) FROM happy_names").await,
+        vec![vec![json!(2)]]
+    );
+    assert_eq!(
+        query("SELECT sum(n)::int FROM pet_counts").await,
+        vec![vec![json!(2)]]
+    );
+    assert_eq!(
+        query("SELECT count(*) FROM notes").await,
+        vec![vec![json!(2)]]
+    );
+    assert_eq!(
+        query("SELECT obj_description('people'::regclass, 'pg_class'), col_description('people'::regclass, 2)").await,
+        vec![vec![json!("Gente"), json!("Nombre 'completo'")]]
+    );
+    let fk = backend
+        .execute_query(
+            "INSERT INTO pets (owner) VALUES (999)",
+            Some("pyro_dump_copy"),
+        )
+        .await;
+    assert!(fk.is_err(), "foreign keys were restored");
+
+    // Restoring the same dump again replaces the objects (DROP ... CASCADE).
+    let again = crate::db::restore::execute_sql_restore(
+        &backend,
+        None,
+        SqlRestoreRequest {
+            file_path: path.to_string_lossy().into_owned(),
+            target_database: "pyro_dump_copy".into(),
+            create_database_if_not_exists: false,
+            stop_on_error: true,
+            disable_foreign_keys: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(again.failed_statements, 0, "{:?}", again.errors);
+
+    let _ = std::fs::remove_dir_all(&dir);
+    backend
+        .execute_script(
+            &[
+                "DROP SCHEMA pyro_dump CASCADE".to_string(),
+                "DROP SCHEMA pyro_dump_copy CASCADE".to_string(),
+            ],
+            None,
+            None,
+            true,
+        )
+        .await
+        .unwrap();
+}
+
+const TRANSFER_FIXTURE: &str = r#"
+DROP SCHEMA IF EXISTS pyro_xfer_src CASCADE;
+DROP SCHEMA IF EXISTS pyro_xfer_dst CASCADE;
+CREATE SCHEMA pyro_xfer_src;
+CREATE SCHEMA pyro_xfer_dst;
+CREATE TABLE pyro_xfer_src.people (
+    id integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    name varchar(80) NOT NULL DEFAULT 'anon',
+    active boolean NOT NULL DEFAULT true,
+    born date,
+    balance numeric(12, 2),
+    data jsonb,
+    created timestamp DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE pyro_xfer_src.pets (
+    id bigserial PRIMARY KEY,
+    owner_id integer REFERENCES pyro_xfer_src.people (id),
+    nick text
+);
+CREATE VIEW pyro_xfer_src.active_people AS SELECT id, name FROM pyro_xfer_src.people WHERE active;
+INSERT INTO pyro_xfer_src.people (name, active, born, balance, data) VALUES
+    ('O''Reilly', true, '1990-05-01', 10.50, '{"a": 1}'),
+    ('Bob', false, NULL, NULL, NULL),
+    ('Ana', true, '2001-12-31', -3.25, '[1, 2]');
+INSERT INTO pyro_xfer_src.pets (owner_id, nick) VALUES (1, 'Rex'), (3, NULL);
+"#;
+
+fn transfer_request(source_db: &str, target_db: &str) -> crate::db::transfer::TransferRequest {
+    use crate::db::transfer::{
+        TableTransferItem, TableTransferMode, TransferOptions, TransferRequest,
+    };
+    let table = |name: &str| TableTransferItem {
+        name: name.into(),
+        mode: TableTransferMode::StructureAndData,
+    };
+    TransferRequest {
+        transfer_id: "pg-transfer-test".into(),
+        source_connection: None,
+        source_database: source_db.into(),
+        target_connection: None,
+        target_database: target_db.into(),
+        tables: vec![table("people"), table("pets")],
+        views: vec!["active_people".into()],
+        routines: vec![],
+        triggers: vec![],
+        events: vec![],
+        options: TransferOptions {
+            batch_size: 2,
+            ..Default::default()
+        },
+    }
+}
+
+#[tokio::test]
+async fn transfers_between_postgres_schemas_and_sqlite() {
+    use crate::db::transfer::run_transfer;
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (pg, _) = super::connect::open_backend(&config).await.unwrap();
+    let statements = split_sql_statements_for_engine(TRANSFER_FIXTURE, DbEngine::Postgres);
+    let script = pg
+        .execute_script(&statements, None, None, true)
+        .await
+        .unwrap();
+    assert!(script.success, "{:?}", script.error);
+
+    // PostgreSQL schema -> another schema on the same server.
+    let result = run_transfer(
+        &pg,
+        &pg,
+        &transfer_request("pyro_xfer_src", "pyro_xfer_dst"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(result.failed, 0, "{:?}", result.items);
+    assert_eq!(result.total_rows_transferred, 5);
+    let rows = pg
+        .execute_query(
+            "SELECT name, active, born, balance, data FROM people ORDER BY id",
+            Some("pyro_xfer_dst"),
+        )
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0][0], json!("O'Reilly"));
+    assert_eq!(rows[0][1], json!(true));
+    assert_eq!(rows[1][2], Value::Null);
+    // The identity keeps counting after the copied ids.
+    let next = pg
+        .execute_query(
+            "INSERT INTO people (name) VALUES ('nuevo') RETURNING id",
+            Some("pyro_xfer_dst"),
+        )
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(next[0][0], json!(4));
+    let view = pg
+        .execute_query("SELECT count(*) FROM active_people", Some("pyro_xfer_dst"))
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(view[0][0], json!(3));
+
+    // PostgreSQL -> SQLite and back again.
+    use crate::db::sqlite::connect::{create_database_file, open_backend};
+    let path = std::env::temp_dir().join(format!("pyro-pg-xfer-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    create_database_file(path.to_str().unwrap()).await.unwrap();
+    let (sqlite, _) = open_backend(path.to_str().unwrap(), false).await.unwrap();
+
+    let result = run_transfer(&pg, &sqlite, &transfer_request("pyro_xfer_src", "main"))
+        .await
+        .unwrap();
+    assert_eq!(result.failed, 0, "{:?}", result.items);
+    let rows = sqlite
+        .execute_query(
+            "SELECT name, active, born, balance FROM people ORDER BY id",
+            None,
+        )
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[2][0], json!("Ana"));
+    assert_eq!(rows[2][2], json!("2001-12-31"));
+
+    pg.execute_query(
+        "DROP SCHEMA pyro_xfer_dst CASCADE; CREATE SCHEMA pyro_xfer_dst",
+        None,
+    )
+    .await
+    .unwrap();
+    let result = run_transfer(&sqlite, &pg, &transfer_request("main", "pyro_xfer_dst"))
+        .await
+        .unwrap();
+    assert_eq!(result.failed, 0, "{:?}", result.items);
+    let rows = pg
+        .execute_query(
+            "SELECT p.name, t.nick FROM pets t JOIN people p ON p.id = t.owner_id ORDER BY t.id",
+            Some("pyro_xfer_dst"),
+        )
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(
+        rows,
+        vec![
+            vec![json!("O'Reilly"), json!("Rex")],
+            vec![json!("Ana"), Value::Null]
+        ]
+    );
+    let next = pg
+        .execute_query(
+            "INSERT INTO people (name) VALUES ('nuevo') RETURNING id",
+            Some("pyro_xfer_dst"),
+        )
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(next[0][0], json!(4));
+
+    sqlite.close().await;
+    let _ = std::fs::remove_file(&path);
+    pg.execute_query(
+        "DROP SCHEMA pyro_xfer_src CASCADE; DROP SCHEMA pyro_xfer_dst CASCADE",
+        None,
+    )
+    .await
+    .unwrap();
+}

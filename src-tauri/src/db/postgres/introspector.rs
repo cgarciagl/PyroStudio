@@ -127,12 +127,12 @@ fn schema_sql(database: &str) -> String {
     }
 }
 
-fn literal(text: &str) -> String {
+pub(super) fn literal(text: &str) -> String {
     POSTGRES_DIALECT.string_literal(text)
 }
 
 /// `FROM pg_class c JOIN pg_namespace n` restricted to one relation.
-fn relation_filter(database: &str, table: &str) -> String {
+pub(super) fn relation_filter(database: &str, table: &str) -> String {
     format!(
         "n.nspname = {} AND c.relname = {}",
         schema_sql(database),
@@ -489,7 +489,15 @@ async fn table_storage(
     let mut ddl = match relkind.as_str() {
         "v" => format!("CREATE OR REPLACE VIEW {table_ref} AS\n{}", text(row, 6)),
         "m" => format!("CREATE MATERIALIZED VIEW {table_ref} AS\n{}", text(row, 6)),
-        _ => create_table_ddl(backend, database, table, &table_ref, &oid).await?,
+        _ => {
+            let parts = table_ddl_parts(backend, database, table, &table_ref, &oid, true).await?;
+            let mut ddl = parts.create;
+            for statement in parts.indexes.iter().chain(&parts.comments) {
+                ddl.push('\n');
+                ddl.push_str(statement);
+            }
+            ddl
+        }
     };
     if let Some(comment) = comment {
         let kind = match relkind.as_str() {
@@ -505,13 +513,30 @@ async fn table_storage(
     Ok(TableStorage { statistics, ddl })
 }
 
-async fn create_table_ddl(
+/// DDL of one table split by when a dump must run it: the table itself,
+/// then (after the data) its indexes and foreign keys, and its comments.
+pub(crate) struct TableDdlParts {
+    /// `CREATE TABLE` with columns and every constraint except, when not
+    /// inlined, foreign keys.
+    pub create: String,
+    /// `ALTER TABLE ... ADD CONSTRAINT ... FOREIGN KEY` (empty when inlined).
+    pub foreign_keys: Vec<String>,
+    /// `CREATE INDEX` for indexes that do not back a constraint.
+    pub indexes: Vec<String>,
+    /// `COMMENT ON COLUMN` statements.
+    pub comments: Vec<String>,
+}
+
+/// Rebuilds a table's DDL from the catalog (PostgreSQL has no `SHOW CREATE
+/// TABLE`). `table_ref` is how statements name the table; `oid` is its oid.
+pub(crate) async fn table_ddl_parts(
     backend: &dyn DatabaseBackend,
     database: &str,
     table: &str,
     table_ref: &str,
     oid: &str,
-) -> Result<String, PyroError> {
+    inline_foreign_keys: bool,
+) -> Result<TableDdlParts, PyroError> {
     let columns = table_columns(backend, database, table).await?;
     let mut lines: Vec<String> = Vec::new();
     for column in &columns {
@@ -550,19 +575,24 @@ async fn create_table_ddl(
     }
 
     let constraints_sql = format!(
-        "SELECT conname, pg_get_constraintdef(oid, true) FROM pg_constraint \
+        "SELECT conname, pg_get_constraintdef(oid, true), contype::text FROM pg_constraint \
          WHERE conrelid = {oid} AND contype IN ('p', 'u', 'f', 'c', 'x') \
          ORDER BY CASE contype WHEN 'p' THEN 0 WHEN 'u' THEN 1 WHEN 'c' THEN 2 ELSE 3 END, conname",
         oid = sql_oid(oid)?
     );
+    let mut foreign_keys = Vec::new();
     for row in fetch_rows(backend, &constraints_sql).await? {
-        lines.push(format!(
-            "  CONSTRAINT {} {}",
-            POSTGRES_DIALECT.quote_name(&text(&row, 0)),
-            text(&row, 1)
-        ));
+        let name = POSTGRES_DIALECT.quote_name(&text(&row, 0));
+        let definition = text(&row, 1);
+        if text(&row, 2) == "f" && !inline_foreign_keys {
+            foreign_keys.push(format!(
+                "ALTER TABLE {table_ref} ADD CONSTRAINT {name} {definition};"
+            ));
+        } else {
+            lines.push(format!("  CONSTRAINT {name} {definition}"));
+        }
     }
-    let mut ddl = format!("CREATE TABLE {table_ref} (\n{}\n);", lines.join(",\n"));
+    let create = format!("CREATE TABLE {table_ref} (\n{}\n);", lines.join(",\n"));
 
     // Indexes that do not back a constraint.
     let indexes_sql = format!(
@@ -572,21 +602,32 @@ async fn create_table_ddl(
          ORDER BY i.indexrelid",
         oid = sql_oid(oid)?
     );
-    for row in fetch_rows(backend, &indexes_sql).await? {
-        ddl.push_str(&format!("\n{};", text(&row, 0)));
-    }
-    for column in columns.iter().filter(|c| !c.comment.is_empty()) {
-        ddl.push_str(&format!(
-            "\nCOMMENT ON COLUMN {table_ref}.{} IS {};",
-            POSTGRES_DIALECT.quote_name(&column.name),
-            literal(&column.comment)
-        ));
-    }
-    Ok(ddl)
+    let indexes = fetch_rows(backend, &indexes_sql)
+        .await?
+        .iter()
+        .map(|row| format!("{};", text(row, 0)))
+        .collect();
+    let comments = columns
+        .iter()
+        .filter(|c| !c.comment.is_empty())
+        .map(|column| {
+            format!(
+                "COMMENT ON COLUMN {table_ref}.{} IS {};",
+                POSTGRES_DIALECT.quote_name(&column.name),
+                literal(&column.comment)
+            )
+        })
+        .collect();
+    Ok(TableDdlParts {
+        create,
+        foreign_keys,
+        indexes,
+        comments,
+    })
 }
 
 /// An oid read back from the catalog, checked before it is inlined.
-fn sql_oid(oid: &str) -> Result<&str, PyroError> {
+pub(super) fn sql_oid(oid: &str) -> Result<&str, PyroError> {
     if !oid.is_empty() && oid.chars().all(|c| c.is_ascii_digit()) {
         Ok(oid)
     } else {
@@ -594,14 +635,14 @@ fn sql_oid(oid: &str) -> Result<&str, PyroError> {
     }
 }
 
-async fn fetch_rows(
+pub(super) async fn fetch_rows(
     backend: &dyn DatabaseBackend,
     sql: &str,
 ) -> Result<Vec<Vec<Value>>, PyroError> {
     Ok(backend.execute_query(sql, None).await?.rows)
 }
 
-fn optional_text(row: &[Value], index: usize) -> Option<String> {
+pub(super) fn optional_text(row: &[Value], index: usize) -> Option<String> {
     match row.get(index)? {
         Value::Null => None,
         Value::String(text) => Some(text.clone()),
@@ -609,7 +650,7 @@ fn optional_text(row: &[Value], index: usize) -> Option<String> {
     }
 }
 
-fn text(row: &[Value], index: usize) -> String {
+pub(super) fn text(row: &[Value], index: usize) -> String {
     optional_text(row, index).unwrap_or_default()
 }
 

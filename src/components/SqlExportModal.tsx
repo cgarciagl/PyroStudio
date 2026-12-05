@@ -23,6 +23,7 @@ import { dbService } from "../services/tauriDb";
 import { useSchemaStore } from "../stores/schemaStore";
 import { ghostBtn, primaryBtn, secondaryBtn } from "./ui/styles";
 import { useUIStore } from "../stores/uiStore";
+import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { Modal } from "./ui/Modal";
 import { errorText } from "../utils/errors";
 
@@ -43,6 +44,9 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
 }) => {
   const { t } = useTranslation("transfer");
   const { tables, loadSchemaObjects } = useSchemaStore();
+  // PostgreSQL has no binlog coordinates; its dump always disables nothing and
+  // adds foreign keys after the data, so those MySQL switches are hidden.
+  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres");
 
   // Target Configuration
   const [targetScope, setTargetScope] = useState<"database" | "table">(
@@ -148,7 +152,7 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
         include_triggers: includeTriggers,
         insert_batch_size: insertBatchSize,
         output_file_path: savePath,
-        include_replication_coordinates: includeReplicationCoords,
+        include_replication_coordinates: includeReplicationCoords && !isPostgres,
       };
 
       const result = await dbService.exportSqlDump(request);
@@ -179,7 +183,7 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
         include_triggers: includeTriggers,
         insert_batch_size: insertBatchSize,
         output_file_path: undefined, // in-memory
-        include_replication_coordinates: includeReplicationCoords,
+        include_replication_coordinates: includeReplicationCoords && !isPostgres,
       };
 
       const result = await dbService.exportSqlDump(request);
@@ -494,6 +498,7 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
                 </label>
               )}
 
+              {!isPostgres && (
               <label className="flex items-center space-x-2.5 cursor-pointer text-fg hover:text-fg">
                 <input
                   type="checkbox"
@@ -504,6 +509,7 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
                 />
                 <span>{t("sqlExport.disableFk")}</span>
               </label>
+              )}
 
               {contentMode !== "structure_only" && (
                 <>
@@ -531,6 +537,7 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
                 </>
               )}
 
+              {!isPostgres && (
               <label className="flex items-center space-x-2.5 cursor-pointer text-fg hover:text-fg col-span-1 sm:col-span-2">
                 <input
                   type="checkbox"
@@ -541,6 +548,7 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
                 />
                 <span>{t("sqlExport.includeReplication")}</span>
               </label>
+              )}
             </div>
 
             {contentMode !== "structure_only" && useExtendedInserts && (

@@ -20,6 +20,7 @@ export const RestoreTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =
     databases,
     isBusy,
     isSqlite,
+    isPostgres,
     newDatabaseName,
     restoreDisableFk,
     restoreFormat,
@@ -74,7 +75,8 @@ export const RestoreTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =
               </div>
             ) : (
               <>
-            {/* Restore Format Selection */}
+            {/* Restore Format Selection (directory backups are MariaDB/MySQL) */}
+            {!isPostgres && (
             <div className="space-y-2">
               <label className="text-xs font-semibold text-fg">
                 {t("restoreTab.restoreFormat")}
@@ -130,6 +132,7 @@ export const RestoreTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =
                 </button>
               </div>
             </div>
+            )}
 
             <RestoreSourcePicker state={state} />
 

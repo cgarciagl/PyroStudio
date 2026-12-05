@@ -21,6 +21,7 @@ export const BackupTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =>
     databases,
     isBusy,
     isSqlite,
+    isPostgres,
     setBackupDb,
     setBackupFormat,
     setSelectedTables,
@@ -93,7 +94,8 @@ export const BackupTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =>
               </select>
             </div>
 
-            {/* Backup Format: Single SQL File vs High-Performance Directory */}
+            {/* Backup Format: Single SQL File vs High-Performance Directory (MariaDB/MySQL) */}
+            {!isPostgres && (
             <div className="space-y-2">
               <label className="text-xs font-semibold text-fg">
                 {t("backupTab.backupFormat")}
@@ -151,8 +153,9 @@ export const BackupTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =>
                 </button>
               </div>
             </div>
+            )}
 
-            <DirectoryBackupSettings state={state} />
+            {!isPostgres && <DirectoryBackupSettings state={state} />}
 
             <BackupContentOptions state={state} />
           </>

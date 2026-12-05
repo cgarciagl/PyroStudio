@@ -233,15 +233,10 @@ fn key_signature(key: &[Value]) -> Vec<Option<String>> {
     key.iter().map(normalize).collect()
 }
 
-/// Literal for generated SQL. Unlike `Dialect::value_literal`, the text "NULL" stays a string.
+/// Literal for generated SQL; the text "NULL" stays a string. PostgreSQL
+/// quotes every value so the column decides its type.
 fn literal(dialect: &dyn Dialect, value: &Value) -> String {
-    match value {
-        Value::Null => "NULL".into(),
-        Value::Bool(flag) => if *flag { "1" } else { "0" }.into(),
-        Value::Number(number) => number.to_string(),
-        Value::String(text) => dialect.string_literal(text),
-        other => dialect.string_literal(&other.to_string()),
-    }
+    dialect.value_literal(value)
 }
 
 fn eq_ignore_case_position(names: &[String], wanted: &str) -> Option<usize> {
