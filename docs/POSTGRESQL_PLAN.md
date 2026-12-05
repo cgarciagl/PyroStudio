@@ -187,6 +187,8 @@ Cada una se activa en `features.rs` solo cuando esté lista, así no hace falta 
 - **Copiar el script idéntico a `cgarciagl/Tunel-For-Python`** y dar soporte allí.
 - Riesgo: muchos hostings compartidos traen `pdo_mysql` pero no `pdo_pgsql`; el script debe detectarlo y dar un mensaje claro.
 
+> **Hecho (fase 6):** `tunnel/pyro_tunnel_pgsql.php` usa la extensión **`pgsql`** (no `pdo_pgsql`): `pg_send_query` es el protocolo simple, acepta varias sentencias y no interpreta `?` ni `:nombre` como parámetros (PDO rompería el operador `?` de jsonb), y los valores llegan en el texto de PostgreSQL, igual que en la conexión directa. Cada columna informa su OID y el cliente la decodifica con las mismas reglas que `postgres/row.rs`. `db` es la base (por defecto `postgres`), `schema` fija el `search_path` y `readOnly=1` activa `default_transaction_read_only`. Puerto por defecto 5432; errores de SQL con su SQLSTATE. Las funciones de seguridad son idénticas a las de `pyro_tunnel.php` (lo verifica `tunnel/tests/tunnel_pgsql_test.php`), y una prueba en Rust compara el túnel con la conexión directa. Si falta la extensión, el script responde 203 con un mensaje claro. Los tres scripts quedaron idénticos en `cgarciagl/Tunel-For-Python`, cuyo cliente ya decodificaba los OID de PostgreSQL.
+
 ### Fase 7. IA, diagrama ER, pulido y release (≈2 semanas) · riesgo bajo-medio
 - `ai/context.rs`, `ai/agent.rs`, `ai/security.rs`, `assistant.rs`: el prompt debe decir el dialecto correcto (PostgreSQL) y las reglas de seguridad deben reconocer sentencias de PG.
 - Diagrama ER: funciona con el introspector; agregar FKs entre esquemas.
