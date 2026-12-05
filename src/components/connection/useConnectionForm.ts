@@ -574,6 +574,9 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, o
     const defaultPort = (e: DbEngine) => (e === "postgres" ? 5432 : 3306);
     if (port === defaultPort(engine)) setPort(defaultPort(next));
     if (sshRemotePort === defaultPort(engine)) setSshRemotePort(defaultPort(next));
+    // Same for the administrator account each server ships with.
+    const defaultUser = (e: DbEngine) => (e === "postgres" ? "postgres" : "root");
+    if (next !== "sqlite" && user === defaultUser(engine)) setUser(defaultUser(next));
     // Ajusta el nombre sugerido mientras el usuario no lo haya personalizado.
     const defaultNames: Record<DbEngine, string> = {
       mysql: i18n.t("connection:form.defaultMariaName"),
