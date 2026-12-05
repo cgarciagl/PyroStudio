@@ -8,7 +8,7 @@
 ```
 
 <p align="center">
-  <strong>🔥 Native, Ultralight, High-Performance Client for MariaDB, MySQL & SQLite</strong>
+  <strong>🔥 Native, Ultralight, High-Performance Client for MariaDB, MySQL, PostgreSQL & SQLite</strong>
   <br />
   <em>Built with Tauri v2 (Rust) + React 19 (TypeScript & Tailwind CSS)</em>
   <br />

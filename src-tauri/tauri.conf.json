@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Pyro Studio - MariaDB Client",
+        "title": "Pyro Studio",
         "width": 1280,
         "height": 800,
         "minWidth": 960,
