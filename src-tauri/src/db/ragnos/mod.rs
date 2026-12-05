@@ -553,6 +553,18 @@ fn number_value(raw: &str) -> Option<Value> {
     serde_json::Number::from_f64(f).map(Value::Number)
 }
 
+/// Parses the spec text the dialog shows (it keeps the user's key order, which
+/// `serde_json::Value` would sort).
+pub fn parse_spec_text(text: &str) -> Result<Value, PyroError> {
+    serde_json::from_str(text)
+        .map_err(|e| PyroError::InvalidOperation(format!("La spec no es JSON válido: {e}")))
+}
+
+/// Spec text as written to disk: as given, with exactly one final newline.
+pub fn normalize_file_text(text: &str) -> String {
+    format!("{}\n", text.trim_end())
+}
+
 /// Pretty JSON exactly as it is saved to disk (UTF-8, two-space indent, final newline).
 pub fn spec_to_file_text(spec: &Value) -> String {
     let mut text = serde_json::to_string_pretty(spec).unwrap_or_else(|_| "{}".into());

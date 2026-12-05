@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{spec_to_file_text, validate_spec};
+use super::{normalize_file_text, parse_spec_text, validate_spec};
 use crate::db::error::PyroError;
 
 /// Longest a `ragnos:make` run may take before it is stopped.
@@ -83,7 +83,7 @@ fn work_dir() -> PathBuf {
 /// Validates `spec`, writes it to a temporary file and runs `ragnos:make`.
 pub async fn run_make(
     project_dir: &Path,
-    spec: &Value,
+    spec_text: &str,
     file_name: &str,
     dry_run: bool,
     php: Option<&str>,
@@ -94,7 +94,8 @@ pub async fn run_make(
             project_dir.display()
         )));
     }
-    let issues = validate_spec(spec);
+    let spec: Value = parse_spec_text(spec_text)?;
+    let issues = validate_spec(&spec);
     if !issues.is_empty() {
         return Err(PyroError::InvalidOperation(format!(
             "La spec no es válida ({} problema(s)); corrígela antes de ejecutar ragnos:make.",
@@ -108,7 +109,7 @@ pub async fn run_make(
         .await
         .map_err(|e| PyroError::Io(format!("No se pudo crear {}: {e}", dir.display())))?;
     let spec_path = dir.join(&file_name);
-    tokio::fs::write(&spec_path, spec_to_file_text(spec))
+    tokio::fs::write(&spec_path, normalize_file_text(spec_text))
         .await
         .map_err(|e| PyroError::Io(format!("No se pudo escribir la spec: {e}")))?;
 

@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { killThreadSql } from "../utils/killSql";
+import type { RagnosDatasetDraft, RagnosMakeOutput, RagnosSpecIssue } from "../utils/ragnosSpec";
 import type {
   MaskingPreset,
   AuditEntry,
@@ -178,6 +179,37 @@ export const dbService = {
     database: string,
   ): Promise<Record<string, string[]>> {
     return await safeInvoke<Record<string, string[]>>("get_database_completion_schema", { database });
+  },
+
+  /** Draft of the Ragnos dataset spec of a table ("Generar dataset Ragnos"). */
+  async ragnosDraftSpec(database: string, table: string): Promise<RagnosDatasetDraft> {
+    return await safeInvoke<RagnosDatasetDraft>("ragnos_draft_spec", { database, table });
+  },
+
+  /** Problems of a spec against Ragnos' JSON Schema; empty when valid. */
+  async validateRagnosSpec(spec: Record<string, unknown>): Promise<RagnosSpecIssue[]> {
+    return await safeInvoke<RagnosSpecIssue[]>("validate_ragnos_spec", { spec });
+  },
+
+  /** Validates and saves the spec text through a native dialog; null if cancelled. */
+  async saveRagnosSpecDialog(specText: string, dialogTitle?: string): Promise<string | null> {
+    return await safeInvoke<string | null>("save_ragnos_spec_dialog", { specText, dialogTitle });
+  },
+
+  /** Asks for a Ragnos project folder (must contain `spark`); null if cancelled. */
+  async pickRagnosProjectDialog(defaultPath?: string, dialogTitle?: string): Promise<string | null> {
+    return await safeInvoke<string | null>("pick_ragnos_project_dialog", { defaultPath, dialogTitle });
+  },
+
+  /** Runs `php spark ragnos:make --from-spec=... [--dry-run]` in the chosen project. */
+  async runRagnosMake(args: {
+    projectDir: string;
+    specText: string;
+    fileName: string;
+    dryRun: boolean;
+    php?: string;
+  }): Promise<RagnosMakeOutput> {
+    return await safeInvoke<RagnosMakeOutput>("run_ragnos_make", args);
   },
 
   /** Allowed values of each enum column of a table (empty on SQLite). */

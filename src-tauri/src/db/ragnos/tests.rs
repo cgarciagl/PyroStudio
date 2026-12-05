@@ -566,3 +566,51 @@ pub(crate) async fn check_fixture_specs(
         json!({"name": "customer_id", "label": "Customer id", "rules": "required", "search": {"table": "customers"}})
     );
 }
+
+/// `run_make` against a fake project whose `spark` prints what it receives.
+/// Skipped when PHP is not installed.
+#[tokio::test]
+async fn run_make_passes_the_spec_and_dry_run() {
+    if std::process::Command::new("php")
+        .arg("-v")
+        .output()
+        .is_err()
+    {
+        eprintln!("php no disponible: se omite la prueba de ragnos:make");
+        return;
+    }
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(
+        project.path().join("spark"),
+        "<?php\necho implode(' ', array_slice($argv, 1)), \"\\n\";\n\
+         $spec = substr($argv[2], strlen('--from-spec='));\n\
+         echo json_decode(file_get_contents($spec), true)['table'], \"\\n\";\n\
+         fwrite(STDERR, 'warn');\nexit(3);\n",
+    )
+    .unwrap();
+    let text = serde_json::to_string_pretty(&example()).unwrap();
+    let out = make::run_make(project.path(), &text, "../productos.json", true, None)
+        .await
+        .unwrap();
+    let lines: Vec<&str> = out.stdout.lines().collect();
+    assert!(lines[0].starts_with("ragnos:make --from-spec="), "{out:?}");
+    assert!(lines[0].ends_with("productos.json --dry-run"), "{out:?}");
+    assert_eq!(lines[1], "products");
+    assert_eq!(out.stderr, "warn");
+    assert_eq!(out.exit_code, Some(3));
+    assert!(out
+        .command
+        .starts_with("php spark ragnos:make --from-spec="));
+
+    // An invalid spec never reaches PHP; neither does a folder without spark.
+    let mut bad = example();
+    bad["fields"][0]["type"] = json!("combo");
+    let bad = serde_json::to_string(&bad).unwrap();
+    assert!(make::run_make(project.path(), &bad, "x.json", true, None)
+        .await
+        .is_err());
+    let empty = tempfile::tempdir().unwrap();
+    assert!(make::run_make(empty.path(), &text, "x.json", true, None)
+        .await
+        .is_err());
+}

@@ -1610,9 +1610,10 @@ pub async fn validate_ragnos_spec(
 /// Validates the spec and, only if it is valid, asks where to save it.
 #[tauri::command]
 pub async fn save_ragnos_spec_dialog(
-    spec: serde_json::Value,
+    spec_text: String,
     dialog_title: Option<String>,
 ) -> Result<Option<String>, PyroError> {
+    let spec = ragnos::parse_spec_text(&spec_text)?;
     if !ragnos::validate_spec(&spec).is_empty() {
         return Err(PyroError::InvalidOperation(
             "La spec no es válida según el esquema de Ragnos: no se guardó.".into(),
@@ -1632,7 +1633,7 @@ pub async fn save_ragnos_spec_dialog(
     let Some(file) = file else {
         return Ok(None);
     };
-    tokio::fs::write(file.path(), ragnos::spec_to_file_text(&spec))
+    tokio::fs::write(file.path(), ragnos::normalize_file_text(&spec_text))
         .await
         .map_err(|e| PyroError::Io(format!("No se pudo guardar la spec: {e}")))?;
     Ok(Some(file.path().to_string_lossy().to_string()))
@@ -1677,7 +1678,7 @@ pub async fn pick_ragnos_project_dialog(
 #[tauri::command]
 pub async fn run_ragnos_make(
     project_dir: String,
-    spec: serde_json::Value,
+    spec_text: String,
     file_name: String,
     dry_run: bool,
     php: Option<String>,
@@ -1685,7 +1686,7 @@ pub async fn run_ragnos_make(
     crate::file_grants::require(&project_dir).map_err(PyroError::InvalidOperation)?;
     ragnos::make::run_make(
         std::path::Path::new(&project_dir),
-        &spec,
+        &spec_text,
         &file_name,
         dry_run,
         php.as_deref(),

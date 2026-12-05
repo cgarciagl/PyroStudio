@@ -59,6 +59,8 @@
     "partitionsTitle": "Inspeccionar estructura y particiones físicas de la tabla",
     "partitions": "Ver Particiones de Tabla",
     "duplicateTitle": "Copiar la estructura y, si se desea, los datos",
+    "generateRagnos": "Generar dataset Ragnos...",
+    "generateRagnosTitle": "Crea la spec JSON para php spark ragnos:make --from-spec",
     "duplicate": "Duplicar Tabla...",
     "rename": "Renombrar Tabla...",
     "drop": "Eliminar Tabla (DROP)",

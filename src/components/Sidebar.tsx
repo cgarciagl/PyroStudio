@@ -81,6 +81,7 @@ interface SidebarProps {
   onDropTable?: (dbName: string, tableName: string) => void;
   onRenameTable?: (dbName: string, tableName: string) => void;
   onDuplicateTable?: (dbName: string, tableName: string) => void;
+  onGenerateRagnos?: (dbName: string, tableName: string) => void;
   /** Asks for confirmation itself before emptying the table. */
   onTruncateTable?: (dbName: string, tableName: string) => void;
   onOpenCreateRoutine?: (
@@ -138,6 +139,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onDropTable,
   onRenameTable,
   onDuplicateTable,
+  onGenerateRagnos,
   onTruncateTable,
   onOpenCreateRoutine,
   onOpenCreateTrigger,
@@ -1077,6 +1079,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onExport={onOpenSqlExport}
           onRename={onRenameTable}
           onDuplicate={onDuplicateTable}
+          onGenerateRagnos={onGenerateRagnos}
           onTruncate={onTruncateTable}
           onDrop={onDropTable ? (dbName, tableName) => setTableToDrop({ dbName, tableName }) : undefined}
         />

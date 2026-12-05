@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { MENU_MARGIN, useFittedMenu } from "./ui/useFittedMenu";
 import { useTranslation } from "react-i18next";
-import { CopyPlus, Copy, Edit3, Eraser, FileCode2, FileSpreadsheet, History, Layers, Table as TableIcon, Trash2, Zap } from "lucide-react";
+import { Blocks, CopyPlus, Copy, Edit3, Eraser, FileCode2, FileSpreadsheet, History, Layers, Table as TableIcon, Trash2, Zap } from "lucide-react";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 
 /** Actions offered for a table, shared by the explorer and the object browser. */
@@ -13,6 +13,8 @@ export interface TableMenuActions {
   onExport?: (dbName: string, tableName: string) => void;
   onRename?: (dbName: string, tableName: string) => void;
   onDuplicate?: (dbName: string, tableName: string) => void;
+  /** Opens "Generar dataset Ragnos" for the table. */
+  onGenerateRagnos?: (dbName: string, tableName: string) => void;
   /** Must ask for confirmation itself before emptying the table. */
   onTruncate?: (dbName: string, tableName: string) => void;
   /** Asks for confirmation itself before dropping. */
@@ -45,6 +47,7 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
   onExport,
   onRename,
   onDuplicate,
+  onGenerateRagnos,
   onTruncate,
   onDrop,
 }) => {
@@ -119,6 +122,13 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
         <button onClick={run(onExport)} className={itemClass}>
           <FileCode2 className="w-3.5 h-3.5 text-fg-muted" />
           <span>{t("contextMenu.exportSql")}</span>
+        </button>
+      )}
+
+      {!isView && onGenerateRagnos && (
+        <button onClick={run(onGenerateRagnos)} title={t("contextMenu.generateRagnosTitle")} className={itemClass}>
+          <Blocks className="w-3.5 h-3.5 text-fg-muted" />
+          <span>{t("contextMenu.generateRagnos")}</span>
         </button>
       )}
 

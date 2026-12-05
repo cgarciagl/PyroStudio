@@ -42,6 +42,7 @@ const OnboardingWizard = React.lazy(() => import("./components/OnboardingWizard"
 const CreateTableModal = React.lazy(() => import("./components/CreateTableModal").then(m => ({ default: m.CreateTableModal })));
 const CreateDatabaseModal = React.lazy(() => import("./components/CreateDatabaseModal").then(m => ({ default: m.CreateDatabaseModal })));
 const DuplicateTableModal = React.lazy(() => import("./components/DuplicateTableModal").then(m => ({ default: m.DuplicateTableModal })));
+const RagnosDatasetModal = React.lazy(() => import("./components/RagnosDatasetModal").then(m => ({ default: m.RagnosDatasetModal })));
 const RenameTableModal = React.lazy(() => import("./components/RenameTableModal").then(m => ({ default: m.RenameTableModal })));
 const ExcelImportModal = React.lazy(() => import("./components/ExcelImportModal").then(m => ({ default: m.ExcelImportModal })));
 const DataMaskingModal = React.lazy(() => import("./components/DataMaskingModal").then(m => ({ default: m.DataMaskingModal })));
@@ -573,6 +574,7 @@ export const App: React.FC = () => {
   };
 
   const [tableToRename, setTableToRename] = useState<{ database: string; table: string } | null>(null);
+  const [ragnosTarget, setRagnosTarget] = useState<{ database: string; table: string } | null>(null);
   const [tableToDuplicate, setTableToDuplicate] = useState<{ database: string; table: string } | null>(null);
 
   const handleDropTable = async (dbName: string, tableName: string) => {
@@ -964,6 +966,7 @@ export const App: React.FC = () => {
                 onDropTable={handleDropTable}
                 onRenameTable={(database, table) => setTableToRename({ database, table })}
                 onDuplicateTable={(database, table) => setTableToDuplicate({ database, table })}
+                onGenerateRagnos={(database, table) => setRagnosTarget({ database, table })}
                 onTruncateTable={handleTruncateTable}
                 onOpenCreateRoutine={gate("routines", handleOpenCreateRoutine)}
                 onOpenCreateTrigger={handleOpenCreateTrigger}
@@ -1105,6 +1108,7 @@ export const App: React.FC = () => {
                               ),
                               onRename: (database, table) => setTableToRename({ database, table }),
                               onDuplicate: (database, table) => setTableToDuplicate({ database, table }),
+                              onGenerateRagnos: (database, table) => setRagnosTarget({ database, table }),
                               onTruncate: handleTruncateTable,
                             }}
                           />
@@ -1277,6 +1281,10 @@ export const App: React.FC = () => {
             await loadSchemaObjects(database, true);
           }}
         />
+
+        {ragnosTarget && (
+          <RagnosDatasetModal target={ragnosTarget} onClose={() => setRagnosTarget(null)} />
+        )}
 
         <DuplicateTableModal
           target={tableToDuplicate}
