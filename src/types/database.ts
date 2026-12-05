@@ -873,6 +873,8 @@ export interface DesignForeignKey {
   referenced_columns: string[];
   on_delete: string;
   on_update: string;
+  /** Schema of the referenced table when it is outside the edited schema. */
+  referenced_schema?: string;
 }
 
 export interface DesignTable {

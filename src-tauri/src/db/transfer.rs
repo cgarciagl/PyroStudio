@@ -551,6 +551,8 @@ fn build_table_ddl_parts(
                 referenced_columns: vec![fk.referenced_column.clone()],
                 on_delete: fk.delete_rule.clone(),
                 on_update: fk.update_rule.clone(),
+                // The copy lands elsewhere: keys stay inside the copied schema.
+                referenced_schema: None,
             });
         }
     }

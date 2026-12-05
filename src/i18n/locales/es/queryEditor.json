@@ -271,6 +271,10 @@
     "createViewTooltip": "Convertir la consulta en una vista (CREATE OR REPLACE VIEW)",
     "excel": "Excel",
     "excelTooltip": "Exportar todos los resultados a Excel o CSV",
-    "loadingChart": "Cargando gráfica…"
+    "loadingChart": "Cargando gráfica…",
+    "analyzeConfirmTitle": "¿Ejecutar la sentencia?",
+    "analyzeConfirmMsg": "EXPLAIN ANALYZE ejecuta la sentencia de verdad para medirla. En este servidor los cambios que haga se conservan.",
+    "analyzeConfirm": "Ejecutar y medir",
+    "analyzeErrorFallback": "No se pudo ejecutar EXPLAIN ANALYZE."
   }
 }

@@ -90,6 +90,7 @@ fn group_foreign_keys(rows: Vec<ForeignKeyMetadata>) -> Vec<DesignForeignKey> {
                 referenced_columns: vec![row.referenced_column],
                 on_delete: row.delete_rule,
                 on_update: row.update_rule,
+                referenced_schema: row.referenced_schema,
             }),
         }
     }
@@ -186,7 +187,8 @@ fn build_plan(
         for (owner, fk) in foreign_keys {
             let owns =
                 key(owner) == key(table) && fk.columns.iter().any(|c| key(c) == key(old_name));
-            let referenced = key(&fk.referenced_table) == key(table)
+            let referenced = fk.referenced_schema.is_none()
+                && key(&fk.referenced_table) == key(table)
                 && fk
                     .referenced_columns
                     .iter()
@@ -308,6 +310,10 @@ async fn plan_internal(
     let mut loaded: Vec<String> = Vec::new();
     for (owner, fk) in &foreign_keys {
         for table in [owner, &fk.referenced_table] {
+            if fk.referenced_schema.is_some() && table == &fk.referenced_table {
+                // Lives in another schema: not loaded with this one's tables.
+                continue;
+            }
             if loaded.iter().any(|t| key(t) == key(table)) {
                 continue;
             }
@@ -317,7 +323,8 @@ async fn plan_internal(
             }
             let uses_column = (key(owner) == key(&req.table)
                 && fk.columns.iter().any(|c| key(c) == key(&req.column)))
-                || (key(&fk.referenced_table) == key(&req.table)
+                || (fk.referenced_schema.is_none()
+                    && key(&fk.referenced_table) == key(&req.table)
                     && fk
                         .referenced_columns
                         .iter()
@@ -465,6 +472,7 @@ mod tests {
             referenced_columns: vec!["id".into()],
             on_delete: "CASCADE".into(),
             on_update: "RESTRICT".into(),
+            referenced_schema: None,
         };
         let mut wide = id.clone();
         wide.column_type = "bigint(20)".into();

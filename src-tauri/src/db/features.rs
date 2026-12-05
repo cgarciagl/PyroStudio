@@ -96,6 +96,7 @@ impl EngineFeature {
                 SchemaDiff,
                 DatabaseAgent,
                 DatabaseReports,
+                AnalyzeExecution,
             ],
         }
     }

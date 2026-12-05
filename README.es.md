@@ -148,13 +148,13 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 - **Esquemas como bases de datos:** el perfil de conexión elige la base de PostgreSQL y el explorador muestra sus esquemas; el `search_path` sigue al esquema seleccionado.
 - **Edición y diseño:** edición en la rejilla (las tablas sin clave primaria se acotan a una fila con `ctid`) y diseñador de esquemas con migraciones transaccionales (`ALTER COLUMN ... TYPE ... USING`, columnas identity, `COMMENT ON`).
 - **Volcado, restauración y transferencia:** volcados `.sql` independientes del esquema que se restauran sin superusuario, y transferencias entre PostgreSQL, MariaDB/MySQL y SQLite.
-- **Herramientas de servidor:** dashboard y monitor de salud (`pg_stat_database`), lista de procesos con cancelar/terminar, consultas lentas (`pg_stat_statements`), EXPLAIN visual, inspector de bloqueos (`pg_blocking_pids`), VACUUM/ANALYZE/REINDEX, funciones, procedimientos, triggers, secuencias, roles y privilegios.
+- **Herramientas de servidor:** dashboard y monitor de salud (`pg_stat_database`), lista de procesos con cancelar/terminar, consultas lentas (`pg_stat_statements`), EXPLAIN visual y `EXPLAIN ANALYZE` (siempre se revierte, así que no deja cambios), inspector de bloqueos (`pg_blocking_pids`), VACUUM/ANALYZE/REINDEX, funciones, procedimientos, triggers, secuencias, roles y privilegios.
 - **Asesor de índices, comparación de esquemas, datos de prueba y diagrama ER:** con sintaxis de PostgreSQL; también se dibujan las claves foráneas que apuntan a otro esquema.
 - **Asistente de IA:** instrucciones y reglas de seguridad para el dialecto de PostgreSQL, con planes EXPLAIN en el contexto.
 - **Túnel HTTP:** `pyro_tunnel_pgsql.php` requiere la extensión `pgsql` de PHP y tiene la misma seguridad que el túnel de MySQL.
 
 ### Limitaciones de PostgreSQL
-- Aún no disponibles: `EXPLAIN ANALYZE`, particiones, crear y borrar bases de datos, eventos (pg_cron) y respaldos por directorio, binlog o programados.
+- Aún no disponibles: particiones, crear y borrar bases de datos, eventos (pg_cron) y respaldos por directorio, binlog o programados.
 - Por el túnel HTTP cada petición abre su propia conexión, así que el estado de sesión (tablas temporales, `SET`) no se conserva entre peticiones.
 
 ### Soporte y Características de SQLite

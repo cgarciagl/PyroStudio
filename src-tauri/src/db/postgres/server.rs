@@ -13,8 +13,9 @@ use crate::db::backend::DatabaseBackend;
 use crate::db::dialect::{Dialect, POSTGRES_DIALECT};
 use crate::db::error::PyroError;
 use crate::db::models::{
-    ExplainRow, PerformanceDigestEntry, RunningProcessEntry, ServerSlowQueriesReport,
-    SlowQueryAnalysis, TableOperationResult,
+    AnalyzeExecutionResult, ExplainRow, HealthSeverity, NodeTelemetry, PerformanceDigestEntry,
+    PlanDiscrepancy, RunningProcessEntry, ServerSlowQueriesReport, SlowQueryAnalysis,
+    TableOperationResult,
 };
 use crate::db::row_filter::target_database;
 
@@ -387,10 +388,203 @@ pub async fn analyze_query(
         actual_time_ms: None,
         join_strategy,
         potential_optimizations,
-        // EXPLAIN ANALYZE runs the statement; it comes with AnalyzeExecution.
-        is_analyze_supported: false,
+        // EXPLAIN ANALYZE runs inside a transaction that is rolled back.
+        is_analyze_supported: true,
         tree_plan,
     })
+}
+
+/// Statements EXPLAIN ANALYZE accepts here: queries and plain DML.
+const ANALYZABLE_STATEMENTS: &[&str] = &[
+    "SELECT", "WITH", "TABLE", "VALUES", "INSERT", "UPDATE", "DELETE", "MERGE",
+];
+
+/// EXPLAIN ANALYZE runs the statement. It runs inside a transaction that is
+/// always rolled back, so neither a query nor DML leaves changes behind.
+pub async fn analyze_execution(
+    backend: &dyn DatabaseBackend,
+    database: Option<&str>,
+    sql: &str,
+    trimmed: &str,
+) -> Result<AnalyzeExecutionResult, PyroError> {
+    let tokens = crate::db::safe_mode::tokenize_sql_for_engine(
+        trimmed,
+        crate::db::engine::DbEngine::Postgres,
+    );
+    let statements = crate::db::safe_mode::split_statements(&tokens);
+    let [statement] = statements.as_slice() else {
+        return Err(PyroError::InvalidOperation(
+            "EXPLAIN ANALYZE solo admite una sentencia a la vez.".into(),
+        ));
+    };
+    let lead = statement.iter().find_map(|token| match token {
+        crate::db::safe_mode::Token::Word(word) => Some(word.to_ascii_uppercase()),
+        _ => None,
+    });
+    if !lead
+        .as_deref()
+        .is_some_and(|word| ANALYZABLE_STATEMENTS.contains(&word))
+    {
+        return Err(PyroError::InvalidOperation(
+            "EXPLAIN ANALYZE solo admite SELECT, WITH, TABLE, VALUES, INSERT, UPDATE, DELETE o MERGE."
+                .into(),
+        ));
+    }
+
+    let script = vec![
+        "BEGIN".to_string(),
+        format!("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {trimmed}"),
+        "ROLLBACK".to_string(),
+    ];
+    let start = Instant::now();
+    // One session: a failure leaves the transaction aborted, and the
+    // connection is closed instead of reused, which rolls it back too.
+    let result = backend
+        .execute_script(&script, database, None, true)
+        .await?;
+    let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+    if !result.success {
+        return Err(PyroError::Database(
+            result
+                .error
+                .unwrap_or_else(|| "EXPLAIN ANALYZE falló.".into()),
+        ));
+    }
+    let json_plan = result
+        .statements
+        .get(1)
+        .and_then(|statement| statement.rows.first())
+        .and_then(|row| row.first())
+        .and_then(|value| match value {
+            Value::String(raw) => serde_json::from_str::<Value>(raw).ok(),
+            other => Some(other.clone()),
+        })
+        .ok_or_else(|| PyroError::Database("PostgreSQL no devolvió un plan.".into()))?;
+    let entry = json_plan
+        .get(0)
+        .ok_or_else(|| PyroError::Database("El plan de PostgreSQL está vacío.".into()))?;
+    let root = entry
+        .get("Plan")
+        .ok_or_else(|| PyroError::Database("El plan de PostgreSQL no tiene nodos.".into()))?;
+
+    let mut node_telemetry = Vec::new();
+    let mut discrepancies = Vec::new();
+    collect_telemetry(root, &mut node_telemetry, &mut discrepancies);
+
+    let loops = root
+        .get("Actual Loops")
+        .and_then(Value::as_f64)
+        .unwrap_or(1.0);
+    Ok(AnalyzeExecutionResult {
+        sql: sql.to_string(),
+        total_execution_time_ms: entry
+            .get("Execution Time")
+            .and_then(Value::as_f64)
+            .unwrap_or(elapsed_ms),
+        estimated_total_rows: root.get("Plan Rows").and_then(Value::as_f64).unwrap_or(0.0),
+        actual_total_rows: root.get("Actual Rows").and_then(Value::as_f64).unwrap_or(0.0)
+            * loops,
+        json_plan,
+        discrepancies,
+        node_telemetry,
+        rows_affected: 0,
+        warnings: vec!["La sentencia se ejecutó dentro de una transacción que se revirtió: no quedaron cambios.".into()],
+    })
+}
+
+/// One telemetry entry per plan node, depth first; estimates far from the
+/// actual rows become discrepancies.
+fn collect_telemetry(
+    node: &Value,
+    telemetry: &mut Vec<NodeTelemetry>,
+    discrepancies: &mut Vec<PlanDiscrepancy>,
+) {
+    let node_type = node
+        .get("Node Type")
+        .and_then(Value::as_str)
+        .unwrap_or("—")
+        .to_string();
+    let relation = node
+        .get("Relation Name")
+        .and_then(Value::as_str)
+        .map(|name| match node.get("Schema").and_then(Value::as_str) {
+            Some(schema) => format!("{schema}.{name}"),
+            None => name.to_string(),
+        });
+    // PostgreSQL reports rows and time per loop.
+    let estimated = node.get("Plan Rows").and_then(Value::as_f64).unwrap_or(0.0);
+    let actual = node.get("Actual Rows").and_then(Value::as_f64);
+    let loops = node.get("Actual Loops").and_then(Value::as_u64);
+    let time = node
+        .get("Actual Total Time")
+        .and_then(Value::as_f64)
+        .map(|ms| ms * loops.unwrap_or(1).max(1) as f64);
+    let ratio = actual.map(|actual| {
+        if estimated > 0.0 {
+            actual / estimated
+        } else if actual > 0.0 {
+            actual
+        } else {
+            1.0
+        }
+    });
+    let target = relation.clone().unwrap_or_else(|| node_type.clone());
+    if let (Some(actual), Some(ratio)) = (actual, ratio) {
+        let severity = if ratio >= 10.0 && actual >= 100.0 {
+            Some((
+                HealthSeverity::Critical,
+                "Filas reales (subestimación severa)",
+            ))
+        } else if ratio >= 3.0 && actual >= 50.0 {
+            Some((
+                HealthSeverity::Warning,
+                "Filas reales (subestimación moderada)",
+            ))
+        } else if ratio <= 0.1 && estimated >= 500.0 {
+            Some((
+                HealthSeverity::Information,
+                "Filas reales (sobreestimación)",
+            ))
+        } else {
+            None
+        };
+        if let Some((severity, metric)) = severity {
+            let recommendation = match &relation {
+                Some(_) => {
+                    format!("Ejecuta ANALYZE sobre '{target}' para actualizar sus estadísticas.")
+                }
+                None => "Actualiza las estadísticas de las tablas involucradas con ANALYZE.".into(),
+            };
+            discrepancies.push(PlanDiscrepancy {
+                target: target.clone(),
+                metric: metric.into(),
+                estimated,
+                actual,
+                ratio,
+                severity,
+                description: format!(
+                    "{node_type}: el planificador estimó {estimated} filas y obtuvo {actual}."
+                ),
+                recommendation,
+            });
+        }
+    }
+    telemetry.push(NodeTelemetry {
+        table_name: relation.unwrap_or_default(),
+        access_type: node_type,
+        estimated_rows: estimated,
+        actual_rows: actual,
+        estimated_filtered: None,
+        actual_filtered: None,
+        loops,
+        read_time_ms: time,
+        discrepancy_ratio: ratio,
+    });
+    if let Some(children) = node.get("Plans").and_then(Value::as_array) {
+        for child in children {
+            collect_telemetry(child, telemetry, discrepancies);
+        }
+    }
 }
 
 #[cfg(test)]

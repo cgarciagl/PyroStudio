@@ -739,6 +739,7 @@ async fn schema_designer_migrates_in_one_transaction_and_reverts() {
                 referenced_columns: vec!["code".into()],
                 on_delete: "CASCADE".into(),
                 on_update: "NO ACTION".into(),
+                referenced_schema: None,
             }],
             ..Default::default()
         });
@@ -1319,7 +1320,64 @@ async fn server_tools_explain_maintain_and_stop_sessions() {
         analysis.bottlenecks
     );
     assert!(analysis.tree_plan.unwrap().contains("Seq Scan"));
-    assert!(!analysis.is_analyze_supported);
+    assert!(analysis.is_analyze_supported);
+
+    // EXPLAIN ANALYZE runs the statement and rolls it back.
+    async fn count(backend: &dyn DatabaseBackend) -> Value {
+        backend
+            .execute_query("SELECT count(*) FROM items", Some("pyro_srv"))
+            .await
+            .unwrap()
+            .rows[0][0]
+            .clone()
+    }
+    let before = count(&backend).await;
+    let run = crate::db::explain::execute_analyze_format_json(
+        &backend,
+        Some("pyro_srv"),
+        "SELECT * FROM items WHERE name LIKE 'n%'",
+        false,
+    )
+    .await
+    .unwrap();
+    assert!(run.actual_total_rows > 0.0, "{run:?}");
+    assert!(run
+        .node_telemetry
+        .iter()
+        .any(|n| n.table_name.ends_with("items") && n.actual_rows.is_some()));
+    let deleted = crate::db::explain::execute_analyze_format_json(
+        &backend,
+        Some("pyro_srv"),
+        "DELETE FROM items;",
+        false,
+    )
+    .await
+    .unwrap();
+    assert!(deleted
+        .node_telemetry
+        .iter()
+        .any(|n| n.access_type == "ModifyTable"));
+    assert_eq!(count(&backend).await, before);
+    for refused in ["SELECT 1; DELETE FROM items", "COMMIT", "VACUUM items"] {
+        assert!(crate::db::explain::execute_analyze_format_json(
+            &backend,
+            Some("pyro_srv"),
+            refused,
+            true
+        )
+        .await
+        .is_err());
+    }
+    // A failing statement leaves nothing behind either.
+    assert!(crate::db::explain::execute_analyze_format_json(
+        &backend,
+        Some("pyro_srv"),
+        "UPDATE items SET id = 1/0",
+        false
+    )
+    .await
+    .is_err());
+    assert_eq!(count(&backend).await, before);
     let by_key = crate::db::explain::analyze_slow_query(
         &backend,
         Some("pyro_srv"),
@@ -2189,6 +2247,85 @@ async fn er_diagram_and_ai_context_handle_partitions() {
 
     backend
         .execute_query("DROP SCHEMA pyro_er CASCADE", None)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn designer_keeps_foreign_keys_into_another_schema() {
+    use crate::db::schema_design::{build_migration, fetch_design_schema, run_migration};
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = split_sql_statements_for_engine(
+        r#"
+        DROP SCHEMA IF EXISTS pyro_xs_app CASCADE;
+        DROP SCHEMA IF EXISTS pyro_xs_ref CASCADE;
+        CREATE SCHEMA pyro_xs_ref;
+        CREATE TABLE pyro_xs_ref.countries (code text PRIMARY KEY);
+        CREATE SCHEMA pyro_xs_app;
+        -- Same name as the referenced table, to catch an unqualified key.
+        CREATE TABLE pyro_xs_app.countries (code text PRIMARY KEY);
+        CREATE TABLE pyro_xs_app.people (
+            id integer PRIMARY KEY,
+            country text CONSTRAINT people_country REFERENCES pyro_xs_ref.countries (code)
+        );
+        "#,
+        DbEngine::Postgres,
+    );
+    let script = backend
+        .execute_script(&setup, None, None, true)
+        .await
+        .unwrap();
+    assert!(script.success, "{:?}", script.error);
+
+    let current = fetch_design_schema(&backend, "pyro_xs_app").await.unwrap();
+    let people = current.tables.iter().find(|t| t.name == "people").unwrap();
+    assert_eq!(
+        people.foreign_keys[0].referenced_schema.as_deref(),
+        Some("pyro_xs_ref")
+    );
+    assert!(
+        !build_migration("pyro_xs_app", DbEngine::Postgres, &current, &current)
+            .unwrap()
+            .has_changes
+    );
+
+    // Retyping the key column drops and restores the key: it must stay qualified.
+    let mut desired = current.clone();
+    let people = desired
+        .tables
+        .iter_mut()
+        .find(|t| t.name == "people")
+        .unwrap();
+    people.columns[1].column_type = "varchar(10)".into();
+    let migration = build_migration("pyro_xs_app", DbEngine::Postgres, &current, &desired).unwrap();
+    assert!(
+        migration
+            .up_sql
+            .contains("REFERENCES \"pyro_xs_ref\".\"countries\""),
+        "{}",
+        migration.up_sql
+    );
+    let result = run_migration(&backend, "pyro_xs_app", &migration)
+        .await
+        .unwrap();
+    assert!(result.success, "{:?}\n{}", result.error, migration.up_sql);
+    let target = backend
+        .execute_query(
+            "SELECT confrelid::regclass::text FROM pg_constraint WHERE conname = 'people_country'",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(target.rows[0][0], json!("pyro_xs_ref.countries"));
+
+    backend
+        .execute_query(
+            "DROP SCHEMA pyro_xs_app CASCADE; DROP SCHEMA pyro_xs_ref CASCADE",
+            None,
+        )
         .await
         .unwrap();
 }

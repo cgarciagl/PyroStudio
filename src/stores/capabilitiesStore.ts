@@ -25,6 +25,7 @@ const POSTGRES_FEATURES: EngineFeature[] = [
   "schemaDiff",
   "databaseAgent",
   "databaseReports",
+  "analyzeExecution",
 ];
 
 interface CapabilitiesState {
