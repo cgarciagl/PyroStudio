@@ -186,6 +186,16 @@ pub async fn get_column_enum_values(
     table::get_column_enum_values(&session.backend, &database, &table).await
 }
 
+/// Drafts the Ragnos dataset spec of a table ("Generar dataset Ragnos").
+pub async fn ragnos_draft_spec(
+    database: String,
+    table: String,
+    state: &DbState,
+) -> Result<super::ragnos::DatasetDraft, PyroError> {
+    let session = get_session(state).await?;
+    super::ragnos::draft_from_database(&session.backend, &database, &table).await
+}
+
 /// Queries paginated table data.
 pub async fn query_table_data(
     req: TableDataRequest,

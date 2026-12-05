@@ -33,6 +33,7 @@ pub mod param_query;
 pub mod partition;
 pub mod postgres;
 pub mod query;
+pub mod ragnos;
 pub mod read_only;
 pub mod restore;
 pub mod routine;
@@ -1584,4 +1585,110 @@ pub async fn execute_data_transfer(
     state: State<'_, DbState>,
 ) -> Result<transfer::TransferResult, PyroError> {
     transfer::execute_data_transfer(request, &state).await
+}
+
+// ─── Ragnos dataset spec ("Generar dataset Ragnos") ──────────────────────────
+
+/// Drafts the Ragnos dataset spec of a table from its schema.
+#[tauri::command]
+pub async fn ragnos_draft_spec(
+    database: String,
+    table: String,
+    state: State<'_, DbState>,
+) -> Result<ragnos::DatasetDraft, PyroError> {
+    service::ragnos_draft_spec(database, table, &state).await
+}
+
+/// Problems of a spec against Ragnos' JSON Schema and the guide's rules.
+#[tauri::command]
+pub async fn validate_ragnos_spec(
+    spec: serde_json::Value,
+) -> Result<Vec<ragnos::SpecIssue>, PyroError> {
+    Ok(ragnos::validate_spec(&spec))
+}
+
+/// Validates the spec and, only if it is valid, asks where to save it.
+#[tauri::command]
+pub async fn save_ragnos_spec_dialog(
+    spec: serde_json::Value,
+    dialog_title: Option<String>,
+) -> Result<Option<String>, PyroError> {
+    if !ragnos::validate_spec(&spec).is_empty() {
+        return Err(PyroError::InvalidOperation(
+            "La spec no es válida según el esquema de Ragnos: no se guardó.".into(),
+        ));
+    }
+    let title = dialog_title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Guardar spec de dataset Ragnos");
+    let file = rfd::AsyncFileDialog::new()
+        .add_filter("JSON", &["json"])
+        .set_file_name(ragnos::suggested_file_name(&spec))
+        .set_title(title)
+        .save_file()
+        .await;
+    let Some(file) = file else {
+        return Ok(None);
+    };
+    tokio::fs::write(file.path(), ragnos::spec_to_file_text(&spec))
+        .await
+        .map_err(|e| PyroError::Io(format!("No se pudo guardar la spec: {e}")))?;
+    Ok(Some(file.path().to_string_lossy().to_string()))
+}
+
+/// Asks for the folder of a Ragnos project (the one with `spark`).
+#[tauri::command]
+pub async fn pick_ragnos_project_dialog(
+    default_path: Option<String>,
+    dialog_title: Option<String>,
+) -> Result<Option<String>, PyroError> {
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(
+        dialog_title
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Carpeta del proyecto Ragnos"),
+    );
+    if let Some(dir) = default_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(std::path::Path::new)
+        .filter(|p| p.is_dir())
+    {
+        dialog = dialog.set_directory(dir);
+    }
+    let Some(folder) = dialog.pick_folder().await else {
+        return Ok(None);
+    };
+    if !ragnos::make::is_ragnos_project(folder.path()) {
+        return Err(PyroError::InvalidOperation(format!(
+            "'{}' no parece un proyecto Ragnos: falta el archivo 'spark'.",
+            folder.path().display()
+        )));
+    }
+    Ok(Some(crate::file_grants::grant(folder.path())))
+}
+
+/// Runs `php spark ragnos:make --from-spec=... [--dry-run]` in a project folder
+/// chosen with `pick_ragnos_project_dialog`.
+#[tauri::command]
+pub async fn run_ragnos_make(
+    project_dir: String,
+    spec: serde_json::Value,
+    file_name: String,
+    dry_run: bool,
+    php: Option<String>,
+) -> Result<ragnos::make::RagnosMakeOutput, PyroError> {
+    crate::file_grants::require(&project_dir).map_err(PyroError::InvalidOperation)?;
+    ragnos::make::run_make(
+        std::path::Path::new(&project_dir),
+        &spec,
+        &file_name,
+        dry_run,
+        php.as_deref(),
+    )
+    .await
 }

@@ -165,3 +165,56 @@ jobs:
 
       - name: Run PostgreSQL tests
         run: cargo test --manifest-path src-tauri/Cargo.toml db::postgres
+
+      - name: Run Ragnos spec tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml db::ragnos
+
+  mysql-integration:
+    name: MariaDB/MySQL integration (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["mariadb:11", "mysql:8.4"]
+    services:
+      db:
+        image: ${{ matrix.image }}
+        env:
+          MARIADB_ROOT_PASSWORD: pyro
+          MYSQL_ROOT_PASSWORD: pyro
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mariadb-admin ping -ppyro || mysqladmin ping -ppyro"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PYRO_TEST_MYSQL_URL: mysql://root:pyro@127.0.0.1:3306
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev build-essential
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            src-tauri/target/
+          key: ubuntu-latest-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ubuntu-latest-cargo-
+
+      - name: Run MariaDB/MySQL tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml db::mysql

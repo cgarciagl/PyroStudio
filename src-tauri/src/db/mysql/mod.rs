@@ -6,4 +6,7 @@ pub mod export;
 pub mod introspector;
 pub mod row;
 
+#[cfg(test)]
+mod tests;
+
 pub use backend::DirectBackend;
