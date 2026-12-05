@@ -4,6 +4,7 @@ import { KeyRound, Lock, Plus, RefreshCw, Search, Trash2, UserPlus, Users, X } f
 import type { DatabaseSchema, DatabaseUserMetadata, PrivilegeScope, UserPermissions } from "../types/database";
 import { dbService } from "../services/tauriDb";
 import { useUIStore } from "../stores/uiStore";
+import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { Modal, Spinner, EmptyState } from "./ui/Modal";
 import { StagedChangesActionBar } from "./StagedChangesActionBar";
 import {
@@ -21,8 +22,6 @@ import {
 } from "./ui/styles";
 import {
   ALL_PRIVILEGES,
-  PRIVILEGE_CATEGORIES,
-  READ_ONLY_PRIVILEGES,
   draftFrom,
   dropUserSql,
   effectivePrivileges,
@@ -33,6 +32,8 @@ import {
   listScopes,
   newUserDraft,
   parseRoleInput,
+  privilegeCategories,
+  readOnlyPrivileges,
   removeScope,
   roleKey,
   scopeKey,
@@ -50,7 +51,7 @@ interface UserManagerTabProps {
   database?: string;
 }
 
-const accountId = (u: { user: string; host: string }) => `${u.user}@${u.host}`;
+const accountId = (u: { user: string; host: string }) => (u.host ? `${u.user}@${u.host}` : u.user);
 
 const LIMIT_KEYS = [
   "max_queries_per_hour",
@@ -61,6 +62,7 @@ const LIMIT_KEYS = [
 
 export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
   const { t } = useTranslation("compare");
+  const engine = useCapabilitiesStore((state) => state.engine);
   const [users, setUsers] = useState<DatabaseUserMetadata[]>([]);
   const [loadingList, setLoadingList] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
@@ -139,7 +141,7 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
       setSelected(null);
       setOriginal(null);
       setUserError(null);
-      setDraft(newUserDraft());
+      setDraft(newUserDraft(engine));
       setScope({ kind: "global" });
     });
 
@@ -159,7 +161,7 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
   const openPreview = async () => {
     if (!draft) return;
     if (draft.create) {
-      const problem = validateNewAccount(draft, users);
+      const problem = validateNewAccount(draft, users, engine);
       if (problem) {
         useUIStore.getState().showAlert({ title: t("users.incompleteTitle"), message: problem, variant: "warning" });
         return;
@@ -208,7 +210,7 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
   const deleteAccount = () => {
     if (!original) return;
     const { user, host } = original;
-    const sql = dropUserSql(user, host);
+    const sql = dropUserSql(user, host, engine);
     useUIStore.getState().showConfirm({
       title: t("users.deleteTitle"),
       message: t("users.deleteMessage", { user, host }),
@@ -284,7 +286,7 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
               >
                 <span className="truncate flex-1">
                   {u.user}
-                  <span className="text-fg-subtle">@{u.host}</span>
+                  {u.host && <span className="text-fg-subtle">@{u.host}</span>}
                 </span>
                 {u.account_locked && <Lock className="w-3 h-3 text-warning shrink-0" aria-label={t("users.lockedAria")} />}
                 {u.password_expired && <KeyRound className="w-3 h-3 text-danger shrink-0" aria-label={t("users.expiredAria")} />}
@@ -340,7 +342,7 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
         isOpen={preview !== null}
         onClose={() => !busy && setPreview(null)}
         title={t("users.previewTitle")}
-        subtitle={draft ? `'${draft.user}'@'${draft.host}'` : undefined}
+        subtitle={draft ? (draft.host ? `'${draft.user}'@'${draft.host}'` : `"${draft.user}"`) : undefined}
         size="lg"
         footer={
           <>
@@ -390,6 +392,9 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
   onDelete,
 }) => {
   const { t } = useTranslation("compare");
+  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres");
+  // PostgreSQL roles only have a connection limit.
+  const limitKeys = isPostgres ? (["max_user_connections"] as const) : LIMIT_KEYS;
   const attrs = draft.attributes;
   const [roleInput, setRoleInput] = useState("");
   const expiry = attrs.password_expiry;
@@ -406,11 +411,13 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold truncate">
-            {draft.create ? t("users.newAccount") : `${draft.user}@${draft.host}`}
+            {draft.create ? t("users.newAccount") : accountId(draft)}
           </h2>
           {!draft.create && (
             <p className={mutedText}>
-              {t("users.authSummary", { plugin: attrs.plugin || t("users.defaultPlugin") })}
+              {isPostgres
+                ? t("users.pgRoleSummary")
+                : t("users.authSummary", { plugin: attrs.plugin || t("users.defaultPlugin") })}
               {attrs.account_locked ? t("users.lockedSuffix") : ""}
               {attrs.password_expired ? t("users.expiredSuffix") : ""}
             </p>
@@ -432,15 +439,17 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
               <span className={fieldLabel}>{t("users.userLabel")}</span>
               <input className={inputClass} value={draft.user} onChange={(e) => update({ user: e.target.value })} autoFocus />
             </label>
-            <label>
-              <span className={fieldLabel}>{t("users.hostLabel")}</span>
-              <input
-                className={inputClass}
-                value={draft.host}
-                placeholder="%, localhost, 10.0.0.%"
-                onChange={(e) => update({ host: e.target.value })}
-              />
-            </label>
+            {!isPostgres && (
+              <label>
+                <span className={fieldLabel}>{t("users.hostLabel")}</span>
+                <input
+                  className={inputClass}
+                  value={draft.host}
+                  placeholder="%, localhost, 10.0.0.%"
+                  onChange={(e) => update({ host: e.target.value })}
+                />
+              </label>
+            )}
             <label>
               <span className={fieldLabel}>{t("users.passwordLabel")}</span>
               <input
@@ -451,19 +460,21 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
                 onChange={(e) => update({ create: { ...draft.create!, password: e.target.value } })}
               />
             </label>
-            <label>
-              <span className={fieldLabel}>{t("users.pluginLabel")}</span>
-              <select
-                className={selectClass}
-                value={draft.create.plugin}
-                onChange={(e) => update({ create: { ...draft.create!, plugin: e.target.value } })}
-              >
-                <option value="">{t("users.pluginServerDefault")}</option>
-                <option value="caching_sha2_password">caching_sha2_password (MySQL 8)</option>
-                <option value="mysql_native_password">mysql_native_password</option>
-                <option value="ed25519">ed25519 (MariaDB)</option>
-              </select>
-            </label>
+            {!isPostgres && (
+              <label>
+                <span className={fieldLabel}>{t("users.pluginLabel")}</span>
+                <select
+                  className={selectClass}
+                  value={draft.create.plugin}
+                  onChange={(e) => update({ create: { ...draft.create!, plugin: e.target.value } })}
+                >
+                  <option value="">{t("users.pluginServerDefault")}</option>
+                  <option value="caching_sha2_password">caching_sha2_password (MySQL 8)</option>
+                  <option value="mysql_native_password">mysql_native_password</option>
+                  <option value="ed25519">ed25519 (MariaDB)</option>
+                </select>
+              </label>
+            )}
           </div>
         ) : (
           <label className="block max-w-sm">
@@ -482,54 +493,56 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
       {/* Account policies */}
       <div className={`${cardClass} p-4 space-y-3`} data-section="policies">
         <h3 className={sectionLabel}>{t("users.policiesSection")}</h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <label>
-            <span className={fieldLabel}>{t("users.expiryLabel")}</span>
-            <select
-              className={selectClass}
-              value={expiry.kind}
-              onChange={(e) => {
-                const kind = e.target.value as typeof expiry.kind;
-                updateAttrs({
-                  password_expiry: kind === "interval" ? { kind, days: 90 } : { kind },
-                });
-              }}
-            >
-              <option value="default">{t("users.expiryDefault")}</option>
-              <option value="never">{t("users.expiryNever")}</option>
-              <option value="interval">{t("users.expiryInterval")}</option>
-            </select>
-          </label>
-          {expiry.kind === "interval" && (
+        {!isPostgres && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <label>
-              <span className={fieldLabel}>{t("users.daysLabel")}</span>
-              <input
-                type="number"
-                min={1}
-                max={65535}
-                className={inputClass}
-                value={expiry.days}
-                onChange={(e) =>
-                  updateAttrs({ password_expiry: { kind: "interval", days: Math.max(1, Number(e.target.value) || 1) } })
-                }
-              />
+              <span className={fieldLabel}>{t("users.expiryLabel")}</span>
+              <select
+                className={selectClass}
+                value={expiry.kind}
+                onChange={(e) => {
+                  const kind = e.target.value as typeof expiry.kind;
+                  updateAttrs({
+                    password_expiry: kind === "interval" ? { kind, days: 90 } : { kind },
+                  });
+                }}
+              >
+                <option value="default">{t("users.expiryDefault")}</option>
+                <option value="never">{t("users.expiryNever")}</option>
+                <option value="interval">{t("users.expiryInterval")}</option>
+              </select>
             </label>
-          )}
-          <label>
-            <span className={fieldLabel}>{t("users.tlsLabel")}</span>
-            <select
-              className={selectClass}
-              value={attrs.tls}
-              disabled={attrs.tls === "specified"}
-              onChange={(e) => updateAttrs({ tls: e.target.value as typeof attrs.tls })}
-            >
-              <option value="none">{t("users.tlsNone")}</option>
-              <option value="ssl">REQUIRE SSL</option>
-              <option value="x509">REQUIRE X509</option>
-              {attrs.tls === "specified" && <option value="specified">{t("users.tlsSpecified")}</option>}
-            </select>
-          </label>
-        </div>
+            {expiry.kind === "interval" && (
+              <label>
+                <span className={fieldLabel}>{t("users.daysLabel")}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  className={inputClass}
+                  value={expiry.days}
+                  onChange={(e) =>
+                    updateAttrs({ password_expiry: { kind: "interval", days: Math.max(1, Number(e.target.value) || 1) } })
+                  }
+                />
+              </label>
+            )}
+            <label>
+              <span className={fieldLabel}>{t("users.tlsLabel")}</span>
+              <select
+                className={selectClass}
+                value={attrs.tls}
+                disabled={attrs.tls === "specified"}
+                onChange={(e) => updateAttrs({ tls: e.target.value as typeof attrs.tls })}
+              >
+                <option value="none">{t("users.tlsNone")}</option>
+                <option value="ssl">REQUIRE SSL</option>
+                <option value="x509">REQUIRE X509</option>
+                {attrs.tls === "specified" && <option value="specified">{t("users.tlsSpecified")}</option>}
+              </select>
+            </label>
+          </div>
+        )}
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <label className="flex items-center gap-2">
             <input
@@ -537,9 +550,9 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
               checked={attrs.account_locked}
               onChange={(e) => updateAttrs({ account_locked: e.target.checked })}
             />
-            {t("users.accountLocked")}
+            {isPostgres ? t("users.pgNoLogin") : t("users.accountLocked")}
           </label>
-          {!draft.create && (
+          {!draft.create && !isPostgres && (
             <label className="flex items-center gap-2" title={t("users.expireNowTitle")}>
               <input
                 type="checkbox"
@@ -554,7 +567,7 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
         <div>
           <span className={fieldLabel}>{t("users.resourceLimits")}</span>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {LIMIT_KEYS.map((key) => (
+            {limitKeys.map((key) => (
               <label key={key}>
                 <span className="block text-[11px] text-fg-subtle mb-1">{t(`users.limits.${key}` as any)}</span>
                 <input
@@ -645,6 +658,7 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
   onGrants,
 }) => {
   const { t } = useTranslation("compare");
+  const engine = useCapabilitiesStore((state) => state.engine);
   const [newDb, setNewDb] = useState(defaultDatabase ?? "");
   const [newTable, setNewTable] = useState("");
   const [tables, setTables] = useState<string[]>([]);
@@ -663,8 +677,8 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
 
   const scopes = listScopes(draft.grants);
   const grant = findGrant(draft.grants, scope);
-  const checked = effectivePrivileges(grant, scope.kind);
-  const extras = extraPrivileges(grant, scope.kind);
+  const checked = effectivePrivileges(grant, scope.kind, engine);
+  const extras = extraPrivileges(grant, scope.kind, engine);
   const hasAll = grant?.privileges.includes(ALL_PRIVILEGES) ?? false;
 
   const addScope = () => {
@@ -732,7 +746,7 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
         <button type="button" className={ghostBtn} onClick={() => onGrants(setScopePrivileges(draft.grants, scope, [ALL_PRIVILEGES]))}>
           {t("users.selectAll")}
         </button>
-        <button type="button" className={ghostBtn} onClick={() => onGrants(setScopePrivileges(draft.grants, scope, READ_ONLY_PRIVILEGES))}>
+        <button type="button" className={ghostBtn} onClick={() => onGrants(setScopePrivileges(draft.grants, scope, readOnlyPrivileges(scope.kind, engine)))}>
           {t("users.readOnly")}
         </button>
         <button type="button" className={ghostBtn} onClick={() => onGrants(setScopePrivileges(draft.grants, scope, []))}>
@@ -763,7 +777,7 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
       {hasAll && <p className={mutedText}>{t("users.hasAllPrivileges")}</p>}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4" role="group" aria-label={t("users.privilegesGroupAria", { scope: scopeLabel(scope) })}>
-        {PRIVILEGE_CATEGORIES.map((cat) => {
+        {privilegeCategories(engine).map((cat) => {
           const items = cat.privileges.filter((p) => p.scopes.includes(scope.kind));
           if (items.length === 0) return null;
           return (
@@ -775,7 +789,7 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
                     <input
                       type="checkbox"
                       checked={checked.has(p.name)}
-                      onChange={() => onGrants(togglePrivilege(draft.grants, scope, p.name))}
+                      onChange={() => onGrants(togglePrivilege(draft.grants, scope, p.name, engine))}
                     />
                     {p.name}
                   </label>
@@ -793,7 +807,7 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
                   <input
                     type="checkbox"
                     checked
-                    onChange={() => onGrants(togglePrivilege(draft.grants, scope, name))}
+                    onChange={() => onGrants(togglePrivilege(draft.grants, scope, name, engine))}
                   />
                   {name}
                 </label>

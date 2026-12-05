@@ -20,6 +20,7 @@ const POSTGRES_FEATURES: EngineFeature[] = [
   "dashboard",
   "healthMonitor",
   "locksInspector",
+  "users",
 ];
 
 interface CapabilitiesState {

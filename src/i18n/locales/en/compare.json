@@ -150,6 +150,8 @@
     "tlsLabel": "Encrypted connection",
     "tlsNone": "Not required",
     "tlsSpecified": "Specific certificate",
+    "pgRoleSummary": "PostgreSQL role",
+    "pgNoLogin": "Cannot log in (NOLOGIN)",
     "accountLocked": "Account locked (ACCOUNT LOCK)",
     "expireNowTitle": "Forces password change on next login",
     "expireNow": "Expire password now",

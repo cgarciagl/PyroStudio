@@ -15,6 +15,7 @@ pub mod routines;
 pub mod row;
 pub mod sequences;
 pub mod server;
+pub mod users;
 
 pub use backend::PostgresBackend;
 

@@ -1395,6 +1395,9 @@ async fn user_change_plan(
                 .await?,
         )
     };
+    if session.backend.engine() == crate::db::engine::DbEngine::Postgres {
+        return crate::db::postgres::users::build_plan(current.as_ref(), request);
+    }
     let is_mariadb = session
         .server_info
         .version
@@ -1429,7 +1432,12 @@ pub async fn save_user_permissions(
     }
     let preview = crate::db::user::preview_script(&plan);
     require_confirmation(confirmation_token.as_deref(), &preview)?;
-    let statements: Vec<String> = plan.into_iter().map(|s| s.sql).collect();
+    let mut statements: Vec<String> = plan.into_iter().map(|s| s.sql).collect();
+    if session.backend.engine() == crate::db::engine::DbEngine::Postgres {
+        // Role changes are transactional: all of them apply or none does.
+        statements.insert(0, "BEGIN".into());
+        statements.push("COMMIT".into());
+    }
     run_account_script(&session, &statements).await
 }
 
@@ -1441,7 +1449,11 @@ pub async fn delete_user(
     state: &DbState,
 ) -> Result<(), PyroError> {
     let session = get_session(state).await?;
-    let sql = crate::db::user::build_drop_user(&user, &host)?;
+    let sql = if session.backend.engine() == crate::db::engine::DbEngine::Postgres {
+        crate::db::postgres::users::build_drop(&user)?
+    } else {
+        crate::db::user::build_drop_user(&user, &host)?
+    };
     require_confirmation(confirmation_token.as_deref(), &format!("{sql};"))?;
     run_account_script(&session, &[sql]).await.map(|_| ())
 }
@@ -1466,6 +1478,12 @@ async fn run_account_script(
         .backend
         .execute_script(statements, None, None, true)
         .await?;
+    if !result.success && statements.first().is_some_and(|s| s == "BEGIN") {
+        return Err(PyroError::InvalidOperation(format!(
+            "No se aplicó ningún cambio (la transacción se revirtió): {}",
+            result.error.as_deref().unwrap_or("error desconocido")
+        )));
+    }
     if !result.success {
         let done = result.failed_statement_index.unwrap_or(0);
         return Err(PyroError::InvalidOperation(format!(

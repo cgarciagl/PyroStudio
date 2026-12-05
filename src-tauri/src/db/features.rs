@@ -76,6 +76,7 @@ impl EngineFeature {
                 Comments,
                 ColumnPosition,
                 LocksInspector,
+                Users,
             ],
             DbEngine::Sqlite => vec![FileBackup, LocksInspector],
             // Grows phase by phase (docs/POSTGRESQL_PLAN.md): each screen is

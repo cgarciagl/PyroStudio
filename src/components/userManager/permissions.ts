@@ -7,6 +7,7 @@ import type {
   UserPermissions,
 } from "../../types/database";
 import i18n from "../../i18n";
+import type { DbEngine } from "../../types/database";
 
 /**
  * Pure model of the user manager: privilege catalogue per scope and the edits
@@ -79,9 +80,60 @@ export const PRIVILEGE_CATEGORIES: readonly PrivilegeCategory[] = [
 
 export const READ_ONLY_PRIVILEGES = ["SELECT", "SHOW VIEW"];
 
+/**
+ * PostgreSQL roles: the global scope holds role attributes, the database
+ * scope is a schema and the table scope a table or view (see `postgres/users.rs`).
+ */
+export const POSTGRES_PRIVILEGE_CATEGORIES: readonly PrivilegeCategory[] = [
+  {
+    id: "dml",
+    label: "Datos (DML)",
+    privileges: [
+      { name: "SELECT", scopes: ["table"] },
+      { name: "INSERT", scopes: ["table"] },
+      { name: "UPDATE", scopes: ["table"] },
+      { name: "DELETE", scopes: ["table"] },
+      { name: "TRUNCATE", scopes: ["table"] },
+    ],
+  },
+  {
+    id: "ddl",
+    label: "Estructura (DDL)",
+    privileges: [
+      { name: "USAGE", scopes: ["database"] },
+      { name: "CREATE", scopes: ["database"] },
+      { name: "REFERENCES", scopes: ["table"] },
+      { name: "TRIGGER", scopes: ["table"] },
+    ],
+  },
+  {
+    id: "admin",
+    label: "Administrativos",
+    privileges: [
+      { name: "SUPERUSER", scopes: G },
+      { name: "CREATEDB", scopes: G },
+      { name: "CREATEROLE", scopes: G },
+      { name: "REPLICATION", scopes: G },
+      { name: "BYPASSRLS", scopes: G },
+    ],
+  },
+];
+
+export function privilegeCategories(engine: DbEngine | null = "mysql"): readonly PrivilegeCategory[] {
+  return engine === "postgres" ? POSTGRES_PRIVILEGE_CATEGORIES : PRIVILEGE_CATEGORIES;
+}
+
+/** Read-only preset for a scope: PostgreSQL reads a schema with USAGE and a table with SELECT. */
+export function readOnlyPrivileges(kind: ScopeKind, engine: DbEngine | null = "mysql"): string[] {
+  if (engine !== "postgres") return READ_ONLY_PRIVILEGES;
+  if (kind === "database") return ["USAGE"];
+  if (kind === "table") return ["SELECT"];
+  return [];
+}
+
 /** Catalogue privileges valid on a scope kind, in display order. */
-export function privilegesForScope(kind: ScopeKind): string[] {
-  return PRIVILEGE_CATEGORIES.flatMap((c) =>
+export function privilegesForScope(kind: ScopeKind, engine: DbEngine | null = "mysql"): string[] {
+  return privilegeCategories(engine).flatMap((c) =>
     c.privileges.filter((p) => p.scopes.includes(kind)).map((p) => p.name),
   );
 }
@@ -115,18 +167,26 @@ export function findGrant(grants: readonly ScopeGrant[], scope: PrivilegeScope):
 }
 
 /** Privileges shown as checked: `ALL PRIVILEGES` expands to the catalogue plus extras. */
-export function effectivePrivileges(grant: ScopeGrant | undefined, kind: ScopeKind): Set<string> {
+export function effectivePrivileges(
+  grant: ScopeGrant | undefined,
+  kind: ScopeKind,
+  engine: DbEngine | null = "mysql",
+): Set<string> {
   if (!grant) return new Set();
   if (grant.privileges.includes(ALL_PRIVILEGES)) {
-    return new Set([...privilegesForScope(kind), ...grant.privileges.filter((p) => p !== ALL_PRIVILEGES)]);
+    return new Set([...privilegesForScope(kind, engine), ...grant.privileges.filter((p) => p !== ALL_PRIVILEGES)]);
   }
   return new Set(grant.privileges);
 }
 
 /** Privileges held on a scope that the catalogue does not list (dynamic, engine-specific…). */
-export function extraPrivileges(grant: ScopeGrant | undefined, kind: ScopeKind): string[] {
+export function extraPrivileges(
+  grant: ScopeGrant | undefined,
+  kind: ScopeKind,
+  engine: DbEngine | null = "mysql",
+): string[] {
   if (!grant) return [];
-  const known = new Set(privilegesForScope(kind));
+  const known = new Set(privilegesForScope(kind, engine));
   return grant.privileges.filter((p) => p !== ALL_PRIVILEGES && !known.has(p));
 }
 
@@ -154,11 +214,12 @@ export function togglePrivilege(
   grants: readonly ScopeGrant[],
   scope: PrivilegeScope,
   privilege: string,
+  engine: DbEngine | null = "mysql",
 ): ScopeGrant[] {
-  const checked = effectivePrivileges(findGrant(grants, scope), scope.kind);
+  const checked = effectivePrivileges(findGrant(grants, scope), scope.kind, engine);
   if (checked.has(privilege)) checked.delete(privilege);
   else checked.add(privilege);
-  const catalogue = privilegesForScope(scope.kind);
+  const catalogue = privilegesForScope(scope.kind, engine);
   const list = [...catalogue.filter((p) => checked.has(p)), ...[...checked].filter((p) => !catalogue.includes(p))];
   return setScopePrivileges(grants, scope, list);
 }
@@ -226,10 +287,11 @@ export function draftFrom(p: UserPermissions): UserDraft {
   };
 }
 
-export function newUserDraft(): UserDraft {
+export function newUserDraft(engine: DbEngine | null = "mysql"): UserDraft {
   return {
     user: "",
-    host: "%",
+    // PostgreSQL roles have no host part.
+    host: engine === "postgres" ? "" : "%",
     attributes: { ...DEFAULT_ATTRIBUTES },
     grants: [],
     roles: [],
@@ -269,16 +331,22 @@ export function toChangeRequest(draft: UserDraft): UserChangeRequest {
 }
 
 /** Validation of the new-account form; returns the first problem, if any. */
-export function validateNewAccount(draft: UserDraft, existing: readonly { user: string; host: string }[]): string | null {
+export function validateNewAccount(
+  draft: UserDraft,
+  existing: readonly { user: string; host: string }[],
+  engine: DbEngine | null = "mysql",
+): string | null {
   const user = draft.user.trim();
   const host = draft.host.trim();
   if (!user) return i18n.t("messages:hooks.userMissingName");
-  if (user.length > 80) return i18n.t("messages:hooks.userNameTooLong");
-  if (!host) return i18n.t("messages:hooks.userMissingHost");
+  if (user.length > (engine === "postgres" ? 63 : 80)) return i18n.t("messages:hooks.userNameTooLong");
+  if (!host && engine !== "postgres") return i18n.t("messages:hooks.userMissingHost");
   if (existing.some((u) => u.user === user && u.host === host)) {
     return i18n.t("messages:hooks.userAlreadyExists", { user, host });
   }
-  if (draft.create && !draft.create.password) return i18n.t("messages:hooks.userMissingPassword");
+  // A PostgreSQL group role (NOLOGIN) needs no password.
+  const needsPassword = engine !== "postgres" || !draft.attributes.account_locked;
+  if (draft.create && !draft.create.password && needsPassword) return i18n.t("messages:hooks.userMissingPassword");
   return null;
 }
 
@@ -298,7 +366,8 @@ export function escapeSqlString(input: string): string {
 }
 
 /** Exact statement the backend confirms for `delete_user`. */
-export function dropUserSql(user: string, host: string): string {
+export function dropUserSql(user: string, host: string, engine: DbEngine | null = "mysql"): string {
+  if (engine === "postgres") return `DROP ROLE "${user.trim().replace(/"/g, '""')}";`;
   return `DROP USER '${escapeSqlString(user)}'@'${escapeSqlString(host)}';`;
 }
 

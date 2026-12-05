@@ -14,6 +14,7 @@ import {
   newUserDraft,
   parseRoleInput,
   privilegesForScope,
+  readOnlyPrivileges,
   setScopePrivileges,
   toChangeRequest,
   togglePrivilege,
@@ -120,5 +121,36 @@ describe("SQL de confirmación", () => {
     expect(source).not.toMatch(/\b(alert|confirm|prompt)\(/);
     expect(source).toContain("saveUserPermissions(toChangeRequest(draft), joinPlan(preview))");
     expect(source).toContain("showConfirm");
+  });
+});
+
+describe("PostgreSQL roles", () => {
+  it("offers role attributes, schema and table privileges per scope", () => {
+    expect(privilegesForScope("global", "postgres")).toEqual([
+      "SUPERUSER",
+      "CREATEDB",
+      "CREATEROLE",
+      "REPLICATION",
+      "BYPASSRLS",
+    ]);
+    expect(privilegesForScope("database", "postgres")).toEqual(["USAGE", "CREATE"]);
+    expect(privilegesForScope("table", "postgres")).toContain("TRUNCATE");
+    expect(readOnlyPrivileges("database", "postgres")).toEqual(["USAGE"]);
+    expect(readOnlyPrivileges("table", "postgres")).toEqual(["SELECT"]);
+  });
+
+  it("toggles against the PostgreSQL catalogue", () => {
+    const schema: PrivilegeScope = { kind: "database", database: "public" };
+    const grants = togglePrivilege([], schema, "USAGE", "postgres");
+    expect(effectivePrivileges(grants[0], "database", "postgres")).toEqual(new Set(["USAGE"]));
+  });
+
+  it("creates roles without a host and drops them by name", () => {
+    const draft = newUserDraft("postgres");
+    expect(draft.host).toBe("");
+    expect(validateNewAccount({ ...draft, user: "app" }, [], "postgres")).not.toBeNull();
+    const group = { ...draft, user: "readers", attributes: { ...draft.attributes, account_locked: true } };
+    expect(validateNewAccount(group, [], "postgres")).toBeNull();
+    expect(dropUserSql('we"ird', "", "postgres")).toBe('DROP ROLE "we""ird";');
   });
 });

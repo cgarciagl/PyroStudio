@@ -1650,3 +1650,130 @@ async fn locks_inspector_shows_who_blocks_whom() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn roles_are_read_and_changed_as_accounts() {
+    use crate::db::postgres::users;
+    use crate::db::user::{
+        self, NewAccount, PrivilegeScope, RoleRef, ScopeGrant, UserChangeRequest,
+    };
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = "DROP SCHEMA IF EXISTS pyro_usr CASCADE; DROP ROLE IF EXISTS pyro_ana; \
+        DROP ROLE IF EXISTS pyro_readers; CREATE SCHEMA pyro_usr; \
+        CREATE TABLE pyro_usr.t (id integer); CREATE ROLE pyro_readers NOLOGIN";
+    let statements = split_sql_statements_for_engine(setup, DbEngine::Postgres);
+    assert!(
+        backend
+            .execute_script(&statements, None, None, true)
+            .await
+            .unwrap()
+            .success
+    );
+
+    let run = |plan: Vec<crate::db::user::PlannedStatement>| {
+        let mut sql: Vec<String> = plan.into_iter().map(|s| s.sql).collect();
+        sql.insert(0, "BEGIN".into());
+        sql.push("COMMIT".into());
+        sql
+    };
+    let mut request = UserChangeRequest {
+        user: "pyro_ana".into(),
+        host: String::new(),
+        create: Some(NewAccount {
+            password: Some("secreto".into()),
+            plugin: None,
+        }),
+        new_password: None,
+        attributes: Default::default(),
+        grants: vec![
+            ScopeGrant {
+                scope: PrivilegeScope::Global,
+                privileges: vec!["CREATEDB".into()],
+                with_grant_option: false,
+            },
+            ScopeGrant {
+                scope: PrivilegeScope::Database {
+                    database: "pyro_usr".into(),
+                },
+                privileges: vec!["USAGE".into()],
+                with_grant_option: false,
+            },
+            ScopeGrant {
+                scope: PrivilegeScope::Table {
+                    database: "pyro_usr".into(),
+                    table: "t".into(),
+                },
+                privileges: vec!["SELECT".into(), "UPDATE".into()],
+                with_grant_option: false,
+            },
+        ],
+        roles: vec![RoleRef {
+            name: "pyro_readers".into(),
+            host: None,
+        }],
+    };
+    let plan = users::build_plan(None, &request).unwrap();
+    let script = backend
+        .execute_script(&run(plan), None, None, true)
+        .await
+        .unwrap();
+    assert!(script.success, "{:?}", script.error);
+
+    let listed = user::list_database_users(&backend).await.unwrap();
+    let ana = listed.iter().find(|u| u.user == "pyro_ana").unwrap();
+    assert!(!ana.account_locked);
+    assert!(
+        listed
+            .iter()
+            .find(|u| u.user == "pyro_readers")
+            .unwrap()
+            .account_locked
+    );
+
+    let current = user::get_user_permissions(&backend, "pyro_ana", "")
+        .await
+        .unwrap();
+    assert_eq!(current.roles[0].name, "pyro_readers");
+    request.create = None;
+    // Reading back gives the same state: nothing to change.
+    assert!(users::build_plan(Some(&current), &request)
+        .unwrap()
+        .is_empty());
+
+    request.grants.remove(0);
+    request.grants[1].privileges = vec!["SELECT".into()];
+    request.roles.clear();
+    request.attributes.account_locked = true;
+    let plan = users::build_plan(Some(&current), &request).unwrap();
+    let script = backend
+        .execute_script(&run(plan), None, None, true)
+        .await
+        .unwrap();
+    assert!(script.success, "{:?}", script.error);
+    let after = user::get_user_permissions(&backend, "pyro_ana", "")
+        .await
+        .unwrap();
+    assert!(after.attributes.account_locked);
+    assert!(after.roles.is_empty());
+    assert!(!after
+        .grants
+        .iter()
+        .any(|g| g.scope == PrivilegeScope::Global));
+    let table = after
+        .grants
+        .iter()
+        .find(|g| matches!(g.scope, PrivilegeScope::Table { .. }))
+        .unwrap();
+    assert_eq!(table.privileges, vec!["SELECT".to_string()]);
+
+    backend
+        .execute_query(
+            "DROP SCHEMA pyro_usr CASCADE; DROP ROLE pyro_ana; DROP ROLE pyro_readers",
+            None,
+        )
+        .await
+        .unwrap();
+}
