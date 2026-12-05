@@ -10,6 +10,7 @@ pub mod backend;
 pub mod connect;
 pub mod dump;
 pub mod introspector;
+pub mod routines;
 pub mod row;
 pub mod server;
 

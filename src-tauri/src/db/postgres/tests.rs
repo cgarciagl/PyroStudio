@@ -1051,6 +1051,14 @@ INSERT INTO pyro_xfer_src.people (name, active, born, balance, data) VALUES
     ('Bob', false, NULL, NULL, NULL),
     ('Ana', true, '2001-12-31', -3.25, '[1, 2]');
 INSERT INTO pyro_xfer_src.pets (owner_id, nick) VALUES (1, 'Rex'), (3, NULL);
+CREATE FUNCTION pyro_xfer_src.stamp() RETURNS trigger AS $$
+BEGIN
+    NEW.nick := coalesce(NEW.nick, 'sin');
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER pets_stamp BEFORE INSERT ON pyro_xfer_src.pets
+    FOR EACH ROW EXECUTE FUNCTION pyro_xfer_src.stamp();
 "#;
 
 fn transfer_request(source_db: &str, target_db: &str) -> crate::db::transfer::TransferRequest {
@@ -1131,6 +1139,41 @@ async fn transfers_between_postgres_schemas_and_sqlite() {
         .unwrap()
         .rows;
     assert_eq!(view[0][0], json!(3));
+
+    // Functions and the triggers that call them land in the target schema.
+    let mut objects = transfer_request("pyro_xfer_src", "pyro_xfer_dst");
+    objects.tables.clear();
+    objects.views.clear();
+    objects.routines = vec![crate::db::transfer::RoutineTransferItem {
+        name: "stamp".into(),
+        routine_type: "FUNCTION".into(),
+    }];
+    objects.triggers = vec!["pets_stamp".into()];
+    let result = run_transfer(&pg, &pg, &objects).await.unwrap();
+    assert_eq!(result.failed, 0, "{:?}", result.items);
+    assert_eq!(result.succeeded, 2, "{:?}", result.items);
+    let nick = pg
+        .execute_query(
+            "INSERT INTO pets (owner_id) VALUES (1) RETURNING nick",
+            Some("pyro_xfer_dst"),
+        )
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(nick[0][0], json!("sin"));
+    let owners = pg
+        .execute_query(
+            "SELECT n.nspname::text FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid \
+             JOIN pg_namespace n ON n.oid = c.relnamespace WHERE t.tgname = 'pets_stamp' ORDER BY 1",
+            None,
+        )
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(
+        owners,
+        vec![vec![json!("pyro_xfer_dst")], vec![json!("pyro_xfer_src")]]
+    );
 
     // PostgreSQL -> SQLite and back again.
     use crate::db::sqlite::connect::{create_database_file, open_backend};
@@ -1299,6 +1342,129 @@ async fn server_tools_explain_maintain_and_stop_sessions() {
     assert!(result.is_err());
     backend
         .execute_query("DROP SCHEMA pyro_srv CASCADE", None)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn routines_list_edit_run_and_drop() {
+    use crate::db::routine;
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = r#"
+DROP SCHEMA IF EXISTS pyro_rt CASCADE;
+CREATE SCHEMA pyro_rt;
+CREATE TABLE pyro_rt.log (msg text);
+CREATE FUNCTION pyro_rt.add_one(n integer) RETURNS integer LANGUAGE sql AS $$ SELECT n + 1 $$;
+CREATE FUNCTION pyro_rt.add_one(n numeric) RETURNS numeric LANGUAGE sql AS $$ SELECT n + 1 $$;
+CREATE FUNCTION pyro_rt.series(n integer) RETURNS SETOF integer LANGUAGE sql AS $$ SELECT generate_series(1, n) $$;
+CREATE PROCEDURE pyro_rt.note(m text) LANGUAGE plpgsql AS $$ BEGIN INSERT INTO log VALUES (m); END $$;
+CREATE AGGREGATE pyro_rt.total(integer) (sfunc = int4pl, stype = integer);
+COMMENT ON FUNCTION pyro_rt.series(integer) IS 'Serie';
+"#;
+    let statements = split_sql_statements_for_engine(setup, DbEngine::Postgres);
+    let script = backend
+        .execute_script(&statements, None, None, true)
+        .await
+        .unwrap();
+    assert!(script.success, "{:?}", script.error);
+
+    let list = routine::list_routines(&backend, "pyro_rt", None)
+        .await
+        .unwrap();
+    let names: Vec<(&str, &str)> = list
+        .iter()
+        .map(|r| (r.name.as_str(), r.routine_type.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            ("note", "PROCEDURE"),
+            ("add_one", "FUNCTION"),
+            ("series", "FUNCTION")
+        ]
+    );
+    assert_eq!(list[2].comment.as_deref(), Some("Serie"));
+    assert_eq!(list[2].data_type.as_deref(), Some("SETOF integer"));
+
+    let detail = routine::get_routine_definition(&backend, "pyro_rt", "add_one", "FUNCTION")
+        .await
+        .unwrap();
+    assert!(
+        detail
+            .ddl
+            .contains("CREATE OR REPLACE FUNCTION pyro_rt.add_one(n integer)"),
+        "{}",
+        detail.ddl
+    );
+    assert_eq!(detail.return_type.as_deref(), Some("integer"));
+    assert_eq!(detail.params.len(), 1);
+    assert_eq!(detail.params[0].name, "n");
+    assert_eq!(detail.params[0].mode, "IN");
+    assert_eq!(detail.params[0].data_type, "integer");
+
+    let run = routine::execute_routine(&backend, "pyro_rt", "series", "FUNCTION", &[json!(3)])
+        .await
+        .unwrap();
+    assert_eq!(run.rows.len(), 3);
+    routine::execute_routine(&backend, "pyro_rt", "note", "PROCEDURE", &[json!("hola")])
+        .await
+        .unwrap();
+    let logged = backend
+        .execute_query("SELECT msg FROM log", Some("pyro_rt"))
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(logged, vec![vec![json!("hola")]]);
+
+    // Renaming in one transaction: the old overload goes, the new one exists.
+    routine::save_routine(
+        &backend,
+        "pyro_rt",
+        Some("series"),
+        "FUNCTION",
+        "CREATE FUNCTION series_v2(n integer) RETURNS SETOF integer LANGUAGE sql AS $$ SELECT generate_series(1, n * 2) $$;",
+    )
+    .await
+    .unwrap();
+    let after = routine::list_routines(&backend, "pyro_rt", Some("FUNCTION"))
+        .await
+        .unwrap();
+    assert!(after.iter().any(|r| r.name == "series_v2"));
+    assert!(!after.iter().any(|r| r.name == "series"));
+
+    // A broken new version leaves the old one in place.
+    let failed = routine::save_routine(
+        &backend,
+        "pyro_rt",
+        Some("series_v2"),
+        "FUNCTION",
+        "CREATE FUNCTION series_v3(n integer) RETURNS integer LANGUAGE sql AS $$ SELECT missing_column $$",
+    )
+    .await;
+    assert!(failed.is_err());
+    let after = routine::list_routines(&backend, "pyro_rt", Some("FUNCTION"))
+        .await
+        .unwrap();
+    assert!(after.iter().any(|r| r.name == "series_v2"));
+    assert!(!after.iter().any(|r| r.name == "series_v3"));
+
+    routine::drop_routine(&backend, "pyro_rt", "note", "PROCEDURE")
+        .await
+        .unwrap();
+    routine::drop_routine(&backend, "pyro_rt", "add_one", "FUNCTION")
+        .await
+        .unwrap();
+    let after = routine::list_routines(&backend, "pyro_rt", None)
+        .await
+        .unwrap();
+    assert!(!after.iter().any(|r| r.name == "note"));
+    // Only the first overload of add_one was dropped.
+    assert!(after.iter().any(|r| r.name == "add_one"));
+    backend
+        .execute_query("DROP SCHEMA pyro_rt CASCADE", None)
         .await
         .unwrap();
 }

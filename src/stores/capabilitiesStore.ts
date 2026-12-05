@@ -15,6 +15,7 @@ const POSTGRES_FEATURES: EngineFeature[] = [
   "slowQueryAnalyzer",
   "processList",
   "tableMaintenance",
+  "routines",
 ];
 
 interface CapabilitiesState {

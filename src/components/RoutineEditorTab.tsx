@@ -25,6 +25,7 @@ import { ConfirmModal } from "./ConfirmModal";
 import { primaryBtn } from "./ui/styles";
 import { Modal } from "./ui/Modal";
 import { errorText } from "../utils/errors";
+import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 
 interface RoutineEditorTabProps {
   database: string;
@@ -41,6 +42,7 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
 }) => {
   const { t } = useTranslation("objects");
   const editorPrefs = useEditorPreferences();
+  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres");
   const isLight = useIsLightTheme();
   const isNew = !routineName || routineName === "nuevo_procedimiento" || routineName === "nueva_funcion" || routineName === "sp_nuevo_procedimiento" || routineName === "fn_nueva_funcion";
   const [name, setName] = useState(isNew ? (routineType === "PROCEDURE" ? "sp_nuevo_procedimiento" : "fn_nueva_funcion") : routineName);
@@ -62,6 +64,23 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
   const [execError, setExecError] = useState<string | null>(null);
 
   const loadRoutine = useCallback(async () => {
+    if (isNew && isPostgres) {
+      // PostgreSQL template: PL/pgSQL body between dollar quotes.
+      const target = `"${database.replace(/"/g, '""')}"."${name.replace(/"/g, '""')}"`;
+      if (currentType === "PROCEDURE") {
+        setCode(
+          `CREATE OR REPLACE PROCEDURE ${target}(\n p_param1 integer\n)\nLANGUAGE plpgsql\nAS $$\nBEGIN\n RAISE NOTICE 'PyroStudio: %', p_param1;\nEND;\n$$`
+        );
+        setParams([{ mode: "IN", name: "p_param1", data_type: "integer" }]);
+      } else {
+        setCode(
+          `CREATE OR REPLACE FUNCTION ${target}(\n p_param1 integer\n)\nRETURNS varchar(100)\nLANGUAGE plpgsql\nAS $$\nBEGIN\n RETURN 'Valor: ' || p_param1;\nEND;\n$$`
+        );
+        setParams([{ mode: "IN", name: "p_param1", data_type: "integer" }]);
+        setReturnType("varchar(100)");
+      }
+      return;
+    }
     if (isNew) {
       // Default template
       if (currentType === "PROCEDURE") {
@@ -101,7 +120,7 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [database, routineName, currentType, isNew, name, t]);
+  }, [database, routineName, currentType, isNew, isPostgres, name, t]);
 
   useEffect(() => {
     loadRoutine();

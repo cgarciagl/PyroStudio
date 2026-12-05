@@ -335,8 +335,8 @@ async fn read_objects_catalog(
         Vec::new()
     };
 
-    // PostgreSQL triggers call a function, and functions are not offered
-    // until the Routines screen speaks PostgreSQL (docs/POSTGRESQL_PLAN.md).
+    // PostgreSQL triggers call a function, so they are only offered where
+    // functions can be copied too.
     let triggers = if engine == DbEngine::Postgres && !features.contains(&EngineFeature::Routines) {
         Vec::new()
     } else {
@@ -634,6 +634,19 @@ fn adapt_view_sql(
 
     stmts.push(format!("{create_kw} {view_ref} AS {body};"));
     Ok((stmts, warnings))
+}
+
+/// Routine and trigger DDL ready for the target of a same-engine copy:
+/// MariaDB drops its `DEFINER`, PostgreSQL drops the source schema prefix
+/// so the object lands in the target schema of the search path.
+fn retarget_ddl(target_engine: DbEngine, ddl: &str, source_db: &str) -> String {
+    match target_engine {
+        DbEngine::MySql => strip_mysql_definer(ddl),
+        DbEngine::Postgres if !source_db.trim().is_empty() => {
+            super::postgres::dump::unqualify(ddl, source_db.trim())
+        }
+        _ => ddl.to_string(),
+    }
 }
 
 fn strip_mysql_definer(ddl: &str) -> String {
@@ -1163,7 +1176,7 @@ async fn run_transfer_inner(
                             .execute_query(&format!("DROP {kind} IF EXISTS {r_ref}"), target_db_arg)
                             .await;
                     }
-                    let ddl = strip_mysql_definer(&detail.ddl);
+                    let ddl = retarget_ddl(target_engine, &detail.ddl, &request.source_database);
                     if let Err(err) = target.execute_query(&ddl, target_db_arg).await {
                         ok = false;
                         err_msg = err.to_string();
@@ -1216,19 +1229,26 @@ async fn run_transfer_inner(
             match get_trigger_definition(source, &request.source_database, trig_name).await {
                 Ok(detail) => {
                     if request.options.drop_existing {
-                        let t_ref = qualify(target_engine, &request.target_database, trig_name)?;
-                        let _ = target
-                            .execute_query(
-                                &format!("DROP TRIGGER IF EXISTS {t_ref}"),
-                                target_db_arg,
+                        let drop_sql = if target_engine == DbEngine::Postgres {
+                            // PostgreSQL trigger names belong to their table.
+                            format!(
+                                "DROP TRIGGER IF EXISTS {} ON {}",
+                                qi(target_engine, trig_name)?,
+                                qualify(
+                                    target_engine,
+                                    &request.target_database,
+                                    &detail.table_name
+                                )?
                             )
-                            .await;
+                        } else {
+                            format!(
+                                "DROP TRIGGER IF EXISTS {}",
+                                qualify(target_engine, &request.target_database, trig_name)?
+                            )
+                        };
+                        let _ = target.execute_query(&drop_sql, target_db_arg).await;
                     }
-                    let ddl = if target_engine == DbEngine::MySql {
-                        strip_mysql_definer(&detail.ddl)
-                    } else {
-                        detail.ddl
-                    };
+                    let ddl = retarget_ddl(target_engine, &detail.ddl, &request.source_database);
                     match target.execute_query(&ddl, target_db_arg).await {
                         Ok(_) => ("success".to_string(), "Trigger migrado".to_string()),
                         Err(err) => {

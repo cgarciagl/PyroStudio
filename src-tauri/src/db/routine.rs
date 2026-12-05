@@ -10,6 +10,9 @@ pub async fn list_routines(
     database: &str,
     routine_type: Option<&str>,
 ) -> Result<Vec<RoutineMetadata>, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::routines::list_routines(backend, database, routine_type).await;
+    }
     let clean_db = sql_string_literal(backend.engine().dialect(), database);
 
     let type_filter = if let Some(t) = routine_type {
@@ -87,6 +90,15 @@ pub async fn get_routine_definition(
     name: &str,
     routine_type: &str,
 ) -> Result<RoutineDetail, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::routines::routine_definition(
+            backend,
+            database,
+            name,
+            routine_type,
+        )
+        .await;
+    }
     let db_arg = if database.trim().is_empty() {
         None
     } else {
@@ -188,6 +200,10 @@ pub async fn drop_routine(
     name: &str,
     routine_type: &str,
 ) -> Result<(), PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::routines::drop_routine(backend, database, name, routine_type)
+            .await;
+    }
     let db_arg = if database.trim().is_empty() {
         None
     } else {
@@ -213,6 +229,16 @@ pub async fn save_routine(
     routine_type: &str,
     ddl: &str,
 ) -> Result<(), PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::routines::save_routine(
+            backend,
+            database,
+            old_name,
+            routine_type,
+            ddl,
+        )
+        .await;
+    }
     let db_arg = if database.trim().is_empty() {
         None
     } else {
@@ -274,6 +300,16 @@ pub async fn execute_routine(
     routine_type: &str,
     params: &[serde_json::Value],
 ) -> Result<QueryExecutionResult, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::routines::execute_routine(
+            backend,
+            database,
+            name,
+            routine_type,
+            params,
+        )
+        .await;
+    }
     let db_arg = if database.trim().is_empty() {
         None
     } else {

@@ -86,6 +86,7 @@ impl EngineFeature {
                 SlowQueryAnalyzer,
                 ProcessList,
                 TableMaintenance,
+                Routines,
             ],
         }
     }

@@ -388,7 +388,7 @@ pub async fn write_dump(
 
 /// Drops the schema prefix that functions and triggers carry (`CREATE
 /// FUNCTION pyro.f()`), so the script can be restored into another schema.
-fn unqualify(definition: &str, schema: &str) -> String {
+pub(crate) fn unqualify(definition: &str, schema: &str) -> String {
     let quoted = format!("{}.", quote(schema));
     let bare = format!("{schema}.");
     let mut out = definition.replace(&quoted, "");
