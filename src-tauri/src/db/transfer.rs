@@ -591,7 +591,22 @@ fn build_table_ddl_parts(
         if col_list.is_empty() {
             continue;
         }
-        let unique = if idx.is_unique { "UNIQUE " } else { "" };
+        let index_kind = idx.index_type.to_ascii_uppercase();
+        let unique = if idx.is_unique {
+            "UNIQUE "
+        } else if target_engine == DbEngine::MySql
+            && source_engine == DbEngine::MySql
+            && (index_kind == "FULLTEXT" || index_kind == "SPATIAL")
+        {
+            // A plain index over TEXT columns exceeds InnoDB's key length.
+            if index_kind == "FULLTEXT" {
+                "FULLTEXT "
+            } else {
+                "SPATIAL "
+            }
+        } else {
+            ""
+        };
         if target_engine.dialect().ddl().index_names_per_schema {
             // Index names are schema-wide; prefix with table name if generic
             let idx_name = if idx.key_name.starts_with(&format!("{table_name}_")) {

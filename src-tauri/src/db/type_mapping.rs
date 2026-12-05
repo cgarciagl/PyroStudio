@@ -11,7 +11,8 @@ pub enum LogicalType {
     Boolean,
     Integer,
     Float,
-    Decimal,
+    /// Exact number; keeps the declared `(precision,scale)`.
+    Decimal(Option<String>),
     Binary,
     /// Character type; keeps the source type when it declares a length.
     Char(Option<String>),
@@ -100,7 +101,7 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
             } else if matches!(base, "float" | "double" | "real") {
                 LogicalType::Float
             } else if matches!(base, "decimal" | "numeric") {
-                LogicalType::Decimal
+                LogicalType::Decimal(declared_precision(&lower))
             } else if base.contains("blob") || base.contains("binary") {
                 LogicalType::Binary
             } else if base == "json" {
@@ -136,7 +137,7 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
             } else if matches!(base, "real" | "float4" | "float8" | "double" | "float") {
                 LogicalType::Float
             } else if matches!(base, "numeric" | "decimal") {
-                LogicalType::Decimal
+                LogicalType::Decimal(declared_precision(&lower))
             } else if base == "bytea" {
                 LogicalType::Binary
             } else if matches!(base, "json" | "jsonb") {
@@ -158,7 +159,7 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
             } else if matches!(base, "real" | "float" | "double") {
                 LogicalType::Float
             } else if matches!(base, "numeric" | "decimal") {
-                LogicalType::Decimal
+                LogicalType::Decimal(declared_precision(&lower))
             } else if base.contains("blob") {
                 LogicalType::Binary
             } else if base.contains("char") {
@@ -168,6 +169,28 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
             }
         }
     }
+}
+
+/// `(10,2)` of `numeric(10,2)`, when the type declares it.
+fn declared_precision(lower: &str) -> Option<String> {
+    let open = lower.find('(')?;
+    let close = lower[open..].find(')')? + open;
+    let inner = &lower[open + 1..close];
+    inner
+        .split(',')
+        .all(|part| part.trim().parse::<u32>().is_ok())
+        .then(|| format!("({})", inner.replace(' ', "")))
+}
+
+/// MySQL caps DECIMAL at 65 digits and 30 decimals.
+fn precision_fits_mysql(precision: &str) -> bool {
+    let mut parts = precision
+        .trim_matches(|c| c == '(' || c == ')')
+        .split(',')
+        .map(|p| p.parse::<u32>().unwrap_or(u32::MAX));
+    let digits = parts.next().unwrap_or(u32::MAX);
+    let scale = parts.next().unwrap_or(0);
+    digits <= 65 && scale <= 30
 }
 
 /// Declared character type rewritten with the names `target` accepts
@@ -198,7 +221,10 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Boolean => "TINYINT(1)".into(),
             LogicalType::Integer => "BIGINT".into(),
             LogicalType::Float => "DOUBLE".into(),
-            LogicalType::Decimal => "DECIMAL(18,4)".into(),
+            LogicalType::Decimal(Some(precision)) if precision_fits_mysql(precision) => {
+                format!("DECIMAL{precision}")
+            }
+            LogicalType::Decimal(_) => "DECIMAL(18,4)".into(),
             LogicalType::Binary => "LONGBLOB".into(),
             LogicalType::Char(Some(declared)) => char_type_for(declared),
             // Without a declared size the source column is unbounded: only
@@ -217,7 +243,8 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Boolean => "BOOLEAN".into(),
             LogicalType::Integer => "BIGINT".into(),
             LogicalType::Float => "DOUBLE PRECISION".into(),
-            LogicalType::Decimal => "NUMERIC".into(),
+            LogicalType::Decimal(Some(precision)) => format!("NUMERIC{precision}"),
+            LogicalType::Decimal(None) => "NUMERIC".into(),
             LogicalType::Binary => "BYTEA".into(),
             LogicalType::Char(Some(declared)) => char_type_for(declared),
             LogicalType::Char(None) | LogicalType::Text => "TEXT".into(),
@@ -231,7 +258,7 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
         DbEngine::Sqlite => match logical {
             LogicalType::Boolean | LogicalType::Integer => "INTEGER".into(),
             LogicalType::Float => "REAL".into(),
-            LogicalType::Decimal => "NUMERIC".into(),
+            LogicalType::Decimal(_) => "NUMERIC".into(),
             LogicalType::Binary => "BLOB".into(),
             // SQLite has no date or JSON types: they are stored as text.
             LogicalType::Char(_)
@@ -427,7 +454,11 @@ mod tests {
         assert_eq!(sqlite_to_pg("NVARCHAR(120)"), "VARCHAR(120)");
         assert_eq!(sqlite_to_pg("NCHAR(3)"), "CHAR(3)");
         assert_eq!(sqlite_to_pg("DATETIME"), "TIMESTAMP");
-        assert_eq!(sqlite_to_pg("NUMERIC(10,2)"), "NUMERIC");
+        assert_eq!(sqlite_to_pg("NUMERIC(10,2)"), "NUMERIC(10,2)");
+        assert_eq!(from_pg("numeric(5,2)", false), "DECIMAL(5,2)");
+        assert_eq!(from_pg("numeric(100,2)", false), "DECIMAL(18,4)");
+        assert_eq!(from_pg("numeric", false), "DECIMAL(18,4)");
+        assert_eq!(to_pg("decimal(12,4)"), "NUMERIC(12,4)");
         assert_eq!(from_pg("bytea", false), "LONGBLOB");
         assert_eq!(from_pg("boolean", false), "TINYINT(1)");
         assert_eq!(
