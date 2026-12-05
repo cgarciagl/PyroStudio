@@ -316,6 +316,24 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
     statements
 }
 
+/// `CREATE [OR REPLACE] FUNCTION|PROCEDURE`, after any leading `--` comments.
+fn creates_postgres_routine(statement: &str) -> bool {
+    let code = statement
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| line.is_empty() || line.starts_with("--"))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_uppercase();
+    let rest = code.strip_prefix("CREATE ").map(str::trim_start);
+    let rest = rest.map(|r| {
+        r.strip_prefix("OR REPLACE ")
+            .map(str::trim_start)
+            .unwrap_or(r)
+    });
+    matches!(rest, Some(r) if r.starts_with("FUNCTION ") || r.starts_with("PROCEDURE "))
+}
+
 fn foreign_keys_sql(engine: DbEngine, enabled: bool) -> &'static str {
     engine.dialect().bulk_load_checks(enabled)
 }
@@ -498,7 +516,17 @@ async fn execute_sql_restore_on(
         }
 
         // Execute statement
-        match backend.execute_query(trimmed, db_context).await {
+        let with_setup;
+        let statement = if engine == DbEngine::Postgres && creates_postgres_routine(trimmed) {
+            // Over the HTTP tunnel every statement is its own request, so the
+            // dump's `SET check_function_bodies = false` is gone by now and a
+            // LANGUAGE sql body that names a later table would be rejected.
+            with_setup = format!("SET check_function_bodies = false; {trimmed}");
+            with_setup.as_str()
+        } else {
+            trimmed
+        };
+        match backend.execute_query(statement, db_context).await {
             Ok(_) => {
                 successful_statements += 1;
             }
@@ -584,6 +612,18 @@ mod tests {
     fn postgres_backslash_is_literal_in_standard_strings() {
         let stmts = split_sql_statements_for_engine("SELECT 'C:\\'; SELECT 2;", DbEngine::Postgres);
         assert_eq!(stmts, vec!["SELECT 'C:\\'", "SELECT 2"]);
+    }
+
+    #[test]
+    fn postgres_routine_statements_are_detected() {
+        assert!(creates_postgres_routine(
+            "-- Routine x\nCREATE OR REPLACE FUNCTION x() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$"
+        ));
+        assert!(creates_postgres_routine(
+            "create procedure p() language sql as $$ $$"
+        ));
+        assert!(!creates_postgres_routine("CREATE TABLE functions (id int)"));
+        assert!(!creates_postgres_routine("-- CREATE FUNCTION\nSELECT 1"));
     }
 
     #[test]
