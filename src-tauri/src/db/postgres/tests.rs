@@ -1777,3 +1777,161 @@ async fn roles_are_read_and_changed_as_accounts() {
         .await
         .unwrap();
 }
+
+/// `php -S` serving `tunnel/`, killed on drop.
+struct PhpServer(std::process::Child);
+
+impl Drop for PhpServer {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+const TUNNEL_TOKEN: &str = "pyro-test-token-0123456789";
+
+/// Starts the PHP tunnel when `php` with the pgsql extension is installed.
+async fn start_php_tunnel(db_port: u16) -> Option<(PhpServer, String)> {
+    let modules = std::process::Command::new("php").arg("-m").output().ok()?;
+    if !String::from_utf8_lossy(&modules.stdout)
+        .lines()
+        .any(|line| line.trim() == "pgsql")
+    {
+        eprintln!("php con la extensión pgsql no disponible: se omite la prueba del túnel");
+        return None;
+    }
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .ok()?
+        .local_addr()
+        .ok()?
+        .port();
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../tunnel");
+    let child = std::process::Command::new("php")
+        .args(["-S", &format!("127.0.0.1:{port}"), "-t", dir])
+        .env("PYRO_TUNNEL_TOKEN", TUNNEL_TOKEN)
+        .env("PYRO_TUNNEL_RATE_LIMIT", "off")
+        .env("PYRO_TUNNEL_ALLOWED_DB_PORTS", db_port.to_string())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let server = PhpServer(child);
+    for _ in 0..50 {
+        if tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .is_ok()
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    Some((
+        server,
+        format!("http://127.0.0.1:{port}/pyro_tunnel_pgsql.php"),
+    ))
+}
+
+fn tunnel_backend(config: &ConnectionConfig, url: &str) -> crate::db::backend::TunnelBackend {
+    let tunnel = crate::db::models::HttpTunnelConfig {
+        enabled: true,
+        url: url.to_string(),
+        http_user: None,
+        http_password: None,
+        auth_token: Some(TUNNEL_TOKEN.to_string()),
+        tunnel_credential_id: None,
+        token_credential_id: None,
+        encode_base64: Some(true),
+        timeout_seconds: Some(20),
+        max_response_bytes: None,
+    };
+    let client = crate::db::tunnel::TunnelClient::new(config.clone(), tunnel).unwrap();
+    crate::db::backend::TunnelBackend::new(client)
+}
+
+#[tokio::test]
+async fn http_tunnel_gives_the_same_answers_as_a_direct_connection() {
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let Some((_server, url)) = start_php_tunnel(config.port).await else {
+        return;
+    };
+    let (direct, _) = super::connect::open_backend(&config).await.unwrap();
+    let tunnel = tunnel_backend(&config, &url);
+
+    let info = tunnel.client().test_connection().await.unwrap();
+    assert!(info.version.contains("PostgreSQL"), "{}", info.version);
+    assert_eq!(info.current_database.as_deref(), Some("public"));
+
+    let setup = split_sql_statements_for_engine(
+        r#"
+        DROP SCHEMA IF EXISTS pyro_tun CASCADE;
+        CREATE SCHEMA pyro_tun;
+        CREATE TABLE pyro_tun.items (
+            id int PRIMARY KEY, ok boolean, f float8, big int8, n numeric(10, 2),
+            doc jsonb, data bytea, tags text[]
+        );
+        CREATE FUNCTION pyro_tun.twice(v int) RETURNS int LANGUAGE plpgsql AS $$
+        DECLARE r int; BEGIN r := v * 2; RETURN r; END $$;
+        INSERT INTO pyro_tun.items VALUES
+            (1, true, 1.5, 9007199254740993, 10.25, '{"a": 1}', '\x0102', '{x,y}'),
+            (2, NULL, NULL, 7, NULL, NULL, NULL, NULL);
+        "#,
+        DbEngine::Postgres,
+    );
+    let script = tunnel
+        .execute_script(&setup, None, None, true)
+        .await
+        .unwrap();
+    assert!(script.success, "{:?}", script.error);
+
+    let sql = "SELECT *, twice(id), doc ? 'a' AS has_a FROM items ORDER BY id";
+    let via_tunnel = tunnel.execute_query(sql, Some("pyro_tun")).await.unwrap();
+    let via_direct = direct.execute_query(sql, Some("pyro_tun")).await.unwrap();
+    assert_eq!(via_tunnel.columns, via_direct.columns);
+    assert_eq!(via_tunnel.rows, via_direct.rows);
+    assert_eq!(via_tunnel.rows[0][1], json!(true));
+    assert_eq!(via_tunnel.rows[0][3], json!("9007199254740993"));
+
+    let introspector = DbEngine::Postgres.introspector();
+    let tables = introspector.list_tables(&tunnel, "pyro_tun").await.unwrap();
+    assert_eq!(tables.len(), 1);
+    let columns = introspector
+        .table_columns(&tunnel, "pyro_tun", "items")
+        .await
+        .unwrap();
+    assert_eq!(columns[0].column_key, "PRI");
+
+    let failed = tunnel
+        .execute_transaction(
+            &[
+                "INSERT INTO pyro_tun.items (id) VALUES (3)".to_string(),
+                "INSERT INTO pyro_tun.items (id) VALUES (1)".to_string(),
+            ],
+            None,
+        )
+        .await;
+    assert!(failed.is_err());
+    let count = tunnel
+        .execute_query("SELECT count(*) FROM pyro_tun.items", None)
+        .await
+        .unwrap();
+    assert_eq!(count.rows[0][0], json!(2), "la transacción se revierte");
+
+    let read_only = tunnel_backend(
+        &ConnectionConfig {
+            read_only: true,
+            ..config.clone()
+        },
+        &url,
+    );
+    assert!(read_only
+        .execute_query("INSERT INTO pyro_tun.items (id) VALUES (9)", None)
+        .await
+        .is_err());
+
+    direct
+        .execute_query("DROP SCHEMA pyro_tun CASCADE", None)
+        .await
+        .unwrap();
+}

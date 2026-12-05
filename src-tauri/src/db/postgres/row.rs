@@ -95,6 +95,18 @@ fn text_to_json(kind: CellKind, text: String) -> Value {
     }
 }
 
+/// Grid value of a cell from `pyro_tunnel_pgsql.php`, which reports the
+/// column's type OID (0 when it does not fit in 16 bits).
+pub fn tunnel_cell(type_oid: u16, text: String) -> Value {
+    let kind = match type_oid {
+        20 | 21 | 23 | 26 => CellKind::Integer,
+        700 | 701 => CellKind::Float,
+        16 => CellKind::Boolean,
+        _ => CellKind::Text,
+    };
+    text_to_json(kind, text)
+}
+
 fn column_kind(row: &PgRow, index: usize) -> CellKind {
     cell_kind(row.columns()[index].type_info().name())
 }

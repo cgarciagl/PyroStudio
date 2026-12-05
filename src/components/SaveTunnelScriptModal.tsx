@@ -6,7 +6,13 @@ import { generateTunnelToken } from "../utils/tunnelToken";
 import { Modal } from "./ui/Modal";
 import { fieldLabel, ghostBtn, inputClass, primaryBtn, secondaryBtn } from "./ui/styles";
 
-export type TunnelScriptKind = "mysql" | "sqlite";
+export type TunnelScriptKind = "mysql" | "sqlite" | "postgres";
+
+export const TUNNEL_SCRIPT_NAMES: Record<TunnelScriptKind, string> = {
+  mysql: "pyro_tunnel.php",
+  sqlite: "pyro_tunnel_sqlite.php",
+  postgres: "pyro_tunnel_pgsql.php",
+};
 
 const MIN_TOKEN_LENGTH = 16;
 
@@ -32,7 +38,7 @@ export const SaveTunnelScriptModal: React.FC<SaveTunnelScriptModalProps> = ({
   const [savedPath, setSavedPath] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const scriptName = kind === "sqlite" ? "pyro_tunnel_sqlite.php" : "pyro_tunnel.php";
+  const scriptName = TUNNEL_SCRIPT_NAMES[kind];
 
   useEffect(() => {
     if (isOpen) {
@@ -97,7 +103,9 @@ export const SaveTunnelScriptModal: React.FC<SaveTunnelScriptModalProps> = ({
       subtitle={
         kind === "sqlite"
           ? t("connection:tunnelScriptModal.subtitleSqlite")
-          : t("connection:tunnelScriptModal.subtitleMysql")
+          : kind === "postgres"
+            ? t("connection:tunnelScriptModal.subtitlePostgres")
+            : t("connection:tunnelScriptModal.subtitleMysql")
       }
       icon={<FileCode className="w-4 h-4" />}
       size="md"

@@ -287,6 +287,7 @@
     "tunnelScriptsDescription": "Guarda los scripts PHP incluidos en esta versión de PyroStudio para subirlos a tu servidor, con la opción de preconfigurar el token.",
     "saveMysqlTunnelScript": "Guardar pyro_tunnel.php (MySQL / MariaDB)",
     "saveSqliteTunnelScript": "Guardar pyro_tunnel_sqlite.php (SQLite)",
+    "savePostgresTunnelScript": "Guardar pyro_tunnel_pgsql.php (PostgreSQL)",
     "gridSectionTitle": "Rejilla de datos",
     "gridSectionDescription": "Se aplica a las tablas y a los resultados de consultas. La altura de las filas se ajusta al tamaño de fuente.",
     "gridFontSizeTitle": "Tamaño de fuente",

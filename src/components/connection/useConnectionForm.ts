@@ -570,8 +570,6 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, o
   const selectEngine = (next: DbEngine) => {
     setEngine(next);
     if (next === "sqlite") setUseSshTunnel(false);
-    // No PostgreSQL HTTP tunnel yet (plan, phase 6).
-    if (next === "postgres") setUseTunnel(false);
     // Default ports follow the engine while the user has not typed another one.
     const defaultPort = (e: DbEngine) => (e === "postgres" ? 5432 : 3306);
     if (port === defaultPort(engine)) setPort(defaultPort(next));

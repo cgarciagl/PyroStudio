@@ -2,6 +2,7 @@ use crate::db::error::PyroError;
 
 const MYSQL_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel.php");
 const SQLITE_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel_sqlite.php");
+const POSTGRES_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel_pgsql.php");
 
 const TOKEN_PLACEHOLDER: &str = "$tunnelToken = '';";
 const MIN_TOKEN_LENGTH: usize = 16;
@@ -10,6 +11,7 @@ const MIN_TOKEN_LENGTH: usize = 16;
 pub enum TunnelScriptKind {
     Mysql,
     Sqlite,
+    Postgres,
 }
 
 impl TunnelScriptKind {
@@ -17,6 +19,7 @@ impl TunnelScriptKind {
         match raw.trim().to_ascii_lowercase().as_str() {
             "mysql" | "mariadb" => Ok(Self::Mysql),
             "sqlite" => Ok(Self::Sqlite),
+            "postgres" | "postgresql" | "pgsql" => Ok(Self::Postgres),
             other => Err(PyroError::InvalidOperation(format!(
                 "Tipo de script de túnel no soportado: {other}"
             ))),
@@ -27,6 +30,7 @@ impl TunnelScriptKind {
         match self {
             Self::Mysql => "pyro_tunnel.php",
             Self::Sqlite => "pyro_tunnel_sqlite.php",
+            Self::Postgres => "pyro_tunnel_pgsql.php",
         }
     }
 
@@ -34,6 +38,7 @@ impl TunnelScriptKind {
         match self {
             Self::Mysql => MYSQL_TUNNEL_SCRIPT,
             Self::Sqlite => SQLITE_TUNNEL_SCRIPT,
+            Self::Postgres => POSTGRES_TUNNEL_SCRIPT,
         }
     }
 }
@@ -90,7 +95,11 @@ mod tests {
 
     #[test]
     fn embedded_scripts_are_present_and_have_placeholder() {
-        for kind in [TunnelScriptKind::Mysql, TunnelScriptKind::Sqlite] {
+        for kind in [
+            TunnelScriptKind::Mysql,
+            TunnelScriptKind::Sqlite,
+            TunnelScriptKind::Postgres,
+        ] {
             let src = kind.raw_source();
             assert!(!src.is_empty());
             assert!(

@@ -96,7 +96,7 @@ impl TunnelClient {
         let form = vec![
             ("actn", "C".to_string()),
             ("host", self.config.host.clone()),
-            ("port", self.config.port.to_string()),
+            ("port", self.port_field()),
             ("login", self.config.user.clone()),
             ("password", self.config.password.clone().unwrap_or_default()),
         ]
@@ -121,6 +121,11 @@ impl TunnelClient {
                 crate::db::sqlite::connect::file_name(&file),
                 Some("main".to_string()),
             ),
+            None if self.config.engine == DbEngine::Postgres => {
+                // PyroStudio's "database" is the schema, as on direct connections.
+                let (user, schema) = self.postgres_session_names().await?;
+                (format!("{user} ({host_info})"), schema)
+            }
             None => (
                 format!("{} ({})", self.config.user, host_info),
                 self.config.database.clone(),
@@ -135,6 +140,30 @@ impl TunnelClient {
         })
     }
 
+    /// Current role and schema of a PostgreSQL tunnel session.
+    async fn postgres_session_names(&self) -> Result<(String, Option<String>), PyroError> {
+        let result = self
+            .execute_query("SELECT current_user::text, current_schema()::text", None)
+            .await?;
+        let cell = |index: usize| {
+            result
+                .rows
+                .first()
+                .and_then(|row| row.get(index))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        };
+        Ok((cell(0).unwrap_or_else(|| self.config.user.clone()), cell(1)))
+    }
+
+    /// Port sent to the tunnel; a PostgreSQL profile without one uses 5432.
+    fn port_field(&self) -> String {
+        if self.config.engine == DbEngine::Postgres && self.config.port == 0 {
+            return crate::db::postgres::connect::DEFAULT_PORT.to_string();
+        }
+        self.config.port.to_string()
+    }
+
     /// Remote database file of a SQLite tunnel.
     fn sqlite_file(&self) -> Option<String> {
         if self.config.engine != DbEngine::Sqlite {
@@ -145,7 +174,26 @@ impl TunnelClient {
 
     /// Fields that select the database: the schema (`db`) and, for SQLite,
     /// the file on the server (`dbfile`, which the SQLite tunnel reads first).
+    /// PostgreSQL connects to the profile's database (`db`) and puts the
+    /// schema in `search_path` (`schema`); read-only sessions also ask the
+    /// server to reject writes (`readOnly`).
     fn database_fields(&self, database: Option<&str>) -> Vec<(String, String)> {
+        if self.config.engine == DbEngine::Postgres {
+            let mut fields = vec![
+                (
+                    "db".to_string(),
+                    crate::db::postgres::connect::database_name(&self.config).to_string(),
+                ),
+                (
+                    "schema".to_string(),
+                    database.map(str::trim).unwrap_or_default().to_string(),
+                ),
+            ];
+            if self.config.read_only {
+                fields.push(("readOnly".to_string(), "1".to_string()));
+            }
+            return fields;
+        }
         let schema = database
             .map(str::to_string)
             .or_else(|| self.config.database.clone())
@@ -399,10 +447,10 @@ fn script_result(
 
 impl TunnelClient {
     pub async fn cancel_query(&self, query_id: &str) -> Result<bool, PyroError> {
-        let form = vec![
+        let mut form = vec![
             ("actn".to_string(), "K".to_string()),
             ("host".to_string(), self.config.host.clone()),
-            ("port".to_string(), self.config.port.to_string()),
+            ("port".to_string(), self.port_field()),
             ("login".to_string(), self.config.user.clone()),
             (
                 "password".to_string(),
@@ -410,6 +458,9 @@ impl TunnelClient {
             ),
             ("qid".to_string(), query_id.to_string()),
         ];
+        if self.config.engine == DbEngine::Postgres {
+            form.extend(self.database_fields(None));
+        }
 
         let bytes = self.send_form(&form).await?;
         let mut offset = 0;
@@ -446,7 +497,7 @@ impl TunnelClient {
         let mut form: Vec<(String, String)> = vec![
             ("actn".to_string(), "Q".to_string()),
             ("host".to_string(), self.config.host.clone()),
-            ("port".to_string(), self.config.port.to_string()),
+            ("port".to_string(), self.port_field()),
             ("login".to_string(), self.config.user.clone()),
             (
                 "password".to_string(),
@@ -1120,8 +1171,8 @@ pub fn parse_query_outcomes(
                         row.push(match engine {
                             DbEngine::MySql => decode_mysql_cell(ftype, flags, cell_bytes),
                             DbEngine::Sqlite => decode_sqlite_cell(ftype, cell_bytes),
-                            // No PostgreSQL tunnel yet (plan, phase 6): text as is.
-                            DbEngine::Postgres => serde_json::Value::String(
+                            DbEngine::Postgres => crate::db::postgres::row::tunnel_cell(
+                                ftype,
                                 String::from_utf8_lossy(cell_bytes).into_owned(),
                             ),
                         });

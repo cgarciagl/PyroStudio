@@ -65,7 +65,6 @@ pub async fn test_connection(mut config: ConnectionConfig) -> Result<ServerInfo,
     ensure_single_tunnel(&config)?;
 
     if let Some(tunnel_cfg) = active_http_tunnel(&config) {
-        ensure_tunnel_supported(&config)?;
         let client = TunnelClient::new(config.clone(), tunnel_cfg.clone())?;
         return client.test_connection().await;
     }
@@ -96,7 +95,6 @@ pub async fn create_standalone_session(
     ensure_single_tunnel(&config)?;
 
     if let Some(tunnel_cfg) = active_http_tunnel(&config) {
-        ensure_tunnel_supported(&config)?;
         let client = TunnelClient::new(config.clone(), tunnel_cfg.clone())?;
         let server_info = client.test_connection().await?;
         return Ok(ActiveSession {
@@ -203,15 +201,6 @@ fn ensure_single_tunnel(config: &ConnectionConfig) -> Result<(), PyroError> {
 }
 
 /// The PHP tunnel speaks MariaDB/MySQL and SQLite only.
-fn ensure_tunnel_supported(config: &ConnectionConfig) -> Result<(), PyroError> {
-    if config.engine == DbEngine::Postgres {
-        return Err(PyroError::InvalidOperation(
-            "El túnel HTTP todavía no está disponible para PostgreSQL; usa una conexión directa o un túnel SSH.".into(),
-        ));
-    }
-    Ok(())
-}
-
 fn sqlite_file(config: &ConnectionConfig) -> Result<&str, PyroError> {
     config
         .file_path

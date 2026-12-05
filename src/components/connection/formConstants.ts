@@ -12,8 +12,7 @@ export const ENGINE_OPTIONS: { id: DbEngine; label: string; Icon: typeof Server 
 export const DEFAULT_TUNNEL_URL: Record<DbEngine, string> = {
   mysql: "http://localhost/tunnel/pyro_tunnel.php",
   sqlite: "http://localhost/tunnel/pyro_tunnel_sqlite.php",
-  // No PostgreSQL tunnel yet (plan, phase 6); the HTTP option is hidden.
-  postgres: "",
+  postgres: "http://localhost/tunnel/pyro_tunnel_pgsql.php",
 };
 
 export const ENV_DOTS: Record<EnvironmentTag, { dot: string; label: string }> = {
@@ -36,6 +35,12 @@ export function transportOptions(isSqlite: boolean, engine?: DbEngine) {
   if (engine === "postgres") {
     return [
       { id: "direct" as const, label: i18n.t("connection:transport.options.directLabel"), Icon: Server, hint: i18n.t("connection:transport.options.directHint") },
+      {
+        id: "http" as const,
+        label: i18n.t("connection:transport.options.httpLabel"),
+        Icon: Globe,
+        hint: i18n.t("connection:transport.options.pgHttpHint"),
+      },
       { id: "ssh" as const, label: i18n.t("connection:transport.options.sshLabel"), Icon: KeyRound, hint: i18n.t("connection:transport.options.sshHint") },
     ];
   }

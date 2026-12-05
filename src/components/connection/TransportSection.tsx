@@ -9,13 +9,16 @@ import {
   KeyRound,
   Copy,
 } from "lucide-react";
-import { SaveTunnelScriptModal } from "../SaveTunnelScriptModal";
+import { SaveTunnelScriptModal, TUNNEL_SCRIPT_NAMES, type TunnelScriptKind } from "../SaveTunnelScriptModal";
 import { ghostBtn } from "../ui/styles";
 import { inputCls, monoInput, labelCls, sectionTitle } from "./formConstants";
 import type { ConnectionForm } from "./useConnectionForm";
 
 /** Tipo de conexión: directa, túnel HTTP o túnel SSH, con sus opciones. */
-export function TransportSection({ tunnelUrl, setTunnelUrl, tunnelUser, setTunnelUser, tunnelPassword, setTunnelPassword, tunnelToken, setTunnelToken, tunnelEncodeBase64, setTunnelEncodeBase64, tunnelTimeoutSec, setTunnelTimeoutSec, generatedTokenSnippet, setGeneratedTokenSnippet, copiedItem, handleGenerateTunnelToken, copyToClipboard, sshHost, setSshHost, sshPort, setSshPort, sshUser, setSshUser, sshAuthentication, setSshAuthentication, sshPrivateKeyPath, setSshPrivateKeyPath, showTunnelPassword, setShowTunnelPassword, hasSavedTunnelToken, isSqlite, transport, setTransport, TRANSPORT_OPTIONS }: Pick<ConnectionForm, "tunnelUrl" | "setTunnelUrl" | "tunnelUser" | "setTunnelUser" | "tunnelPassword" | "setTunnelPassword" | "tunnelToken" | "setTunnelToken" | "tunnelEncodeBase64" | "setTunnelEncodeBase64" | "tunnelTimeoutSec" | "setTunnelTimeoutSec" | "generatedTokenSnippet" | "setGeneratedTokenSnippet" | "copiedItem" | "handleGenerateTunnelToken" | "copyToClipboard" | "sshHost" | "setSshHost" | "sshPort" | "setSshPort" | "sshUser" | "setSshUser" | "sshAuthentication" | "setSshAuthentication" | "sshPrivateKeyPath" | "setSshPrivateKeyPath" | "showTunnelPassword" | "setShowTunnelPassword" | "hasSavedTunnelToken" | "isSqlite" | "transport" | "setTransport" | "TRANSPORT_OPTIONS">) {
+export function TransportSection({ tunnelUrl, setTunnelUrl, tunnelUser, setTunnelUser, tunnelPassword, setTunnelPassword, tunnelToken, setTunnelToken, tunnelEncodeBase64, setTunnelEncodeBase64, tunnelTimeoutSec, setTunnelTimeoutSec, generatedTokenSnippet, setGeneratedTokenSnippet, copiedItem, handleGenerateTunnelToken, copyToClipboard, sshHost, setSshHost, sshPort, setSshPort, sshUser, setSshUser, sshAuthentication, setSshAuthentication, sshPrivateKeyPath, setSshPrivateKeyPath, showTunnelPassword, setShowTunnelPassword, hasSavedTunnelToken, isSqlite, engine, transport, setTransport, TRANSPORT_OPTIONS }: Pick<ConnectionForm, "tunnelUrl" | "setTunnelUrl" | "tunnelUser" | "setTunnelUser" | "tunnelPassword" | "setTunnelPassword" | "tunnelToken" | "setTunnelToken" | "tunnelEncodeBase64" | "setTunnelEncodeBase64" | "tunnelTimeoutSec" | "setTunnelTimeoutSec" | "generatedTokenSnippet" | "setGeneratedTokenSnippet" | "copiedItem" | "handleGenerateTunnelToken" | "copyToClipboard" | "sshHost" | "setSshHost" | "sshPort" | "setSshPort" | "sshUser" | "setSshUser" | "sshAuthentication" | "setSshAuthentication" | "sshPrivateKeyPath" | "setSshPrivateKeyPath" | "showTunnelPassword" | "setShowTunnelPassword" | "hasSavedTunnelToken" | "isSqlite" | "engine" | "transport" | "setTransport" | "TRANSPORT_OPTIONS">) {
+  const isPostgres = engine === "postgres";
+  const scriptKind: TunnelScriptKind = isSqlite ? "sqlite" : isPostgres ? "postgres" : "mysql";
+  const scriptName = TUNNEL_SCRIPT_NAMES[scriptKind];
   const { t } = useTranslation("connection");
   const [showSaveScriptModal, setShowSaveScriptModal] = useState(false);
 
@@ -51,7 +54,7 @@ export function TransportSection({ tunnelUrl, setTunnelUrl, tunnelUser, setTunne
           <div className="space-y-1">
             <label className={`${labelCls} flex items-center justify-between gap-2`}>
               <span>
-                {t("transport.http.scriptUrl", { script: isSqlite ? "pyro_tunnel_sqlite.php" : "pyro_tunnel.php" })}
+                {t("transport.http.scriptUrl", { script: scriptName })}
               </span>
               <button
                 type="button"
@@ -67,7 +70,7 @@ export function TransportSection({ tunnelUrl, setTunnelUrl, tunnelUser, setTunne
               required
               value={tunnelUrl}
               onChange={(e) => setTunnelUrl(e.target.value)}
-              placeholder={`https://midominio.com/${isSqlite ? "pyro_tunnel_sqlite.php" : "pyro_tunnel.php"}`}
+              placeholder={`https://midominio.com/${scriptName}`}
               className={monoInput}
             />
           </div>
@@ -175,9 +178,9 @@ export function TransportSection({ tunnelUrl, setTunnelUrl, tunnelUser, setTunne
                 {t("transport.http.allowlistWildcardNote1")}<code>*</code>{t("transport.http.allowlistWildcardNote2")}
               </p>
               <p>
-                {t("transport.http.allowlistPorts1")}<code>3306,3307</code>{t("transport.http.allowlistPorts2")}
+                {t("transport.http.allowlistPorts1")}<code>{isPostgres ? "5432" : "3306,3307"}</code>{t("transport.http.allowlistPorts2")}
                 <code>PYRO_TUNNEL_ALLOWED_DB_PORTS</code>{t("transport.http.allowlistPorts3")}<code>$allowedDbPorts</code>{t("transport.http.allowlistPorts4")}
-                <code>3306,3300-3310</code>{t("transport.http.allowlistPorts5")}<code>*</code>{t("transport.http.allowlistPorts6")}
+                <code>{isPostgres ? "5432,5433-5440" : "3306,3300-3310"}</code>{t("transport.http.allowlistPorts5")}<code>*</code>{t("transport.http.allowlistPorts6")}
               </p>
             </div>
           </details>
@@ -302,7 +305,7 @@ export function TransportSection({ tunnelUrl, setTunnelUrl, tunnelUser, setTunne
     <SaveTunnelScriptModal
       isOpen={showSaveScriptModal}
       onClose={() => setShowSaveScriptModal(false)}
-      kind={isSqlite ? "sqlite" : "mysql"}
+      kind={scriptKind}
       initialToken={tunnelToken}
       onTokenUsed={(token) => {
         setTunnelToken(token);

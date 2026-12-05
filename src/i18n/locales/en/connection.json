@@ -95,6 +95,7 @@
       "directHint": "Direct TCP to the MariaDB/MySQL server.",
       "httpLabel": "HTTP tunnel",
       "httpHint": "Through the pyro_tunnel.php script hosted on the web server. Host and port are resolved from the server.",
+      "pgHttpHint": "Through the pyro_tunnel_pgsql.php script hosted on the web server (needs PHP's pgsql extension). Host and port are resolved from the server.",
       "sshLabel": "SSH tunnel",
       "sshHint": "Port forwarding via the system OpenSSH."
     },
@@ -201,6 +202,7 @@
     "title": "Save {{script}}",
     "subtitleMysql": "PHP HTTP tunnel script for MariaDB & MySQL",
     "subtitleSqlite": "PHP HTTP tunnel script for SQLite",
+    "subtitlePostgres": "PHP HTTP tunnel script for PostgreSQL",
     "dialogTitle": "Save {{script}}",
     "description": "Save the {{script}} version bundled with this PyroStudio build to upload it to your PHP server.",
     "tokenLabel": "Tunnel token (optional)",
