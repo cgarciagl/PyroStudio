@@ -451,7 +451,7 @@ async fn write_types(
             "SELECT t.typname::text, format_type(t.typbasetype, t.typtypmod), t.typdefault, \
                 t.typnotnull::text, \
                 (SELECT string_agg(' CONSTRAINT ' || quote_ident(c.conname) || ' ' || pg_get_constraintdef(c.oid, true), '' ORDER BY c.conname) \
-                 FROM pg_constraint c WHERE c.contypid = t.oid) \
+                 FROM pg_constraint c WHERE c.contypid = t.oid AND c.contype <> 'n') \
              FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace \
              WHERE n.nspname = {schema_lit} AND t.typtype = 'd' ORDER BY t.oid"
         ),
@@ -482,6 +482,8 @@ async fn write_types(
         let default = optional_text(row, 2)
             .map(|d| format!(" DEFAULT {d}"))
             .unwrap_or_default();
+        // PostgreSQL 17 also lists NOT NULL as a constraint (contype 'n'); it is
+        // written once, from typnotnull.
         let not_null = if text(row, 3) == "t" || text(row, 3) == "true" {
             " NOT NULL"
         } else {
