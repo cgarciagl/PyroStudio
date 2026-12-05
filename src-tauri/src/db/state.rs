@@ -480,6 +480,16 @@ impl DatabaseBackend for SessionBackend {
         self.active().open_snapshot_session()
     }
 
+    // Without this, restores and transfers fell back to the shared pool: the
+    // `FOREIGN_KEY_CHECKS = 0` landed on one pooled connection (and stayed
+    // there) while the statements ran on others.
+    fn open_dedicated_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
+        if let Err(error) = self.guard_write("sesión dedicada") {
+            return async move { Err(error) }.boxed();
+        }
+        self.active().open_dedicated_session()
+    }
+
     fn acquire_background_slot(
         &self,
     ) -> BoxFuture<'_, Result<crate::db::backend::BackgroundSlotGuard, PyroError>> {
