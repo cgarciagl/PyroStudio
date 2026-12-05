@@ -406,6 +406,25 @@ async fn execute_sql_restore_on(
         backend.execute_query(&create_sql, None).await?;
     }
 
+    // With a missing schema the search path falls back to `public`, so the
+    // file's statements would run against the wrong schema.
+    if engine == DbEngine::Postgres && !target_db.is_empty() {
+        let check = format!(
+            "SELECT 1 FROM pg_namespace WHERE nspname = {}",
+            engine.dialect().string_literal(target_db)
+        );
+        let exists = backend
+            .execute_query(&check, None)
+            .await
+            .map(|result| !result.rows.is_empty())
+            .unwrap_or(false);
+        if !exists {
+            return Err(PyroError::InvalidOperation(format!(
+                "El esquema destino '{target_db}' no existe en PostgreSQL. Créelo o marque la opción para crearlo antes de restaurar."
+            )));
+        }
+    }
+
     // Disable foreign keys if requested
     if req.disable_foreign_keys {
         let _ = backend

@@ -35,6 +35,17 @@ fn quote(name: &str) -> String {
     POSTGRES_DIALECT.quote_name(name)
 }
 
+/// `DROP <kind> IF EXISTS <name> CASCADE` limited to the schema the file is
+/// restored into. A bare name would fall through the search path to
+/// `public` when the target schema lacks the object, and CASCADE would then
+/// wipe the source tables of a fresh-schema restore.
+fn drop_in_current_schema(kind: &str, name: &str) -> String {
+    format!(
+        "DO $pyro_drop$ BEGIN EXECUTE format('DROP {kind} IF EXISTS %I.%I CASCADE', current_schema(), {}); END $pyro_drop$;\n",
+        literal(name)
+    )
+}
+
 fn schema_of(database: &str) -> &str {
     if database.trim().is_empty() {
         "public"
@@ -167,18 +178,12 @@ pub async fn write_dump(
                 "VIEW"
             };
             writer
-                .write_str(&format!(
-                    "DROP {kind} IF EXISTS {} CASCADE;\n",
-                    quote(&v.name)
-                ))
+                .write_str(&drop_in_current_schema(kind, &v.name))
                 .await?;
         }
         for t in tables.iter().rev() {
             writer
-                .write_str(&format!(
-                    "DROP TABLE IF EXISTS {} CASCADE;\n",
-                    quote(&t.name)
-                ))
+                .write_str(&drop_in_current_schema("TABLE", &t.name))
                 .await?;
         }
         writer.write_str("\n").await?;
@@ -192,11 +197,18 @@ pub async fn write_dump(
 
     // 3. Functions and procedures.
     let mut total_routines = 0;
+    let mut rowtype_routines: Vec<String> = Vec::new();
     if structure && req.include_routines && whole_schema {
         for row in fetch_rows(
             backend,
             &format!(
-                "SELECT p.proname::text, pg_get_functiondef(p.oid) FROM pg_proc p \
+                "SELECT p.proname::text, pg_get_functiondef(p.oid), \
+                    EXISTS (SELECT 1 FROM unnest(p.proargtypes::oid[] || p.prorettype \
+                                || COALESCE(p.proallargtypes, '{{}}'::oid[])) AS sig(oid) \
+                            JOIN pg_type ty ON ty.oid = sig.oid \
+                            JOIN pg_class rc ON rc.oid = ty.typrelid \
+                            WHERE rc.relkind <> 'c') \
+                 FROM pg_proc p \
                  JOIN pg_namespace n ON n.oid = p.pronamespace \
                  WHERE n.nspname = {schema_lit} AND p.prokind IN ('f', 'p') \
                  AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass \
@@ -207,13 +219,18 @@ pub async fn write_dump(
         .await?
         {
             total_routines += 1;
-            writer
-                .write_str(&format!(
-                    "-- Routine {}\n{};\n\n",
-                    text(&row, 0),
-                    unqualify(text(&row, 1).trim_end(), &schema)
-                ))
-                .await?;
+            let ddl = format!(
+                "-- Routine {}\n{};\n\n",
+                text(&row, 0),
+                unqualify(text(&row, 1).trim_end(), &schema)
+            );
+            // A routine that takes or returns a table's row type (`SETOF
+            // customer`) can only be created once that table exists.
+            if matches!(text(&row, 2).as_str(), "true" | "t") {
+                rowtype_routines.push(ddl);
+            } else {
+                writer.write_str(&ddl).await?;
+            }
         }
     }
 
@@ -241,6 +258,9 @@ pub async fn write_dump(
                 ));
             }
             comments.extend(parts.comments);
+        }
+        for ddl in &rowtype_routines {
+            writer.write_str(ddl).await?;
         }
     }
 
@@ -429,12 +449,19 @@ async fn table_comment(
     .filter(|c| !c.is_empty()))
 }
 
-async fn write_types(
+/// Enum or domain of a schema with the statement that creates it.
+pub(crate) struct SchemaType {
+    /// `TYPE` or `DOMAIN`, as `DROP` spells it.
+    pub kind: &'static str,
+    pub name: String,
+    pub create: String,
+}
+
+/// Enums and domains of `schema_lit`, in creation order.
+pub(crate) async fn schema_types(
     backend: &dyn DatabaseBackend,
     schema_lit: &str,
-    drop: bool,
-    writer: &mut DumpWriter,
-) -> Result<(), PyroError> {
+) -> Result<Vec<SchemaType>, PyroError> {
     let enums = fetch_rows(
         backend,
         &format!(
@@ -457,28 +484,17 @@ async fn write_types(
         ),
     )
     .await?;
-    if enums.is_empty() && domains.is_empty() {
-        return Ok(());
-    }
-    writer.write_str("-- Types\n").await?;
+    let mut types = Vec::with_capacity(enums.len() + domains.len());
     for row in &enums {
-        let name = quote(&text(row, 0));
-        if drop {
-            writer
-                .write_str(&format!("DROP TYPE IF EXISTS {name} CASCADE;\n"))
-                .await?;
-        }
-        writer
-            .write_str(&format!("CREATE TYPE {name} AS ENUM ({});\n", text(row, 1)))
-            .await?;
+        let name = text(row, 0);
+        types.push(SchemaType {
+            kind: "TYPE",
+            create: format!("CREATE TYPE {} AS ENUM ({});", quote(&name), text(row, 1)),
+            name,
+        });
     }
     for row in &domains {
-        let name = quote(&text(row, 0));
-        if drop {
-            writer
-                .write_str(&format!("DROP DOMAIN IF EXISTS {name} CASCADE;\n"))
-                .await?;
-        }
+        let name = text(row, 0);
         let default = optional_text(row, 2)
             .map(|d| format!(" DEFAULT {d}"))
             .unwrap_or_default();
@@ -489,13 +505,39 @@ async fn write_types(
         } else {
             ""
         };
-        writer
-            .write_str(&format!(
-                "CREATE DOMAIN {name} AS {}{default}{not_null}{};\n",
+        types.push(SchemaType {
+            kind: "DOMAIN",
+            create: format!(
+                "CREATE DOMAIN {} AS {}{default}{not_null}{};",
+                quote(&name),
                 text(row, 1),
                 text(row, 4)
-            ))
-            .await?;
+            ),
+            name,
+        });
+    }
+    Ok(types)
+}
+
+async fn write_types(
+    backend: &dyn DatabaseBackend,
+    schema_lit: &str,
+    drop: bool,
+    writer: &mut DumpWriter,
+) -> Result<(), PyroError> {
+    let types = schema_types(backend, schema_lit).await?;
+    if types.is_empty() {
+        return Ok(());
+    }
+    writer.write_str("-- Types\n").await?;
+    for schema_type in &types {
+        if drop {
+            writer
+                .write_str(&drop_in_current_schema(schema_type.kind, &schema_type.name))
+                .await?;
+        }
+        writer.write_str(&schema_type.create).await?;
+        writer.write_str("\n").await?;
     }
     writer.write_str("\n").await
 }
