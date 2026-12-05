@@ -52,7 +52,7 @@ pub async fn fetch_referencing_relations(
     database: &str,
     table: &str,
 ) -> Result<Vec<ErRelation>, PyroError> {
-    let mut relations: Vec<ErRelation> = introspector(backend)
+    let relations: Vec<ErRelation> = introspector(backend)
         .foreign_keys(backend, database)
         .await?
         .into_iter()
@@ -65,10 +65,51 @@ pub async fn fetch_referencing_relations(
                 })
         })
         .collect();
+    let mut relations = with_partitions_folded(backend, database, relations).await;
     relations.sort_by(|a, b| {
         (&a.table, &a.foreign_key.column_name).cmp(&(&b.table, &b.foreign_key.column_name))
     });
     Ok(relations)
+}
+
+/// Partitions are hidden from the diagram, so their foreign keys are drawn on
+/// the partitioned table. Partitions that each declare the same key (as in
+/// pagila's `payment`) collapse into one relation.
+async fn with_partitions_folded(
+    backend: &dyn DatabaseBackend,
+    database: &str,
+    relations: Vec<ErRelation>,
+) -> Vec<ErRelation> {
+    let parents = introspector(backend)
+        .partition_parents(backend, database)
+        .await
+        .unwrap_or_default();
+    if parents.is_empty() {
+        return relations;
+    }
+    let mut seen = std::collections::HashSet::new();
+    relations
+        .into_iter()
+        .filter_map(|mut relation| {
+            if let Some(parent) = parents.get(&relation.table) {
+                relation.table = parent.clone();
+            }
+            if relation.foreign_key.referenced_schema.is_none() {
+                if let Some(parent) = parents.get(&relation.foreign_key.referenced_table) {
+                    relation.foreign_key.referenced_table = parent.clone();
+                }
+            }
+            let fk = &relation.foreign_key;
+            let key = (
+                relation.table.clone(),
+                fk.column_name.clone(),
+                fk.referenced_schema.clone(),
+                fk.referenced_table.clone(),
+                fk.referenced_column.clone(),
+            );
+            seen.insert(key).then_some(relation)
+        })
+        .collect()
 }
 
 fn er_columns(columns: Vec<super::models::ColumnMetadata>) -> Vec<ErColumn> {
@@ -108,17 +149,22 @@ pub async fn fetch_er_schema(
         .collect::<Result<_, _>>()?;
     tables.sort_by(|a, b| a.name.cmp(&b.name));
 
-    let mut relations: Vec<ErRelation> = schema
-        .foreign_keys(backend, database)
-        .await?
-        .into_iter()
-        .flat_map(|(table, fks)| {
-            fks.into_iter().map(move |fk| ErRelation {
-                table: table.clone(),
-                foreign_key: fk,
+    let mut relations = with_partitions_folded(
+        backend,
+        database,
+        schema
+            .foreign_keys(backend, database)
+            .await?
+            .into_iter()
+            .flat_map(|(table, fks)| {
+                fks.into_iter().map(move |fk| ErRelation {
+                    table: table.clone(),
+                    foreign_key: fk,
+                })
             })
-        })
-        .collect();
+            .collect(),
+    )
+    .await;
     // Tables of other schemas that foreign keys point at become extra nodes
     // named `schema.table`, so names never clash with this schema's tables.
     let mut external: Vec<(String, String)> = Vec::new();

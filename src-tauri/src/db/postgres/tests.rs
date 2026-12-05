@@ -2134,3 +2134,61 @@ async fn er_advisor_test_data_and_schema_diff_speak_postgres() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn er_diagram_and_ai_context_handle_partitions() {
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = "DROP SCHEMA IF EXISTS pyro_er CASCADE; CREATE SCHEMA pyro_er; \
+        CREATE TABLE pyro_er.customer (id integer PRIMARY KEY); \
+        CREATE TABLE pyro_er.payment (id integer, customer_id integer, paid date NOT NULL) \
+            PARTITION BY RANGE (paid); \
+        CREATE TABLE pyro_er.payment_a PARTITION OF pyro_er.payment \
+            FOR VALUES FROM ('2020-01-01') TO ('2021-01-01'); \
+        CREATE TABLE pyro_er.payment_b PARTITION OF pyro_er.payment \
+            FOR VALUES FROM ('2021-01-01') TO ('2022-01-01'); \
+        ALTER TABLE pyro_er.payment_a ADD FOREIGN KEY (customer_id) REFERENCES pyro_er.customer(id); \
+        ALTER TABLE pyro_er.payment_b ADD FOREIGN KEY (customer_id) REFERENCES pyro_er.customer(id)";
+    let statements = split_sql_statements_for_engine(setup, DbEngine::Postgres);
+    let created = backend
+        .execute_script(&statements, None, None, true)
+        .await
+        .unwrap();
+    assert!(created.success, "{:?}", created.error);
+
+    // Each partition declares the key: the diagram draws it once, on `payment`.
+    let er = crate::db::er::fetch_er_schema(&backend, "pyro_er")
+        .await
+        .unwrap();
+    let names: Vec<_> = er.tables.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["customer", "payment"]);
+    assert_eq!(er.relations.len(), 1, "{:?}", er.relations);
+    assert_eq!(er.relations[0].table, "payment");
+    assert_eq!(er.relations[0].foreign_key.referenced_table, "customer");
+    let referencing = crate::db::er::fetch_referencing_relations(&backend, "pyro_er", "customer")
+        .await
+        .unwrap();
+    assert_eq!(referencing.len(), 1);
+    assert_eq!(referencing[0].table, "payment");
+
+    // The SQL assistant context carries the DDL (there is no SHOW CREATE TABLE).
+    let context = crate::db::assistant::build_sanitized_ai_context(
+        &backend,
+        "pyro_er",
+        &["customer".to_string()],
+        None,
+        None,
+        true,
+    )
+    .await
+    .unwrap();
+    assert_eq!(context.selected_tables_ddl.len(), 1);
+    assert!(context.selected_tables_ddl[0].contains("CREATE TABLE"));
+
+    backend
+        .execute_query("DROP SCHEMA pyro_er CASCADE", None)
+        .await
+        .unwrap();
+}

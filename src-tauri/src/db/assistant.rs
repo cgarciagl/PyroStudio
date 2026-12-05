@@ -1,4 +1,5 @@
 use super::backend::DatabaseBackend;
+use super::engine::DbEngine;
 use super::error::PyroError;
 use super::explain::analyze_slow_query;
 use super::models::{AiDatabaseContext, SqlAssistantDiagnosis};
@@ -22,7 +23,7 @@ pub async fn diagnose_query_with_metadata(
             "Uso de 'SELECT *': recupera todas las columnas de la tabla innecesariamente."
                 .to_string(),
         );
-        explanation_points.push("Especificar solo las columnas requeridas reduce el ancho de banda transferido, el consumo de memoria en cliente y permite al optimizador utilizar Covering Indexes (Using index).".to_string());
+        explanation_points.push("Especificar solo las columnas requeridas reduce el ancho de banda transferido, el consumo de memoria en cliente y permite al optimizador usar índices que cubren la consulta.".to_string());
     }
 
     // 2. Check for missing LIMIT in interactive SELECT
@@ -42,7 +43,14 @@ pub async fn diagnose_query_with_metadata(
             "Uso de comodín inicial 'LIKE \'%...\'': invalida el uso de índices B-Tree estándar."
                 .to_string(),
         );
-        explanation_points.push("Los índices B-Tree no pueden acelerar búsquedas que comiencen con comodín '%'. Para búsquedas de texto complejas, considera un índice FULLTEXT o MATCH() AGAINST().".to_string());
+        let text_search = match backend.engine() {
+            DbEngine::Postgres => {
+                "un índice GIN con pg_trgm o búsqueda de texto completo (tsvector)"
+            }
+            DbEngine::Sqlite => "una tabla virtual FTS5",
+            _ => "un índice FULLTEXT con MATCH() AGAINST()",
+        };
+        explanation_points.push(format!("Los índices B-Tree no pueden acelerar búsquedas que comiencen con comodín '%'. Para búsquedas de texto complejas, considera {text_search}."));
     }
 
     // 4. Run EXPLAIN to get optimizer bottlenecks
@@ -62,7 +70,10 @@ pub async fn diagnose_query_with_metadata(
     }
 
     let explanation = if explanation_points.is_empty() {
-        "La consulta sigue buenas prácticas de optimización para MariaDB/MySQL.".to_string()
+        format!(
+            "La consulta sigue buenas prácticas de optimización para {}.",
+            backend.engine().display_name()
+        )
     } else {
         explanation_points.join(" ")
     };
@@ -89,18 +100,13 @@ pub async fn build_sanitized_ai_context(
 ) -> Result<AiDatabaseContext, PyroError> {
     let mut selected_ddl = Vec::new();
 
-    let dialect = backend.engine().dialect();
-
-    // Fetch DDL for selected tables only
+    // Fetch DDL for selected tables only. The introspector reads it for every
+    // engine (SHOW CREATE TABLE only exists on MariaDB/MySQL).
+    let introspector = super::introspect::introspector(backend);
     for tbl in tables {
-        if let Ok(table_ref) = dialect.qualify_table(Some(database), tbl) {
-            let sql = format!("SHOW CREATE TABLE {table_ref}");
-            if let Ok(res) = backend.execute_query(&sql, Some(database)).await {
-                if let Some(row) = res.rows.first() {
-                    if let Some(ddl) = row.get(1).and_then(|v| v.as_str()) {
-                        selected_ddl.push(ddl.to_string());
-                    }
-                }
+        if let Ok(storage) = introspector.table_storage(backend, database, tbl).await {
+            if !storage.ddl.trim().is_empty() {
+                selected_ddl.push(storage.ddl);
             }
         }
     }

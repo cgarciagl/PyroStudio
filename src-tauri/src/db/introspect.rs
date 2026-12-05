@@ -101,6 +101,16 @@ pub trait SchemaIntrospector: Send + Sync {
     ) -> IntrospectFuture<'a, String> {
         async { Ok("*".to_string()) }.boxed()
     }
+
+    /// Partition name -> top-level partitioned table, for engines whose
+    /// partitions are tables of their own (PostgreSQL). Listings hide them.
+    fn partition_parents<'a>(
+        &self,
+        _backend: &'a dyn DatabaseBackend,
+        _database: &'a str,
+    ) -> IntrospectFuture<'a, HashMap<String, String>> {
+        async { Ok(HashMap::new()) }.boxed()
+    }
 }
 
 /// Introspector matching the engine behind `backend`.

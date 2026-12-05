@@ -108,6 +108,14 @@ impl SchemaIntrospector for PostgresIntrospector {
         foreign_keys(backend, database).boxed()
     }
 
+    fn partition_parents<'a>(
+        &self,
+        backend: &'a dyn DatabaseBackend,
+        database: &'a str,
+    ) -> IntrospectFuture<'a, HashMap<String, String>> {
+        partition_parents(backend, database).boxed()
+    }
+
     fn table_storage<'a>(
         &self,
         backend: &'a dyn DatabaseBackend,
@@ -464,6 +472,24 @@ async fn foreign_keys(
             });
     }
     Ok(keys)
+}
+
+async fn partition_parents(
+    backend: &dyn DatabaseBackend,
+    database: &str,
+) -> Result<HashMap<String, String>, PyroError> {
+    let sql = format!(
+        "SELECT c.relname, r.relname \
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+         JOIN pg_class r ON r.oid = pg_partition_root(c.oid) \
+         WHERE n.nspname = {} AND c.relispartition",
+        schema_sql(database)
+    );
+    Ok(fetch_rows(backend, &sql)
+        .await?
+        .iter()
+        .map(|row| (text(row, 0), text(row, 1)))
+        .collect())
 }
 
 /// Statistics plus a `CREATE` statement rebuilt from the catalog: PostgreSQL
