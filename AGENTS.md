@@ -105,6 +105,7 @@ Realizar estos pasos en orden:
 - `.github/workflows/release.yml` se dispara exclusivamente al publicar/pushear tags que cumplan el patrón `v*.*.*`; no tiene ejecución manual mediante `workflow_dispatch`.
 - El job de validación comprueba que el tag sea SemVer válido y coincida exactamente con `v${package.json.version}`. Si hay discrepancia, el workflow debe detenerse **antes de compilar**. Nunca modificar `package.json` para adaptarlo silenciosamente al tag.
 - El build sincroniza Cargo antes de compilar y utiliza el tag ya validado para nombrar la release y sus artefactos.
+- **Notas de la versión:** el cuerpo de la release se arma con `scripts/release-notes.mjs` a partir de `docs/RELEASE_NOTES_X.Y.Z.md` (o `docs/RELEASE_NOTES_X.Y.md` cuando el tag es `vX.Y.0`), luego la sección `## [X.Y.Z]` de `CHANGELOG.md` si existe y, como respaldo, las notas que GitHub genera desde los commits. Se envuelven con `.github/release-body-header.md` y `.github/release-body-footer.md`. Antes de crear el tag, dejar el archivo de notas en su versión final (sin avisos de borrador). Vista previa local: `node scripts/release-notes.mjs vX.Y.Z`.
 - No crear la release manualmente desde la interfaz de GitHub ni subir artefactos de una compilación local como sustituto del workflow. El workflow es el mecanismo oficial de publicación.
 - Si se necesita corregir una release fallida, primero diagnosticar el fallo. No reutilizar un tag que ya apunte a otro commit ni mover tags publicados sin revisar expresamente las consecuencias; preparar una nueva versión/tag cuando corresponda.
 
