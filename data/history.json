@@ -400,7 +400,7 @@
   },
   {
     "date": "2026-12-05",
-    "updatedAt": "2026-12-05T13:30:22.594Z",
+    "updatedAt": "2026-12-05T22:43:57.972Z",
     "total": 66,
     "platforms": {
       "windows": 33,
@@ -408,7 +408,7 @@
       "linux": 22,
       "other": 0
     },
-    "updaterChecks": 32,
+    "updaterChecks": 34,
     "stars": 0,
     "forks": 0,
     "openIssues": 0,
@@ -418,7 +418,7 @@
         "windows": 4,
         "macos": 0,
         "linux": 3,
-        "updater": 2
+        "updater": 4
       },
       "v1.5.0": {
         "total": 13,
