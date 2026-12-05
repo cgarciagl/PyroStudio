@@ -103,6 +103,14 @@ El workflow `.github/workflows/release.yml` firma los artefactos del updater de 
 
 ---
 
+## 🗒️ Notas de versión
+
+Cada versión lleva sus notas en `docs/RELEASE_NOTES_X.Y.Z.md` (o `docs/RELEASE_NOTES_X.Y.md` para `vX.Y.0`). El workflow de release las usa como cuerpo de la release de GitHub (`scripts/release-notes.mjs`; vista previa con `node scripts/release-notes.mjs vX.Y.Z`).
+
+**Las notas de versión se escriben siempre en inglés**, igual que el encabezado y el pie en `.github/release-body-header.md` y `.github/release-body-footer.md`.
+
+---
+
 ## 📝 Formato de Commits y Pull Requests
 
 - **Commits claros y atómicos:** Usa mensajes concisos, preferiblemente siguiendo Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `perf:`).

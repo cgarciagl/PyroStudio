@@ -9,6 +9,8 @@
 //
 // Uso: node scripts/release-notes.mjs v2.0.0 [--fallback archivo.md] [--out cuerpo.md]
 // Sin --out escribe en stdout. La fuente usada se informa en stderr.
+//
+// Idioma: las notas de versión (y el encabezado/pie) se escriben SIEMPRE en inglés.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
