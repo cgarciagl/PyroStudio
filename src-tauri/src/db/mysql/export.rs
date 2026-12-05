@@ -62,7 +62,7 @@ fn text_fallback_cell(row: &MySqlRow, index: usize) -> Result<ExportCell, Engine
             .map(|datetime| datetime.to_string())
             .or_else(|| {
                 decode::<chrono::DateTime<chrono::Utc>>(row, index)
-                    .map(|datetime| datetime.to_rfc3339())
+                    .map(|datetime| datetime.naive_utc().to_string())
             }),
         "TIME" => decode::<sqlx::mysql::types::MySqlTime>(row, index)
             .map(|t| super::row::format_mysql_time(&t)),

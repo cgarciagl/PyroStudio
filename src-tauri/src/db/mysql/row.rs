@@ -116,7 +116,7 @@ fn cell_to_json_typed(row: &MySqlRow, index: usize, kind: MySqlCellKind) -> Valu
                 .map(|datetime| datetime.to_string())
                 .or_else(|| {
                     decode::<chrono::DateTime<chrono::Utc>>(row, index)
-                        .map(|datetime| datetime.to_rfc3339())
+                        .map(|datetime| datetime.naive_utc().to_string())
                 })
                 .or_else(|| decode::<String>(row, index)),
         ),
