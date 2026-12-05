@@ -195,6 +195,8 @@ Cada una se activa en `features.rs` solo cuando esté lista, así no hace falta 
 - `advisor.rs`, `masking.rs`, `test_data.rs`, `diff.rs` (SchemaDiff).
 - README, capturas, demo con Docker, notas de versión.
 
+> **Hecho (fase 7, sin release):** el prompt de la IA ya hablaba PostgreSQL; ahora el contexto incluye también el plan EXPLAIN de PG. `ForeignKeyMetadata.referenced_schema` marca las FKs que cruzan esquemas (PG y MySQL): el diagrama ER dibuja esa tabla como nodo externo (`esquema.tabla`, borde punteado) y el enmascaramiento no la confunde con una tabla local. El asesor de índices usa el introspector en PG y propone `DROP INDEX` / `CREATE INDEX`. La comparación de esquemas genera el script con la sintaxis del motor destino (`SchemaDiffResult.engine`): `ALTER COLUMN` por partes, índices aparte, `BEGIN/COMMIT`, y crea al final las FKs de tablas nuevas (antes se omitían, también en MySQL). Datos de prueba: booleanos `TRUE/FALSE`, uuid, jsonb y FKs a otro esquema. Activos en PG: IndexAdvisor, SchemaDiff, DatabaseAgent, DatabaseReports y Users (en la fase 5 quedó por error en la lista de MySQL). README actualizado y borrador en `docs/RELEASE_NOTES_2.0.md`. **Falta, a propósito:** subir la versión, crear el tag y publicar (Carlos lo revisa antes); capturas y demo con Docker. Pendientes técnicos: `EXPLAIN ANALYZE`, particiones, crear/borrar bases, y que el diseñador de esquemas califique las FKs hacia otro esquema.
+
 ## 5. Riesgos principales
 
 ```mermaid
