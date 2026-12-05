@@ -14,7 +14,7 @@ use tauri::Emitter;
 
 use super::backend::DatabaseBackend;
 use super::connection::create_standalone_session;
-use super::dialect::{Dialect, SQLITE_DIALECT};
+use super::dialect::{Dialect, POSTGRES_DIALECT, SQLITE_DIALECT};
 use super::diff::fetch_schema_views;
 use super::engine::DbEngine;
 use super::error::PyroError;
@@ -36,7 +36,7 @@ use super::sql_dump::{format_sql_value_typed_with_dialect, is_binary_column_type
 use super::state::DbState;
 use super::trigger::{get_trigger_definition, list_triggers};
 pub use super::type_mapping::map_column_type;
-use super::type_mapping::translate_default;
+use super::type_mapping::{parse_type, translate_default, LogicalType};
 
 pub const PROGRESS_EVENT: &str = "transfer-progress";
 const DEFAULT_BATCH_SIZE: usize = 250;
@@ -384,8 +384,37 @@ pub fn build_table_ddl(
     fks: &[ForeignKeyMetadata],
     options: &TransferOptions,
 ) -> Result<(Vec<String>, Vec<String>), PyroError> {
+    let (mut stmts, deferred, warnings) = build_table_ddl_parts(
+        source_engine,
+        target_engine,
+        target_db,
+        table_name,
+        columns,
+        indexes,
+        fks,
+        options,
+    )?;
+    stmts.extend(deferred);
+    Ok((stmts, warnings))
+}
+
+/// Like [`build_table_ddl`], but the foreign keys that must wait until every
+/// table exists come apart: PostgreSQL checks that the referenced table
+/// exists when the constraint is created and cannot turn that check off.
+#[allow(clippy::too_many_arguments)]
+fn build_table_ddl_parts(
+    source_engine: DbEngine,
+    target_engine: DbEngine,
+    target_db: &str,
+    table_name: &str,
+    columns: &[ColumnMetadata],
+    indexes: &[IndexMetadata],
+    fks: &[ForeignKeyMetadata],
+    options: &TransferOptions,
+) -> Result<(Vec<String>, Vec<String>, Vec<String>), PyroError> {
     let mut warnings = Vec::new();
     let mut stmts = Vec::new();
+    let mut deferred = Vec::new();
     let cross_engine = source_engine != target_engine;
 
     let table_ref = qualify(target_engine, target_db, table_name)?;
@@ -429,6 +458,13 @@ pub fn build_table_ddl(
             );
             dc.default_value = def_val;
             dc.default_is_expression = def_expr;
+            if let Some(dropped) = adapt_cross_engine_default(target_engine, &mut dc) {
+                warnings.push(format!(
+                    "Tabla `{table_name}`: se omitió el valor por defecto `{dropped}` de `{}` porque {} no lo reconoce.",
+                    dc.name,
+                    target_engine.display_name()
+                ));
+            }
             if target_engine == DbEngine::MySql
                 && dc.column_type.eq_ignore_ascii_case("TEXT")
                 && dc.default_value.is_some()
@@ -518,8 +554,14 @@ pub fn build_table_ddl(
             });
         }
     }
+    let defer_fks = target_engine == DbEngine::Postgres;
     for dfk in &grouped_fks {
-        lines.push(format!("  {}", foreign_key_clause(target_engine, dfk)));
+        let clause = foreign_key_clause(target_engine, dfk);
+        if defer_fks {
+            deferred.push(format!("ALTER TABLE {table_ref} ADD {clause};"));
+        } else {
+            lines.push(format!("  {clause}"));
+        }
     }
 
     let if_not_exists = if !options.drop_existing && options.create_if_not_exists {
@@ -557,8 +599,17 @@ pub fn build_table_ddl(
             } else {
                 format!("{table_name}_{}", idx.key_name)
             };
-            let q_idx = qualify(target_engine, target_db, &idx_name)?;
-            let q_tbl = qi(target_engine, table_name)?;
+            // SQLite qualifies the index name and leaves the table bare;
+            // PostgreSQL creates the index in the table's schema and rejects
+            // a qualified index name.
+            let (q_idx, q_tbl) = if target_engine == DbEngine::Postgres {
+                (qi(target_engine, &idx_name)?, table_ref.clone())
+            } else {
+                (
+                    qualify(target_engine, target_db, &idx_name)?,
+                    qi(target_engine, table_name)?,
+                )
+            };
             stmts.push(format!(
                 "CREATE {unique}INDEX IF NOT EXISTS {q_idx} ON {q_tbl} ({col_list});"
             ));
@@ -570,7 +621,95 @@ pub fn build_table_ddl(
         }
     }
 
-    Ok((stmts, warnings))
+    Ok((stmts, deferred, warnings))
+}
+
+/// Enums and domains to create first when copying PostgreSQL tables to
+/// PostgreSQL; empty for any other pair or a data-only copy.
+async fn postgres_type_statements(
+    source: &dyn DatabaseBackend,
+    target_engine: DbEngine,
+    request: &TransferRequest,
+) -> Vec<super::postgres::dump::SchemaType> {
+    let needs_structure = request
+        .tables
+        .iter()
+        .any(|t| t.mode != TableTransferMode::DataOnly);
+    if source.engine() != DbEngine::Postgres
+        || target_engine != DbEngine::Postgres
+        || !needs_structure
+    {
+        return Vec::new();
+    }
+    let schema_lit = POSTGRES_DIALECT.string_literal(request.source_database.trim());
+    super::postgres::dump::schema_types(source, &schema_lit)
+        .await
+        .unwrap_or_default()
+}
+
+/// Fixes a translated default that the target engine would reject: `0`/`1`
+/// on a BOOLEAN become `false`/`true`, UUID generators are renamed, and any
+/// other function call is dropped (returned so the caller can warn).
+fn adapt_cross_engine_default(target_engine: DbEngine, dc: &mut DesignColumn) -> Option<String> {
+    let value = dc.default_value.clone()?;
+    let trimmed = value.trim();
+    if dc.column_type.eq_ignore_ascii_case("BOOLEAN") {
+        let bare = trimmed.trim_matches('\'');
+        if bare == "0" || bare == "1" {
+            dc.default_value = Some(if bare == "1" { "true" } else { "false" }.into());
+            dc.default_is_expression = true;
+            return None;
+        }
+    }
+    if !dc.default_is_expression {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let known = [
+        "current_timestamp",
+        "current_date",
+        "(curdate())",
+        "(datetime('now'))",
+        "(date('now'))",
+        "true",
+        "false",
+        "b'0'",
+        "b'1'",
+        "null",
+    ];
+    if known.contains(&lower.as_str()) {
+        return None;
+    }
+    // Numbers, also PostgreSQL's `(0)::numeric` or `'-1'::integer`.
+    let number = lower
+        .split("::")
+        .next()
+        .unwrap_or("")
+        .trim_matches(|c| c == '(' || c == ')' || c == '\'');
+    if !number.is_empty() && number.parse::<f64>().is_ok() {
+        dc.default_value = Some(number.to_string());
+        dc.default_is_expression = false;
+        return None;
+    }
+    if matches!(
+        lower.as_str(),
+        "gen_random_uuid()" | "uuid_generate_v4()" | "uuid()" | "(uuid())"
+    ) {
+        match target_engine {
+            DbEngine::Postgres => {
+                dc.default_value = Some("gen_random_uuid()".into());
+                return None;
+            }
+            DbEngine::MySql => {
+                dc.default_value = Some("(UUID())".into());
+                return None;
+            }
+            DbEngine::Sqlite => {}
+        }
+    }
+    dc.default_value = None;
+    dc.default_is_expression = false;
+    Some(value)
 }
 
 fn adapt_view_sql(
@@ -580,14 +719,28 @@ fn adapt_view_sql(
     target_db: &str,
     view_name: &str,
     definition: &str,
+    materialized: bool,
     options: &TransferOptions,
 ) -> Result<(Vec<String>, Vec<String>), PyroError> {
     let mut warnings = Vec::new();
     let mut stmts = Vec::new();
     let view_ref = qualify(target_engine, target_db, view_name)?;
+    // Only PostgreSQL has materialized views; elsewhere they become plain views.
+    let keep_materialized = materialized && target_engine == DbEngine::Postgres;
+    if materialized && !keep_materialized {
+        warnings.push(format!(
+            "Vista `{view_name}`: la vista materializada se creó como vista normal en {}.",
+            target_engine.display_name()
+        ));
+    }
 
     if options.drop_existing {
-        stmts.push(format!("DROP VIEW IF EXISTS {view_ref};"));
+        let kind = if keep_materialized {
+            "MATERIALIZED VIEW"
+        } else {
+            "VIEW"
+        };
+        stmts.push(format!("DROP {kind} IF EXISTS {view_ref};"));
     }
 
     let mut body = definition.trim().to_string();
@@ -618,6 +771,19 @@ fn adapt_view_sql(
         let src_prefix = format!("`{source_db}`.");
         let tgt_prefix = format!("`{target_db}`.");
         body = body.replace(&src_prefix, &tgt_prefix);
+    }
+
+    let body = body.trim_end().trim_end_matches(';').trim_end().to_string();
+    if keep_materialized {
+        let if_not_exists = if !options.drop_existing && options.create_if_not_exists {
+            "IF NOT EXISTS "
+        } else {
+            ""
+        };
+        stmts.push(format!(
+            "CREATE MATERIALIZED VIEW {if_not_exists}{view_ref} AS {body};"
+        ));
+        return Ok((stmts, warnings));
     }
 
     let view_rules = target_engine.dialect().ddl();
@@ -706,6 +872,13 @@ async fn build_transfer_preview(
         .foreign_keys(source, &request.source_database)
         .await
         .unwrap_or_default();
+    let mut deferred_fks: Vec<String> = Vec::new();
+    statements.extend(
+        postgres_type_statements(source, target_engine, request)
+            .await
+            .into_iter()
+            .map(|t| t.create),
+    );
 
     for item in &request.tables {
         if item.mode == TableTransferMode::DataOnly {
@@ -723,7 +896,7 @@ async fn build_transfer_preview(
             .await
             .unwrap_or_default();
         let fks = all_fks.get(&item.name).cloned().unwrap_or_default();
-        let (ddl, w) = build_table_ddl(
+        let (ddl, later, w) = build_table_ddl_parts(
             source_engine,
             target_engine,
             &request.target_database,
@@ -734,20 +907,23 @@ async fn build_transfer_preview(
             &request.options,
         )?;
         statements.extend(ddl);
+        deferred_fks.extend(later);
         warnings.extend(w);
     }
+    statements.extend(deferred_fks);
 
     if !request.views.is_empty() {
         let views_map = fetch_views_for_engine(source, &request.source_database).await?;
         for view_name in &request.views {
-            if let Some(def) = views_map.get(view_name) {
+            if let Some(view) = views_map.get(view_name) {
                 let (ddl, w) = adapt_view_sql(
                     source_engine,
                     target_engine,
                     &request.source_database,
                     &request.target_database,
                     view_name,
-                    def,
+                    &view.definition,
+                    view.materialized,
                     &request.options,
                 )?;
                 statements.extend(ddl);
@@ -778,29 +954,74 @@ async fn build_transfer_preview(
     })
 }
 
+/// View definition read from the source.
+struct SourceView {
+    definition: String,
+    materialized: bool,
+}
+
 async fn fetch_views_for_engine(
     backend: &dyn DatabaseBackend,
     database: &str,
-) -> Result<HashMap<String, String>, PyroError> {
-    if backend.engine() == DbEngine::Sqlite {
-        let schema = target_database(database).unwrap_or("main");
-        let q_schema = SQLITE_DIALECT.quote_identifier(schema)?;
-        let sql = format!(
-            "SELECT name, sql FROM {q_schema}.sqlite_master WHERE type = 'view' AND sql IS NOT NULL"
-        );
-        let res = backend.execute_query(&sql, Some(schema)).await?;
-        let mut map = HashMap::new();
-        for row in res.rows {
-            if let (Some(name), Some(sql_def)) = (
-                row.first().and_then(|v| v.as_str()),
-                row.get(1).and_then(|v| v.as_str()),
-            ) {
-                map.insert(name.to_string(), sql_def.to_string());
+) -> Result<HashMap<String, SourceView>, PyroError> {
+    let plain = |map: HashMap<String, String>| {
+        map.into_iter()
+            .map(|(name, definition)| {
+                (
+                    name,
+                    SourceView {
+                        definition,
+                        materialized: false,
+                    },
+                )
+            })
+            .collect::<HashMap<_, _>>()
+    };
+    match backend.engine() {
+        DbEngine::Sqlite => {
+            let schema = target_database(database).unwrap_or("main");
+            let q_schema = SQLITE_DIALECT.quote_identifier(schema)?;
+            let sql = format!(
+                "SELECT name, sql FROM {q_schema}.sqlite_master WHERE type = 'view' AND sql IS NOT NULL"
+            );
+            let res = backend.execute_query(&sql, Some(schema)).await?;
+            let mut map = HashMap::new();
+            for row in res.rows {
+                if let (Some(name), Some(sql_def)) = (
+                    row.first().and_then(|v| v.as_str()),
+                    row.get(1).and_then(|v| v.as_str()),
+                ) {
+                    map.insert(name.to_string(), sql_def.to_string());
+                }
             }
+            Ok(plain(map))
         }
-        Ok(map)
-    } else {
-        fetch_schema_views(backend, database).await
+        DbEngine::Postgres => {
+            let mut map = plain(fetch_schema_views(backend, database).await?);
+            // information_schema.views leaves out materialized views.
+            let sql = format!(
+                "SELECT matviewname::text, definition FROM pg_matviews WHERE schemaname = {}",
+                backend.engine().dialect().string_literal(database)
+            );
+            if let Ok(res) = backend.execute_query(&sql, Some(database)).await {
+                for row in res.rows {
+                    if let (Some(name), Some(definition)) = (
+                        row.first().and_then(|v| v.as_str()),
+                        row.get(1).and_then(|v| v.as_str()),
+                    ) {
+                        map.insert(
+                            name.to_string(),
+                            SourceView {
+                                definition: definition.to_string(),
+                                materialized: true,
+                            },
+                        );
+                    }
+                }
+            }
+            Ok(map)
+        }
+        DbEngine::MySql => Ok(plain(fetch_schema_views(backend, database).await?)),
     }
 }
 
@@ -909,6 +1130,26 @@ async fn run_transfer_inner(
         .unwrap_or_default();
 
     let mut abort = false;
+    let mut deferred_fks: Vec<(String, String)> = Vec::new();
+
+    // 0. Enums and domains the PostgreSQL tables may use.
+    for schema_type in postgres_type_statements(source, target_engine, request).await {
+        if let Err(err) = target
+            .execute_query(&schema_type.create, target_db_arg)
+            .await
+        {
+            let message = err.to_string();
+            if !message.contains("already exists") && !message.contains("ya existe") {
+                items.push(TransferItemResult {
+                    object_type: "type".into(),
+                    name: schema_type.name.clone(),
+                    status: "error".into(),
+                    rows_transferred: 0,
+                    message,
+                });
+            }
+        }
+    }
 
     // 1. Tables (structure + data)
     for item in &request.tables {
@@ -960,7 +1201,7 @@ async fn run_transfer_inner(
                 .await
                 .unwrap_or_default();
             let fks = all_fks.get(&item.name).cloned().unwrap_or_default();
-            match build_table_ddl(
+            match build_table_ddl_parts(
                 source_engine,
                 target_engine,
                 &request.target_database,
@@ -970,8 +1211,9 @@ async fn run_transfer_inner(
                 &fks,
                 &request.options,
             ) {
-                Ok((stmts, w)) => {
+                Ok((stmts, later, w)) => {
                     table_warnings.extend(w);
+                    deferred_fks.extend(later.into_iter().map(|sql| (item.name.clone(), sql)));
                     for stmt in stmts {
                         if let Err(err) = target.execute_query(&stmt, target_db_arg).await {
                             table_err = Some(err.to_string());
@@ -1070,6 +1312,31 @@ async fn run_transfer_inner(
         });
     }
 
+    // 1b. Foreign keys that had to wait for every table (PostgreSQL).
+    for (table, sql) in &deferred_fks {
+        if let Err(err) = target.execute_query(sql, target_db_arg).await {
+            let message = format!("Clave foránea no creada: {err}");
+            match items
+                .iter_mut()
+                .find(|i| i.object_type == "table" && &i.name == table)
+            {
+                Some(item) => {
+                    if item.status == "success" {
+                        item.status = "warning".into();
+                    }
+                    item.message = format!("{} {message}", item.message);
+                }
+                None => items.push(TransferItemResult {
+                    object_type: "table".into(),
+                    name: table.clone(),
+                    status: "warning".into(),
+                    rows_transferred: 0,
+                    message,
+                }),
+            }
+        }
+    }
+
     // 2. Views
     if !abort && !request.views.is_empty() {
         let views_map = fetch_views_for_engine(source, &request.source_database)
@@ -1082,14 +1349,15 @@ async fn run_transfer_inner(
             let mut status = "success".to_string();
             let mut message = "Vista migrada".to_string();
 
-            if let Some(def) = views_map.get(view_name) {
+            if let Some(view) = views_map.get(view_name) {
                 match adapt_view_sql(
                     source_engine,
                     target_engine,
                     &request.source_database,
                     &request.target_database,
                     view_name,
-                    def,
+                    &view.definition,
+                    view.materialized,
                     &request.options,
                 ) {
                     Ok((stmts, w)) => {
@@ -1148,9 +1416,12 @@ async fn run_transfer_inner(
         if abort {
             break;
         }
-        let (status, message) = if cross_engine
-            || !EngineFeature::supported_by(target_engine).contains(&EngineFeature::Routines)
-        {
+        let (status, message) = if cross_engine {
+            (
+                "skipped".to_string(),
+                "Las rutinas no se copian entre motores distintos: su lenguaje difiere y requieren traducción manual.".to_string(),
+            )
+        } else if !EngineFeature::supported_by(target_engine).contains(&EngineFeature::Routines) {
             (
                 "skipped".to_string(),
                 format!(
@@ -1215,73 +1486,116 @@ async fn run_transfer_inner(
         });
     }
 
-    // 4. Triggers
+    // 4. Triggers. PostgreSQL trigger names are only unique per table, so a
+    // name stands for every trigger that carries it (pagila has one
+    // `last_updated` per table).
+    let source_triggers = if !cross_engine && source_engine == DbEngine::Postgres {
+        list_triggers(source, &request.source_database, None)
+            .await
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let mut seen_triggers: HashSet<&str> = HashSet::new();
     for trig_name in &request.triggers {
-        if abort {
-            break;
+        if !seen_triggers.insert(trig_name.as_str()) {
+            continue;
         }
-        let (status, message) = if cross_engine {
-            (
-                "skipped".to_string(),
-                "Los triggers entre motores diferentes requieren traducción manual de cuerpo PL/SQL.".to_string(),
-            )
+        let tables: Vec<Option<String>> = if source_engine == DbEngine::Postgres && !cross_engine {
+            let found: Vec<Option<String>> = source_triggers
+                .iter()
+                .filter(|t| &t.name == trig_name)
+                .map(|t| Some(t.table_name.clone()))
+                .collect();
+            if found.is_empty() {
+                vec![None]
+            } else {
+                found
+            }
         } else {
-            match get_trigger_definition(source, &request.source_database, trig_name).await {
-                Ok(detail) => {
-                    if request.options.drop_existing {
-                        let drop_sql = if target_engine == DbEngine::Postgres {
-                            // PostgreSQL trigger names belong to their table.
-                            format!(
-                                "DROP TRIGGER IF EXISTS {} ON {}",
-                                qi(target_engine, trig_name)?,
-                                qualify(
-                                    target_engine,
-                                    &request.target_database,
-                                    &detail.table_name
-                                )?
-                            )
-                        } else {
-                            format!(
-                                "DROP TRIGGER IF EXISTS {}",
-                                qualify(target_engine, &request.target_database, trig_name)?
-                            )
-                        };
-                        let _ = target.execute_query(&drop_sql, target_db_arg).await;
-                    }
-                    let ddl = retarget_ddl(target_engine, &detail.ddl, &request.source_database);
-                    match target.execute_query(&ddl, target_db_arg).await {
-                        Ok(_) => ("success".to_string(), "Trigger migrado".to_string()),
-                        Err(err) => {
-                            if !request.options.continue_on_error {
-                                abort = true;
+            vec![None]
+        };
+        for trig_table in tables {
+            if abort {
+                break;
+            }
+            let label = match &trig_table {
+                Some(table) if source_engine == DbEngine::Postgres => {
+                    format!("{trig_name} ({table})")
+                }
+                _ => trig_name.clone(),
+            };
+            let (status, message) = if cross_engine {
+                (
+                    "skipped".to_string(),
+                    "Los triggers entre motores diferentes requieren traducción manual de cuerpo PL/SQL.".to_string(),
+                )
+            } else {
+                match get_trigger_definition(
+                    source,
+                    &request.source_database,
+                    trig_name,
+                    trig_table.as_deref(),
+                )
+                .await
+                {
+                    Ok(detail) => {
+                        if request.options.drop_existing {
+                            let drop_sql = if target_engine == DbEngine::Postgres {
+                                // PostgreSQL trigger names belong to their table.
+                                format!(
+                                    "DROP TRIGGER IF EXISTS {} ON {}",
+                                    qi(target_engine, trig_name)?,
+                                    qualify(
+                                        target_engine,
+                                        &request.target_database,
+                                        &detail.table_name
+                                    )?
+                                )
+                            } else {
+                                format!(
+                                    "DROP TRIGGER IF EXISTS {}",
+                                    qualify(target_engine, &request.target_database, trig_name)?
+                                )
+                            };
+                            let _ = target.execute_query(&drop_sql, target_db_arg).await;
+                        }
+                        let ddl =
+                            retarget_ddl(target_engine, &detail.ddl, &request.source_database);
+                        match target.execute_query(&ddl, target_db_arg).await {
+                            Ok(_) => ("success".to_string(), "Trigger migrado".to_string()),
+                            Err(err) => {
+                                if !request.options.continue_on_error {
+                                    abort = true;
+                                }
+                                ("error".to_string(), err.to_string())
                             }
-                            ("error".to_string(), err.to_string())
                         }
                     }
+                    Err(err) => ("error".to_string(), err.to_string()),
                 }
-                Err(err) => ("error".to_string(), err.to_string()),
-            }
-        };
+            };
 
-        completed_objects += 1;
-        emit_progress(TransferProgressEvent {
-            transfer_id: request.transfer_id.clone(),
-            phase: "triggers".into(),
-            current_object: trig_name.clone(),
-            completed_objects,
-            total_objects,
-            current_rows: 0,
-            total_rows_transferred,
-            status: status.clone(),
-            message: message.clone(),
-        });
-        items.push(TransferItemResult {
-            object_type: "trigger".into(),
-            name: trig_name.clone(),
-            status,
-            rows_transferred: 0,
-            message,
-        });
+            completed_objects += 1;
+            emit_progress(TransferProgressEvent {
+                transfer_id: request.transfer_id.clone(),
+                phase: "triggers".into(),
+                current_object: label.clone(),
+                completed_objects,
+                total_objects,
+                current_rows: 0,
+                total_rows_transferred,
+                status: status.clone(),
+                message: message.clone(),
+            });
+            items.push(TransferItemResult {
+                object_type: "trigger".into(),
+                name: label,
+                status,
+                rows_transferred: 0,
+                message,
+            });
+        }
     }
 
     // 5. Events
@@ -1457,6 +1771,14 @@ async fn transfer_table_rows(
         format!(" ORDER BY {}", pk_cols.join(", "))
     };
 
+    // `timestamptz` text carries an offset (`…+00`) that a DATETIME rejects.
+    let utc_columns: Vec<bool> = col_types
+        .iter()
+        .map(|ty| {
+            target_engine != DbEngine::Postgres
+                && parse_type(source_engine, ty) == LogicalType::TimestampTz
+        })
+        .collect();
     let target_dialect = target_engine.dialect();
     let mut offset = 0usize;
     let mut copied = 0u64;
@@ -1476,6 +1798,11 @@ async fn transfer_table_rows(
             let row_literals: Vec<String> = (0..insertable_cols.len())
                 .map(|idx| {
                     let val = row.get(idx).unwrap_or(&Value::Null);
+                    if utc_columns[idx] {
+                        if let Some(utc) = val.as_str().and_then(timestamptz_to_utc) {
+                            return target_dialect.value_literal(&Value::String(utc));
+                        }
+                    }
                     format_value_for_target(target_dialect, val, &col_types[idx])
                 })
                 .collect();
@@ -1509,10 +1836,12 @@ async fn transfer_table_rows(
     }
 
     if copied > 0 {
-        for column in insertable_cols
-            .iter()
-            .filter(|c| c.column_key.eq_ignore_ascii_case("pri"))
-        {
+        // Only integer keys can own a sequence; `max()` of any other key
+        // column (a date in pagila's `payment`) cannot feed `setval`.
+        for column in insertable_cols.iter().filter(|c| {
+            c.column_key.eq_ignore_ascii_case("pri")
+                && parse_type(source_engine, &column_type_of(c)) == LogicalType::Integer
+        }) {
             if let Some(sql) = target_dialect.sync_sequence(&tgt_table_ref, &column.name) {
                 target.execute_query(&sql, tgt_db_arg).await?;
             }
@@ -1520,6 +1849,13 @@ async fn transfer_table_rows(
     }
 
     Ok(copied)
+}
+
+/// `2024-05-01 10:00:00.5+02` (PostgreSQL `timestamptz` text) as the UTC
+/// date and time without offset; `None` when the text has no offset.
+fn timestamptz_to_utc(text: &str) -> Option<String> {
+    let parsed = chrono::DateTime::parse_from_str(text.trim(), "%Y-%m-%d %H:%M:%S%.f%#z").ok()?;
+    Some(parsed.naive_utc().to_string())
 }
 
 /// Alias of the `HEX()` projection of the binary column at `index` (rows are read by position).
@@ -1567,6 +1903,20 @@ mod tests {
     use super::*;
     use crate::db::dialect::MYSQL_DIALECT;
     use crate::db::models::IndexColumn;
+
+    #[test]
+    fn timestamptz_text_becomes_utc_datetime() {
+        assert_eq!(
+            timestamptz_to_utc("2022-02-15 09:46:16.5+02").as_deref(),
+            Some("2022-02-15 07:46:16.500")
+        );
+        assert_eq!(
+            timestamptz_to_utc("2022-02-15 09:46:16+00").as_deref(),
+            Some("2022-02-15 09:46:16")
+        );
+        assert_eq!(timestamptz_to_utc("2022-02-15 09:46:16"), None);
+        assert_eq!(timestamptz_to_utc("infinity"), None);
+    }
 
     #[test]
     fn binary_hex_alias_never_shadows_a_column_name() {
@@ -1736,6 +2086,7 @@ mod tests {
             "main",
             "active_users",
             "select `app_db`.`users`.`id` AS `id` from `app_db`.`users`",
+            false,
             &opts,
         )
         .unwrap();

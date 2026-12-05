@@ -416,15 +416,18 @@ export const dbService = {
     });
   },
 
+  /** `table` tells apart PostgreSQL triggers that share a name on different tables. */
   async getTriggerDefinition(
     database: string,
     triggerName: string,
+    table?: string,
   ): Promise<TriggerDetail> {
     return await safeInvoke<TriggerDetail>("get_trigger_definition", {
       database,
       name: triggerName,
       triggerName,
       trigger_name: triggerName,
+      table: table || null,
     });
   },
 
@@ -443,12 +446,13 @@ export const dbService = {
     });
   },
 
-  async dropTrigger(database: string, triggerName: string): Promise<void> {
+  async dropTrigger(database: string, triggerName: string, table?: string): Promise<void> {
     await safeInvoke<void>("drop_trigger", {
       database,
       name: triggerName,
       triggerName,
       trigger_name: triggerName,
+      table: table || null,
     });
   },
 
@@ -472,11 +476,13 @@ export const dbService = {
     database: string,
     oldName: string | null,
     ddl: string,
+    oldTable?: string | null,
   ): Promise<void> {
     await safeInvoke<void>("save_trigger", {
       database,
       oldName,
       old_name: oldName,
+      oldTable: oldTable || null,
       ddl,
     });
   },

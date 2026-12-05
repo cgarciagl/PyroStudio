@@ -15,8 +15,16 @@ pub enum LogicalType {
     Binary,
     /// Character type; keeps the source type when it declares a length.
     Char(Option<String>),
-    /// Text and anything without a closer match (dates, JSON, enums…).
+    /// Text and anything without a closer match (intervals, enums, arrays…).
     Text,
+    Date,
+    Time,
+    /// Date and time without a time zone.
+    DateTime,
+    /// PostgreSQL `timestamptz`.
+    TimestampTz,
+    Json,
+    Uuid,
 }
 
 /// Engine-neutral column default.
@@ -49,6 +57,10 @@ fn base_type(lower: &str) -> &str {
 pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
     let lower = raw_type.trim().to_ascii_lowercase();
     let base = base_type(&lower);
+    // Arrays (PostgreSQL `text[]`) travel as their text form.
+    if lower.ends_with("[]") || lower == "array" {
+        return LogicalType::Text;
+    }
     let sized_char = || {
         if lower.contains('(') {
             LogicalType::Char(Some(raw_type.to_string()))
@@ -56,11 +68,34 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
             LogicalType::Char(None)
         }
     };
+    let temporal = || {
+        if base == "date" {
+            Some(LogicalType::Date)
+        } else if base == "time" && !lower.contains("with time zone") {
+            Some(LogicalType::Time)
+        } else if base == "timestamptz" || (base == "timestamp" && lower.contains("with time zone"))
+        {
+            Some(LogicalType::TimestampTz)
+        } else if matches!(base, "datetime" | "timestamp") {
+            Some(LogicalType::DateTime)
+        } else {
+            None
+        }
+    };
+    if let Some(logical) = temporal() {
+        return logical;
+    }
     match engine {
         DbEngine::MySql => {
-            if lower.starts_with("tinyint(1)") || matches!(base, "bool" | "boolean" | "bit") {
+            if lower.starts_with("tinyint(1)")
+                || matches!(base, "bool" | "boolean")
+                || lower == "bit"
+                || lower.starts_with("bit(1)")
+            {
                 LogicalType::Boolean
-            } else if base.contains("int") {
+            } else if base == "bit" {
+                LogicalType::Binary
+            } else if base.contains("int") || base == "year" {
                 LogicalType::Integer
             } else if matches!(base, "float" | "double" | "real") {
                 LogicalType::Float
@@ -68,6 +103,10 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
                 LogicalType::Decimal
             } else if base.contains("blob") || base.contains("binary") {
                 LogicalType::Binary
+            } else if base == "json" {
+                LogicalType::Json
+            } else if base == "uuid" {
+                LogicalType::Uuid
             } else if base.contains("char") {
                 sized_char()
             } else {
@@ -96,19 +135,25 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
                 LogicalType::Integer
             } else if matches!(base, "real" | "float4" | "float8" | "double" | "float") {
                 LogicalType::Float
-            } else if matches!(base, "numeric" | "decimal" | "money") {
+            } else if matches!(base, "numeric" | "decimal") {
                 LogicalType::Decimal
             } else if base == "bytea" {
                 LogicalType::Binary
+            } else if matches!(base, "json" | "jsonb") {
+                LogicalType::Json
+            } else if base == "uuid" {
+                LogicalType::Uuid
             } else if base.contains("char") {
                 sized_char()
             } else {
+                // money ("$1.00"), interval, inet, ranges, enums… keep their text.
                 LogicalType::Text
             }
         }
         DbEngine::Sqlite => {
-            // Type affinity rules: the name is free text, matched by substrings.
-            if base.contains("int") {
+            if matches!(base, "bool" | "boolean") {
+                LogicalType::Boolean
+            } else if base.contains("int") {
                 LogicalType::Integer
             } else if matches!(base, "real" | "float" | "double") {
                 LogicalType::Float
@@ -125,8 +170,28 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
     }
 }
 
-/// Writes `logical` as a column type of `engine`. `is_indexed_or_pk` lets
-/// engines that cannot index unbounded text pick a bounded type.
+/// Declared character type rewritten with the names `target` accepts
+/// (`nvarchar(40)` and `character varying(40)` become `VARCHAR(40)`).
+fn char_type_for(declared: &str) -> String {
+    let lower = declared.trim().to_ascii_lowercase();
+    let size = lower
+        .find('(')
+        .map(|open| lower[open..].split(')').next().unwrap_or("").to_string() + ")")
+        .unwrap_or_default();
+    let fixed = !lower.contains("var")
+        && (lower.starts_with("char")
+            || lower.starts_with("nchar")
+            || lower.starts_with("character("));
+    if size.is_empty() {
+        return declared.to_string();
+    }
+    if fixed {
+        format!("CHAR{size}")
+    } else {
+        format!("VARCHAR{size}")
+    }
+}
+
 pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bool) -> String {
     match engine {
         DbEngine::MySql => match logical {
@@ -135,11 +200,18 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Float => "DOUBLE".into(),
             LogicalType::Decimal => "DECIMAL(18,4)".into(),
             LogicalType::Binary => "LONGBLOB".into(),
-            LogicalType::Char(Some(declared)) => declared.clone(),
-            LogicalType::Char(None) => "VARCHAR(255)".into(),
-            // MySQL cannot index TEXT/BLOB columns without a prefix length.
-            LogicalType::Text if is_indexed_or_pk => "VARCHAR(255)".into(),
-            LogicalType::Text => "TEXT".into(),
+            LogicalType::Char(Some(declared)) => char_type_for(declared),
+            // Without a declared size the source column is unbounded: only
+            // keys get VARCHAR(255), which MySQL needs to index them.
+            LogicalType::Char(None) | LogicalType::Text if is_indexed_or_pk => {
+                "VARCHAR(255)".into()
+            }
+            LogicalType::Char(None) | LogicalType::Text => "TEXT".into(),
+            LogicalType::Date => "DATE".into(),
+            LogicalType::Time => "TIME(6)".into(),
+            LogicalType::DateTime | LogicalType::TimestampTz => "DATETIME(6)".into(),
+            LogicalType::Json => "JSON".into(),
+            LogicalType::Uuid => "CHAR(36)".into(),
         },
         DbEngine::Postgres => match logical {
             LogicalType::Boolean => "BOOLEAN".into(),
@@ -147,20 +219,33 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Float => "DOUBLE PRECISION".into(),
             LogicalType::Decimal => "NUMERIC".into(),
             LogicalType::Binary => "BYTEA".into(),
-            LogicalType::Char(Some(declared)) => declared.clone(),
+            LogicalType::Char(Some(declared)) => char_type_for(declared),
             LogicalType::Char(None) | LogicalType::Text => "TEXT".into(),
+            LogicalType::Date => "DATE".into(),
+            LogicalType::Time => "TIME".into(),
+            LogicalType::DateTime => "TIMESTAMP".into(),
+            LogicalType::TimestampTz => "TIMESTAMPTZ".into(),
+            LogicalType::Json => "JSONB".into(),
+            LogicalType::Uuid => "UUID".into(),
         },
         DbEngine::Sqlite => match logical {
             LogicalType::Boolean | LogicalType::Integer => "INTEGER".into(),
             LogicalType::Float => "REAL".into(),
             LogicalType::Decimal => "NUMERIC".into(),
             LogicalType::Binary => "BLOB".into(),
-            LogicalType::Char(_) | LogicalType::Text => "TEXT".into(),
+            // SQLite has no date or JSON types: they are stored as text.
+            LogicalType::Char(_)
+            | LogicalType::Text
+            | LogicalType::Date
+            | LogicalType::Time
+            | LogicalType::DateTime
+            | LogicalType::TimestampTz
+            | LogicalType::Json
+            | LogicalType::Uuid => "TEXT".into(),
         },
     }
 }
 
-/// Reads a column default as reported by `engine`.
 pub fn parse_default(engine: DbEngine, value: String, is_expression: bool) -> LogicalDefault {
     let lower = value.trim().to_ascii_lowercase();
     match engine {
@@ -303,7 +388,8 @@ mod tests {
         assert_eq!(map("NUMERIC", false), "DECIMAL(18,4)");
         assert_eq!(map("BLOB", false), "LONGBLOB");
         assert_eq!(map("VARCHAR(40)", false), "VARCHAR(40)");
-        assert_eq!(map("NVARCHAR", false), "VARCHAR(255)");
+        assert_eq!(map("NVARCHAR", false), "TEXT");
+        assert_eq!(map("NVARCHAR", true), "VARCHAR(255)");
         assert_eq!(map("TEXT", false), "TEXT");
         assert_eq!(map("TEXT", true), "VARCHAR(255)");
     }
@@ -313,15 +399,35 @@ mod tests {
         let to_pg = |t| map_column_type(DbEngine::MySql, DbEngine::Postgres, t, false);
         assert_eq!(to_pg("tinyint(1)"), "BOOLEAN");
         assert_eq!(to_pg("int(11)"), "BIGINT");
-        assert_eq!(to_pg("varchar(40)"), "varchar(40)");
+        assert_eq!(to_pg("varchar(40)"), "VARCHAR(40)");
         assert_eq!(to_pg("longblob"), "BYTEA");
-        assert_eq!(to_pg("datetime"), "TEXT");
+        assert_eq!(to_pg("datetime"), "TIMESTAMP");
+        assert_eq!(to_pg("timestamp"), "TIMESTAMP");
+        assert_eq!(to_pg("date"), "DATE");
+        assert_eq!(to_pg("time"), "TIME");
+        assert_eq!(to_pg("json"), "JSONB");
+        assert_eq!(to_pg("uuid"), "UUID");
+        assert_eq!(to_pg("year(4)"), "BIGINT");
+        assert_eq!(to_pg("bit(8)"), "BYTEA");
+        assert_eq!(to_pg("bit(1)"), "BOOLEAN");
         let from_pg = |t, idx| map_column_type(DbEngine::Postgres, DbEngine::MySql, t, idx);
         assert_eq!(from_pg("integer", true), "BIGINT");
-        assert_eq!(
-            from_pg("character varying(30)", false),
-            "character varying(30)"
-        );
+        assert_eq!(from_pg("character varying(30)", false), "VARCHAR(30)");
+        assert_eq!(from_pg("character(2)", false), "CHAR(2)");
+        assert_eq!(from_pg("character varying", false), "TEXT");
+        assert_eq!(from_pg("timestamp with time zone", false), "DATETIME(6)");
+        assert_eq!(from_pg("timestamp without time zone", false), "DATETIME(6)");
+        assert_eq!(from_pg("time with time zone", false), "TEXT");
+        assert_eq!(from_pg("jsonb", false), "JSON");
+        assert_eq!(from_pg("uuid", true), "CHAR(36)");
+        assert_eq!(from_pg("text[]", false), "TEXT");
+        assert_eq!(from_pg("character varying[]", false), "TEXT");
+        assert_eq!(from_pg("money", false), "TEXT");
+        let sqlite_to_pg = |t| map_column_type(DbEngine::Sqlite, DbEngine::Postgres, t, false);
+        assert_eq!(sqlite_to_pg("NVARCHAR(120)"), "VARCHAR(120)");
+        assert_eq!(sqlite_to_pg("NCHAR(3)"), "CHAR(3)");
+        assert_eq!(sqlite_to_pg("DATETIME"), "TIMESTAMP");
+        assert_eq!(sqlite_to_pg("NUMERIC(10,2)"), "NUMERIC");
         assert_eq!(from_pg("bytea", false), "LONGBLOB");
         assert_eq!(from_pg("boolean", false), "TINYINT(1)");
         assert_eq!(

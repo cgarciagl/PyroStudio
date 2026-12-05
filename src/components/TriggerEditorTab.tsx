@@ -22,10 +22,14 @@ import { editorZoomExtension } from "./queryEditor/editorZoom";
 import { ConfirmModal } from "./ConfirmModal";
 import { primaryBtn } from "./ui/styles";
 import { errorText } from "../utils/errors";
+import { useConnectionStore } from "../stores/connectionStore";
+import { connectionEngine } from "../types/database";
 
 interface TriggerEditorTabProps {
   database: string;
   triggerName: string;
+  /** Table of an existing trigger: PostgreSQL trigger names are per table. */
+  triggerTable?: string;
   initialTableName?: string;
   onTriggerDeleted?: (name: string) => void;
 }
@@ -33,9 +37,11 @@ interface TriggerEditorTabProps {
 export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
   database,
   triggerName,
+  triggerTable,
   initialTableName,
   onTriggerDeleted,
 }) => {
+  const engine = useConnectionStore((state) => connectionEngine(state.connectionStatus.config));
   const { t } = useTranslation("objects");
   const editorPrefs = useEditorPreferences();
   const isLight = useIsLightTheme();
@@ -54,6 +60,9 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
   const [originalName, setOriginalName] = useState(
     isNew ? null : triggerName
   );
+  const [originalTable, setOriginalTable] = useState<string | null>(
+    isNew ? null : triggerTable ?? null
+  );
   const [tableName, setTableName] = useState(targetTable);
   const [timing, setTiming] = useState("BEFORE");
   const [event, setEvent] = useState("INSERT");
@@ -65,6 +74,14 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
 
   const loadTrigger = useCallback(async () => {
     if (isNew) {
+      if (engine === "postgres") {
+        // PostgreSQL triggers run a trigger function; the schema comes from the search path.
+        const fn = `${name}_fn`;
+        setCode(
+          `CREATE OR REPLACE FUNCTION "${fn}"() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n -- IF NEW.fecha_creacion IS NULL THEN\n --   NEW.fecha_creacion := now();\n -- END IF;\n RETURN NEW;\nEND\n$$;\n\nCREATE TRIGGER "${name}"\n${timing} ${event} ON "${tableName}"\nFOR EACH ROW EXECUTE FUNCTION "${fn}"();`
+        );
+        return;
+      }
       setCode(
         `CREATE TRIGGER \`${database}\`.\`${name}\`\n${timing} ${event} ON \`${database}\`.\`${tableName}\`\nFOR EACH ROW\nBEGIN\n -- Ejemplo de lógica con triggers\n -- IF NEW.fecha_creacion IS NULL THEN\n -- SET NEW.fecha_creacion = NOW();\n -- END IF;\nEND`
       );
@@ -76,7 +93,8 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
     try {
       const detail: TriggerDetail = await dbService.getTriggerDefinition(
         database,
-        triggerName
+        triggerName,
+        triggerTable
       );
       setCode(detail.ddl || "");
       setTableName(detail.table_name || "");
@@ -84,13 +102,14 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
       setEvent(detail.event || "INSERT");
       setName(detail.name);
       setOriginalName(detail.name);
+      setOriginalTable(detail.table_name || null);
     } catch (err: unknown) {
       const msg = errorText(err, t("triggerEditor.loadError"));
       setFeedback({ success: false, message: msg });
     } finally {
       setIsLoading(false);
     }
-  }, [database, triggerName, isNew, name, timing, event, tableName, t]);
+  }, [database, triggerName, triggerTable, engine, isNew, name, timing, event, tableName, t]);
 
   useEffect(() => {
     loadTrigger();
@@ -105,8 +124,9 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
     setIsSaving(true);
     setFeedback(null);
     try {
-      await dbService.saveTrigger(database, originalName, code);
+      await dbService.saveTrigger(database, originalName, code, originalTable);
       setOriginalName(name);
+      setOriginalTable(tableName || null);
       setFeedback({
         success: true,
         message: t("triggerEditor.saveSuccess", { database }),
@@ -129,7 +149,7 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
   const executeDelete = async () => {
     setShowDeleteConfirm(false);
     try {
-      await dbService.dropTrigger(database, name);
+      await dbService.dropTrigger(database, name, originalTable ?? undefined);
       if (onTriggerDeleted) {
         onTriggerDeleted(name);
       }

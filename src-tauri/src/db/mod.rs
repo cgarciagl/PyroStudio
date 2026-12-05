@@ -463,10 +463,11 @@ pub async fn get_trigger_definition(
     database: String,
     name: Option<String>,
     trigger_name: Option<String>,
+    table: Option<String>,
     state: State<'_, DbState>,
 ) -> Result<TriggerDetail, PyroError> {
     let final_name = name.or(trigger_name).unwrap_or_default();
-    service::get_trigger_definition(database, final_name, &state).await
+    service::get_trigger_definition(database, final_name, table, &state).await
 }
 
 #[tauri::command]
@@ -486,10 +487,11 @@ pub async fn drop_trigger(
     database: String,
     name: Option<String>,
     trigger_name: Option<String>,
+    table: Option<String>,
     state: State<'_, DbState>,
 ) -> Result<(), PyroError> {
     let final_name = name.or(trigger_name).unwrap_or_default();
-    service::drop_trigger(database, final_name, &state).await
+    service::drop_trigger(database, final_name, table, &state).await
 }
 
 #[tauri::command]
@@ -507,10 +509,11 @@ pub async fn save_routine(
 pub async fn save_trigger(
     database: String,
     old_name: Option<String>,
+    old_table: Option<String>,
     ddl: String,
     state: State<'_, DbState>,
 ) -> Result<(), PyroError> {
-    service::save_trigger(database, old_name, ddl, &state).await
+    service::save_trigger(database, old_name, old_table, ddl, &state).await
 }
 
 #[tauri::command]

@@ -213,6 +213,8 @@ export interface OpenTab {
   routineName?: string;
   routineType?: "PROCEDURE" | "FUNCTION";
   triggerName?: string;
+  /** Table of an existing trigger (PostgreSQL trigger names are per table). */
+  triggerTable?: string;
   targetDatabase?: string;
   isPinned?: boolean;
   isModified?: boolean;

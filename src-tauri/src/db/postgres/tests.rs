@@ -243,7 +243,7 @@ async fn backend_and_introspector_work_end_to_end() {
     assert_eq!(triggers[0].timing, "BEFORE");
     assert_eq!(triggers[0].event, "INSERT OR UPDATE");
     let trigger = schema
-        .trigger_definition(&backend, "pyro_it", "orders_touch")
+        .trigger_definition(&backend, "pyro_it", "orders_touch", None)
         .await
         .unwrap();
     assert!(trigger
@@ -925,6 +925,22 @@ async fn dump_restores_into_another_schema() {
     );
     assert!(sql.contains("OVERRIDING SYSTEM VALUE"), "{sql}");
 
+    // A same-named table in `public` must survive a restore into a new
+    // schema: the dump's DROP ... CASCADE used to fall through to it.
+    backend
+        .execute_script(
+            &[
+                "DROP TABLE IF EXISTS public.notes".to_string(),
+                "CREATE TABLE public.notes (keep int)".to_string(),
+                "INSERT INTO public.notes VALUES (1)".to_string(),
+            ],
+            None,
+            None,
+            true,
+        )
+        .await
+        .unwrap();
+
     let restore = crate::db::restore::execute_sql_restore(
         &backend,
         None,
@@ -939,6 +955,30 @@ async fn dump_restores_into_another_schema() {
     .await
     .unwrap();
     assert_eq!(restore.failed_statements, 0, "{:?}\n{sql}", restore.errors);
+    let guard = backend
+        .execute_query("SELECT keep FROM public.notes", None)
+        .await
+        .expect("public.notes was dropped by the restore");
+    assert_eq!(guard.rows, vec![vec![json!(1)]]);
+    backend
+        .execute_query("DROP TABLE public.notes", None)
+        .await
+        .unwrap();
+
+    // A missing target schema is refused instead of falling back to `public`.
+    let missing = crate::db::restore::execute_sql_restore(
+        &backend,
+        None,
+        SqlRestoreRequest {
+            file_path: path.to_string_lossy().into_owned(),
+            target_database: "pyro_dump_missing".into(),
+            create_database_if_not_exists: false,
+            stop_on_error: true,
+            disable_foreign_keys: false,
+        },
+    )
+    .await;
+    assert!(missing.is_err());
 
     let query = |sql: &'static str| {
         let backend = &backend;

@@ -658,14 +658,17 @@ export const App: React.FC = () => {
     setSelectedDatabase(dbName);
   };
 
-  const handleSelectTrigger = (dbName: string, triggerName: string) => {
-    const tabId = `trigger-${dbName}-${triggerName}`;
+  const handleSelectTrigger = (dbName: string, triggerName: string, triggerTable?: string) => {
+    const tabId = triggerTable
+      ? `trigger-${dbName}-${triggerTable}-${triggerName}`
+      : `trigger-${dbName}-${triggerName}`;
     openTab({
       id: tabId,
       title: triggerName,
       type: "trigger",
       database: dbName,
       triggerName,
+      triggerTable,
     });
     setSelectedDatabase(dbName);
   };
@@ -943,7 +946,9 @@ export const App: React.FC = () => {
                 }
                 activeTrigger={
                   activeTab?.triggerName
-                    ? `${activeTab.database}.${activeTab.triggerName}`
+                    ? activeTab.triggerTable
+                      ? `${activeTab.database}.${activeTab.triggerTable}.${activeTab.triggerName}`
+                      : `${activeTab.database}.${activeTab.triggerName}`
                     : undefined
                 }
                 isDbListLoading={isDbListLoading}
@@ -1101,6 +1106,7 @@ export const App: React.FC = () => {
                           <TriggerEditorTab
                             database={tab.database}
                             triggerName={tab.triggerName}
+                            triggerTable={tab.triggerTable}
                             initialTableName={tab.tableName}
                             onTriggerDeleted={() => {
                               closeTab(tab.id);

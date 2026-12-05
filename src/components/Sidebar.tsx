@@ -66,7 +66,7 @@ interface SidebarProps {
     routineName: string,
     routineType: "PROCEDURE" | "FUNCTION"
   ) => void;
-  onSelectTrigger?: (dbName: string, triggerName: string) => void;
+  onSelectTrigger?: (dbName: string, triggerName: string, triggerTable?: string) => void;
   onNewQueryTab?: (sql?: string, dbName?: string) => void;
   activeTable?: string;
   activeRoutine?: string;
@@ -100,6 +100,8 @@ interface ContextMenuState {
   routineName?: string;
   routineType?: "PROCEDURE" | "FUNCTION";
   triggerName?: string;
+  /** Table of the trigger (PostgreSQL trigger names are per table). */
+  triggerTable?: string;
   sequenceName?: string;
   eventName?: string;
   eventStatus?: string;
@@ -820,16 +822,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 </div>
                               ) : (
                                 filteredTriggers.map((tr) => {
-                                  const isCurrent = activeTrigger === `${db.name}.${tr.name}`;
+                                  const isCurrent =
+                                    activeTrigger === `${db.name}.${tr.table_name}.${tr.name}` ||
+                                    activeTrigger === `${db.name}.${tr.name}`;
+                                  // PostgreSQL reuses trigger names across tables: show which one.
+                                  const sharedName =
+                                    filteredTriggers.filter((other) => other.name === tr.name).length > 1;
                                   return (
                                     <div
-                                      key={tr.name}
-                                      onClick={() => onSelectTrigger && onSelectTrigger(db.name, tr.name)}
+                                      key={`${tr.table_name}.${tr.name}`}
+                                      onClick={() => onSelectTrigger && onSelectTrigger(db.name, tr.name, tr.table_name)}
                                       onContextMenu={(e) =>
                                         handleContextMenu(e, {
                                           type: "trigger",
                                           dbName: db.name,
                                           triggerName: tr.name,
+                                          triggerTable: tr.table_name,
                                         })
                                       }
                                       className={`group flex items-center justify-between px-1.5 py-0.5 rounded text-xs cursor-pointer transition-colors ${
@@ -840,9 +848,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     >
                                       <div className="flex items-center space-x-1.5 truncate">
                                         <Zap className="w-3 h-3 text-fg-muted shrink-0" />
-                                        <span className="truncate font-mono text-[11px]">
+                                        <span className="truncate font-mono text-[11px]" title={tr.table_name}>
                                           {tr.name}
                                         </span>
+                                        {sharedName && (
+                                          <span className="truncate text-[11px] text-fg-subtle">{tr.table_name}</span>
+                                        )}
                                       </div>
                                       <span className="text-[11px] text-fg-subtle font-mono">
                                         {tr.timing[0]}{tr.event[0]}
@@ -1274,7 +1285,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 onClick={() => {
                   if (onSelectTrigger && contextMenu.triggerName) {
-                    onSelectTrigger(contextMenu.dbName, contextMenu.triggerName);
+                    onSelectTrigger(contextMenu.dbName, contextMenu.triggerName, contextMenu.triggerTable);
                   }
                   setContextMenu(null);
                 }}

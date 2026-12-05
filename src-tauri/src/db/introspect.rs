@@ -66,11 +66,14 @@ pub trait SchemaIntrospector: Send + Sync {
         table: Option<&'a str>,
     ) -> IntrospectFuture<'a, Vec<TriggerMetadata>>;
 
+    /// `table` picks one trigger where names are only unique per table
+    /// (PostgreSQL); engines with schema-wide trigger names ignore it.
     fn trigger_definition<'a>(
         &self,
         backend: &'a dyn DatabaseBackend,
         database: &'a str,
         name: &'a str,
+        table: Option<&'a str>,
     ) -> IntrospectFuture<'a, TriggerDetail>;
 
     /// Table name → its foreign keys.

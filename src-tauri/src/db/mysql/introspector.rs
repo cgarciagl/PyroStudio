@@ -82,6 +82,7 @@ impl SchemaIntrospector for MySqlIntrospector {
         backend: &'a dyn DatabaseBackend,
         database: &'a str,
         name: &'a str,
+        _table: Option<&'a str>,
     ) -> IntrospectFuture<'a, TriggerDetail> {
         get_trigger_definition(backend, database, name).boxed()
     }

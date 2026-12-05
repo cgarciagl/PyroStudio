@@ -97,6 +97,7 @@ impl SchemaIntrospector for SqliteIntrospector {
         backend: &'a dyn DatabaseBackend,
         database: &'a str,
         name: &'a str,
+        _table: Option<&'a str>,
     ) -> IntrospectFuture<'a, TriggerDetail> {
         trigger_definition(backend, database, name).boxed()
     }

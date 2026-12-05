@@ -95,8 +95,9 @@ impl SchemaIntrospector for PostgresIntrospector {
         backend: &'a dyn DatabaseBackend,
         database: &'a str,
         name: &'a str,
+        table: Option<&'a str>,
     ) -> IntrospectFuture<'a, TriggerDetail> {
-        trigger_definition(backend, database, name).boxed()
+        trigger_definition(backend, database, name, table).boxed()
     }
 
     fn foreign_keys<'a>(
@@ -383,14 +384,23 @@ async fn trigger_definition(
     backend: &dyn DatabaseBackend,
     database: &str,
     name: &str,
+    table: Option<&str>,
 ) -> Result<TriggerDetail, PyroError> {
+    // Trigger names are unique per table: several tables of pagila have a
+    // `last_updated` trigger.
+    let table_filter = table
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| format!(" AND c.relname = {}", literal(t)))
+        .unwrap_or_default();
     let sql = format!(
         "SELECT t.tgname, c.relname, {TRIGGER_TIMING_SQL}, {TRIGGER_EVENT_SQL}, \
             pg_get_triggerdef(t.oid, true) \
          FROM pg_trigger t \
          JOIN pg_class c ON c.oid = t.tgrelid \
          JOIN pg_namespace n ON n.oid = c.relnamespace \
-         WHERE NOT t.tgisinternal AND n.nspname = {} AND t.tgname = {}",
+         WHERE NOT t.tgisinternal AND n.nspname = {} AND t.tgname = {}{table_filter} \
+         ORDER BY c.relname",
         schema_sql(database),
         literal(name)
     );

@@ -906,7 +906,7 @@ async fn failing_trigger_edit_restores_the_original_trigger() {
         .await;
 
     let broken = "CREATE TRIGGER trg_t AFTER INSERT ON missing_table BEGIN SELECT 1; END";
-    let error = trigger::save_trigger(&db.backend, "main", Some("trg_t"), broken)
+    let error = trigger::save_trigger(&db.backend, "main", Some("trg_t"), None, broken)
         .await
         .unwrap_err();
     assert!(error.to_string().contains("restauró"), "{error}");

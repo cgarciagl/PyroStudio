@@ -428,31 +428,41 @@ pub async fn list_triggers(
 pub async fn get_trigger_definition(
     database: String,
     name: String,
+    table: Option<String>,
     state: &DbState,
 ) -> Result<TriggerDetail, PyroError> {
     let session = get_session(state).await?;
-    trigger::get_trigger_definition(&session.backend, &database, &name).await
+    trigger::get_trigger_definition(&session.backend, &database, &name, table.as_deref()).await
 }
 
 /// Drops a trigger.
 pub async fn drop_trigger(
     database: String,
     name: String,
+    table: Option<String>,
     state: &DbState,
 ) -> Result<(), PyroError> {
     let session = get_session(state).await?;
-    trigger::drop_trigger(&session.backend, &database, &name).await
+    trigger::drop_trigger(&session.backend, &database, &name, table.as_deref()).await
 }
 
 /// Saves a trigger.
 pub async fn save_trigger(
     database: String,
     old_name: Option<String>,
+    old_table: Option<String>,
     ddl: String,
     state: &DbState,
 ) -> Result<(), PyroError> {
     let session = get_session(state).await?;
-    trigger::save_trigger(&session.backend, &database, old_name.as_deref(), &ddl).await
+    trigger::save_trigger(
+        &session.backend,
+        &database,
+        old_name.as_deref(),
+        old_table.as_deref(),
+        &ddl,
+    )
+    .await
 }
 
 /// Lists all indexes for a specific table.

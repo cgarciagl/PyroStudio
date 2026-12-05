@@ -1,4 +1,5 @@
 use super::backend::DatabaseBackend;
+use super::engine::DbEngine;
 use super::error::PyroError;
 use super::introspect::introspector;
 use super::models::{TriggerDetail, TriggerMetadata};
@@ -15,15 +16,64 @@ pub async fn list_triggers(
         .await
 }
 
-/// Retrieves the DDL and configuration details of a trigger.
+/// Retrieves the DDL and configuration details of a trigger. `table` tells
+/// apart PostgreSQL triggers that share a name on different tables.
 pub async fn get_trigger_definition(
     backend: &dyn DatabaseBackend,
     database: &str,
     name: &str,
+    table: Option<&str>,
 ) -> Result<TriggerDetail, PyroError> {
     introspector(backend)
-        .trigger_definition(backend, database, name)
+        .trigger_definition(backend, database, name, table)
         .await
+}
+
+/// `DROP TRIGGER` for the engine. PostgreSQL names the trigger's table
+/// (`DROP TRIGGER t ON tbl`); when `table` is missing it is looked up, and
+/// a name used on several tables is refused instead of guessed.
+async fn drop_trigger_sql(
+    backend: &dyn DatabaseBackend,
+    database: &str,
+    name: &str,
+    table: Option<&str>,
+) -> Result<String, PyroError> {
+    let db_arg = target_database(database);
+    let dialect = backend.engine().dialect();
+    if backend.engine() != DbEngine::Postgres {
+        let trigger_ref = dialect.qualify_table(db_arg, name)?;
+        return Ok(format!("DROP TRIGGER IF EXISTS {trigger_ref}"));
+    }
+    let table = match table.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(table) => table.to_string(),
+        None => {
+            let tables: Vec<String> = list_triggers(backend, database, None)
+                .await?
+                .into_iter()
+                .filter(|t| t.name == name)
+                .map(|t| t.table_name)
+                .collect();
+            match tables.as_slice() {
+                [only] => only.clone(),
+                [] => {
+                    return Err(PyroError::InvalidOperation(format!(
+                        "No se encontró el trigger '{name}'."
+                    )))
+                }
+                _ => {
+                    return Err(PyroError::InvalidOperation(format!(
+                        "Hay varios triggers '{name}' en tablas distintas ({}); indique la tabla.",
+                        tables.join(", ")
+                    )))
+                }
+            }
+        }
+    };
+    Ok(format!(
+        "DROP TRIGGER IF EXISTS {} ON {}",
+        dialect.quote_identifier(name)?,
+        dialect.qualify_table(db_arg, &table)?
+    ))
 }
 
 /// Drops a trigger.
@@ -31,19 +81,21 @@ pub async fn drop_trigger(
     backend: &dyn DatabaseBackend,
     database: &str,
     name: &str,
+    table: Option<&str>,
 ) -> Result<(), PyroError> {
     let db_arg = target_database(database);
-    let trigger_ref = backend.engine().dialect().qualify_table(db_arg, name)?;
-    let sql = format!("DROP TRIGGER IF EXISTS {trigger_ref}");
+    let sql = drop_trigger_sql(backend, database, name, table).await?;
     backend.execute_query(&sql, db_arg).await?;
     Ok(())
 }
 
-/// Saves a trigger, replacing any previous version if renamed.
+/// Saves a trigger, replacing any previous version if renamed. `old_table`
+/// is the table of the trigger being replaced.
 pub async fn save_trigger(
     backend: &dyn DatabaseBackend,
     database: &str,
     old_name: Option<&str>,
+    old_table: Option<&str>,
     ddl: &str,
 ) -> Result<(), PyroError> {
     let db_arg = target_database(database);
@@ -51,13 +103,12 @@ pub async fn save_trigger(
     let mut backup: Option<String> = None;
     if let Some(name) = old_name.map(str::trim).filter(|n| !n.is_empty()) {
         // Keep the original definition: the DROP is auto-committed (#33).
-        backup = get_trigger_definition(backend, database, name)
+        backup = get_trigger_definition(backend, database, name, old_table)
             .await
             .ok()
             .map(|detail| detail.ddl)
             .filter(|ddl| !ddl.trim().is_empty());
-        let old_ref = backend.engine().dialect().qualify_table(db_arg, name)?;
-        let drop_sql = format!("DROP TRIGGER IF EXISTS {old_ref}");
+        let drop_sql = drop_trigger_sql(backend, database, name, old_table).await?;
         backend.execute_query(&drop_sql, db_arg).await?;
     }
 
