@@ -19,6 +19,8 @@ import {
 import { dbService } from "../services/tauriDb";
 import { useConnectionStore } from "../stores/connectionStore";
 import { useUIStore } from "../stores/uiStore";
+import { useCapabilitiesStore } from "../stores/capabilitiesStore";
+import { killThreadSql } from "../utils/killSql";
 import type {
   ActiveTransactionEntry,
   KillThreadMode,
@@ -153,7 +155,7 @@ export const LocksInspectorTab: React.FC<LocksInspectorTabProps> = ({ database }
     user: string,
     sqlText: string,
   ) => {
-    const sqlPreview = mode === "query" ? `KILL QUERY ${threadId}` : `KILL ${threadId}`;
+    const sqlPreview = killThreadSql(useCapabilitiesStore.getState().engine, threadId, mode);
     const actionLabel = mode === "query" ? t("locks.kill.queryTitle") : t("locks.kill.connectionTitle");
     const actionVerb = mode === "query" ? t("locks.kill.actionQuery") : t("locks.kill.actionConnection");
     const envNotice = isProdOrStaging

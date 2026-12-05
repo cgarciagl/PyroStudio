@@ -36,6 +36,9 @@ pub async fn get_database_dashboard(
     backend: &dyn DatabaseBackend,
     database: &str,
 ) -> Result<DatabaseDashboardInfo, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::monitor::dashboard(backend, database).await;
+    }
     let clean_db = sql_string_literal(backend.engine().dialect(), database);
 
     // 1. Tables and Views metrics
@@ -228,6 +231,9 @@ pub async fn get_health_report(
     backend: &dyn DatabaseBackend,
     database: &str,
 ) -> Result<HealthReport, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::monitor::health_report(backend, database).await;
+    }
     let clean_db = sql_string_literal(backend.engine().dialect(), database);
     let status_map = fetch_key_value_map(backend, "SHOW GLOBAL STATUS").await;
     let vars_map = fetch_key_value_map(backend, "SHOW GLOBAL VARIABLES").await;
@@ -1002,6 +1008,9 @@ pub async fn get_database_tables_overview(
 pub async fn get_live_engine_metrics(
     backend: &dyn DatabaseBackend,
 ) -> Result<LiveEngineMetrics, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::monitor::live_metrics(backend).await;
+    }
     let timestamp_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)

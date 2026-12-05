@@ -50,7 +50,9 @@
       "viewLocks": "View locks ➔",
       "view": "View ➔",
       "rowLocksUnit": "row locks",
-      "slowAndTblLocks": "Slow: {{slow}} | Tbl locks: {{tbl}}"
+      "slowAndTblLocks": "Slow: {{slow}} | Tbl locks: {{tbl}}",
+      "tps": "Throughput (TPS)",
+      "totalTransactions": "Total: {{count}} transactions"
     },
     "storage": {
       "title": "Top Tables by Storage Size (Data + Indexes)",

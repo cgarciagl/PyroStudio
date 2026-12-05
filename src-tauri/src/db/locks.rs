@@ -149,11 +149,21 @@ pub fn select_lock_query_strategy(
     }
 }
 
-pub fn build_kill_sql(thread_id: u64, mode: KillThreadMode) -> Result<String, PyroError> {
+pub fn build_kill_sql(
+    engine: DbEngine,
+    thread_id: u64,
+    mode: KillThreadMode,
+) -> Result<String, PyroError> {
     if thread_id == 0 {
         return Err(PyroError::InvalidOperation(
             "El ID de hilo debe ser mayor que 0.".into(),
         ));
+    }
+    if engine == DbEngine::Postgres {
+        return Ok(match mode {
+            KillThreadMode::Query => format!("SELECT pg_cancel_backend({thread_id})"),
+            KillThreadMode::Connection => format!("SELECT pg_terminate_backend({thread_id})"),
+        });
     }
     Ok(match mode {
         KillThreadMode::Query => format!("KILL QUERY {thread_id}"),
@@ -185,6 +195,9 @@ pub async fn get_active_locks_and_transactions(
 ) -> Result<LocksAndTransactionsReport, PyroError> {
     if backend.engine() == DbEngine::Sqlite {
         return inspect_sqlite_locks(backend).await;
+    }
+    if backend.engine() == DbEngine::Postgres {
+        return super::postgres::monitor::locks_report(backend).await;
     }
 
     let mut warnings = Vec::new();
@@ -1028,13 +1041,17 @@ mod tests {
     #[test]
     fn builds_kill_sql_safely() {
         assert_eq!(
-            build_kill_sql(42, KillThreadMode::Query).unwrap(),
+            build_kill_sql(DbEngine::MySql, 42, KillThreadMode::Query).unwrap(),
             "KILL QUERY 42"
         );
         assert_eq!(
-            build_kill_sql(42, KillThreadMode::Connection).unwrap(),
+            build_kill_sql(DbEngine::MySql, 42, KillThreadMode::Connection).unwrap(),
             "KILL 42"
         );
-        assert!(build_kill_sql(0, KillThreadMode::Query).is_err());
+        assert!(build_kill_sql(DbEngine::MySql, 0, KillThreadMode::Query).is_err());
+        assert_eq!(
+            build_kill_sql(DbEngine::Postgres, 42, KillThreadMode::Connection).unwrap(),
+            "SELECT pg_terminate_backend(42)"
+        );
     }
 }

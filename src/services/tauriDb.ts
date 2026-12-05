@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { killThreadSql } from "../utils/killSql";
 import type {
   MaskingPreset,
   AuditEntry,
@@ -1156,7 +1157,9 @@ export const dbService = {
   },
 
   async killServerThread(threadId: number, mode: KillThreadMode): Promise<void> {
-    const sql = mode === "query" ? `KILL QUERY ${threadId}` : `KILL ${threadId}`;
+    // Imported on demand: the capabilities store itself imports this service.
+    const { useCapabilitiesStore } = await import("../stores/capabilitiesStore");
+    const sql = killThreadSql(useCapabilitiesStore.getState().engine, threadId, mode);
     const confirmationToken = await dbService.confirmSqlExecution(sql);
     await safeInvoke<void>("kill_server_thread", { threadId, mode, confirmationToken });
   },

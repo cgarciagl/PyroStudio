@@ -1575,7 +1575,7 @@ pub async fn kill_server_thread(
             "SQLite no soporta terminar hilos remotos (KILL).".into(),
         ));
     }
-    let sql = crate::db::locks::build_kill_sql(thread_id, mode)?;
+    let sql = crate::db::locks::build_kill_sql(session.backend.engine(), thread_id, mode)?;
     require_confirmation(confirmation_token.as_deref(), &sql)?;
     let start = std::time::Instant::now();
     let mut entry = crate::db::audit::AuditEntry::new(&session.backend.audit_label, None, &sql);

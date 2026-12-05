@@ -50,7 +50,9 @@
       "viewLocks": "Ver bloqueos ➔",
       "view": "Ver ➔",
       "rowLocksUnit": "row locks",
-      "slowAndTblLocks": "Lentas: {{slow}} | Tbl locks: {{tbl}}"
+      "slowAndTblLocks": "Lentas: {{slow}} | Tbl locks: {{tbl}}",
+      "tps": "Throughput (TPS)",
+      "totalTransactions": "Total: {{count}} transacciones"
     },
     "storage": {
       "title": "Tablas con mayor consumo de Almacenamiento (Datos + Índices)",

@@ -1528,3 +1528,125 @@ async fn sequences_list_define_and_drop() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn dashboard_live_metrics_and_health_report() {
+    use crate::db::health;
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = "DROP SCHEMA IF EXISTS pyro_mon CASCADE; CREATE SCHEMA pyro_mon; \
+        CREATE TABLE pyro_mon.big (id integer PRIMARY KEY, v text); \
+        CREATE INDEX big_v ON pyro_mon.big (v); \
+        CREATE TABLE pyro_mon.loose (v text); \
+        CREATE VIEW pyro_mon.v AS SELECT 1 AS one; \
+        CREATE FUNCTION pyro_mon.f() RETURNS integer LANGUAGE sql AS 'SELECT 1'; \
+        INSERT INTO pyro_mon.big SELECT g, 'x' FROM generate_series(1, 2000) g; \
+        ANALYZE pyro_mon.big";
+    let statements = split_sql_statements_for_engine(setup, DbEngine::Postgres);
+    assert!(
+        backend
+            .execute_script(&statements, None, None, true)
+            .await
+            .unwrap()
+            .success
+    );
+
+    let dash = health::get_database_dashboard(&backend, "pyro_mon")
+        .await
+        .unwrap();
+    assert_eq!(dash.tables_count, 2);
+    assert_eq!(dash.views_count, 1);
+    assert_eq!(dash.routines_count, 1);
+    assert_eq!(dash.estimated_total_rows, 2000);
+    assert_eq!(dash.top_tables_by_size[0].name, "big");
+    assert!(dash.top_tables_by_size[0].index_bytes > 0);
+    let server = dash.server_summary.unwrap();
+    assert!(server.version.starts_with("PostgreSQL"));
+    assert!(server.max_connections > 0 && server.current_connections > 0);
+
+    let live = health::get_live_engine_metrics(&backend).await.unwrap();
+    assert!(live.queries_total > 0);
+    assert!(live.buffer_pool_hit_ratio > 0.0 && live.buffer_pool_hit_ratio <= 100.0);
+
+    let report = health::get_health_report(&backend, "pyro_mon")
+        .await
+        .unwrap();
+    let ids: Vec<&str> = report.issues.iter().map(|i| i.id.as_str()).collect();
+    assert!(ids.contains(&"pg-tables-without-pk"), "{ids:?}");
+    assert!(ids.contains(&"server-uptime-info"));
+    assert!(report.overall_score <= 100);
+    backend
+        .execute_query("DROP SCHEMA pyro_mon CASCADE", None)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn locks_inspector_shows_who_blocks_whom() {
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    backend
+        .execute_query(
+            "DROP SCHEMA IF EXISTS pyro_lk CASCADE; CREATE SCHEMA pyro_lk; \
+             CREATE TABLE pyro_lk.t (id integer PRIMARY KEY); INSERT INTO pyro_lk.t VALUES (1)",
+            None,
+        )
+        .await
+        .unwrap();
+    // A dedicated session holds a row lock inside an open transaction.
+    let backend = std::sync::Arc::new(backend);
+    let holder = backend.open_dedicated_session().await.unwrap();
+    let held = crate::db::backend::DedicatedSessionBackend::new(backend.as_ref(), holder);
+    held.execute_query("BEGIN", None).await.unwrap();
+    held.execute_query("UPDATE pyro_lk.t SET id = 1 WHERE id = 1", None)
+        .await
+        .unwrap();
+
+    let waiter = std::sync::Arc::clone(&backend);
+    let blocked = tokio::spawn(async move {
+        waiter
+            .execute_query(
+                "UPDATE pyro_lk.t SET id = 1 WHERE id = 1 /* pyro-waiter */",
+                None,
+            )
+            .await
+    });
+    let mut report = None;
+    for _ in 0..50 {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let r = crate::db::locks::get_active_locks_and_transactions(backend.as_ref())
+            .await
+            .unwrap();
+        if r.total_blocked_threads > 0 {
+            report = Some(r);
+            break;
+        }
+    }
+    let report = report.expect("the waiting session is reported");
+    assert_eq!(report.root_blockers_count, 1);
+    assert_eq!(report.lock_tree.len(), 1);
+    let root = &report.lock_tree[0];
+    assert!(root.is_root_blocker);
+    assert_eq!(root.children.len(), 1);
+    assert!(root.children[0].sql_text.contains("pyro-waiter"));
+    assert_eq!(
+        report.wait_edges[0].locked_table.as_deref(),
+        Some("pyro_lk.t")
+    );
+
+    held.execute_query("ROLLBACK", None).await.unwrap();
+    held.release().await;
+    tokio::time::timeout(std::time::Duration::from_secs(10), blocked)
+        .await
+        .expect("the waiter finished")
+        .unwrap()
+        .unwrap();
+    backend
+        .execute_query("DROP SCHEMA pyro_lk CASCADE", None)
+        .await
+        .unwrap();
+}

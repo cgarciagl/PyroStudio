@@ -88,6 +88,9 @@ impl EngineFeature {
                 TableMaintenance,
                 Routines,
                 Sequences,
+                Dashboard,
+                HealthMonitor,
+                LocksInspector,
             ],
         }
     }

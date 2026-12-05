@@ -20,6 +20,7 @@ import { dbService } from "../services/tauriDb";
 import { downloadFile } from "../services/diagnosticExport";
 import type { DatabaseDashboardInfo, LiveEngineMetrics } from "../types/database";
 import { useUIStore } from "../stores/uiStore";
+import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { secondaryBtn } from "./ui/styles";
 import { EmptyState, Spinner } from "./ui/Modal";
 import { Sparkline } from "./ui/Sparkline";
@@ -49,6 +50,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   onOpenLocks,
 }) => {
   const { t, i18n } = useTranslation("diagnostics");
+  // PostgreSQL counts transactions (pg_stat_database), its buffer is
+  // shared_buffers and its row counters are not InnoDB's.
+  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres");
   const locale = i18n.language || "es";
   const [data, setData] = useState<DatabaseDashboardInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -368,13 +372,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             {/* 1. Throughput (QPS) */}
             <div className="p-3 rounded-lg bg-surface border border-line flex flex-col justify-between">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-fg-muted">{t("dashboard.live.qps")}</span>
+                <span className="text-[11px] font-medium text-fg-muted">{t(isPostgres ? "dashboard.live.tps" : "dashboard.live.qps")}</span>
                 <Activity className="w-3.5 h-3.5 text-info" />
               </div>
               <div className="my-1.5 flex items-baseline justify-between">
                 <div>
                   <span className="text-lg font-semibold font-mono text-info">{currentQps}</span>
-                  <span className="text-[11px] text-fg-subtle ml-1">QPS</span>
+                  <span className="text-[11px] text-fg-subtle ml-1">{isPostgres ? "TPS" : "QPS"}</span>
                 </div>
                 <div className="w-24 h-7">
                   <Sparkline
@@ -387,7 +391,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 </div>
               </div>
               <span className="text-[11px] text-fg-subtle truncate">
-                {t("dashboard.live.totalQueries", { count: totalQueries.toLocaleString(locale) as any })}
+                {t(isPostgres ? "dashboard.live.totalTransactions" : "dashboard.live.totalQueries", { count: totalQueries.toLocaleString(locale) as any })}
               </span>
             </div>
 
@@ -430,7 +434,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 />
               </div>
               <span className="text-[11px] text-fg-subtle truncate">
-                RAM ({formatBytes(srv.innodb_buffer_pool_bytes)})
+                {isPostgres ? "shared_buffers" : "RAM"} ({formatBytes(srv.innodb_buffer_pool_bytes)})
               </span>
             </div>
 
@@ -473,7 +477,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div className="p-3 rounded-lg bg-surface border border-line flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-medium text-fg-muted">{t("dashboard.live.rowOps")}</span>
-                <span className="text-[10px] font-mono text-accent-text">InnoDB</span>
+                <span className="text-[10px] font-mono text-accent-text">{isPostgres ? "pg_stat_database" : "InnoDB"}</span>
               </div>
               <div className="my-1.5 flex items-baseline justify-between">
                 <div>
