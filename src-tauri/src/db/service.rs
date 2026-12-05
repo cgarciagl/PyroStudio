@@ -1459,13 +1459,18 @@ pub async fn delete_user(
     state: &DbState,
 ) -> Result<(), PyroError> {
     let session = get_session(state).await?;
-    let sql = if session.backend.engine() == crate::db::engine::DbEngine::Postgres {
+    let statements = if session.backend.engine() == crate::db::engine::DbEngine::Postgres {
         crate::db::postgres::users::build_drop(&user)?
     } else {
-        crate::db::user::build_drop_user(&user, &host)?
+        vec![crate::db::user::build_drop_user(&user, &host)?]
     };
-    require_confirmation(confirmation_token.as_deref(), &format!("{sql};"))?;
-    run_account_script(&session, &[sql]).await.map(|_| ())
+    let preview = statements
+        .iter()
+        .map(|sql| format!("{sql};"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    require_confirmation(confirmation_token.as_deref(), &preview)?;
+    run_account_script(&session, &statements).await.map(|_| ())
 }
 
 /// Account changes always need a confirmation token, whatever the Safe Mode preference.

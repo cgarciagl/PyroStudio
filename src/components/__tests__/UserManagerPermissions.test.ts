@@ -151,6 +151,8 @@ describe("PostgreSQL roles", () => {
     expect(validateNewAccount({ ...draft, user: "app" }, [], "postgres")).not.toBeNull();
     const group = { ...draft, user: "readers", attributes: { ...draft.attributes, account_locked: true } };
     expect(validateNewAccount(group, [], "postgres")).toBeNull();
-    expect(dropUserSql('we"ird', "", "postgres")).toBe('DROP ROLE "we""ird";');
+    expect(dropUserSql('we"ird', "", "postgres")).toBe(
+      'REASSIGN OWNED BY "we""ird" TO CURRENT_USER;\nDROP OWNED BY "we""ird";\nDROP ROLE "we""ird";',
+    );
   });
 });

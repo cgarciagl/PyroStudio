@@ -367,7 +367,14 @@ export function escapeSqlString(input: string): string {
 
 /** Exact statement the backend confirms for `delete_user`. */
 export function dropUserSql(user: string, host: string, engine: DbEngine | null = "mysql"): string {
-  if (engine === "postgres") return `DROP ROLE "${user.trim().replace(/"/g, '""')}";`;
+  if (engine === "postgres") {
+    const role = `"${user.trim().replace(/"/g, '""')}"`;
+    return [
+      `REASSIGN OWNED BY ${role} TO CURRENT_USER;`,
+      `DROP OWNED BY ${role};`,
+      `DROP ROLE ${role};`,
+    ].join("\n");
+  }
   return `DROP USER '${escapeSqlString(user)}'@'${escapeSqlString(host)}';`;
 }
 

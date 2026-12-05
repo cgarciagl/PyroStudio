@@ -422,12 +422,17 @@ pub fn build_plan(
     Ok(plan)
 }
 
-pub fn build_drop(user: &str) -> Result<String, PyroError> {
+/// `DROP ROLE` fails while the role still holds privileges or owns objects, so the
+/// role's objects in the current database pass to the connected user and its
+/// privileges are revoked first. Privileges in other databases still block the drop.
+pub fn build_drop(user: &str) -> Result<Vec<String>, PyroError> {
     validate_role(user)?;
-    Ok(format!(
-        "DROP ROLE {}",
-        POSTGRES_DIALECT.quote_identifier(user)?
-    ))
+    let role = POSTGRES_DIALECT.quote_identifier(user)?;
+    Ok(vec![
+        format!("REASSIGN OWNED BY {role} TO CURRENT_USER"),
+        format!("DROP OWNED BY {role}"),
+        format!("DROP ROLE {role}"),
+    ])
 }
 
 #[cfg(test)]

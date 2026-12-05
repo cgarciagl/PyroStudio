@@ -1809,11 +1809,16 @@ async fn roles_are_read_and_changed_as_accounts() {
         .unwrap();
     assert_eq!(table.privileges, vec!["SELECT".to_string()]);
 
+    // The role still holds SELECT on a table: the drop plan must revoke it first.
+    let drop = super::users::build_drop("pyro_ana").unwrap();
+    let dropped = backend
+        .execute_script(&drop, None, None, true)
+        .await
+        .unwrap();
+    assert!(dropped.success, "{:?}", dropped.error);
+
     backend
-        .execute_query(
-            "DROP SCHEMA pyro_usr CASCADE; DROP ROLE pyro_ana; DROP ROLE pyro_readers",
-            None,
-        )
+        .execute_query("DROP SCHEMA pyro_usr CASCADE; DROP ROLE pyro_readers", None)
         .await
         .unwrap();
 }
