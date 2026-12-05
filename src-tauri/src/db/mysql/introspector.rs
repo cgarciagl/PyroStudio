@@ -614,7 +614,8 @@ async fn fetch_schema_foreign_keys(
             kcu.REFERENCED_TABLE_NAME,
             kcu.REFERENCED_COLUMN_NAME,
             rc.UPDATE_RULE,
-            rc.DELETE_RULE
+            rc.DELETE_RULE,
+            kcu.REFERENCED_TABLE_SCHEMA
         FROM information_schema.KEY_COLUMN_USAGE kcu
         JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
           ON kcu.CONSTRAINT_NAME = rc.CONSTRAINT_NAME
@@ -665,6 +666,12 @@ async fn fetch_schema_foreign_keys(
                 .unwrap_or("RESTRICT")
                 .to_string();
 
+            let referenced_schema = row
+                .get(7)
+                .and_then(|v| v.as_str())
+                .filter(|schema| *schema != database)
+                .map(str::to_string);
+
             if !tbl.is_empty() && !name.is_empty() {
                 result.entry(tbl).or_default().push(ForeignKeyMetadata {
                     name,
@@ -673,6 +680,7 @@ async fn fetch_schema_foreign_keys(
                     referenced_column: ref_col,
                     update_rule: upd_rule,
                     delete_rule: del_rule,
+                    referenced_schema,
                 });
             }
         }

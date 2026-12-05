@@ -23,9 +23,14 @@ pub struct ErColumn {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ErTable {
+    /// Table name; `schema.table` for a table of another schema.
     pub name: String,
     pub is_view: bool,
     pub columns: Vec<ErColumn>,
+    /// Set on tables of another schema that a foreign key points at. They are
+    /// drawn so the relation is visible, but belong to that schema.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external_schema: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,7 +58,7 @@ pub async fn fetch_referencing_relations(
         .into_iter()
         .flat_map(|(child, fks)| {
             fks.into_iter()
-                .filter(|fk| fk.referenced_table == table)
+                .filter(|fk| fk.referenced_table == table && fk.referenced_schema.is_none())
                 .map(move |fk| ErRelation {
                     table: child.clone(),
                     foreign_key: fk,
@@ -64,6 +69,18 @@ pub async fn fetch_referencing_relations(
         (&a.table, &a.foreign_key.column_name).cmp(&(&b.table, &b.foreign_key.column_name))
     });
     Ok(relations)
+}
+
+fn er_columns(columns: Vec<super::models::ColumnMetadata>) -> Vec<ErColumn> {
+    columns
+        .into_iter()
+        .map(|c| ErColumn {
+            is_primary_key: c.column_key.eq_ignore_ascii_case("PRI"),
+            name: c.name,
+            column_type: c.column_type,
+            is_nullable: c.is_nullable,
+        })
+        .collect()
 }
 
 pub async fn fetch_er_schema(
@@ -80,15 +97,8 @@ pub async fn fetch_er_schema(
             Ok::<_, PyroError>(ErTable {
                 name: meta.name,
                 is_view,
-                columns: columns
-                    .into_iter()
-                    .map(|c| ErColumn {
-                        is_primary_key: c.column_key.eq_ignore_ascii_case("PRI"),
-                        name: c.name,
-                        column_type: c.column_type,
-                        is_nullable: c.is_nullable,
-                    })
-                    .collect(),
+                columns: er_columns(columns),
+                external_schema: None,
             })
         })
         .buffer_unordered(COLUMN_FETCH_CONCURRENCY)
@@ -109,6 +119,32 @@ pub async fn fetch_er_schema(
             })
         })
         .collect();
+    // Tables of other schemas that foreign keys point at become extra nodes
+    // named `schema.table`, so names never clash with this schema's tables.
+    let mut external: Vec<(String, String)> = Vec::new();
+    for relation in &mut relations {
+        if let Some(other) = relation.foreign_key.referenced_schema.clone() {
+            let pair = (other, relation.foreign_key.referenced_table.clone());
+            relation.foreign_key.referenced_table = format!("{}.{}", pair.0, pair.1);
+            if !external.contains(&pair) {
+                external.push(pair);
+            }
+        }
+    }
+    for (other, table) in external {
+        let columns = schema
+            .table_columns(backend, &other, &table)
+            .await
+            .unwrap_or_default();
+        tables.push(ErTable {
+            name: format!("{other}.{table}"),
+            is_view: false,
+            columns: er_columns(columns),
+            external_schema: Some(other),
+        });
+    }
+    tables.sort_by(|a, b| a.name.cmp(&b.name));
+
     relations.sort_by(|a, b| {
         (&a.table, &a.foreign_key.name, &a.foreign_key.column_name).cmp(&(
             &b.table,

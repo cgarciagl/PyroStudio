@@ -676,6 +676,10 @@ pub struct ForeignKeyMetadata {
     pub referenced_column: String,
     pub update_rule: String,
     pub delete_rule: String,
+    /// Schema (database) of the referenced table when it is not the one
+    /// being inspected: a foreign key that crosses schemas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referenced_schema: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -736,6 +740,9 @@ pub struct SchemaDiffResult {
     pub triggers: Vec<TriggerDiff>,
     pub views: Vec<ViewDiff>,
     pub total_differences: usize,
+    /// Engine of the target schema: the migration is written in its syntax.
+    #[serde(default)]
+    pub engine: super::engine::DbEngine,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -169,13 +169,17 @@ export const ErDiagramTab: React.FC<ErDiagramTabProps> = ({ database }) => {
     return set;
   }, [highlight, layout]);
 
-  const openTable = (table: string) => {
+  const openTable = (name: string) => {
+    // A table of another schema is named `schema.table`.
+    const external = layout?.nodes.find((n) => n.table.name === name)?.table.external_schema;
+    const db = external ?? database;
+    const table = external ? name.slice(external.length + 1) : name;
     useUIStore.getState().openTab({
       // Same id as the sidebar/App (#60): reuses an open tab and is closed on drop/rename.
-      id: `table-${database}-${table}`,
+      id: `table-${db}-${table}`,
       type: "table",
       title: table,
-      database,
+      database: db,
       tableName: table,
     });
   };
@@ -359,14 +363,18 @@ export const ErDiagramTab: React.FC<ErDiagramTabProps> = ({ database }) => {
                   key={node.table.name}
                   className={`absolute rounded-md border bg-surface pointer-events-auto cursor-pointer transition-opacity ${
                     isFocus ? "border-accent" : "border-line"
-                  } ${dimmed ? "opacity-30" : ""}`}
+                  } ${node.table.external_schema ? "border-dashed" : ""} ${dimmed ? "opacity-30" : ""}`}
                   style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onMouseEnter={() => setHovered(node.table.name)}
                   onMouseLeave={() => setHovered(null)}
                   onClick={() => setFocused((f) => (f === node.table.name ? null : node.table.name))}
                   onDoubleClick={() => openTable(node.table.name)}
-                  title={t("erDiagram.tableTooltip")}
+                  title={
+                    node.table.external_schema
+                      ? t("erDiagram.externalTableTooltip", { schema: node.table.external_schema })
+                      : t("erDiagram.tableTooltip")
+                  }
                 >
                   <div
                     className="flex items-center gap-1.5 px-2 border-b border-line bg-raised rounded-t-md"

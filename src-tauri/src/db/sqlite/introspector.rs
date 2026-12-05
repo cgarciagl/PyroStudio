@@ -525,6 +525,7 @@ async fn foreign_keys(
                 referenced_column: text(&row, 4),
                 update_rule: text(&row, 5),
                 delete_rule: text(&row, 6),
+                referenced_schema: None,
             });
     }
     Ok(result)

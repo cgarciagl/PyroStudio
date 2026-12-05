@@ -439,7 +439,10 @@ impl<'a> ContextBuilder<'a> {
                     relationships.push(RelationshipInfo {
                         table_name: tbl_name.clone(),
                         column_name: fk.column_name,
-                        referenced_table_name: fk.referenced_table,
+                        referenced_table_name: match fk.referenced_schema {
+                            Some(other) => format!("{other}.{}", fk.referenced_table),
+                            None => fk.referenced_table,
+                        },
                         referenced_column_name: fk.referenced_column,
                         constraint_name: fk.name,
                     });
@@ -453,10 +456,12 @@ impl<'a> ContextBuilder<'a> {
             }
         }
 
-        // 5. EXPLAIN plan if query provided (MySQL only, as SlowQueryAnalysis is formatted for MySQL)
-        let explain_plan = if self.include_explain && engine == crate::db::engine::DbEngine::MySql {
+        // 5. EXPLAIN plan if query provided (MariaDB/MySQL and PostgreSQL, whose
+        // plan the analyzer maps to the same rows)
+        let explain_plan = if self.include_explain && engine != crate::db::engine::DbEngine::Sqlite
+        {
             if let Some(ref q) = self.query {
-                let head = crate::db::safe_mode::clean_sql_statement(q)
+                let head = crate::db::safe_mode::clean_sql_statement_for_engine(q, engine)
                     .trim_start()
                     .trim_start_matches('(')
                     .to_uppercase();

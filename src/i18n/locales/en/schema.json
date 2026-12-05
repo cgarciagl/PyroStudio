@@ -225,6 +225,7 @@
     "emptyFiltered": "No tables match the filter",
     "emptySchema": "This database has no tables",
     "tableTooltip": "Click: highlight relations · Double-click: open table",
+    "externalTableTooltip": "Table of schema {{schema}} referenced by a foreign key · Double-click: open table",
     "moreColumns": "… {{count}} more columns",
     "hintBar": "Drag to pan · Wheel to zoom · Double-click a table to open it",
     "svgTitle": "ER Diagram · {{database}}",

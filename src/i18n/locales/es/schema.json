@@ -225,6 +225,7 @@
     "emptyFiltered": "Ninguna tabla coincide con el filtro",
     "emptySchema": "Esta base no tiene tablas",
     "tableTooltip": "Clic: resaltar relaciones · Doble clic: abrir tabla",
+    "externalTableTooltip": "Tabla del esquema {{schema}} referenciada por una clave foránea · Doble clic: abrir tabla",
     "moreColumns": "… {{count}} columnas más",
     "hintBar": "Arrastre para desplazar · Rueda para zoom · Doble clic en una tabla para abrirla",
     "svgTitle": "Diagrama ER · {{database}}",

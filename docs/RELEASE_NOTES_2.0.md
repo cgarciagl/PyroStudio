@@ -1,0 +1,47 @@
+# PyroStudio 2.0 — borrador de notas de versión
+
+> Borrador: la versión todavía no se publica ni se sube el número de versión.
+> Se revisa antes de crear el tag.
+
+## Novedad principal: PostgreSQL
+
+PyroStudio 2.0 agrega PostgreSQL (13 o superior; probado con 16 y 17) como
+tercer motor, junto a MariaDB/MySQL y SQLite.
+
+- **Conexión** directa, por SSH o con el nuevo túnel HTTP
+  `tunnel/pyro_tunnel_pgsql.php` (extensión `pgsql` de PHP, misma seguridad
+  que el túnel de MySQL). El perfil elige la base; el explorador muestra sus
+  esquemas.
+- **Datos:** rejilla con edición (tablas sin PK acotadas por `ctid`), tipos de
+  PostgreSQL (arrays, json/jsonb, uuid, bytea, intervalos), importación y
+  exportación a Excel.
+- **Esquema:** diseñador con migraciones en una transacción, comentarios,
+  índices, claves foráneas, vistas, funciones, procedimientos, triggers y
+  secuencias.
+- **Respaldo y migración:** volcado `.sql` que se restaura sin superusuario
+  en cualquier esquema, transferencia entre PostgreSQL, MariaDB/MySQL y
+  SQLite, comparación de esquemas con scripts en sintaxis de PostgreSQL.
+- **Diagnóstico:** dashboard, monitor de salud, lista de procesos,
+  consultas lentas (`pg_stat_statements`), EXPLAIN visual, inspector de
+  bloqueos, asesor de índices y mantenimiento (VACUUM, ANALYZE, REINDEX).
+- **Seguridad:** roles y privilegios (atributos, esquemas, tablas,
+  membresías) aplicados en una transacción; las conexiones de solo lectura
+  también las bloquea el servidor (`default_transaction_read_only`).
+- **IA:** el asistente, el agente y los reportes escriben y analizan SQL de
+  PostgreSQL.
+- **Diagrama ER:** muestra también las claves foráneas que apuntan a tablas de
+  otro esquema.
+
+## Otras mejoras
+
+- Comparación de esquemas: las claves foráneas de tablas nuevas se crean al
+  final del script, cuando ya existen las tablas a las que apuntan (también en
+  MariaDB/MySQL).
+- Datos de prueba: valores booleanos y uuid correctos, y claves foráneas hacia
+  otro esquema.
+- Los tres scripts del túnel quedan idénticos en `cgarciagl/Tunel-For-Python`.
+
+## Pendiente para después de 2.0
+
+- `EXPLAIN ANALYZE`, particiones y crear/borrar bases de datos en PostgreSQL.
+- Respaldos por directorio, binlog y programados para PostgreSQL.

@@ -263,6 +263,7 @@ export const TestDataModal: React.FC<TestDataModalProps> = ({ isOpen, onClose, d
                         />
                       ) : g.kind === "foreign_key" ? (
                         <span className="text-fg-muted font-mono">
+                          {g.schema ? `${g.schema}.` : ""}
                           {g.table}.{g.column}
                         </span>
                       ) : null}

@@ -3,15 +3,48 @@ use super::models::{
     ColumnMetadata, DiffType, MigrationPlan, MigrationStatement, SchemaDiffResult,
 };
 use super::safe_mode::DangerLevel;
-use super::schema_design::{column_sql, data_loss_risks, design_column, is_generated_extra};
-use super::sql_utils::quote_ident_mysql;
+use super::schema_design::{
+    column_sql, data_loss_risks, design_column, is_generated_extra, modify_column_sql, qi,
+};
 
 /// Column definition for CREATE/ALTER TABLE, built with the schema designer's
 /// column model: literal and expression defaults, `ON UPDATE`, collation and
 /// comment are kept, and the raw `EXTRA` text is never copied into the SQL.
 pub fn format_column_definition(col: &ColumnMetadata) -> String {
-    let column = design_column(DbEngine::MySql, col.clone(), true);
-    column_sql(DbEngine::MySql, &column, true)
+    column_definition(DbEngine::MySql, col)
+}
+
+fn column_definition(engine: DbEngine, col: &ColumnMetadata) -> String {
+    let column = design_column(engine, col.clone(), true);
+    column_sql(engine, &column, true)
+}
+
+/// `CREATE [UNIQUE] INDEX` for engines whose indexes live outside the table.
+fn create_index_sql(engine: DbEngine, table: &str, idx: &super::models::IndexMetadata) -> String {
+    let columns = idx
+        .columns
+        .iter()
+        .map(|c| qi(engine, &c.column_name))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "CREATE {}INDEX {} ON {} ({columns});",
+        if idx.is_unique { "UNIQUE " } else { "" },
+        qi(engine, &idx.key_name),
+        qi(engine, table)
+    )
+}
+
+/// Referenced table of a foreign key, qualified when it is in another schema.
+fn referenced_table_sql(engine: DbEngine, fk: &super::models::ForeignKeyMetadata) -> String {
+    match &fk.referenced_schema {
+        Some(schema) => format!(
+            "{}.{}",
+            qi(engine, schema),
+            qi(engine, &fk.referenced_table)
+        ),
+        None => qi(engine, &fk.referenced_table),
+    }
 }
 
 /// Generated columns cannot be recreated from metadata (the expression is not read).
@@ -20,6 +53,10 @@ fn is_generated(col: &ColumnMetadata) -> bool {
 }
 
 pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
+    let engine = diff.engine;
+    let is_mysql = engine == DbEngine::MySql;
+    let quote_ident_mysql = |name: &str| qi(engine, name);
+    let drop_foreign_key = engine.dialect().ddl().drop_foreign_key;
     let mut statements = Vec::new();
     let mut warnings = Vec::new();
 
@@ -39,7 +76,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                             ));
                             continue;
                         }
-                        lines.push(format!("  {}", format_column_definition(col)));
+                        lines.push(format!("  {}", column_definition(engine, col)));
                         if col.column_key.eq_ignore_ascii_case("pri") {
                             pk_cols.push(quote_ident_mysql(&col.name));
                         }
@@ -50,9 +87,12 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                     lines.push(format!("  PRIMARY KEY ({})", pk_cols.join(", ")));
                 }
 
+                let mut separate_indexes = Vec::new();
                 for idx_diff in &tbl.indexes {
                     if let Some(ref idx) = idx_diff.source_index {
-                        if !idx.is_primary {
+                        if !idx.is_primary && !is_mysql {
+                            separate_indexes.push(create_index_sql(engine, &tbl.table_name, idx));
+                        } else if !idx.is_primary {
                             let idx_type = if idx.is_unique { "UNIQUE KEY" } else { "KEY" };
                             let cols_str = idx
                                 .columns
@@ -70,20 +110,28 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                     }
                 }
 
-                let engine_str = tbl.source_engine.as_deref().unwrap_or("InnoDB");
-                let coll_str = tbl
-                    .source_collation
-                    .as_deref()
-                    .map(|c| format!(" COLLATE={c}"))
-                    .unwrap_or_default();
+                let options = if is_mysql {
+                    let engine_str = tbl.source_engine.as_deref().unwrap_or("InnoDB");
+                    let coll_str = tbl
+                        .source_collation
+                        .as_deref()
+                        .map(|c| format!(" COLLATE={c}"))
+                        .unwrap_or_default();
+                    format!(" ENGINE={engine_str}{coll_str}")
+                } else {
+                    engine.dialect().ddl().create_table_options.to_string()
+                };
 
-                let sql = format!(
-                    "CREATE TABLE IF NOT EXISTS {} (\n{}\n) ENGINE={}{};",
+                let mut sql = format!(
+                    "CREATE TABLE IF NOT EXISTS {} (\n{}\n){};",
                     quote_ident_mysql(&tbl.table_name),
                     lines.join(",\n"),
-                    engine_str,
-                    coll_str
+                    options
                 );
+                for index_sql in separate_indexes {
+                    sql.push('\n');
+                    sql.push_str(&index_sql);
+                }
 
                 statements.push(MigrationStatement {
                     sql,
@@ -125,7 +173,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                     ));
                                     continue;
                                 }
-                                let col_def = format_column_definition(col);
+                                let col_def = column_definition(engine, col);
                                 statements.push(MigrationStatement {
                                     sql: format!(
                                         "ALTER TABLE {} ADD COLUMN {};",
@@ -178,8 +226,8 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                     .as_ref()
                                     .map(|current| {
                                         data_loss_risks(
-                                            &design_column(DbEngine::MySql, current.clone(), true),
-                                            &design_column(DbEngine::MySql, col.clone(), true),
+                                            &design_column(engine, current.clone(), true),
+                                            &design_column(engine, col.clone(), true),
                                         )
                                     })
                                     .unwrap_or_default();
@@ -187,13 +235,25 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                 for risk in risks {
                                     warnings.push(format!("{}: {}", tbl.table_name, risk));
                                 }
-                                let col_def = format_column_definition(col);
-                                statements.push(MigrationStatement {
-                                    sql: format!(
+                                let sql = match &col_diff.target_column {
+                                    Some(current) if !is_mysql => modify_column_sql(
+                                        engine,
+                                        &tbl.table_name,
+                                        &design_column(engine, current.clone(), true),
+                                        &design_column(engine, col.clone(), true),
+                                    )
+                                    .join("\n"),
+                                    _ => format!(
                                         "ALTER TABLE {} MODIFY COLUMN {};",
                                         quote_ident_mysql(&tbl.table_name),
-                                        col_def
+                                        column_definition(engine, col)
                                     ),
+                                };
+                                if sql.is_empty() {
+                                    continue;
+                                }
+                                statements.push(MigrationStatement {
+                                    sql,
                                     description: format!(
                                         "Modificar definición de columna `{}` en `{}`",
                                         col.name, tbl.table_name
@@ -226,13 +286,17 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         .collect::<Vec<_>>()
                                         .join(", ");
                                     statements.push(MigrationStatement {
-                                        sql: format!(
-                                            "ALTER TABLE {} ADD {} {} ({});",
-                                            quote_ident_mysql(&tbl.table_name),
-                                            idx_type,
-                                            quote_ident_mysql(&idx.key_name),
-                                            cols_str
-                                        ),
+                                        sql: if is_mysql {
+                                            format!(
+                                                "ALTER TABLE {} ADD {} {} ({});",
+                                                quote_ident_mysql(&tbl.table_name),
+                                                idx_type,
+                                                quote_ident_mysql(&idx.key_name),
+                                                cols_str
+                                            )
+                                        } else {
+                                            create_index_sql(engine, &tbl.table_name, idx)
+                                        },
                                         description: format!(
                                             "Agregar índice `{}` en `{}`",
                                             idx.key_name, tbl.table_name
@@ -245,8 +309,19 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                             }
                         }
                         DiffType::Removed => {
-                            let is_primary = idx_diff.name.eq_ignore_ascii_case("PRIMARY");
-                            let drop_sql = if is_primary {
+                            let is_primary = idx_diff.name.eq_ignore_ascii_case("PRIMARY")
+                                || idx_diff.target_index.as_ref().is_some_and(|i| i.is_primary);
+                            let drop_sql = if !is_mysql {
+                                if is_primary {
+                                    format!(
+                                        "ALTER TABLE {} DROP CONSTRAINT {};",
+                                        quote_ident_mysql(&tbl.table_name),
+                                        quote_ident_mysql(&idx_diff.name)
+                                    )
+                                } else {
+                                    format!("DROP INDEX {};", quote_ident_mysql(&idx_diff.name))
+                                }
+                            } else if is_primary {
                                 format!(
                                     "ALTER TABLE {} DROP PRIMARY KEY;",
                                     quote_ident_mysql(&tbl.table_name)
@@ -280,14 +355,22 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         .collect::<Vec<_>>()
                                         .join(", ");
                                     statements.push(MigrationStatement {
-                                        sql: format!(
-                                            "ALTER TABLE {} DROP INDEX {}, ADD {} {} ({});",
-                                            quote_ident_mysql(&tbl.table_name),
-                                            quote_ident_mysql(&idx.key_name),
-                                            idx_type,
-                                            quote_ident_mysql(&idx.key_name),
-                                            cols_str
-                                        ),
+                                        sql: if is_mysql {
+                                            format!(
+                                                "ALTER TABLE {} DROP INDEX {}, ADD {} {} ({});",
+                                                quote_ident_mysql(&tbl.table_name),
+                                                quote_ident_mysql(&idx.key_name),
+                                                idx_type,
+                                                quote_ident_mysql(&idx.key_name),
+                                                cols_str
+                                            )
+                                        } else {
+                                            format!(
+                                                "DROP INDEX {};\n{}",
+                                                quote_ident_mysql(&idx.key_name),
+                                                create_index_sql(engine, &tbl.table_name, idx)
+                                            )
+                                        },
                                         description: format!(
                                             "Recrear índice modificado `{}` en `{}`",
                                             idx.key_name, tbl.table_name
@@ -314,7 +397,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         quote_ident_mysql(&tbl.table_name),
                                         quote_ident_mysql(&fk.name),
                                         quote_ident_mysql(&fk.column_name),
-                                        quote_ident_mysql(&fk.referenced_table),
+                                        referenced_table_sql(engine, fk),
                                         quote_ident_mysql(&fk.referenced_column),
                                         fk.delete_rule,
                                         fk.update_rule
@@ -330,8 +413,9 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                             if let Some(ref fk) = fk_diff.source_fk {
                                 statements.push(MigrationStatement {
                                     sql: format!(
-                                        "ALTER TABLE {} DROP FOREIGN KEY {};",
+                                        "ALTER TABLE {} {} {};",
                                         quote_ident_mysql(&tbl.table_name),
+                                        drop_foreign_key,
                                         quote_ident_mysql(&fk.name),
                                     ),
                                     description: format!(
@@ -348,7 +432,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         quote_ident_mysql(&tbl.table_name),
                                         quote_ident_mysql(&fk.name),
                                         quote_ident_mysql(&fk.column_name),
-                                        quote_ident_mysql(&fk.referenced_table),
+                                        referenced_table_sql(engine, fk),
                                         quote_ident_mysql(&fk.referenced_column),
                                         fk.delete_rule,
                                         fk.update_rule
@@ -366,8 +450,9 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                         DiffType::Removed => {
                             statements.push(MigrationStatement {
                                 sql: format!(
-                                    "ALTER TABLE {} DROP FOREIGN KEY {};",
+                                    "ALTER TABLE {} {} {};",
                                     quote_ident_mysql(&tbl.table_name),
+                                    drop_foreign_key,
                                     quote_ident_mysql(&fk_diff.name)
                                 ),
                                 description: format!(
@@ -384,6 +469,32 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                 }
             }
             DiffType::Identical => {}
+        }
+    }
+
+    // Foreign keys of new tables go last, once every table they point at exists.
+    for tbl in diff
+        .tables
+        .iter()
+        .filter(|t| t.diff_type == DiffType::Added)
+    {
+        for fk in tbl.foreign_keys.iter().filter_map(|f| f.source_fk.as_ref()) {
+            statements.push(MigrationStatement {
+                sql: format!(
+                    "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {};",
+                    quote_ident_mysql(&tbl.table_name),
+                    quote_ident_mysql(&fk.name),
+                    quote_ident_mysql(&fk.column_name),
+                    referenced_table_sql(engine, fk),
+                    quote_ident_mysql(&fk.referenced_column),
+                    fk.delete_rule,
+                    fk.update_rule
+                ),
+                description: format!("Agregar Foreign Key `{}` en `{}`", fk.name, tbl.table_name),
+                is_destructive: false,
+                danger_level: DangerLevel::Safe,
+                target_object: tbl.table_name.clone(),
+            });
         }
     }
 
@@ -436,13 +547,24 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
     full_sql.push_str(
         "-- ----------------------------------------------------------------------------\n\n",
     );
-    full_sql.push_str("SET FOREIGN_KEY_CHECKS = 0;\n\n");
+    // PostgreSQL needs no check switch (it would require a superuser): new
+    // foreign keys come after their tables, and the DDL runs in one transaction.
+    let transactional = engine.dialect().ddl().transactional_ddl;
+    if is_mysql {
+        full_sql.push_str("SET FOREIGN_KEY_CHECKS = 0;\n\n");
+    } else if transactional {
+        full_sql.push_str("BEGIN;\n\n");
+    }
 
     for stmt in &statements {
         full_sql.push_str(&format!("-- {}\n{}\n\n", stmt.description, stmt.sql));
     }
 
-    full_sql.push_str("SET FOREIGN_KEY_CHECKS = 1;\n");
+    if is_mysql {
+        full_sql.push_str("SET FOREIGN_KEY_CHECKS = 1;\n");
+    } else if transactional {
+        full_sql.push_str("COMMIT;\n");
+    }
 
     let total = statements.len();
 
@@ -500,6 +622,7 @@ mod tests {
             triggers: vec![],
             views: vec![],
             total_differences: 1,
+            engine: DbEngine::MySql,
         };
 
         let plan = generate_migration_plan(&diff);
@@ -544,6 +667,7 @@ mod tests {
                             referenced_column: "id".to_string(),
                             update_rule: "CASCADE".to_string(),
                             delete_rule: "RESTRICT".to_string(),
+                            referenced_schema: None,
                         }),
                         target_fk: None,
                         change_details: vec![],
@@ -559,6 +683,7 @@ mod tests {
             triggers: vec![],
             views: vec![],
             total_differences: 2,
+            engine: DbEngine::MySql,
         };
 
         let plan = generate_migration_plan(&diff);
@@ -646,6 +771,7 @@ mod tests {
                         referenced_column: "id".into(),
                         update_rule: "CASCADE".into(),
                         delete_rule: "SET NULL".into(),
+                        referenced_schema: None,
                     }),
                     target_fk: None,
                     change_details: vec![],
@@ -665,6 +791,7 @@ mod tests {
             routines: vec![],
             triggers: vec![],
             total_differences: 3,
+            engine: DbEngine::MySql,
         };
 
         let plan = generate_migration_plan(&diff);

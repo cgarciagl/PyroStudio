@@ -811,6 +811,8 @@ export interface ForeignKeyMetadata {
   referenced_column: string;
   update_rule: string;
   delete_rule: string;
+  /** Schema of the referenced table when the key points into another schema. */
+  referenced_schema?: string;
 }
 
 // ─── ER diagram ─────────────────────────────────────────────────────────────
@@ -823,9 +825,12 @@ export interface ErColumn {
 }
 
 export interface ErTable {
+  /** `schema.table` for a table of another schema. */
   name: string;
   is_view: boolean;
   columns: ErColumn[];
+  /** Set on tables of another schema that a foreign key points at. */
+  external_schema?: string;
 }
 
 export interface ErRelation {
@@ -931,7 +936,7 @@ export type TestDataGenerator =
   | { kind: "year" }
   | { kind: "json" }
   | { kind: "one_of"; values: string[] }
-  | { kind: "foreign_key"; table: string; column: string };
+  | { kind: "foreign_key"; table: string; column: string; schema?: string };
 
 export interface ColumnPlan {
   column: string;
@@ -1054,6 +1059,8 @@ export interface SchemaDiffResult {
   triggers: TriggerDiff[];
   views: ViewDiff[];
   total_differences: number;
+  /** Engine of the target schema; the migration is written in its syntax. */
+  engine?: DbEngine;
 }
 
 export interface MigrationStatement {

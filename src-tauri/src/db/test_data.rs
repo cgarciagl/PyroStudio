@@ -65,6 +65,9 @@ pub enum Generator {
     ForeignKey {
         table: String,
         column: String,
+        /// Schema of `table` when the key points into another schema.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        schema: Option<String>,
     },
 }
 
@@ -260,7 +263,7 @@ impl ColumnSource {
                 let raw = rng.range(lo, hi) as f64 / factor;
                 Value::String(format!("{raw:.prec$}", prec = *scale as usize))
             }
-            Generator::Boolean => (rng.next() % 2).into(),
+            Generator::Boolean => Value::Bool(rng.next().is_multiple_of(2)),
             Generator::Text { max_len } => {
                 let count = rng.range(1, 8) as usize;
                 let words: Vec<&str> = (0..count).map(|_| *rng.pick(WORDS)).collect();
@@ -410,6 +413,7 @@ pub fn infer_generator(
         return Generator::ForeignKey {
             table: table.to_string(),
             column: col.to_string(),
+            schema: None,
         };
     }
     if is_pk && is_int {
@@ -498,8 +502,11 @@ pub fn infer_generator(
     if data_type == "year" {
         return Generator::Year;
     }
-    if data_type == "json" {
+    if data_type == "json" || data_type == "jsonb" {
         return Generator::Json;
+    }
+    if data_type == "uuid" {
+        return Generator::Uuid;
     }
     if column.is_nullable || column.column_default.is_some() {
         return Generator::Skip;
@@ -540,6 +547,16 @@ pub async fn plan_test_data(
     let schema = introspector(backend);
     let columns = schema.table_columns(backend, database, table).await?;
     let fks = schema.foreign_keys(backend, database).await?;
+    let fk_schema: HashMap<String, String> = fks
+        .get(table)
+        .into_iter()
+        .flatten()
+        .filter_map(|fk| {
+            fk.referenced_schema
+                .clone()
+                .map(|schema| (fk.column_name.to_lowercase(), schema))
+        })
+        .collect();
     let fk_by_column: HashMap<String, (String, String)> = fks
         .get(table)
         .into_iter()
@@ -571,7 +588,20 @@ pub async fn plan_test_data(
             column: column.name.clone(),
             column_type: column.column_type.clone(),
             is_nullable: column.is_nullable,
-            generator: infer_generator(column, fk.map(|(t, c)| (t.as_str(), c.as_str())), next_key),
+            generator: match infer_generator(
+                column,
+                fk.map(|(t, c)| (t.as_str(), c.as_str())),
+                next_key,
+            ) {
+                Generator::ForeignKey {
+                    table, column: col, ..
+                } => Generator::ForeignKey {
+                    table,
+                    column: col,
+                    schema: fk_schema.get(&column.name.to_lowercase()).cloned(),
+                },
+                other => other,
+            },
         });
     }
 
@@ -618,11 +648,15 @@ async fn prepare_sources(
         };
         match &plan.generator {
             Generator::Sequence { start } => source.next_sequence = *start,
-            Generator::ForeignKey { table, column } => {
+            Generator::ForeignKey {
+                table,
+                column,
+                schema,
+            } => {
                 let col = dialect.quote_identifier(column)?;
                 let sql = format!(
                     "SELECT DISTINCT {col} FROM {} WHERE {col} IS NOT NULL LIMIT {FK_SAMPLE}",
-                    dialect.qualify_table(Some(database), table)?
+                    dialect.qualify_table(Some(schema.as_deref().unwrap_or(database)), table)?
                 );
                 source.fk_values = backend
                     .execute_query(&sql, Some(database))
@@ -645,9 +679,14 @@ async fn prepare_sources(
     Ok(sources)
 }
 
-fn literal(dialect: &dyn super::dialect::Dialect, value: &Value) -> String {
+fn literal(engine: super::engine::DbEngine, value: &Value) -> String {
+    let dialect = engine.dialect();
     match value {
         Value::Null => "NULL".into(),
+        // PostgreSQL does not cast integers to boolean.
+        Value::Bool(flag) if engine == super::engine::DbEngine::Postgres => {
+            if *flag { "TRUE" } else { "FALSE" }.into()
+        }
         Value::Bool(flag) => if *flag { "1" } else { "0" }.into(),
         Value::Number(n) => n.to_string(),
         Value::String(s) => dialect.string_literal(s),
@@ -690,7 +729,7 @@ pub async fn generate_test_data(
             .map(|r| {
                 let values: Vec<String> = active
                     .iter()
-                    .map(|&i| literal(dialect, &sources[i].value(&mut rng, r)))
+                    .map(|&i| literal(backend.engine(), &sources[i].value(&mut rng, r)))
                     .collect();
                 format!("({})", values.join(", "))
             })
@@ -784,7 +823,8 @@ mod tests {
             ),
             Generator::ForeignKey {
                 table: "cliente".into(),
-                column: "id".into()
+                column: "id".into(),
+                schema: None,
             }
         );
     }

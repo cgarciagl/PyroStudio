@@ -76,7 +76,6 @@ impl EngineFeature {
                 Comments,
                 ColumnPosition,
                 LocksInspector,
-                Users,
             ],
             DbEngine::Sqlite => vec![FileBackup, LocksInspector],
             // Grows phase by phase (docs/POSTGRESQL_PLAN.md): each screen is
@@ -92,6 +91,11 @@ impl EngineFeature {
                 Dashboard,
                 HealthMonitor,
                 LocksInspector,
+                Users,
+                IndexAdvisor,
+                SchemaDiff,
+                DatabaseAgent,
+                DatabaseReports,
             ],
         }
     }
@@ -111,5 +115,17 @@ mod tests {
             serde_json::to_string(&EngineFeature::SlowQueryAnalyzer).unwrap(),
             "\"slowQueryAnalyzer\""
         );
+    }
+
+    #[test]
+    fn each_engine_lists_a_feature_once() {
+        for engine in [DbEngine::MySql, DbEngine::Sqlite, DbEngine::Postgres] {
+            let features = EngineFeature::supported_by(engine);
+            let unique: std::collections::HashSet<_> = features.iter().collect();
+            assert_eq!(unique.len(), features.len(), "{engine:?}");
+        }
+        let postgres = EngineFeature::supported_by(DbEngine::Postgres);
+        assert!(postgres.contains(&EngineFeature::Users));
+        assert!(!postgres.contains(&EngineFeature::Events));
     }
 }

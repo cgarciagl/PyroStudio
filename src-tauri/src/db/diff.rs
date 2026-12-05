@@ -712,6 +712,7 @@ pub async fn compare_schemas(
         triggers: trigger_diffs,
         views: view_diffs,
         total_differences: total_diffs,
+        engine: backend_tgt.engine(),
     })
 }
 
@@ -727,6 +728,7 @@ mod tests {
             referenced_column: ref_col.into(),
             update_rule: "RESTRICT".into(),
             delete_rule: "RESTRICT".into(),
+            referenced_schema: None,
         }
     }
 

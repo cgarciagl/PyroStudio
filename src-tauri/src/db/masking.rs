@@ -390,12 +390,15 @@ impl Masker {
         let pairs: Vec<((String, String), (String, String))> = fks
             .iter()
             .flat_map(|(table, list)| {
-                list.iter().map(move |fk| {
-                    (
-                        key_of(table, &fk.column_name),
-                        key_of(&fk.referenced_table, &fk.referenced_column),
-                    )
-                })
+                // A key into another schema names a table outside this dump.
+                list.iter()
+                    .filter(|fk| fk.referenced_schema.is_none())
+                    .map(move |fk| {
+                        (
+                            key_of(table, &fk.column_name),
+                            key_of(&fk.referenced_table, &fk.referenced_column),
+                        )
+                    })
             })
             .collect();
         // Chains (a → b → c) settle in a few passes.
@@ -457,7 +460,7 @@ impl Masker {
     ) {
         let mut adj: HashMap<(String, String), Vec<(String, String)>> = HashMap::new();
         for (table, list) in fks {
-            for fk in list {
+            for fk in list.iter().filter(|fk| fk.referenced_schema.is_none()) {
                 let a = key_of(table, &fk.column_name);
                 let b = key_of(&fk.referenced_table, &fk.referenced_column);
                 adj.entry(a.clone()).or_default().push(b.clone());
@@ -1017,6 +1020,7 @@ mod tests {
                 referenced_column: "email".into(),
                 update_rule: "CASCADE".into(),
                 delete_rule: "RESTRICT".into(),
+                referenced_schema: None,
             }],
         );
         m.propagate_foreign_keys(&fks);
@@ -1050,6 +1054,7 @@ mod tests {
                 referenced_column: "codigo".into(),
                 update_rule: String::new(),
                 delete_rule: String::new(),
+                referenced_schema: None,
             }],
         );
         m.propagate_foreign_keys(&fks);
@@ -1192,6 +1197,7 @@ mod tests {
                 referenced_column: "id".into(),
                 update_rule: String::new(),
                 delete_rule: String::new(),
+                referenced_schema: None,
             }],
         );
         m.propagate_foreign_keys(&fks);
@@ -1229,6 +1235,7 @@ mod tests {
                 referenced_column: "code".into(),
                 update_rule: String::new(),
                 delete_rule: String::new(),
+                referenced_schema: None,
             }],
         );
         m2.propagate_foreign_keys(&fks2);

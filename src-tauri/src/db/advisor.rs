@@ -1,12 +1,80 @@
 use super::backend::DatabaseBackend;
+use super::engine::DbEngine;
 use super::error::PyroError;
 use super::models::{IndexAdvisorReport, IndexColumn, IndexMetadata, IndexRecommendation};
 use super::query::{value_to_i64, value_to_u64};
 use super::sql_utils::{quote_ident_mysql, sql_string_literal};
 use std::collections::{BTreeMap, HashMap};
 
+/// DDL proposed by the advisor, in the connected engine's syntax.
+struct Proposals<'a> {
+    engine: DbEngine,
+    /// PostgreSQL schema the table lives in (index names are per schema).
+    schema: &'a str,
+}
+
+impl Proposals<'_> {
+    fn quote(&self, name: &str) -> String {
+        match self.engine {
+            DbEngine::MySql => quote_ident_mysql(name),
+            _ => format!("\"{}\"", name.replace('"', "\"\"")),
+        }
+    }
+
+    fn qualified(&self, name: &str) -> String {
+        if self.engine == DbEngine::Postgres && !self.schema.is_empty() {
+            format!("{}.{}", self.quote(self.schema), self.quote(name))
+        } else {
+            self.quote(name)
+        }
+    }
+
+    fn drop_index(&self, table: &str, index: &str) -> String {
+        match self.engine {
+            DbEngine::MySql => format!(
+                "ALTER TABLE {} DROP INDEX {};",
+                self.quote(table),
+                self.quote(index)
+            ),
+            _ => format!("DROP INDEX {};", self.qualified(index)),
+        }
+    }
+
+    fn add_index(&self, table: &str, index: &str, column: &str) -> String {
+        match self.engine {
+            DbEngine::MySql => format!(
+                "ALTER TABLE {} ADD INDEX {} ({});",
+                self.quote(table),
+                self.quote(index),
+                self.quote(column)
+            ),
+            _ => format!(
+                "CREATE INDEX {} ON {} ({});",
+                self.quote(index),
+                self.qualified(table),
+                self.quote(column)
+            ),
+        }
+    }
+}
+
 /// Finds redundant indexes using the leftmost prefix rule.
 pub fn find_redundant_indexes(
+    table_name: &str,
+    indexes: &[IndexMetadata],
+) -> Vec<IndexRecommendation> {
+    redundant_indexes(
+        &Proposals {
+            engine: DbEngine::MySql,
+            schema: "",
+        },
+        table_name,
+        indexes,
+    )
+}
+
+fn redundant_indexes(
+    proposals: &Proposals,
     table_name: &str,
     indexes: &[IndexMetadata],
 ) -> Vec<IndexRecommendation> {
@@ -47,7 +115,7 @@ pub fn find_redundant_indexes(
                     ),
                     estimated_benefit: "Ahorro de espacio en disco y reducción de sobrecarga de I/O en INSERT/UPDATE/DELETE.".to_string(),
                     potential_cost: "Ninguno (el índice equivalente cubre todas las consultas).".to_string(),
-                    sql_proposal: format!("ALTER TABLE {} DROP INDEX {};", quote_ident_mysql(table_name), quote_ident_mysql(&idx_a.key_name)),
+                    sql_proposal: proposals.drop_index(table_name, &idx_a.key_name),
                     index_name: idx_a.key_name.clone(),
                     columns: cols_a.iter().map(|s| s.to_string()).collect(),
                     is_redundant: true,
@@ -66,15 +134,16 @@ pub fn find_redundant_indexes(
                     table_name: table_name.to_string(),
                     recommendation: format!("Eliminar índice redundante por prefijo izquierdo '{}'", idx_a.key_name),
                     reason: format!(
-                        "El índice '{}' ({}) es un prefijo exacto del índice más amplio '{}' ({}). MariaDB puede usar el índice compuesto para búsquedas por prefijo.",
+                        "El índice '{}' ({}) es un prefijo exacto del índice más amplio '{}' ({}). {} puede usar el índice compuesto para búsquedas por prefijo.",
                         idx_a.key_name,
                         cols_a.join(", "),
                         idx_b.key_name,
-                        cols_b.join(", ")
+                        cols_b.join(", "),
+                        proposals.engine.display_name()
                     ),
                     estimated_benefit: "Liberación de memoria en buffer pool y aceleración de escrituras.".to_string(),
                     potential_cost: "Bajo o nulo.".to_string(),
-                    sql_proposal: format!("ALTER TABLE {} DROP INDEX {};", quote_ident_mysql(table_name), quote_ident_mysql(&idx_a.key_name)),
+                    sql_proposal: proposals.drop_index(table_name, &idx_a.key_name),
                     index_name: idx_a.key_name.clone(),
                     columns: cols_a.iter().map(|s| s.to_string()).collect(),
                     is_redundant: true,
@@ -110,6 +179,76 @@ async fn analyze_indexes_internal(
     database: &str,
     target_table: Option<&str>,
 ) -> Result<IndexAdvisorReport, PyroError> {
+    let engine = backend.engine();
+    let (tables_indexes_map, tables_fk_map) = if engine == DbEngine::MySql {
+        collect_mysql(backend, database, target_table).await
+    } else {
+        collect_with_introspector(backend, database, target_table).await?
+    };
+    let proposals = Proposals {
+        engine,
+        schema: database,
+    };
+    build_report(
+        &proposals,
+        database,
+        target_table,
+        tables_indexes_map,
+        tables_fk_map,
+    )
+}
+
+type IndexesByTable = HashMap<String, BTreeMap<String, IndexMetadata>>;
+type ForeignKeysByTable = HashMap<String, Vec<(String, String)>>;
+
+/// Indexes and foreign key columns read through the engine's introspector.
+async fn collect_with_introspector(
+    backend: &dyn DatabaseBackend,
+    database: &str,
+    target_table: Option<&str>,
+) -> Result<(IndexesByTable, ForeignKeysByTable), PyroError> {
+    let introspector = super::introspect::introspector(backend);
+    let tables: Vec<String> = match target_table {
+        Some(table) => vec![table.to_string()],
+        None => introspector
+            .list_tables(backend, database)
+            .await?
+            .into_iter()
+            .filter(|t| !t.table_type.to_ascii_uppercase().contains("VIEW"))
+            .map(|t| t.name)
+            .collect(),
+    };
+    let mut indexes = IndexesByTable::new();
+    for table in &tables {
+        let list = introspector.list_indexes(backend, database, table).await?;
+        indexes.insert(
+            table.clone(),
+            list.into_iter()
+                .map(|index| (index.key_name.clone(), index))
+                .collect(),
+        );
+    }
+    let mut foreign_keys = ForeignKeysByTable::new();
+    for (table, keys) in introspector.foreign_keys(backend, database).await? {
+        if target_table.is_some_and(|t| t != table) {
+            continue;
+        }
+        foreign_keys.insert(
+            table,
+            keys.into_iter()
+                .map(|fk| (fk.column_name, fk.referenced_table))
+                .collect(),
+        );
+    }
+    Ok((indexes, foreign_keys))
+}
+
+/// MariaDB/MySQL: two bulk queries on information_schema.
+async fn collect_mysql(
+    backend: &dyn DatabaseBackend,
+    database: &str,
+    target_table: Option<&str>,
+) -> (IndexesByTable, ForeignKeysByTable) {
     let dialect = backend.engine().dialect();
     let clean_db = sql_string_literal(dialect, database);
 
@@ -293,6 +432,16 @@ async fn analyze_indexes_internal(
         }
     }
 
+    (tables_indexes_map, tables_fk_map)
+}
+
+fn build_report(
+    proposals: &Proposals,
+    database: &str,
+    target_table: Option<&str>,
+    tables_indexes_map: IndexesByTable,
+    tables_fk_map: ForeignKeysByTable,
+) -> Result<IndexAdvisorReport, PyroError> {
     // 3. Process analysis in memory
     let mut recommendations = Vec::new();
     let mut redundant_count = 0;
@@ -319,7 +468,7 @@ async fn analyze_indexes_internal(
         let index_list: Vec<IndexMetadata> = indexes_map.values().cloned().collect();
 
         // Check redundant indexes
-        let redundant = find_redundant_indexes(table_name, &index_list);
+        let redundant = redundant_indexes(proposals, table_name, &index_list);
         redundant_count += redundant.len();
         recommendations.extend(redundant);
 
@@ -344,10 +493,7 @@ async fn analyze_indexes_internal(
                         ),
                         estimated_benefit: "Alta aceleración en JOINs, eliminaciones y comprobaciones de integridad referencial.".to_string(),
                         potential_cost: "Leve incremento en almacenamiento y costo de escritura.".to_string(),
-                        sql_proposal: format!(
-                            "ALTER TABLE {} ADD INDEX {} ({});",
-                            quote_ident_mysql(table_name), quote_ident_mysql(&new_idx_name), quote_ident_mysql(col_name)
-                        ),
+                        sql_proposal: proposals.add_index(table_name, &new_idx_name, col_name),
                         index_name: new_idx_name,
                         columns: vec![col_name.clone()],
                         is_redundant: false,

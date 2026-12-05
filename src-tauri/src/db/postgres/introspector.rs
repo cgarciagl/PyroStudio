@@ -424,11 +424,13 @@ async fn foreign_keys(
 ) -> Result<HashMap<String, Vec<ForeignKeyMetadata>>, PyroError> {
     let sql = format!(
         "SELECT k.conname, c.relname, a.attname, rc.relname, ra.attname, \
-            k.confupdtype, k.confdeltype \
+            k.confupdtype, k.confdeltype, \
+            CASE WHEN rn.oid <> n.oid THEN rn.nspname::text END \
          FROM pg_constraint k \
          JOIN pg_class c ON c.oid = k.conrelid \
          JOIN pg_namespace n ON n.oid = c.relnamespace \
          JOIN pg_class rc ON rc.oid = k.confrelid \
+         JOIN pg_namespace rn ON rn.oid = rc.relnamespace \
          CROSS JOIN LATERAL unnest(k.conkey, k.confkey) WITH ORDINALITY AS key(attnum, refnum, ord) \
          JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = key.attnum \
          JOIN pg_attribute ra ON ra.attrelid = k.confrelid AND ra.attnum = key.refnum \
@@ -438,6 +440,7 @@ async fn foreign_keys(
     );
     let mut keys: HashMap<String, Vec<ForeignKeyMetadata>> = HashMap::new();
     for row in fetch_rows(backend, &sql).await? {
+        let referenced_schema = optional_text(&row, 7);
         keys.entry(text(&row, 1))
             .or_default()
             .push(ForeignKeyMetadata {
@@ -447,6 +450,7 @@ async fn foreign_keys(
                 referenced_column: text(&row, 4),
                 update_rule: foreign_key_action(&text(&row, 5)),
                 delete_rule: foreign_key_action(&text(&row, 6)),
+                referenced_schema,
             });
     }
     Ok(keys)
