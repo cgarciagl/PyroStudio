@@ -4,6 +4,7 @@ import { Activity, Check, Copy, Loader2, RefreshCw, Search, Unplug, XOctagon } f
 import type { ServerSlowQueriesReport } from "../../types/database";
 import { dbService } from "../../services/tauriDb";
 import { useUIStore } from "../../stores/uiStore";
+import { useCapabilitiesStore } from "../../stores/capabilitiesStore";
 import { ConfirmModal } from "../ConfirmModal";
 import { EmptyState } from "../ui/Modal";
 import { dangerGhostBtn, ghostBtn, iconBtn, inputClass, tabClass } from "../ui/styles";
@@ -27,6 +28,10 @@ interface PendingKill {
 
 const SETUP_SQL =
   "SET GLOBAL slow_query_log = 'ON';\nSET GLOBAL log_output = 'TABLE';\nSET GLOBAL long_query_time = 1.0;";
+
+/** PostgreSQL keeps statement statistics in an extension loaded at server start. */
+const POSTGRES_SETUP_SQL =
+  "shared_preload_libraries = 'pg_stat_statements'\n\nCREATE EXTENSION IF NOT EXISTS pg_stat_statements;";
 
 function RowActions({ sql, onExplain, children }: { sql: string; onExplain: (s: string) => void; children?: React.ReactNode }) {
   const { t } = useTranslation("diagnostics");
@@ -76,6 +81,9 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
   const [tab, setTab] = useState<SubTab>("digest");
   const [filter, setFilter] = useState("");
   const [pendingKill, setPendingKill] = useState<PendingKill | null>(null);
+  // PostgreSQL: statistics come from pg_stat_statements and the slow-statement
+  // log goes to the server log, which a client cannot read.
+  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres");
 
   const load = async (pickTab = false) => {
     setLoading(true);
@@ -131,7 +139,11 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
     [report, filter],
   );
 
-  const needsSetup = report && (!report.is_slow_log_enabled || !report.log_output.includes("TABLE"));
+  const needsSetup =
+    report &&
+    (isPostgres
+      ? report.log_output !== "pg_stat_statements"
+      : !report.is_slow_log_enabled || !report.log_output.includes("TABLE"));
   const counts: Record<SubTab, number> = {
     digest: report?.performance_digest_entries.length ?? 0,
     slow_log: report?.slow_log_entries.length ?? 0,
@@ -164,23 +176,30 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
             <dt className="text-fg-muted">{t("slowQuery.server.sinceBoot")}</dt>
             <dd className="font-mono tabular-nums text-fg">{report.total_server_slow_queries_count.toLocaleString()}</dd>
           </div>
-          <div className="flex items-baseline gap-1.5">
-            <dt className="text-fg-muted">{t("slowQuery.server.noIndexLabel")}</dt>
-            <dd className="text-fg">{report.log_queries_not_using_indexes ? t("slowQuery.server.logged") : t("slowQuery.server.notLogged")}</dd>
-          </div>
+          {!isPostgres && (
+            <div className="flex items-baseline gap-1.5">
+              <dt className="text-fg-muted">{t("slowQuery.server.noIndexLabel")}</dt>
+              <dd className="text-fg">{report.log_queries_not_using_indexes ? t("slowQuery.server.logged") : t("slowQuery.server.notLogged")}</dd>
+            </div>
+          )}
         </dl>
       )}
 
       {needsSetup && (
         <details className="rounded-lg border border-line bg-surface px-3 py-2 text-xs">
           <summary className="cursor-pointer text-fg">
-            {t("slowQuery.server.setupSummary")} <span className="text-accent-text">{t("slowQuery.server.howToEnable")}</span>
+            {t(isPostgres ? "slowQuery.server.setupSummaryPg" : "slowQuery.server.setupSummary")}{" "}
+            <span className="text-accent-text">{t("slowQuery.server.howToEnable")}</span>
           </summary>
           <div className="mt-2 space-y-2 text-fg-muted">
-            <p>
-              {t("slowQuery.server.setupHint")} <code className="font-mono text-fg">mysql.slow_log</code>:
-            </p>
-            <pre className="m-0 p-2.5 rounded-md bg-canvas border border-line font-mono text-[11px] text-fg whitespace-pre-wrap select-text">{SETUP_SQL}</pre>
+            {isPostgres ? (
+              <p>{t("slowQuery.server.setupHintPg")}</p>
+            ) : (
+              <p>
+                {t("slowQuery.server.setupHint")} <code className="font-mono text-fg">mysql.slow_log</code>:
+              </p>
+            )}
+            <pre className="m-0 p-2.5 rounded-md bg-canvas border border-line font-mono text-[11px] text-fg whitespace-pre-wrap select-text">{isPostgres ? POSTGRES_SETUP_SQL : SETUP_SQL}</pre>
           </div>
         </details>
       )}
@@ -200,7 +219,7 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
               ["slow_log", t("slowQuery.server.subtabs.slow_log")],
               ["processlist", t("slowQuery.server.subtabs.processlist")],
             ] as const
-          ).map(([id, label]) => (
+          ).filter(([id]) => !(isPostgres && id === "slow_log")).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={tabClass(tab === id)}>
               {label} <span className="tabular-nums text-fg-subtle">{counts[id]}</span>
             </button>
@@ -242,14 +261,14 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
                   <th className={`${th} text-right`}>{t("slowQuery.server.digest.colTotal")}</th>
                   <th className={`${th} text-right`}>{t("slowQuery.server.digest.colAvg")}</th>
                   <th className={`${th} text-right`}>{t("slowQuery.server.digest.colMax")}</th>
-                  <th className={`${th} text-right`}>{t("slowQuery.server.digest.colRowsExamined")}</th>
-                  <th className={`${th} text-right`}>{t("slowQuery.server.digest.colNoIndex")}</th>
+                  <th className={`${th} text-right`}>{t(isPostgres ? "slowQuery.server.digest.colRows" : "slowQuery.server.digest.colRowsExamined")}</th>
+                  {!isPostgres && <th className={`${th} text-right`}>{t("slowQuery.server.digest.colNoIndex")}</th>}
                   <th className={th} />
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {digest.length === 0
-                  ? emptyRow(8, t("slowQuery.server.digest.empty"))
+                  ? emptyRow(isPostgres ? 7 : 8, t(isPostgres ? "slowQuery.server.digest.emptyPg" : "slowQuery.server.digest.empty"))
                   : digest.map((e, i) => (
                       <tr key={i} className="hover:bg-hover">
                         <td className={`${td} max-w-md`}>
@@ -263,9 +282,11 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
                         <td className={`${td} ${num} ${slow(e.avg_timer_wait_sec)}`}>{formatSeconds(e.avg_timer_wait_sec)}</td>
                         <td className={`${td} ${num} ${slow(e.max_timer_wait_sec)}`}>{formatSeconds(e.max_timer_wait_sec)}</td>
                         <td className={`${td} ${num} text-fg-muted`}>{e.sum_rows_examined.toLocaleString()}</td>
-                        <td className={`${td} ${num} ${e.sum_no_index_used > 0 ? "text-warning" : "text-fg-subtle"}`}>
-                          {e.sum_no_index_used.toLocaleString()}
-                        </td>
+                        {!isPostgres && (
+                          <td className={`${td} ${num} ${e.sum_no_index_used > 0 ? "text-warning" : "text-fg-subtle"}`}>
+                            {e.sum_no_index_used.toLocaleString()}
+                          </td>
+                        )}
                         <td className={td}>
                           <RowActions sql={e.digest_text} onExplain={onExplain} />
                         </td>
@@ -349,7 +370,7 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
                             <button
                               type="button"
                               aria-label={t("slowQuery.server.processlist.killQueryAria", { id: p.id })}
-                              title={t("slowQuery.server.processlist.killQueryTitle")}
+                              title={t(isPostgres ? "slowQuery.server.processlist.killQueryTitlePg" : "slowQuery.server.processlist.killQueryTitle")}
                               onClick={() => setPendingKill({ id: Number(p.id), type: "QUERY", info: p.info, user: `${p.user}@${p.host}` })}
                               className={dangerGhostBtn}
                             >
@@ -358,7 +379,7 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
                             <button
                               type="button"
                               aria-label={t("slowQuery.server.processlist.killConnAria", { id: p.id })}
-                              title={t("slowQuery.server.processlist.killConnTitle")}
+                              title={t(isPostgres ? "slowQuery.server.processlist.killConnTitlePg" : "slowQuery.server.processlist.killConnTitle")}
                               onClick={() => setPendingKill({ id: Number(p.id), type: "CONNECTION", info: p.info, user: `${p.user}@${p.host}` })}
                               className={dangerGhostBtn}
                             >

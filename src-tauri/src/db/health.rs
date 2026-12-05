@@ -597,6 +597,9 @@ pub async fn get_server_slow_queries(
     backend: &dyn DatabaseBackend,
     database: Option<&str>,
 ) -> Result<ServerSlowQueriesReport, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::server::slow_queries(backend).await;
+    }
     let slow_vars = fetch_key_value_map(
         backend,
         "SHOW GLOBAL VARIABLES WHERE Variable_name IN ('slow_query_log', 'long_query_time', 'log_output', 'slow_query_log_file', 'log_queries_not_using_indexes')",

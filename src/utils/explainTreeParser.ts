@@ -25,6 +25,11 @@ export function buildExplainTree(params: {
     return buildTreeFromSqliteExplainRows(sqliteRows);
   }
 
+  // PostgreSQL EXPLAIN (FORMAT JSON): [{ "Plan": { "Node Type": …, "Plans": […] } }]
+  if (Array.isArray(jsonPlan) && jsonPlan[0]?.Plan) {
+    return buildTreeFromPostgresPlan(jsonPlan[0].Plan, "pg-1");
+  }
+
   // 1. Try parsing from JSON Plan if valid
   if (jsonPlan && typeof jsonPlan === "object") {
     const rootBlock = jsonPlan.query_block || jsonPlan;
@@ -507,5 +512,54 @@ export function buildTreeFromSqliteExplainRows(rows: SqliteExplainRow[]): Explai
     operationType: "query_block",
     flags: [],
     children: rootNodes,
+  };
+}
+
+const POSTGRES_NODE_OPERATION: Record<string, ExplainPlanTreeNode["operationType"]> = {
+  "Seq Scan": "table_scan",
+  "Index Scan": "index_scan",
+  "Index Only Scan": "index_scan",
+  "Bitmap Index Scan": "index_scan",
+  "Bitmap Heap Scan": "range_scan",
+  "Nested Loop": "nested_loop",
+  "Hash Join": "nested_loop",
+  "Merge Join": "nested_loop",
+  Sort: "ordering",
+  "Incremental Sort": "ordering",
+  Aggregate: "aggregate",
+  HashAggregate: "aggregate",
+  GroupAggregate: "grouping",
+  Group: "grouping",
+  Append: "union",
+  "Merge Append": "union",
+  SubqueryScan: "subquery",
+  "Subquery Scan": "subquery",
+  Materialize: "temporary",
+  Hash: "temporary",
+  Result: "filter",
+};
+
+/** One PostgreSQL plan node and its children, as the plan tree shows them. */
+export function buildTreeFromPostgresPlan(node: any, id: string): ExplainPlanTreeNode {
+  const nodeType = String(node?.["Node Type"] ?? "Plan");
+  const relation = node?.["Relation Name"] as string | undefined;
+  const flags: string[] = [];
+  if (nodeType === "Sort") flags.push("Using filesort");
+  if (nodeType === "Index Only Scan") flags.push("Using index (Covering)");
+  if (node?.["Join Type"]) flags.push(`${node["Join Type"]} join`);
+  const condition = node?.["Index Cond"] ?? node?.["Hash Cond"] ?? node?.["Filter"] ?? node?.["Join Filter"];
+  const children: any[] = Array.isArray(node?.Plans) ? node.Plans : [];
+  return {
+    id,
+    name: relation ? `${nodeType} on ${relation}` : nodeType,
+    operationType: POSTGRES_NODE_OPERATION[nodeType] ?? "other",
+    tableName: relation,
+    accessType: nodeType === "Seq Scan" ? "ALL" : undefined,
+    keyUsed: node?.["Index Name"],
+    rowsProduced: typeof node?.["Plan Rows"] === "number" ? node["Plan Rows"] : undefined,
+    cost: typeof node?.["Total Cost"] === "number" ? `Cost: ${node["Total Cost"]}` : undefined,
+    flags,
+    condition: condition ? String(condition) : undefined,
+    children: children.map((child, i) => buildTreeFromPostgresPlan(child, `${id}-${i}`)),
   };
 }

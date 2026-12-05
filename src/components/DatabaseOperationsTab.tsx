@@ -10,10 +10,50 @@ import {
 import { dbService } from "../services/tauriDb";
 import { useSchemaStore } from "../stores/schemaStore";
 import { usePreferenceStore } from "../stores/preferenceStore";
+import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import type { TableMetadata, TableOperationResult } from "../types/database";
 import { ConfirmModal } from "./ConfirmModal";
 import { DatabaseScopeBar } from "./ui/DatabaseScopeBar";
 import { errorText } from "../utils/errors";
+
+type TableOperation = "ANALYZE" | "OPTIMIZE" | "CHECK" | "REPAIR" | "CHECKSUM" | "VACUUM" | "REINDEX";
+
+interface OperationButton {
+  op: TableOperation;
+  label: string;
+  tooltipKey:
+    | "dbOperations.analyzeTooltip"
+    | "dbOperations.optimizeTooltip"
+    | "dbOperations.checkTooltip"
+    | "dbOperations.checksumTooltip"
+    | "dbOperations.vacuumTooltip"
+    | "dbOperations.vacuumFullTooltip"
+    | "dbOperations.reindexTooltip";
+  icon: React.ComponentType<{ className?: string }>;
+  tone: "primary" | "warning" | "plain";
+}
+
+// OPTIMIZE is the heavy rewrite on both engines (VACUUM FULL in PostgreSQL),
+// so it keeps the safe-mode confirmation.
+const MYSQL_OPERATIONS: OperationButton[] = [
+  { op: "ANALYZE", label: "ANALYZE TABLE", tooltipKey: "dbOperations.analyzeTooltip", icon: Zap, tone: "primary" },
+  { op: "OPTIMIZE", label: "OPTIMIZE TABLE", tooltipKey: "dbOperations.optimizeTooltip", icon: Cpu, tone: "warning" },
+  { op: "CHECK", label: "CHECK TABLE", tooltipKey: "dbOperations.checkTooltip", icon: CheckCircle2, tone: "plain" },
+  { op: "CHECKSUM", label: "CHECKSUM", tooltipKey: "dbOperations.checksumTooltip", icon: RotateCw, tone: "plain" },
+];
+
+const POSTGRES_OPERATIONS: OperationButton[] = [
+  { op: "ANALYZE", label: "ANALYZE", tooltipKey: "dbOperations.analyzeTooltip", icon: Zap, tone: "primary" },
+  { op: "VACUUM", label: "VACUUM", tooltipKey: "dbOperations.vacuumTooltip", icon: RotateCw, tone: "plain" },
+  { op: "OPTIMIZE", label: "VACUUM FULL", tooltipKey: "dbOperations.vacuumFullTooltip", icon: Cpu, tone: "warning" },
+  { op: "REINDEX", label: "REINDEX", tooltipKey: "dbOperations.reindexTooltip", icon: CheckCircle2, tone: "plain" },
+];
+
+const TONE_CLASS: Record<OperationButton["tone"], string> = {
+  primary: "text-accent-fg bg-accent hover:bg-accent-hover",
+  warning: "text-warning bg-warning/10 hover:bg-warning/20 border border-warning/40",
+  plain: "text-fg bg-raised hover:bg-hover border border-line",
+};
 
 interface DatabaseOperationsTabProps {
   database: string;
@@ -29,6 +69,9 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
   const { t } = useTranslation("objects");
   const { tables: storeTables } = useSchemaStore();
   const { safeModeEnabled } = usePreferenceStore();
+  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres");
+  const operations = isPostgres ? POSTGRES_OPERATIONS : MYSQL_OPERATIONS;
+  const optimizeLabel = operations.find((o) => o.op === "OPTIMIZE")?.label ?? "OPTIMIZE TABLE";
 
   // Las vistas no admiten ANALYZE/OPTIMIZE/CHECK/CHECKSUM.
   const dbTables = (propsTables || storeTables[database] || []).filter((t) => !/VIEW/i.test(t.table_type ?? ""));
@@ -46,7 +89,7 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
   const [flushMessage, setFlushMessage] = useState<string | null>(null);
   const [pendingOptimizeOp, setPendingOptimizeOp] = useState<boolean>(false);
 
-  const runOperation = async (op: "ANALYZE" | "OPTIMIZE" | "CHECK" | "REPAIR" | "CHECKSUM") => {
+  const runOperation = async (op: TableOperation) => {
     setIsRunning(true);
     setFlushMessage(null);
     const targetTables = isAllTables ? dbTables.map((t) => t.name) : [currentTable];
@@ -71,9 +114,7 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
     setIsRunning(false);
   };
 
-  const handleExecuteOperation = async (
-    op: "ANALYZE" | "OPTIMIZE" | "CHECK" | "REPAIR" | "CHECKSUM",
-  ) => {
+  const handleExecuteOperation = async (op: TableOperation) => {
     if (!isAllTables && !currentTable) return;
 
     if (op === "OPTIMIZE" && safeModeEnabled) {
@@ -156,48 +197,22 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
           </span>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <button
-              onClick={() => handleExecuteOperation("ANALYZE")}
-              disabled={isRunning || (!isAllTables && !currentTable)}
-              title={t("dbOperations.analyzeTooltip")}
-              className="px-3 py-2 text-xs font-semibold text-accent-fg bg-accent hover:bg-accent-hover disabled:opacity-50 rounded-lg transition-colors flex flex-col items-center justify-center space-y-1"
-            >
-              <Zap className="w-4 h-4" />
-              <span>ANALYZE TABLE</span>
-            </button>
-
-            <button
-              onClick={() => handleExecuteOperation("OPTIMIZE")}
-              disabled={isRunning || (!isAllTables && !currentTable)}
-              title={t("dbOperations.optimizeTooltip")}
-              className="px-3 py-2 text-xs font-semibold text-warning bg-warning/10 hover:bg-warning/20 border border-warning/40 disabled:opacity-50 rounded-lg transition-colors flex flex-col items-center justify-center space-y-1"
-            >
-              <Cpu className="w-4 h-4" />
-              <span>OPTIMIZE TABLE</span>
-            </button>
-
-            <button
-              onClick={() => handleExecuteOperation("CHECK")}
-              disabled={isRunning || (!isAllTables && !currentTable)}
-              title={t("dbOperations.checkTooltip")}
-              className="px-3 py-2 text-xs font-semibold text-fg bg-raised hover:bg-hover border border-line disabled:opacity-50 rounded-lg transition-colors flex flex-col items-center justify-center space-y-1"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>CHECK TABLE</span>
-            </button>
-
-            <button
-              onClick={() => handleExecuteOperation("CHECKSUM")}
-              disabled={isRunning || (!isAllTables && !currentTable)}
-              title={t("dbOperations.checksumTooltip")}
-              className="px-3 py-2 text-xs font-semibold text-fg bg-raised hover:bg-hover border border-line rounded-lg transition-colors flex flex-col items-center justify-center space-y-1"
-            >
-              <RotateCw className="w-4 h-4" />
-              <span>CHECKSUM</span>
-            </button>
+            {operations.map(({ op, label, tooltipKey, icon: Icon, tone }) => (
+              <button
+                key={op}
+                onClick={() => handleExecuteOperation(op)}
+                disabled={isRunning || (!isAllTables && !currentTable)}
+                title={t(tooltipKey)}
+                className={`px-3 py-2 text-xs font-semibold ${TONE_CLASS[tone]} disabled:opacity-50 rounded-lg transition-colors flex flex-col items-center justify-center space-y-1`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
 
-          {/* Quick Flush Controls */}
+          {/* Quick Flush Controls (MariaDB / MySQL only) */}
+          {!isPostgres && (
           <div className="flex items-center space-x-2 pt-2 border-t border-line text-xs">
             <span className="text-fg-subtle font-semibold text-[11px]">Flush:</span>
             <button
@@ -222,6 +237,7 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
               FLUSH STATUS
             </button>
           </div>
+          )}
         </div>
       </div>
 
@@ -290,6 +306,7 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
         isOpen={pendingOptimizeOp}
         title={t("dbOperations.safeModeOptimizeTitle")}
         message={t("dbOperations.safeModeOptimizeMsg", {
+          statement: optimizeLabel,
           target: isAllTables
             ? t("dbOperations.allTablesTarget", { database })
             : `'${currentTable}'`,

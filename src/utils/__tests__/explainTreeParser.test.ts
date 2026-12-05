@@ -129,3 +129,33 @@ describe("explainTreeParser", () => {
   });
 });
 
+
+describe("PostgreSQL plans", () => {
+  it("builds the tree from EXPLAIN (FORMAT JSON)", () => {
+    const tree = buildExplainTree({
+      jsonPlan: [
+        {
+          Plan: {
+            "Node Type": "Sort",
+            "Plan Rows": 10,
+            "Total Cost": 42.5,
+            Plans: [
+              { "Node Type": "Seq Scan", "Relation Name": "orders", "Plan Rows": 10, Filter: "(total > 100)" },
+            ],
+          },
+        },
+      ],
+    });
+    expect(tree.operationType).toBe("ordering");
+    expect(tree.flags).toContain("Using filesort");
+    expect(tree.cost).toBe("Cost: 42.5");
+    expect(tree.children).toHaveLength(1);
+    expect(tree.children[0]).toMatchObject({
+      name: "Seq Scan on orders",
+      operationType: "table_scan",
+      accessType: "ALL",
+      tableName: "orders",
+      condition: "(total > 100)",
+    });
+  });
+});

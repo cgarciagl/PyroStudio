@@ -11,6 +11,9 @@ pub async fn execute_table_operation(
     table: &str,
     operation: &str,
 ) -> Result<TableOperationResult, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::server::table_operation(backend, database, table, operation).await;
+    }
     let qualified = qualify_table(Some(database), table)?;
     let start = Instant::now();
 
@@ -57,6 +60,11 @@ pub async fn execute_maintenance_flush(
     backend: &dyn DatabaseBackend,
     flush_type: &str,
 ) -> Result<String, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return Err(PyroError::InvalidOperation(
+            "PostgreSQL no tiene FLUSH; usa VACUUM o ANALYZE.".into(),
+        ));
+    }
     let sql = match flush_type.to_uppercase().as_str() {
         "TABLES" => "FLUSH TABLES;",
         "PRIVILEGES" => "FLUSH PRIVILEGES;",
@@ -83,6 +91,9 @@ pub async fn execute_kill_process(
         return Err(PyroError::InvalidOperation(
             "El identificador de proceso (ID) no puede ser 0.".to_string(),
         ));
+    }
+    if backend.engine() == super::engine::DbEngine::Postgres {
+        return super::postgres::server::kill_process(backend, process_id, kill_type).await;
     }
 
     let sql = match kill_type.to_uppercase().as_str() {

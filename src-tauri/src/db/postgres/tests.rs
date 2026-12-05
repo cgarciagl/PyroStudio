@@ -1199,3 +1199,106 @@ async fn transfers_between_postgres_schemas_and_sqlite() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn server_tools_explain_maintain_and_stop_sessions() {
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = "DROP SCHEMA IF EXISTS pyro_srv CASCADE; CREATE SCHEMA pyro_srv; \
+        CREATE TABLE pyro_srv.items (id integer PRIMARY KEY, name text); \
+        INSERT INTO pyro_srv.items SELECT g, 'n' || g FROM generate_series(1, 5000) g; \
+        ANALYZE pyro_srv.items";
+    let statements = split_sql_statements_for_engine(setup, DbEngine::Postgres);
+    assert!(
+        backend
+            .execute_script(&statements, None, None, true)
+            .await
+            .unwrap()
+            .success
+    );
+
+    let analysis = crate::db::explain::analyze_slow_query(
+        &backend,
+        Some("pyro_srv"),
+        "SELECT * FROM items WHERE name = 'n5' ORDER BY name",
+    )
+    .await
+    .unwrap();
+    assert!(analysis
+        .execution_plan
+        .iter()
+        .any(|r| r.r#type == "ALL" && r.table == "items"));
+    assert!(
+        analysis.bottlenecks.iter().any(|b| b.contains("Seq Scan")),
+        "{:?}",
+        analysis.bottlenecks
+    );
+    assert!(analysis.tree_plan.unwrap().contains("Seq Scan"));
+    assert!(!analysis.is_analyze_supported);
+    let by_key = crate::db::explain::analyze_slow_query(
+        &backend,
+        Some("pyro_srv"),
+        "SELECT * FROM items WHERE id = 7",
+    )
+    .await
+    .unwrap();
+    assert!(by_key.indexes_involved.contains(&"items_pkey".to_string()));
+    assert!(crate::db::explain::analyze_slow_query(
+        &backend,
+        Some("pyro_srv"),
+        "DELETE FROM items"
+    )
+    .await
+    .is_err());
+
+    for op in ["ANALYZE", "VACUUM", "OPTIMIZE", "REINDEX"] {
+        let res = crate::db::operations::execute_table_operation(&backend, "pyro_srv", "items", op)
+            .await
+            .unwrap_or_else(|e| panic!("{op}: {e}"));
+        assert_eq!(res.msg_text, "OK");
+    }
+    assert!(crate::db::operations::execute_table_operation(
+        &backend, "pyro_srv", "items", "REPAIR"
+    )
+    .await
+    .is_err());
+
+    // A sleeping statement shows up as running and can be cancelled by pid.
+    let backend = std::sync::Arc::new(backend);
+    let runner = std::sync::Arc::clone(&backend);
+    let sleeper = tokio::spawn(async move {
+        runner
+            .execute_query("SELECT pg_sleep(30) /* pyro-sleeper */", None)
+            .await
+    });
+    let mut pid = None;
+    for _ in 0..50 {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let report = crate::db::health::get_server_slow_queries(backend.as_ref(), None)
+            .await
+            .unwrap();
+        if let Some(p) = report
+            .running_queries
+            .iter()
+            .find(|p| p.info.contains("pyro-sleeper"))
+        {
+            pid = Some(p.id);
+            break;
+        }
+    }
+    let pid = pid.expect("the sleeping statement is listed");
+    crate::db::operations::execute_kill_process(backend.as_ref(), pid, "QUERY")
+        .await
+        .unwrap();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(10), sleeper)
+        .await
+        .expect("the statement stopped")
+        .unwrap();
+    assert!(result.is_err());
+    backend
+        .execute_query("DROP SCHEMA pyro_srv CASCADE", None)
+        .await
+        .unwrap();
+}

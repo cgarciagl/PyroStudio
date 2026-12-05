@@ -263,7 +263,9 @@
         "colMax": "Max",
         "colRowsExamined": "Rows examined",
         "colNoIndex": "No index",
-        "empty": "Performance Schema is not recording events or is disabled on the server."
+        "empty": "Performance Schema is not recording events or is disabled on the server.",
+        "colRows": "Rows returned",
+        "emptyPg": "pg_stat_statements has no statements recorded for this database."
       },
       "slowLog": {
         "colStart": "Start",
@@ -286,7 +288,9 @@
         "killQueryAria": "Interrupt query for process {{id}}",
         "killQueryTitle": "Interrupt query (KILL QUERY): session stays open",
         "killConnAria": "Terminate session {{id}}",
-        "killConnTitle": "Terminate session (KILL CONNECTION): rolls back its transactions"
+        "killConnTitle": "Terminate session (KILL CONNECTION): rolls back its transactions",
+        "killQueryTitlePg": "Interrupt the query (pg_cancel_backend): the session stays open",
+        "killConnTitlePg": "End the session (pg_terminate_backend): rolls back its transactions"
       },
       "killModal": {
         "queryTitle": "Interrupt query for process {{id}}",
@@ -296,7 +300,9 @@
         "requiresPriv": "Requires PROCESS or SUPER privilege.",
         "queryBtn": "Interrupt query",
         "connBtn": "Terminate session"
-      }
+      },
+      "setupSummaryPg": "The pg_stat_statements extension is not installed, so there is no per-pattern summary. Active processes are still shown.",
+      "setupHintPg": "With superuser privileges, load it at server start in postgresql.conf (this requires a restart) and create it in this database:"
     }
   },
   "plan": {

@@ -9,7 +9,13 @@ const SQLITE_FEATURES: EngineFeature[] = ["fileBackup", "locksInspector"];
 
 /** Features of PostgreSQL so far (mirrors `EngineFeature::supported_by`): the
  * list grows as each screen learns PostgreSQL (docs/POSTGRESQL_PLAN.md). */
-const POSTGRES_FEATURES: EngineFeature[] = ["comments", "sqlDump"];
+const POSTGRES_FEATURES: EngineFeature[] = [
+  "comments",
+  "sqlDump",
+  "slowQueryAnalyzer",
+  "processList",
+  "tableMaintenance",
+];
 
 interface CapabilitiesState {
   capabilities: ServerCapabilities | null;

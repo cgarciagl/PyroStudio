@@ -227,9 +227,12 @@
     "colDuration": "Duration",
     "noOperationsYet": "No operations executed in this session.",
     "safeModeOptimizeTitle": "Safe Mode: Optimize Tables",
-    "safeModeOptimizeMsg": "Are you sure you want to run OPTIMIZE TABLE on {{target}}?",
+    "safeModeOptimizeMsg": "Are you sure you want to run {{statement}} on {{target}}?",
     "allTablesTarget": "ALL tables in '{{database}}'",
     "safeModeOptimizeDetails": "This operation may temporarily lock the table and consume significant I/O during compaction and space defragmentation.",
-    "optimizeConfirm": "Optimize"
+    "optimizeConfirm": "Optimize",
+    "vacuumTooltip": "Reclaims the space of deleted rows for reuse and refreshes statistics, without locking the table.",
+    "vacuumFullTooltip": "Rewrites the table and returns free space to the disk. Heavy operation: it locks the table while it runs.",
+    "reindexTooltip": "Rebuilds every index of the table."
   }
 }

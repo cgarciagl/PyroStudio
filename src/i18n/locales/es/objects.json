@@ -227,9 +227,12 @@
     "colDuration": "Duración",
     "noOperationsYet": "Ninguna operación ejecutada en esta sesión.",
     "safeModeOptimizeTitle": "Modo Seguro: Optimizar Tablas",
-    "safeModeOptimizeMsg": "¿Estás seguro de que deseas ejecutar OPTIMIZE TABLE en {{target}}?",
+    "safeModeOptimizeMsg": "¿Estás seguro de que deseas ejecutar {{statement}} en {{target}}?",
     "allTablesTarget": "TODAS las tablas de '{{database}}'",
     "safeModeOptimizeDetails": "Esta operación puede bloquear temporalmente la tabla y consumir I/O significativo durante la compactación y desfragmentación de espacio.",
-    "optimizeConfirm": "Optimizar"
+    "optimizeConfirm": "Optimizar",
+    "vacuumTooltip": "Recupera el espacio de filas borradas para reutilizarlo y actualiza las estadísticas, sin bloquear la tabla.",
+    "vacuumFullTooltip": "Reescribe la tabla y devuelve el espacio libre al disco. Operación pesada: bloquea la tabla mientras dura.",
+    "reindexTooltip": "Reconstruye todos los índices de la tabla."
   }
 }

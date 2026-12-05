@@ -703,7 +703,7 @@ export const dbService = {
   async executeTableOperation(
     database: string,
     table: string,
-    operation: "ANALYZE" | "OPTIMIZE" | "CHECK" | "REPAIR" | "CHECKSUM",
+    operation: "ANALYZE" | "OPTIMIZE" | "CHECK" | "REPAIR" | "CHECKSUM" | "VACUUM" | "REINDEX",
   ): Promise<TableOperationResult> {
     return await safeInvoke<TableOperationResult>("execute_table_operation", {
       database,

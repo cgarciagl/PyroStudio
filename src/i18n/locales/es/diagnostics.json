@@ -263,7 +263,9 @@
         "colMax": "Máximo",
         "colRowsExamined": "Filas examinadas",
         "colNoIndex": "Sin índice",
-        "empty": "Performance Schema no registra eventos o está desactivado en el servidor."
+        "empty": "Performance Schema no registra eventos o está desactivado en el servidor.",
+        "colRows": "Filas devueltas",
+        "emptyPg": "pg_stat_statements no tiene sentencias registradas para esta base de datos."
       },
       "slowLog": {
         "colStart": "Inicio",
@@ -286,7 +288,9 @@
         "killQueryAria": "Interrumpir la consulta del proceso {{id}}",
         "killQueryTitle": "Interrumpir la consulta (KILL QUERY): la sesión sigue abierta",
         "killConnAria": "Terminar la sesión {{id}}",
-        "killConnTitle": "Terminar la sesión (KILL CONNECTION): revierte sus transacciones"
+        "killConnTitle": "Terminar la sesión (KILL CONNECTION): revierte sus transacciones",
+        "killQueryTitlePg": "Interrumpir la consulta (pg_cancel_backend): la sesión sigue abierta",
+        "killConnTitlePg": "Terminar la sesión (pg_terminate_backend): revierte sus transacciones"
       },
       "killModal": {
         "queryTitle": "Interrumpir la consulta del proceso {{id}}",
@@ -296,7 +300,9 @@
         "requiresPriv": "Requiere el privilegio PROCESS o SUPER.",
         "queryBtn": "Interrumpir consulta",
         "connBtn": "Terminar sesión"
-      }
+      },
+      "setupSummaryPg": "La extensión pg_stat_statements no está instalada, así que no hay resumen por patrón. Los procesos activos sí se muestran.",
+      "setupHintPg": "Con privilegios de superusuario, cárguela al arrancar el servidor en postgresql.conf (requiere reiniciarlo) y créela en esta base de datos:"
     }
   },
   "plan": {

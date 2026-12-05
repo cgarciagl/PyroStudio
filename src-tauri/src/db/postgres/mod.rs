@@ -11,6 +11,7 @@ pub mod connect;
 pub mod dump;
 pub mod introspector;
 pub mod row;
+pub mod server;
 
 pub use backend::PostgresBackend;
 
