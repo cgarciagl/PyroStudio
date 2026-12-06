@@ -174,7 +174,8 @@ export const RagnosDatasetModal: React.FC<RagnosDatasetModalProps> = ({ target, 
     }
   };
 
-  const issueText = (issue: RagnosSpecIssue) => (issue.code ? t(`ragnos.issues.${issue.code}`, { defaultValue: issue.message }) : issue.message);
+  const issueText = (issue: RagnosSpecIssue) =>
+    issue.code ? t(`ragnos.issues.${issue.code}`, { ...issue.params, defaultValue: issue.message }) : issue.message;
 
   const footer = (
     <>

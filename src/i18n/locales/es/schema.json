@@ -473,7 +473,18 @@
       "autoIncrementKeyInFields": "Con clave autoincremental, la clave no va en los campos.",
       "manualKeyNotInFields": "Sin autoincremento, la clave debe estar en los campos.",
       "unknownGridField": "La columna no es un campo del dataset.",
-      "unknownSortField": "El campo de orden no es un campo del dataset."
+      "unknownSortField": "El campo de orden no es un campo del dataset.",
+      "unknownProperty": "Propiedad desconocida «{{property}}». Solo se pueden agregar propiedades que empiecen con x-.",
+      "requiredProperty": "Falta la propiedad obligatoria «{{property}}».",
+      "notAllowedValue": "El valor «{{value}}» no está permitido.",
+      "constValue": "El valor debe ser {{expected}}.",
+      "controllerPattern": "«{{value}}» no es una ruta de controlador válida: cada segmento empieza con mayúscula y lleva solo letras, números o _ (p. ej. Tienda/Productos).",
+      "iconPattern": "«{{value}}» no es un ícono de Bootstrap Icons: debe empezar con bi- (p. ej. bi-table).",
+      "fieldNamePattern": "«{{value}}» no es un nombre de campo válido: solo letras, números y _, sin empezar con número.",
+      "patternMismatch": "«{{value}}» no tiene el formato esperado.",
+      "wrongType": "El valor no es del tipo esperado.",
+      "emptyValue": "No puede quedar vacío.",
+      "emptyList": "Debe tener al menos un elemento."
     }
   }
 }

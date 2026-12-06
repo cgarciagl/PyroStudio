@@ -473,7 +473,18 @@
       "autoIncrementKeyInFields": "With an auto-increment key, the key is not in the fields.",
       "manualKeyNotInFields": "Without auto-increment, the key must be in the fields.",
       "unknownGridField": "The column is not a field of the dataset.",
-      "unknownSortField": "The sort field is not a field of the dataset."
+      "unknownSortField": "The sort field is not a field of the dataset.",
+      "unknownProperty": "Unknown property \"{{property}}\". Only properties starting with x- may be added.",
+      "requiredProperty": "The required property \"{{property}}\" is missing.",
+      "notAllowedValue": "The value \"{{value}}\" is not allowed.",
+      "constValue": "The value must be {{expected}}.",
+      "controllerPattern": "\"{{value}}\" is not a valid controller path: each segment starts with a capital letter and has only letters, digits or _ (e.g. Shop/Products).",
+      "iconPattern": "\"{{value}}\" is not a Bootstrap Icons icon: it must start with bi- (e.g. bi-table).",
+      "fieldNamePattern": "\"{{value}}\" is not a valid field name: only letters, digits and _, not starting with a digit.",
+      "patternMismatch": "\"{{value}}\" does not have the expected format.",
+      "wrongType": "The value is not of the expected type.",
+      "emptyValue": "It cannot be empty.",
+      "emptyList": "It must have at least one item."
     }
   }
 }

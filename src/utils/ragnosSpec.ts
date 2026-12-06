@@ -60,8 +60,10 @@ export interface RagnosDatasetDraft {
 
 export interface RagnosSpecIssue {
   path: string;
+  /** Validator text (English); shown only when `code` has no translation. */
   message: string;
   code?: string;
+  params?: Record<string, string>;
 }
 
 export interface RagnosMakeOutput {

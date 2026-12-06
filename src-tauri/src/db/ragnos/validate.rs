@@ -1,7 +1,7 @@
 //! Validation of a Ragnos dataset spec: the JSON Schema from Ragnos (format v1)
 //! plus the rules the guide states in prose and the schema cannot express.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::OnceLock;
 
 use jsonschema::error::ValidationErrorKind;
@@ -19,9 +19,13 @@ pub struct SpecIssue {
     pub path: String,
     /// Message from the JSON Schema validator (English), or a Spanish fallback for `code`.
     pub message: String,
-    /// Set for PyroStudio's own checks so the UI can translate them.
+    /// Kind of problem, so the UI can show it in the interface language
+    /// (`message` stays as the fallback for kinds it does not know).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// Values for the translated message (`property`, `value`...).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, String>,
 }
 
 fn validator() -> &'static jsonschema::Validator {
@@ -67,6 +71,21 @@ pub fn validate_spec(spec: &Value) -> Vec<SpecIssue> {
     let mut issues = Vec::new();
     for error in validator().iter_errors(spec) {
         let base = pointer_to_path(error.instance_path().as_str());
+        let message = error.to_string();
+        let instance = error.instance();
+        let value_text = match instance.as_ref() {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        };
+        let schema_issue = |path: String, code: &str, params: &[(&str, String)]| SpecIssue {
+            path,
+            message: message.clone(),
+            code: Some(code.into()),
+            params: params
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect(),
+        };
         match error.kind() {
             // One issue per unexpected property, pointing at it.
             ValidationErrorKind::AdditionalProperties { unexpected } => {
@@ -76,14 +95,59 @@ pub fn validate_spec(spec: &Value) -> Vec<SpecIssue> {
                         message: format!(
                             "unknown property '{property}' (only properties starting with 'x-' may be added)"
                         ),
-                        code: None,
+                        code: Some("unknownProperty".into()),
+                        params: [("property".to_string(), property.clone())].into(),
                     });
                 }
             }
+            ValidationErrorKind::Required { property } => {
+                let property = property.as_str().unwrap_or_default().to_string();
+                issues.push(schema_issue(
+                    base,
+                    "requiredProperty",
+                    &[("property", property)],
+                ));
+            }
+            ValidationErrorKind::Enum { .. } => {
+                issues.push(schema_issue(
+                    base,
+                    "notAllowedValue",
+                    &[("value", value_text)],
+                ));
+            }
+            ValidationErrorKind::Constant { expected_value } => {
+                issues.push(schema_issue(
+                    base,
+                    "constValue",
+                    &[("expected", expected_value.to_string())],
+                ));
+            }
+            ValidationErrorKind::Pattern { .. } => {
+                let code = if base == "controller" || base.ends_with(".search.controller") {
+                    "controllerPattern"
+                } else if base == "menu.icon" {
+                    "iconPattern"
+                } else if base.starts_with("fields[") && base.ends_with(".name") {
+                    "fieldNamePattern"
+                } else {
+                    "patternMismatch"
+                };
+                issues.push(schema_issue(base, code, &[("value", value_text)]));
+            }
+            ValidationErrorKind::Type { .. } => {
+                issues.push(schema_issue(base, "wrongType", &[]));
+            }
+            ValidationErrorKind::MinLength { .. } => {
+                issues.push(schema_issue(base, "emptyValue", &[]));
+            }
+            ValidationErrorKind::MinItems { .. } => {
+                issues.push(schema_issue(base, "emptyList", &[]));
+            }
             _ => issues.push(SpecIssue {
                 path: base,
-                message: error.to_string(),
+                message,
                 code: None,
+                params: BTreeMap::new(),
             }),
         }
     }
@@ -100,6 +164,7 @@ fn issue(path: String, code: &str, message: String) -> SpecIssue {
         path,
         message,
         code: Some(code.into()),
+        params: BTreeMap::new(),
     }
 }
 

@@ -246,6 +246,9 @@ fn enum_becomes_dropdown_with_in_list() {
         field["options"],
         json!({"small": "Small", "large": "Large"})
     );
+    // Declared order, not alphabetical (serde_json "preserve_order").
+    let keys: Vec<&String> = field["options"].as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["small", "large"]);
 }
 
 #[test]
@@ -389,12 +392,30 @@ fn reports_errors_with_paths() {
     assert!(paths.contains(&"fields[3].type"), "{issues:?}");
     assert!(paths.contains(&"fields[0].colour"), "{issues:?}");
     assert!(paths.contains(&"menu.icon"), "{issues:?}");
+    let code_of = |path: &str| {
+        issues
+            .iter()
+            .find(|i| i.path == path)
+            .and_then(|i| i.code.clone())
+    };
+    assert_eq!(
+        code_of("fields[3].type").as_deref(),
+        Some("notAllowedValue")
+    );
+    assert_eq!(
+        code_of("fields[0].colour").as_deref(),
+        Some("unknownProperty")
+    );
+    assert_eq!(code_of("menu.icon").as_deref(), Some("iconPattern"));
     assert_eq!(issues.len(), 3, "{issues:?}");
 
     let mut missing = example();
     missing.as_object_mut().unwrap().remove("controller");
     missing["controller"] = json!("tienda/productos");
-    assert_eq!(validate_spec(&missing)[0].path, "controller");
+    let controller = &validate_spec(&missing)[0];
+    assert_eq!(controller.path, "controller");
+    assert_eq!(controller.code.as_deref(), Some("controllerPattern"));
+    assert_eq!(controller.params["value"], "tienda/productos");
     missing.as_object_mut().unwrap().remove("table");
     assert!(validate_spec(&missing).iter().any(|i| i.path == "$"));
 }
@@ -542,6 +563,8 @@ pub(crate) async fn check_fixture_specs(
         size["options"],
         json!({"small": "Small", "medium": "Medium", "large": "Large"})
     );
+    let keys: Vec<&String> = size["options"].as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["small", "medium", "large"]);
     assert_eq!(by_name("created_at")["type"], "datetime");
     assert_eq!(by_name("created_at").get("default"), None);
     let credit = by_name("credit");
