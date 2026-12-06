@@ -12,7 +12,8 @@
 //!
 //! The schema fixture `ragnos-dataset-spec-1.schema.json` and the example
 //! `productos.example.json` are copied verbatim from Ragnos commit
-//! 154bd5ae1149b80f14595c47d6181709f98e74a5 (docs/spec/).
+//! 154bd5ae1149b80f14595c47d6181709f98e74a5 (docs/spec/); unchanged as of Ragnos
+//! b7c1c0a, where `ragnos:make --from-spec` and `--dry-run` landed (a59a6ec).
 
 pub mod make;
 pub mod validate;

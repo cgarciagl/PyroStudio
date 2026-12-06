@@ -42,6 +42,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 - **Defense-in-depth Safe Mode** with syntactic analysis of potentially destructive statements.
 - **Hardware-accelerated Canvas Data Grid (60 FPS)** for browsing millions of cells with inline editing.
 - **Performance diagnostics suite:** visual EXPLAIN, heuristic Index Advisor, `slow_log` viewer, and interactive session termination (`KILL CONNECTION`).
+- **Ragnos dataset generator:** right-click a table to produce a [Ragnos](https://github.com/cgarciagl/Ragnos) dataset spec (see [With Ragnos](#-with-ragnos)).
 - **Full bilingual UI & AI responses (English / Español):** switch languages anytime from the initial tour or Preferences → Appearance.
 
 ---
@@ -128,6 +129,32 @@ Unlike generic database clients, PyroStudio natively integrates:
 </p>
 
 > **4-Step Migration Wizard** — transfers tables (structure, data, or both), views, routines, triggers, and events across databases and saved connections, with automatic type and DDL translation between **MariaDB/MySQL ↔ SQLite**, SQL preview, and real-time progress.
+
+---
+
+## 🧩 With Ragnos
+
+[Ragnos](https://github.com/cgarciagl/Ragnos) is a declarative CRUD framework on CodeIgniter 4, by the same author, and PyroStudio is its database tool. Right-click any table → **Generate Ragnos dataset...**: PyroStudio reads the table (MariaDB/MySQL or PostgreSQL) and writes a **dataset spec** (JSON, validated against Ragnos' schema). Ragnos turns it into the controller:
+
+```bash
+php spark ragnos:make --from-spec=productos.json             # creates the controller
+php spark ragnos:make --from-spec=productos.json --dry-run   # shows the PHP without writing
+```
+
+PyroStudio never writes PHP, so the generated code always follows your Ragnos version. Types, rules, enums, booleans, foreign keys (as `search`) and the auto-increment key come from the schema; you edit labels, grid, sorting, permissions and the menu entry before saving. With your project folder chosen, **Preview** and **Create** run the command from the dialog. No connection data is ever written to the spec.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/en/ragnos-dataset.png" alt="Generate Ragnos dataset dialog" /></td>
+    <td width="50%"><img src="docs/screenshots/ragnos-resultado.png" alt="The generated dataset running in Ragnos" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Spec drafted from the table, validated as you edit</sub></td>
+    <td align="center"><sub>The generated dataset in the Ragnos demo</sub></td>
+  </tr>
+</table>
+
+Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 
 ---
 

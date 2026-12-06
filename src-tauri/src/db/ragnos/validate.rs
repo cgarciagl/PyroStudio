@@ -87,8 +87,9 @@ pub fn validate_spec(spec: &Value) -> Vec<SpecIssue> {
             }),
         }
     }
-    // The prose rules need a structurally valid spec.
-    if issues.is_empty() {
+    // The prose rules read the spec defensively, so they run even when the
+    // schema found problems: the user sees every issue at once.
+    if spec.is_object() {
         issues.extend(guide_rules(spec));
     }
     issues

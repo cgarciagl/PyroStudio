@@ -42,6 +42,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 - **Safe Mode de defensa en profundidad** con análisis de sentencias potencialmente destructivas.
 - **Cuadrícula Canvas por aceleración gráfica (60 FPS)** para explorar millones de celdas con edición in-place.
 - **Herramientas de diagnóstico de rendimiento:** EXPLAIN visual, Asesor de Índices heurístico, visor de `slow_log` y terminación interactiva de sesiones (`KILL CONNECTION`).
+- **Generador de datasets de Ragnos:** clic derecho sobre una tabla para producir la spec de un dataset de [Ragnos](https://github.com/cgarciagl/Ragnos) (ver [Con Ragnos](#-con-ragnos)).
 
 ---
 
@@ -127,6 +128,32 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 </p>
 
 > **Asistente de migración (4 pasos)** — transfiere tablas (estructura, datos o ambos), vistas, rutinas, triggers y eventos entre diferentes bases de datos y conexiones registradas, con traducción automática de tipos y DDL entre **MariaDB/MySQL ↔ SQLite**, vista previa SQL y progreso en tiempo real.
+
+---
+
+## 🧩 Con Ragnos
+
+[Ragnos](https://github.com/cgarciagl/Ragnos) es un framework CRUD declarativo sobre CodeIgniter 4, del mismo autor, y PyroStudio es su herramienta de base de datos. Clic derecho sobre cualquier tabla → **Generar dataset Ragnos...**: PyroStudio lee la tabla (MariaDB/MySQL o PostgreSQL) y escribe una **spec de dataset** (JSON, validada contra el schema de Ragnos). Ragnos la convierte en el controlador:
+
+```bash
+php spark ragnos:make --from-spec=productos.json             # crea el controlador
+php spark ragnos:make --from-spec=productos.json --dry-run   # muestra el PHP sin escribir nada
+```
+
+PyroStudio no escribe PHP, así que el código generado siempre sigue tu versión de Ragnos. Los tipos, las reglas, los enums, los booleanos, las llaves foráneas (como `search`) y la clave autoincremental salen del esquema; antes de guardar editas etiquetas, grilla, orden, permisos y la entrada de menú. Si eliges la carpeta de tu proyecto, **Vista previa** y **Crear** ejecutan el comando desde el diálogo. La spec nunca lleva datos de conexión.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/ragnos-dataset.png" alt="Diálogo Generar dataset Ragnos" /></td>
+    <td width="50%"><img src="docs/screenshots/ragnos-resultado.png" alt="El dataset generado funcionando en Ragnos" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Spec armada desde la tabla, validada mientras editas</sub></td>
+    <td align="center"><sub>El dataset generado en la demo de Ragnos</sub></td>
+  </tr>
+</table>
+
+Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o posterior.
 
 ---
 

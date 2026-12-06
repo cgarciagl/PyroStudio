@@ -1,0 +1,89 @@
+# PyroStudio 2.0: notas de la versión (español)
+
+> Traducción de [`RELEASE_NOTES_2.0.md`](RELEASE_NOTES_2.0.md), que es el texto
+> oficial de la release (en inglés; el CI lo usa como cuerpo de la release de
+> GitHub). Este archivo no lo lee el CI: sirve para el anuncio en español.
+> Si cambias uno, cambia el otro.
+
+## Novedad principal: PostgreSQL
+
+PyroStudio 2.0 agrega PostgreSQL (13 o posterior; probado con 16 y 17) como
+tercer motor, junto a MariaDB/MySQL y SQLite.
+
+- **Conexión:** directa, por SSH o con el nuevo túnel HTTP
+  `tunnel/pyro_tunnel_pgsql.php` (extensión `pgsql` de PHP, misma seguridad que
+  el túnel de MySQL). El perfil elige la base de datos; el explorador muestra sus
+  esquemas.
+- **Datos:** rejilla editable (las tablas sin PK se acotan con `ctid`), tipos de
+  PostgreSQL (arreglos, json/jsonb, uuid, bytea, intervalos), importación y
+  exportación a Excel.
+- **Esquema:** diseñador con migraciones en una sola transacción, comentarios,
+  índices, llaves foráneas, vistas, funciones, procedimientos, triggers y
+  secuencias.
+- **Respaldo y migración:** volcado `.sql` que se restaura sin superusuario en
+  cualquier esquema, transferencia entre PostgreSQL, MariaDB/MySQL y SQLite, y
+  comparación de esquemas con scripts en sintaxis de PostgreSQL.
+- **Diagnóstico:** panel, monitor de salud, lista de procesos, consultas lentas
+  (`pg_stat_statements`), EXPLAIN visual y `EXPLAIN ANALYZE` (corre dentro de una
+  transacción que se revierte, así que no deja cambios), inspector de bloqueos,
+  asesor de índices y mantenimiento (VACUUM, ANALYZE, REINDEX).
+- **Seguridad:** roles y privilegios (atributos, esquemas, tablas, membresías)
+  aplicados en una transacción; las conexiones de solo lectura también las hace
+  cumplir el servidor (`default_transaction_read_only`).
+- **IA:** el asistente, el agente y los reportes escriben y analizan SQL de
+  PostgreSQL.
+- **Diagrama ER:** también muestra las llaves foráneas que apuntan a tablas de
+  otro esquema.
+
+## Generar datasets de Ragnos
+
+PyroStudio 2.0 sale junto con **Ragnos 2.0**
+([notas de la versión](PENDIENTE-URL-RELEASE-RAGNOS-2.0)), el framework CRUD
+declarativo sobre CodeIgniter 4 del mismo autor.
+
+- Clic derecho sobre una tabla → **Generar dataset Ragnos**: PyroStudio lee la
+  tabla (MariaDB/MySQL o PostgreSQL; también funciona con SQLite) y escribe una
+  **spec de dataset** de Ragnos (JSON, formato v1). Ragnos la convierte en el
+  controlador con `php spark ragnos:make --from-spec=archivo.json`. PyroStudio no
+  escribe PHP, así que el código siempre sigue la versión de Ragnos instalada.
+- Prellenado desde el esquema: obligatorio u opcional, `max_length`, enteros,
+  decimales, booleanos como switch, enums como dropdown con `in_list`, fechas,
+  áreas de texto, llaves foráneas como búsquedas, la clave autoincremental fuera
+  del formulario y etiquetas desde los comentarios de las columnas.
+- Editable antes de guardar: ruta del controlador, título, clave, campos
+  (etiqueta, tipo, reglas), columnas de la grilla y su orden, orden inicial,
+  permisos, entrada de menú y el controlador de cada búsqueda.
+- Validada contra el JSON Schema de Ragnos con cada cambio, mostrando cada error
+  con su ruta (`fields[3].type`); una spec inválida nunca se guarda.
+- Guardar el `.json`, copiarlo o copiar el comando listo para pegar. Con la
+  carpeta del proyecto Ragnos elegida, **Vista previa** (`--dry-run`) y **Crear**
+  lo ejecutan y muestran su salida.
+- La spec nunca lleva datos de conexión (host, usuario, contraseña, túnel).
+- Guía: [docs/RAGNOS.es.md](https://github.com/cgarciagl/PyroStudio/blob/main/docs/RAGNOS.es.md).
+
+## Otras mejoras
+
+- Explorador: crear y borrar esquemas en PostgreSQL; MariaDB/MySQL gana
+  "Borrar base de datos". Ambos piden confirmación.
+- Rejilla: las columnas enum (PostgreSQL y MariaDB/MySQL) se editan con una
+  lista de sus valores.
+- Demo con Docker en `docs/demo/postgres/` (PostgreSQL 17 con una tienda
+  repartida en dos esquemas) y capturas de PostgreSQL en el README.
+- Diagnósticos del plan EXPLAIN en el idioma de la interfaz; la barra de estado
+  muestra solo la versión corta de PostgreSQL.
+- Comparación de esquemas: las llaves foráneas de las tablas nuevas se crean al
+  final del script, cuando ya existen las tablas a las que apuntan (también en
+  MariaDB/MySQL).
+- Editor de consultas: botón "Ejecutar con ANALYZE" en la pestaña del plan, con
+  filas estimadas contra reales por nodo (también en MariaDB, donde pide
+  confirmación si la sentencia cambia datos).
+- Diseñador de esquemas: conserva las llaves foráneas que apuntan a otro esquema
+  al modificar la tabla.
+- Datos de prueba: valores booleanos y uuid correctos, y llaves foráneas a otro
+  esquema.
+- Los tres scripts del túnel ahora son idénticos en `cgarciagl/Tunel-For-Python`.
+
+## Planeado después de la 2.0
+
+- Particiones de PostgreSQL.
+- Respaldos por directorio, binlog y programados para PostgreSQL.

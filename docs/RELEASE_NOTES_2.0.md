@@ -29,6 +29,32 @@ third engine, alongside MariaDB/MySQL and SQLite.
 - **ER diagram:** also shows foreign keys that point to tables in another
   schema.
 
+## Generate Ragnos datasets
+
+PyroStudio 2.0 ships together with **Ragnos 2.0**
+([release notes](TODO-RAGNOS-2.0-RELEASE-URL)), the declarative CRUD framework
+on CodeIgniter 4 by the same author.
+
+- Right-click a table → **Generate Ragnos dataset**: PyroStudio reads the table
+  (MariaDB/MySQL or PostgreSQL; SQLite works too) and writes a Ragnos
+  **dataset spec** (JSON, format v1). Ragnos turns it into the controller with
+  `php spark ragnos:make --from-spec=file.json`. PyroStudio never writes PHP, so
+  the code always follows the installed Ragnos version.
+- Prefilled from the schema: required/optional, `max_length`, integers,
+  decimals, booleans as switches, enums as dropdowns with `in_list`, dates,
+  text areas, foreign keys as searches, the auto-increment key out of the form,
+  labels from column comments.
+- Editable before saving: controller path, title, key, fields (label, type,
+  rules), grid columns and order, initial sorting, permissions, menu entry and
+  the controller of each search.
+- Validated against Ragnos' JSON Schema on every change, with each error and its
+  path (`fields[3].type`); an invalid spec is never saved.
+- Save the `.json`, copy it, or copy the ready-to-paste command. With the Ragnos
+  project folder chosen, **Preview** (`--dry-run`) and **Create** run it and
+  show its output.
+- No connection data (host, user, password, tunnel) is ever written to a spec.
+- Guide: [docs/RAGNOS.md](https://github.com/cgarciagl/PyroStudio/blob/main/docs/RAGNOS.md).
+
 ## Other improvements
 
 - Explorer: create and drop schemas in PostgreSQL; MariaDB/MySQL gains
