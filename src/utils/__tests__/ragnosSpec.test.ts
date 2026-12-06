@@ -54,7 +54,7 @@ describe("ragnosSpec", () => {
   it("rebuilds the drafted spec with the guide's key order", () => {
     const spec = buildSpec(stateFromDraft(draft));
     expect(Object.keys(spec)).toEqual(["$schema", "ragnosSpec", "generator", "controller", "title", "table", "primaryKey", "fields", "grid"]);
-    expect(spec.fields).toEqual([
+    expect(JSON.parse(JSON.stringify(spec.fields))).toEqual([
       { name: "name", label: "Nombre", rules: "required|max_length[80]" },
       { name: "active", label: "Active", type: "switch", rules: "permit_empty", default: 1 },
       { name: "customer_type", label: "Customer type", rules: "permit_empty", search: { table: "customer_types" } },
@@ -110,6 +110,37 @@ describe("ragnosSpec", () => {
   it("moves grid columns", () => {
     expect(moveGridColumn(["a", "b", "c"], 2, -1)).toEqual(["a", "c", "b"]);
     expect(moveGridColumn(["a", "b"], 0, -1)).toEqual(["a", "b"]);
+  });
+
+  it("keeps numeric enum options in declared order in the saved text", () => {
+    const numeric: RagnosDatasetDraft = {
+      ...draft,
+      columns: [
+        draft.columns[0],
+        {
+          name: "scale",
+          dataType: "enum",
+          columnType: "enum('10','2','1')",
+          nullable: false,
+          included: true,
+          // JSON.parse already reordered the object; optionList keeps the declared order.
+          field: { name: "scale", label: "Scale", type: "dropdown", rules: "required|in_list[10,2,1]", options: { "1": "1", "2": "2", "10": "10" } },
+          optionList: [["10", "10"], ["2", "2"], ["1", "1"]],
+        },
+      ],
+      spec: { ...draft.spec, grid: ["scale"] },
+    };
+    const spec = buildSpec(stateFromDraft(numeric));
+    const text = specText(spec);
+    const parsedOrder = [...text.matchAll(/^ {8}"(\d+)": "\d+"/gm)].map((m) => m[1]);
+    expect(parsedOrder).toEqual(["10", "2", "1"]);
+    // Same layout as JSON.stringify(…, null, 2) and still valid JSON.
+    expect(JSON.parse(text)).toEqual(JSON.parse(JSON.stringify(spec)));
+    expect(specText({ a: [1, { b: "x" }], c: [], d: {} })).toBe(`${JSON.stringify({ a: [1, { b: "x" }], c: [], d: {} }, null, 2)}\n`);
+    // Options go away when the type stops being a list.
+    const state = stateFromDraft(numeric);
+    state.columns[1].type = "text";
+    expect((buildSpec(state).fields as Record<string, unknown>[])[0].options).toBeUndefined();
   });
 
   it("names the file and the command", () => {

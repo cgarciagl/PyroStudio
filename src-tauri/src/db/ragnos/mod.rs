@@ -76,6 +76,11 @@ pub struct DraftColumn {
     /// Referenced table when the column is a single-column foreign key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub references: Option<String>,
+    /// `field.options` as `[value, label]` pairs in declared order. JavaScript
+    /// objects put integer-like keys ("2", "10") first and sorted, so the UI
+    /// keeps this list and writes `options` back in this order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub option_list: Vec<[String; 2]>,
 }
 
 /// Result of `ragnos_draft_spec`: a ready-to-save spec plus what the dialog needs to edit it.
@@ -180,6 +185,16 @@ pub fn draft_spec(source: &TableSource, generator_version: &str) -> DatasetDraft
         if included {
             fields.push(field.clone());
         }
+        let option_list = field
+            .get("options")
+            .and_then(Value::as_object)
+            .map(|options| {
+                options
+                    .iter()
+                    .map(|(k, v)| [k.clone(), v.as_str().unwrap_or_default().to_string()])
+                    .collect()
+            })
+            .unwrap_or_default();
         draft_columns.push(DraftColumn {
             name: column.name.clone(),
             data_type: column.data_type.clone(),
@@ -188,6 +203,7 @@ pub fn draft_spec(source: &TableSource, generator_version: &str) -> DatasetDraft
             field,
             included,
             references: referenced,
+            option_list,
         });
     }
 

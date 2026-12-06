@@ -36,6 +36,19 @@ export interface RagnosField {
   [extra: string]: unknown;
 }
 
+/**
+ * `options` of a field in declared order. A plain JS object would move
+ * integer-like keys ("10", "2") to the front, sorted; this keeps the order and
+ * still serializes as the spec's `{value: label}` object (see `specText`).
+ */
+export class OrderedOptions {
+  constructor(readonly pairs: [string, string][]) {}
+  /** For `JSON.stringify` (validation only: Ragnos' schema ignores key order). */
+  toJSON(): Record<string, string> {
+    return Object.fromEntries(this.pairs);
+  }
+}
+
 export interface RagnosDraftColumn {
   name: string;
   dataType: string;
@@ -44,6 +57,8 @@ export interface RagnosDraftColumn {
   field: RagnosField;
   included: boolean;
   references?: string;
+  /** `field.options` as [value, label] pairs in declared order. */
+  optionList?: [string, string][];
 }
 
 export interface RagnosDraftWarning {
@@ -83,8 +98,10 @@ export interface RagnosColumnState {
   /** Referenced table: the field is a `search` and has no type. */
   searchTable?: string;
   searchController: string;
-  /** Properties of the drafted field the dialog does not edit (default, options...). */
+  /** Properties of the drafted field the dialog does not edit (default...). */
   rest: Record<string, unknown>;
+  /** Options of a dropdown/multiselect, in declared order. */
+  options?: [string, string][];
   dataType: string;
 }
 
@@ -112,7 +129,7 @@ export interface RagnosDialogState {
   menuParent: string;
 }
 
-const EDITED_KEYS = new Set(["name", "label", "type", "rules", "search"]);
+const EDITED_KEYS = new Set(["name", "label", "type", "rules", "search", "options"]);
 
 /** Dialog state from the draft Rust returns. */
 export function stateFromDraft(draft: RagnosDatasetDraft): RagnosDialogState {
@@ -140,6 +157,12 @@ export function stateFromDraft(draft: RagnosDatasetDraft): RagnosDialogState {
         searchTable: column.field.search?.table,
         searchController: column.field.search?.controller ?? "",
         rest,
+        options:
+          column.optionList && column.optionList.length > 0
+            ? column.optionList.map(([value, label]) => [value, label] as [string, string])
+            : column.field.options
+              ? Object.entries(column.field.options)
+              : undefined,
         dataType: column.dataType,
       };
     }),
@@ -163,9 +186,12 @@ function fieldFrom(column: RagnosColumnState): RagnosField {
   if (column.label.trim() !== "") field.label = column.label.trim();
   if (!column.searchTable && column.type !== "text") field.type = column.type;
   if (column.rules.trim() !== "") field.rules = column.rules.trim();
-  // Keep what the dialog does not edit, but drop options that no longer apply.
+  // Options only while the field is still a list, in declared order.
+  if (column.options && !column.searchTable && (column.type === "dropdown" || column.type === "multiselect")) {
+    field.options = new OrderedOptions(column.options) as unknown as Record<string, string>;
+  }
+  // Keep what the dialog does not edit.
   for (const [key, value] of Object.entries(column.rest)) {
-    if (key === "options" && column.type !== "dropdown" && column.type !== "multiselect") continue;
     if (column.searchTable && key === "default") continue;
     field[key] = value;
   }
@@ -211,9 +237,30 @@ export function buildSpec(state: RagnosDialogState): Record<string, unknown> {
   return spec;
 }
 
-/** Text saved to disk and copied to the clipboard. */
+/** `JSON.stringify(value, null, 2)` that writes `OrderedOptions` in their own order. */
+function toJson(value: unknown, indent: string): string {
+  const inner = `${indent}  `;
+  if (value instanceof OrderedOptions) {
+    if (value.pairs.length === 0) return "{}";
+    const body = value.pairs.map(([k, v]) => `${inner}${JSON.stringify(k)}: ${JSON.stringify(v)}`);
+    return `{\n${body.join(",\n")}\n${indent}}`;
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "[]";
+    return `[\n${value.map((v) => inner + toJson(v, inner)).join(",\n")}\n${indent}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value).filter(([, v]) => v !== undefined);
+    if (entries.length === 0) return "{}";
+    const body = entries.map(([k, v]) => `${inner}${JSON.stringify(k)}: ${toJson(v, inner)}`);
+    return `{\n${body.join(",\n")}\n${indent}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/** Text saved to disk and copied to the clipboard (spec format, declared option order). */
 export function specText(spec: Record<string, unknown>): string {
-  return `${JSON.stringify(spec, null, 2)}\n`;
+  return `${toJson(spec, "")}\n`;
 }
 
 /** `Tienda/Productos` → `productos.json`. */

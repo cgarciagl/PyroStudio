@@ -252,6 +252,32 @@ fn enum_becomes_dropdown_with_in_list() {
 }
 
 #[test]
+fn numeric_enum_values_keep_their_order_for_the_ui() {
+    let source = TableSource {
+        table: "t".into(),
+        columns: numbered(vec![col("size", "enum", "enum('10','2','1')", false)]),
+        enum_values: [(
+            "size".to_string(),
+            vec!["10".into(), "2".into(), "1".into()],
+        )]
+        .into(),
+        ..Default::default()
+    };
+    let draft = draft_spec(&source, "2.0.0");
+    let pairs: Vec<&str> = draft.columns[0]
+        .option_list
+        .iter()
+        .map(|[v, _]| v.as_str())
+        .collect();
+    assert_eq!(pairs, ["10", "2", "1"]);
+    let json = serde_json::to_string(&draft.columns[0]).unwrap();
+    assert!(
+        json.contains(r#""optionList":[["10","10"],["2","2"],["1","1"]]"#),
+        "{json}"
+    );
+}
+
+#[test]
 fn foreign_key_has_search_without_type_or_integer() {
     let field = map_column(
         &col("customer_id", "int", "int(11)", true),
