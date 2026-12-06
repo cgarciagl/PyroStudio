@@ -152,6 +152,20 @@ PyroStudio never writes PHP, so the generated code always follows your Ragnos ve
     <td align="center"><sub>Spec drafted from the table, validated as you edit</sub></td>
     <td align="center"><sub>The generated dataset in the Ragnos demo</sub></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/en/ragnos-menu.png" alt="Generate Ragnos dataset in the table context menu" /></td>
+    <td width="50%"><img src="docs/screenshots/en/ragnos-validacion.png" alt="Validation errors with their JSON path" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Right-click any table</sub></td>
+    <td align="center"><sub>Every error with its path; an invalid spec is never saved</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/ragnos-resultado-formulario.png" alt="Form of the generated dataset in Ragnos" /></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>The generated form in Ragnos: labels, search on the foreign key and money fields</sub></td>
+  </tr>
 </table>
 
 Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.

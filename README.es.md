@@ -151,6 +151,20 @@ PyroStudio no escribe PHP, así que el código generado siempre sigue tu versió
     <td align="center"><sub>Spec armada desde la tabla, validada mientras editas</sub></td>
     <td align="center"><sub>El dataset generado en la demo de Ragnos</sub></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/ragnos-menu.png" alt="Generar dataset Ragnos en el menú contextual de la tabla" /></td>
+    <td width="50%"><img src="docs/screenshots/ragnos-validacion.png" alt="Errores de validación con su ruta JSON" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Clic derecho sobre cualquier tabla</sub></td>
+    <td align="center"><sub>Cada error con su ruta; una spec inválida nunca se guarda</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/ragnos-resultado-formulario.png" alt="Formulario del dataset generado en Ragnos" /></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>El formulario generado en Ragnos: etiquetas, búsqueda en la llave foránea y campos de dinero</sub></td>
+  </tr>
 </table>
 
 Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o posterior.
