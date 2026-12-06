@@ -102,6 +102,11 @@ leyendo la tabla:
   de una sola columna si la hay (si no, la primera columna de la clave) y avisa.
 - **Tablas sin clave:** PyroStudio propone `id` (como Ragnos) y pide elegir la
   columna.
+- **Listas a mano:** una columna que no es enum (p. ej. `productScale`,
+  `varchar(10)`) sale como `text`. Para ofrecer una lista, cambia su tipo a
+  `dropdown` en el diálogo y escribe las reglas (`in_list[...]`); es lo que hace
+  `productos.json` de Ragnos.
+- Un `tinyint` que no sea `tinyint(1)` queda como `text`, igual que en `ragnos:make`.
 
 ## Ejemplo
 

@@ -101,6 +101,11 @@ the table:
   unique key if there is one (otherwise the first key column) and warns.
 - **Tables without a key:** PyroStudio proposes `id` (like Ragnos) and asks you to
   choose the column.
+- **Lists by hand:** a column that is not an enum (e.g. `productScale`,
+  `varchar(10)`) comes out as `text`. To offer a list, change its type to
+  `dropdown` in the dialog and write the rules (`in_list[...]`); Ragnos'
+  `productos.json` does exactly that.
+- `tinyint` other than `tinyint(1)` stays `text`, the same as `ragnos:make`.
 
 ## Example
 
