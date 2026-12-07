@@ -385,7 +385,15 @@
     "toggleEventError": "No se pudo cambiar el estado del evento {{event}}",
     "dropSeqError": "No se pudo eliminar la secuencia {{seq}}",
     "dropEventError": "No se pudo eliminar el evento {{event}}",
-    "createSchemaTitle": "Nuevo esquema"
+    "createSchemaTitle": "Nuevo esquema",
+    "pgSwitchTitle": "Base de datos PostgreSQL activa: {{db}}. Clic para cambiar a otra base de datos del servidor",
+    "pgSwitchAria": "Bases de datos del servidor PostgreSQL",
+    "pgServerDatabases": "Bases de datos del servidor",
+    "pgRefreshDatabases": "Actualizar lista de bases de datos",
+    "pgFilterPlaceholder": "Filtrar bases de datos…",
+    "pgLoadingDatabases": "Consultando bases de datos…",
+    "pgSwitchLoadError": "No se pudieron listar las bases de datos",
+    "pgRetry": "Reintentar"
   },
   "app": {
     "sessionRestoredTitle": "Sesión restaurada",
@@ -402,6 +410,7 @@
     "switchDbMessage": "Se cerrarán {{count}} pestaña(s) de '{{previous}}'. Solo se trabaja sobre una base de datos a la vez.",
     "switchDbDetails": "{{count}} pestaña(s) tienen cambios sin guardar que se perderán.",
     "switchDbButton": "Cambiar de base de datos",
+    "switchPgDbErrorTitle": "No se pudo cambiar a «{{db}}»",
     "dropTableErrorTitle": "Error al Eliminar Tabla",
     "dropTableErrorMessage": "No se pudo eliminar la tabla '{{table}}' de la base de datos '{{db}}'.",
     "queryTabTitle": "Consulta {{n}}",

@@ -75,7 +75,15 @@
     "initialDatabase": "Base de datos inicial",
     "postgresDatabase": "Base de datos (sus esquemas se muestran en el árbol)",
     "optional": "(opcional)",
-    "initialDatabasePlaceholder": "Vacío para explorar todas"
+    "initialDatabasePlaceholder": "Vacío para explorar todas",
+    "listDatabases": "Listar",
+    "refreshDatabases": "Actualizar",
+    "listDatabasesTooltip": "Consultar las bases de datos disponibles en este servidor PostgreSQL",
+    "toggleDatabaseList": "Mostrar u ocultar la lista de bases de datos",
+    "availableDatabasesAria": "Bases de datos disponibles en el servidor",
+    "databasesFound_one": "{{count}} base de datos disponible en el servidor.",
+    "databasesFound_other": "{{count}} bases de datos disponibles en el servidor.",
+    "listDatabasesError": "No se pudieron listar las bases de datos del servidor"
   },
   "sqlite": {
     "titleLocal": "Archivo de base de datos",

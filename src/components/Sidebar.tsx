@@ -40,6 +40,7 @@ import type {
 } from "../types/database";
 import { ConfirmModal } from "./ConfirmModal";
 import { QueriesNode } from "./SavedQueriesFolder";
+import { PostgresDatabaseSwitcher } from "./PostgresDatabaseSwitcher";
 import { fileName } from "./connectionTransport";
 import { useObjectGroups } from "../services/objectGroupsStorage";
 import { getFolders, type GroupKind } from "../utils/objectGroups";
@@ -56,6 +57,8 @@ interface SidebarProps {
   databases: DatabaseSchema[];
   selectedDatabase: string | null;
   onSelectDatabase: (dbName: string) => void;
+  /** Switches the active PostgreSQL session to another database on the same server. */
+  onSwitchPostgresDatabase?: (dbName: string) => void | Promise<void>;
   tables: Record<string, TableMetadata[]>;
   routines?: Record<string, RoutineMetadata[]>;
   triggers?: Record<string, TriggerMetadata[]>;
@@ -119,6 +122,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   databases,
   selectedDatabase,
   onSelectDatabase,
+  onSwitchPostgresDatabase,
   tables,
   routines = {},
   triggers = {},
@@ -483,8 +487,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
     ) : null;
 
-  const activeConnectionId = useConnectionStore((s) => activeSavedConnectionId(s.connectionStatus.config));
-  const databaseFile = useConnectionStore((s) => s.connectionStatus.config?.file_path);
+  const connectionConfig = useConnectionStore((s) => s.connectionStatus.config);
+  const isSwitchingDatabase = useConnectionStore((s) => s.isSwitchingDatabase);
+  const activeConnectionId = activeSavedConnectionId(connectionConfig);
+  const databaseFile = connectionConfig?.file_path;
+  const isPostgres = engine === "postgres";
+  const currentPostgresDatabase = connectionConfig?.database?.trim() || "postgres";
+  const postgresConnectionKey = `${activeConnectionId ?? ""}|${connectionConfig?.host ?? ""}|${connectionConfig?.port ?? ""}|${connectionConfig?.user ?? ""}`;
   const objectGroups = useObjectGroups(activeConnectionId);
 
   return (
@@ -564,7 +573,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="truncate">{fileName(databaseFile)}</span>
           </div>
         )}
-        <div className={databaseFile ? "ml-3 pl-2 border-l border-line space-y-1" : "space-y-1"}>
+        {/* PostgreSQL: the connected database is the root (switchable), its schemas the children. */}
+        {isPostgres && onSwitchPostgresDatabase && (
+          <PostgresDatabaseSwitcher
+            currentDatabase={currentPostgresDatabase}
+            connectionKey={postgresConnectionKey}
+            isSwitching={isSwitchingDatabase}
+            onSwitchDatabase={onSwitchPostgresDatabase}
+          />
+        )}
+        <div
+          className={
+            databaseFile || (isPostgres && onSwitchPostgresDatabase)
+              ? "ml-3 pl-2 border-l border-line space-y-1"
+              : "space-y-1"
+          }
+        >
         {isDbListLoading ? (
           <div className="flex flex-col items-center justify-center py-10 space-y-2 text-fg-subtle">
             <Loader2 className="w-5 h-5 animate-spin text-fg-muted" />

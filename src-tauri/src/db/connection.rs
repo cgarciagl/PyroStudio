@@ -3,7 +3,8 @@ use super::credentials;
 use super::engine::DbEngine;
 use super::error::PyroError;
 use super::models::{
-    ConnectionConfig, ConnectionInfo, ConnectionStatus, HttpTunnelConfig, ServerInfo,
+    ConnectionConfig, ConnectionInfo, ConnectionStatus, HttpTunnelConfig, PostgresServerDatabases,
+    ServerInfo,
 };
 use super::mysql;
 use super::postgres;
@@ -84,6 +85,139 @@ pub async fn test_connection(mut config: ConnectionConfig) -> Result<ServerInfo,
             server_info
         }
     }
+}
+
+/// Lists accessible databases on a PostgreSQL server using a connection config
+/// without modifying application state. Falls back to the default `postgres`
+/// database if the configured database cannot be opened.
+pub async fn list_postgres_databases_for_config(
+    mut config: ConnectionConfig,
+) -> Result<Vec<String>, PyroError> {
+    if config.engine != DbEngine::Postgres {
+        return Err(PyroError::InvalidOperation(
+            "Listar bases de datos del servidor solo está disponible para PostgreSQL.".into(),
+        ));
+    }
+
+    resolve_config_credentials(&mut config);
+    ensure_single_tunnel(&config)?;
+
+    let has_custom_db = config
+        .database
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|db| !db.is_empty() && db != postgres::connect::DEFAULT_DATABASE);
+
+    if let Some(tunnel_cfg) = active_http_tunnel(&config).cloned() {
+        let query_tunnel = |cfg: ConnectionConfig| {
+            let tunnel_cfg = tunnel_cfg.clone();
+            async move {
+                let client = TunnelClient::new(cfg, tunnel_cfg)?;
+                let backend = TunnelBackend::new(client);
+                let result = backend
+                    .execute_query(postgres::connect::LIST_SERVER_DATABASES_SQL, None)
+                    .await?;
+                Ok::<Vec<String>, PyroError>(extract_database_names(&result.rows))
+            }
+        };
+
+        match query_tunnel(config.clone()).await {
+            Ok(dbs) => return Ok(dbs),
+            Err(_) if has_custom_db => {
+                let mut fallback = config;
+                fallback.database = None;
+                return query_tunnel(fallback).await;
+            }
+            Err(err) => return Err(err),
+        }
+    }
+
+    let ssh_tunnel = open_ssh_if_configured(&mut config).await?;
+    let result = match postgres::connect::list_server_databases(&config).await {
+        Ok(dbs) => Ok(dbs),
+        Err(_) if has_custom_db => {
+            let mut fallback = config;
+            fallback.database = None;
+            postgres::connect::list_server_databases(&fallback).await
+        }
+        Err(err) => Err(err),
+    };
+    drop(ssh_tunnel);
+    result
+}
+
+/// Lists accessible databases on the currently connected PostgreSQL server
+/// along with the active database name.
+pub async fn list_postgres_databases(
+    state: &DbState,
+) -> Result<PostgresServerDatabases, PyroError> {
+    let session = super::session::get_session(state).await?;
+    if session.config.engine != DbEngine::Postgres {
+        return Err(PyroError::InvalidOperation(
+            "Listar bases de datos del servidor solo está disponible para PostgreSQL.".into(),
+        ));
+    }
+
+    let sql = "SELECT datname::text, current_database()::text \
+               FROM pg_database \
+               WHERE datistemplate = false \
+                 AND datallowconn = true \
+                 AND has_database_privilege(oid, 'CONNECT') \
+               ORDER BY datname";
+    let result = session.backend.execute_query(sql, None).await?;
+    let mut databases = Vec::with_capacity(result.rows.len());
+    let mut current_database: Option<String> = None;
+
+    for row in &result.rows {
+        if let Some(name) = row.first().and_then(|v| v.as_str()) {
+            databases.push(name.to_string());
+        }
+        if current_database.is_none() {
+            if let Some(cur) = row.get(1).and_then(|v| v.as_str()) {
+                current_database = Some(cur.to_string());
+            }
+        }
+    }
+
+    let current_database = current_database
+        .unwrap_or_else(|| postgres::connect::database_name(&session.config).to_string());
+
+    Ok(PostgresServerDatabases {
+        current_database,
+        databases,
+    })
+}
+
+/// Switches the active PostgreSQL session to another database on the same server,
+/// keeping the existing credentials and transport (Direct, SSH, or HTTP tunnel).
+/// If connecting to the target database fails, the current session stays active.
+pub async fn switch_postgres_database(
+    database: String,
+    state: &DbState,
+) -> Result<ServerInfo, PyroError> {
+    let target = database.trim().to_string();
+    if target.is_empty() {
+        return Err(PyroError::InvalidOperation(
+            "Indica el nombre de la base de datos PostgreSQL.".into(),
+        ));
+    }
+
+    let session = super::session::get_session(state).await?;
+    if session.config.engine != DbEngine::Postgres {
+        return Err(PyroError::InvalidOperation(
+            "Cambiar de base de datos de sesión solo está disponible para PostgreSQL.".into(),
+        ));
+    }
+
+    let mut next_config = session.config.clone();
+    next_config.database = Some(target);
+    connect(next_config, state).await
+}
+
+fn extract_database_names(rows: &[Vec<serde_json::Value>]) -> Vec<String> {
+    rows.iter()
+        .filter_map(|row| row.first().and_then(|v| v.as_str()).map(String::from))
+        .collect()
 }
 
 /// Connects to database and returns a standalone ActiveSession (used for tests and cross-connection compare).

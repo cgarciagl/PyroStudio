@@ -149,6 +149,11 @@ export interface DatabaseSchema {
   tables_count: number;
 }
 
+export interface PostgresServerDatabases {
+  current_database: string;
+  databases: string[];
+}
+
 export interface TableMetadata {
   name: string;
   table_type: string;

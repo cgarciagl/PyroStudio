@@ -61,6 +61,7 @@ const QueryHistoryModal = React.lazy(() => import("./components/QueryHistoryModa
 const SnippetsModal = React.lazy(() => import("./components/SnippetsModal").then(m => ({ default: m.SnippetsModal })));
 import { recentWorkStorage } from "./services/recentWorkStorage";
 import { useConnectionStore } from "./stores/connectionStore";
+import { useManualTxStore } from "./stores/manualTxStore";
 import { useSchemaStore } from "./stores/schemaStore";
 import { useUIStore } from "./stores/uiStore";
 import { useWorkspaceStore } from "./stores/workspaceStore";
@@ -102,6 +103,7 @@ export const App: React.FC = () => {
     testConnection,
     connect,
     disconnect,
+    switchPostgresDatabase,
   } = useConnectionStore();
 
   // Schema store
@@ -530,6 +532,66 @@ export const App: React.FC = () => {
     }
   };
 
+  // Switching the active PostgreSQL database opens a new pool on the same server
+  // and closes the tabs of the previous database, so guard uncommitted work first.
+  const handleSwitchPostgresDatabase = async (targetDb: string) => {
+    const pendingTx = Object.values(useManualTxStore.getState().pendingByTab).reduce(
+      (a, b) => a + b,
+      0,
+    );
+    if (pendingTx > 0) {
+      showAlert({
+        title: i18n.t("connection:messages.pendingTxTitle"),
+        message: i18n.t("connection:messages.pendingTxMessage", { count: pendingTx }),
+        variant: "warning",
+      });
+      return;
+    }
+
+    const currentPgDb = connectionStatus.config?.database?.trim() || "postgres";
+    if (targetDb === currentPgDb) return;
+
+    const performSwitch = async () => {
+      try {
+        const serverInfo = await switchPostgresDatabase(targetDb);
+        usePendingChangesStore.getState().clearAll();
+        clearSchema();
+        clearTabs();
+        setSelectedDatabase(null);
+        const nextConfig = useConnectionStore.getState().connectionStatus.config;
+        const initialSchema = nextConfig
+          ? initialTreeDatabase(nextConfig as ConnectionConfig, serverInfo)
+          : serverInfo.current_database;
+        await loadDatabases(initialSchema);
+      } catch (err) {
+        showAlert({
+          title: t("app.switchPgDbErrorTitle", { db: targetDb }),
+          message: errorText(err),
+          variant: "danger",
+        });
+      }
+    };
+
+    if (tabs.length === 0) {
+      await performSwitch();
+      return;
+    }
+
+    const modifiedCount = tabs.filter((tab) => tab.isModified).length;
+    showConfirm({
+      title: t("app.switchDbTitle", { db: targetDb }),
+      message: t("app.switchDbMessage", { count: tabs.length, previous: currentPgDb }),
+      details:
+        modifiedCount > 0 ? t("app.switchDbDetails", { count: modifiedCount }) : undefined,
+      variant: modifiedCount > 0 ? "warning" : "primary",
+      icon: modifiedCount > 0 ? "alert" : "info",
+      confirmText: t("app.switchDbButton"),
+      onConfirm: () => {
+        void performSwitch();
+      },
+    });
+  };
+
   // Switching the active database closes the tabs of the previous one, so ask
   // first whenever there is something open to lose.
   const handleSelectDatabase = (dbName: string) => {
@@ -947,6 +1009,7 @@ export const App: React.FC = () => {
                 databases={databases}
                 selectedDatabase={selectedDatabase}
                 onSelectDatabase={handleSelectDatabase}
+                onSwitchPostgresDatabase={handleSwitchPostgresDatabase}
                 tables={tables}
                 routines={routines}
                 triggers={triggers}

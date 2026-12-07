@@ -14,6 +14,7 @@ import type {
   DatabaseDashboardInfo,
   LiveEngineMetrics,
   DatabaseSchema,
+  PostgresServerDatabases,
   DatabaseTablesOverview,
   DeleteRowRequest,
   SqliteColumnChangeRequest,
@@ -144,6 +145,18 @@ export const dbService = {
 
   async testConnection(config: ConnectionConfig): Promise<ServerInfo> {
     return await safeInvoke<ServerInfo>("test_connection", { config });
+  },
+
+  async listPostgresDatabasesForConfig(config: ConnectionConfig): Promise<string[]> {
+    return await safeInvoke<string[]>("list_postgres_databases_for_config", { config });
+  },
+
+  async listPostgresDatabases(): Promise<PostgresServerDatabases> {
+    return await safeInvoke<PostgresServerDatabases>("list_postgres_databases");
+  },
+
+  async switchPostgresDatabase(database: string): Promise<ServerInfo> {
+    return await safeInvoke<ServerInfo>("switch_postgres_database", { database });
   },
 
   async connect(config: ConnectionConfig): Promise<ServerInfo> {

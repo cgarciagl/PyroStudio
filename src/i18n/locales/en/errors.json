@@ -2,6 +2,7 @@
   "unknown": "Unknown error.",
   "connection": {
     "noHttpTunnel": "This connection does not have an HTTP tunnel configured to toggle.",
+    "postgresOnlySwitch": "Switching the session database is only available for PostgreSQL connections.",
     "saveFailed": "Could not save connection",
     "deleteFailed": "Could not delete connection",
     "workspaceUnavailable": "Workspace is unavailable; changes were not saved anywhere else."

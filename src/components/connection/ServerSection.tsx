@@ -1,18 +1,105 @@
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertCircle,
+  Check,
+  ChevronDown,
+  Database,
   Eye,
   EyeOff,
+  Loader2,
+  RefreshCw,
   ShieldCheck,
 } from "lucide-react";
+import { menuItem, menuPanel, secondaryBtn } from "../ui/styles";
 import { monoInput, labelCls, sectionTitle } from "./formConstants";
 import type { ConnectionForm } from "./useConnectionForm";
 
 /** Servidor, usuario, contraseña y base de datos. */
-export function ServerSection({ isEditingExisting, host, setHost, port, setPort, user, setUser, password, setPassword, database, setDatabase, showPassword, setShowPassword, hasSavedPassword, workspaceActive, isSqlite, transport, engine }: Pick<ConnectionForm, "isEditingExisting" | "host" | "setHost" | "port" | "setPort" | "user" | "setUser" | "password" | "setPassword" | "database" | "setDatabase" | "showPassword" | "setShowPassword" | "hasSavedPassword" | "workspaceActive" | "isSqlite" | "transport" | "engine">) {
+export function ServerSection({
+  isEditingExisting,
+  host,
+  setHost,
+  port,
+  setPort,
+  user,
+  setUser,
+  password,
+  setPassword,
+  database,
+  setDatabase,
+  showPassword,
+  setShowPassword,
+  hasSavedPassword,
+  workspaceActive,
+  isSqlite,
+  transport,
+  engine,
+  pgDatabases,
+  isLoadingPgDatabases,
+  pgDatabasesError,
+  handleFetchPgDatabases,
+}: Pick<
+  ConnectionForm,
+  | "isEditingExisting"
+  | "host"
+  | "setHost"
+  | "port"
+  | "setPort"
+  | "user"
+  | "setUser"
+  | "password"
+  | "setPassword"
+  | "database"
+  | "setDatabase"
+  | "showPassword"
+  | "setShowPassword"
+  | "hasSavedPassword"
+  | "workspaceActive"
+  | "isSqlite"
+  | "transport"
+  | "engine"
+  | "pgDatabases"
+  | "isLoadingPgDatabases"
+  | "pgDatabasesError"
+  | "handleFetchPgDatabases"
+>) {
   // PostgreSQL connects to one database; its schemas are listed in the tree.
   const isPostgres = engine === "postgres";
   const { t } = useTranslation("connection");
+  const [isPgListOpen, setIsPgListOpen] = useState(false);
+  const pgPickerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isPgListOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (pgPickerRef.current && !pgPickerRef.current.contains(e.target as Node)) {
+        setIsPgListOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsPgListOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isPgListOpen]);
+
+  useEffect(() => {
+    if (pgDatabases.length === 0) setIsPgListOpen(false);
+  }, [pgDatabases.length]);
+
+  const handleBrowsePgDatabases = async () => {
+    const dbs = await handleFetchPgDatabases();
+    if (dbs && dbs.length > 0) {
+      setIsPgListOpen(true);
+    }
+  };
+
+  const activePgDb = database.trim() || "postgres";
 
   return (
     <>
@@ -104,13 +191,105 @@ export function ServerSection({ isEditingExisting, host, setHost, port, setPort,
           {isPostgres ? t("server.postgresDatabase") : t("server.initialDatabase")}{" "}
           <span className="font-normal">{t("server.optional")}</span>
         </label>
-        <input
-          type="text"
-          value={database}
-          onChange={(e) => setDatabase(e.target.value)}
-          placeholder={isPostgres ? "postgres" : t("server.initialDatabasePlaceholder")}
-          className={monoInput}
-        />
+        {isPostgres ? (
+          <div ref={pgPickerRef} className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <input
+                  type="text"
+                  value={database}
+                  onChange={(e) => setDatabase(e.target.value)}
+                  placeholder="postgres"
+                  className={`${monoInput} ${pgDatabases.length > 0 ? "pr-7" : ""}`}
+                />
+                {pgDatabases.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsPgListOpen((prev) => !prev)}
+                    aria-label={t("server.toggleDatabaseList")}
+                    title={t("server.toggleDatabaseList")}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors"
+                  >
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${isPgListOpen ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                )}
+                {isPgListOpen && pgDatabases.length > 0 && (
+                  <div
+                    role="listbox"
+                    aria-label={t("server.availableDatabasesAria")}
+                    className={`${menuPanel} left-0 right-0 max-h-48 overflow-y-auto`}
+                  >
+                    {pgDatabases.map((dbName) => {
+                      const isSelected = activePgDb === dbName;
+                      return (
+                        <button
+                          key={dbName}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            setDatabase(dbName);
+                            setIsPgListOpen(false);
+                          }}
+                          className={`${menuItem} justify-between font-mono ${
+                            isSelected ? "bg-accent-soft text-accent-text font-medium" : ""
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <Database className="w-3.5 h-3.5 text-fg-muted shrink-0" />
+                            <span className="truncate">{dbName}</span>
+                          </span>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-accent shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={handleBrowsePgDatabases}
+                disabled={isLoadingPgDatabases || !host.trim()}
+                title={t("server.listDatabasesTooltip")}
+                className={`${secondaryBtn} shrink-0`}
+              >
+                {isLoadingPgDatabases ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : pgDatabases.length > 0 ? (
+                  <RefreshCw className="w-3.5 h-3.5 text-fg-muted" />
+                ) : (
+                  <Database className="w-3.5 h-3.5 text-fg-muted" />
+                )}
+                <span>
+                  {pgDatabases.length > 0
+                    ? t("server.refreshDatabases")
+                    : t("server.listDatabases")}
+                </span>
+              </button>
+            </div>
+            {pgDatabasesError && (
+              <div className="flex items-start gap-1.5 text-[11px] text-danger">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span className="break-words">{pgDatabasesError}</span>
+              </div>
+            )}
+            {!pgDatabasesError && pgDatabases.length > 0 && !isPgListOpen && (
+              <p className="text-[11px] text-fg-muted">
+                {t("server.databasesFound", { count: pgDatabases.length })}
+              </p>
+            )}
+          </div>
+        ) : (
+          <input
+            type="text"
+            value={database}
+            onChange={(e) => setDatabase(e.target.value)}
+            placeholder={t("server.initialDatabasePlaceholder")}
+            className={monoInput}
+          />
+        )}
       </div>
     </section>
     )}

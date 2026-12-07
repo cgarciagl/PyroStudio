@@ -385,7 +385,15 @@
     "toggleEventError": "Could not change the state of event {{event}}",
     "dropSeqError": "Could not drop sequence {{seq}}",
     "dropEventError": "Could not drop event {{event}}",
-    "createSchemaTitle": "New schema"
+    "createSchemaTitle": "New schema",
+    "pgSwitchTitle": "Active PostgreSQL database: {{db}}. Click to switch to another database on this server",
+    "pgSwitchAria": "PostgreSQL server databases",
+    "pgServerDatabases": "Server databases",
+    "pgRefreshDatabases": "Refresh database list",
+    "pgFilterPlaceholder": "Filter databases…",
+    "pgLoadingDatabases": "Loading databases…",
+    "pgSwitchLoadError": "Could not list databases",
+    "pgRetry": "Retry"
   },
   "app": {
     "sessionRestoredTitle": "Session restored",
@@ -402,6 +410,7 @@
     "switchDbMessage": "{{count}} tab(s) from '{{previous}}' will be closed. Only one database is active at a time.",
     "switchDbDetails": "{{count}} tab(s) have unsaved changes that will be lost.",
     "switchDbButton": "Switch database",
+    "switchPgDbErrorTitle": "Could not switch to “{{db}}”",
     "dropTableErrorTitle": "Error Dropping Table",
     "dropTableErrorMessage": "Could not drop table '{{table}}' from database '{{db}}'.",
     "queryTabTitle": "Query {{n}}",

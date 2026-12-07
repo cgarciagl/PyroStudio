@@ -13,6 +13,7 @@ interface ConnectionState {
   isConnecting: boolean;
   isRefreshing: boolean;
   isSwitchingTransport: boolean;
+  isSwitchingDatabase: boolean;
   setConnectionStatus: (status: ConnectionStatus) => void;
   setIsConnecting: (isConnecting: boolean) => void;
   setIsRefreshing: (isRefreshing: boolean) => void;
@@ -27,6 +28,12 @@ interface ConnectionState {
    * Uncommitted manual transactions are rolled back by the backend.
    */
   switchHttpTunnel: () => Promise<ServerInfo>;
+  /**
+   * Switches the active PostgreSQL session to another database on the same
+   * server. The backend opens the new pool before closing the old one, so on
+   * failure the current session keeps working.
+   */
+  switchPostgresDatabase: (database: string) => Promise<ServerInfo>;
 }
 
 export const useConnectionStore = create<ConnectionState>((set, get) => ({
@@ -34,6 +41,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   isConnecting: false,
   isRefreshing: false,
   isSwitchingTransport: false,
+  isSwitchingDatabase: false,
 
   setConnectionStatus: (status) => set({ connectionStatus: status }),
   setIsConnecting: (isConnecting) => set({ isConnecting }),
@@ -104,6 +112,32 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       return serverInfo;
     } finally {
       set({ isSwitchingTransport: false });
+    }
+  },
+
+  switchPostgresDatabase: async (database) => {
+    const { connectionStatus } = get();
+    const cfg = connectionStatus.config;
+    if (!connectionStatus.is_connected || !cfg || connectionEngine(cfg) !== "postgres") {
+      throw new Error(i18n.t("errors:connection.postgresOnlySwitch"));
+    }
+    set({ isSwitchingDatabase: true });
+    try {
+      const serverInfo = await dbService.switchPostgresDatabase(database);
+      useStagedChangesStore.getState().clearAll();
+      explainCache.clear();
+      bumpSchemaSession();
+      set({
+        connectionStatus: {
+          ...connectionStatus,
+          is_connected: true,
+          config: { ...cfg, database },
+          server_info: serverInfo,
+        },
+      });
+      return serverInfo;
+    } finally {
+      set({ isSwitchingDatabase: false });
     }
   },
 

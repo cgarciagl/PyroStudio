@@ -162,6 +162,12 @@ pub struct DatabaseSchema {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PostgresServerDatabases {
+    pub current_database: String,
+    pub databases: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TableMetadata {
     pub name: String,
     pub table_type: String,

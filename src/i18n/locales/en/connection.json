@@ -75,7 +75,15 @@
     "initialDatabase": "Initial database",
     "postgresDatabase": "Database (its schemas are shown in the tree)",
     "optional": "(optional)",
-    "initialDatabasePlaceholder": "Empty to browse all"
+    "initialDatabasePlaceholder": "Empty to browse all",
+    "listDatabases": "List",
+    "refreshDatabases": "Refresh",
+    "listDatabasesTooltip": "Query available databases on this PostgreSQL server",
+    "toggleDatabaseList": "Toggle available databases list",
+    "availableDatabasesAria": "Available databases on server",
+    "databasesFound_one": "{{count}} database available on this server.",
+    "databasesFound_other": "{{count}} databases available on this server.",
+    "listDatabasesError": "Could not list databases from the server"
   },
   "sqlite": {
     "titleLocal": "Database file",

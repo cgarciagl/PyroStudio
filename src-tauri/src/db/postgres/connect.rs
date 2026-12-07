@@ -12,6 +12,14 @@ pub const DEFAULT_DATABASE: &str = "postgres";
 
 pub const DEFAULT_PORT: u16 = 5432;
 
+/// Lists non-template databases the current role is allowed to connect to.
+pub const LIST_SERVER_DATABASES_SQL: &str = "SELECT datname::text \
+     FROM pg_database \
+     WHERE datistemplate = false \
+       AND datallowconn = true \
+       AND has_database_privilege(oid, 'CONNECT') \
+     ORDER BY datname";
+
 /// Session settings every connection needs: literals are inlined with only
 /// quotes doubled, which is safe only with standard-conforming strings.
 const SESSION_SETUP: &str = "SET standard_conforming_strings = on; SET client_encoding = 'UTF8'";
@@ -111,6 +119,25 @@ pub async fn probe_server(config: &ConnectionConfig) -> Result<ServerInfo, PyroE
     let info = fetch_server_info(&pool, &config.user, ping_ms).await;
     pool.close().await;
     info
+}
+
+/// Opens a short-lived single connection to list accessible databases on the server.
+pub async fn list_server_databases(config: &ConnectionConfig) -> Result<Vec<String>, PyroError> {
+    let opts = build_connect_options(config)?;
+    let pool = pool_options(true)
+        .max_connections(1)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect_with(opts)
+        .await
+        .map_err(connection_error)?;
+    let result = sqlx::query_scalar::<_, String>(LIST_SERVER_DATABASES_SQL)
+        .fetch_all(&pool)
+        .await
+        .map_err(|error| {
+            PyroError::Database(format!("Error listando bases de datos PostgreSQL: {error}"))
+        });
+    pool.close().await;
+    result
 }
 
 /// Opens the pool used by an interactive session.

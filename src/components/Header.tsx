@@ -16,7 +16,7 @@ import {
   Star,
   History,
 } from "lucide-react";
-import type { ConnectionStatus, EnvironmentTag } from "../types/database";
+import { connectionEngine, type ConnectionStatus, type EnvironmentTag } from "../types/database";
 import { useAiStore } from "../stores/aiStore";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { fileName } from "./connectionTransport";
@@ -210,6 +210,14 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="font-medium text-fg truncate max-w-[180px]">
             {connectionStatus.config?.savedConnectionName || sessionEndpoint}
           </span>
+          {connectionEngine(connectionStatus.config) === "postgres" && (
+            <span
+              className="font-mono text-[11px] text-fg-subtle truncate max-w-[120px]"
+              title={connectionStatus.config?.database?.trim() || "postgres"}
+            >
+              / {connectionStatus.config?.database?.trim() || "postgres"}
+            </span>
+          )}
           <span className={isProd ? "text-danger font-semibold" : ""}>{envBadge.label}</span>
           <span className="font-mono text-[11px]">{connectionStatus.server_info.ping_ms} ms</span>
           {connectionStatus.server_info.warnings?.length ? (

@@ -128,6 +128,9 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
   const [showPassword, setShowPassword] = useState(false);
   const [showTunnelPassword, setShowTunnelPassword] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
+  const [pgDatabases, setPgDatabases] = useState<string[]>([]);
+  const [isLoadingPgDatabases, setIsLoadingPgDatabases] = useState(false);
+  const [pgDatabasesError, setPgDatabasesError] = useState<string | null>(null);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{
     success: boolean;
@@ -476,6 +479,34 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     }
   };
 
+  useEffect(() => {
+    setPgDatabases([]);
+    setPgDatabasesError(null);
+  }, [engine, host, port, user, useTunnel, tunnelUrl, useSshTunnel, sshHost, selectedProfileId]);
+
+  const handleFetchPgDatabases = async (): Promise<string[] | null> => {
+    if (engine !== "postgres") return null;
+    setIsLoadingPgDatabases(true);
+    setPgDatabasesError(null);
+    try {
+      const draft = makeDraft();
+      const testConfig = buildConnectConfig(draft, "test");
+      const dbs = await dbService.listPostgresDatabasesForConfig(testConfig);
+      setPgDatabases(dbs);
+      return dbs;
+    } catch (err: unknown) {
+      const errorMsg = errorText(err, i18n.t("connection:server.listDatabasesError"));
+      setPgDatabasesError(
+        !password && !hasSavedPassword
+          ? `${errorMsg} — ${getMissingPasswordHint()}`
+          : errorMsg,
+      );
+      return null;
+    } finally {
+      setIsLoadingPgDatabases(false);
+    }
+  };
+
   const handleTest = async () => {
     setIsTesting(true);
     setTestResult(null);
@@ -702,6 +733,10 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setShowTunnelPassword,
     isTesting,
     setIsTesting,
+    pgDatabases,
+    isLoadingPgDatabases,
+    pgDatabasesError,
+    handleFetchPgDatabases,
     saveSuccessMsg,
     setSaveSuccessMsg,
     testResult,

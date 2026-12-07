@@ -109,6 +109,36 @@ pub async fn test_connection(config: ConnectionConfig) -> Result<ServerInfo, Pyr
 }
 
 #[tauri::command]
+pub async fn list_postgres_databases_for_config(
+    config: ConnectionConfig,
+) -> Result<Vec<String>, PyroError> {
+    connection::list_postgres_databases_for_config(config).await
+}
+
+#[tauri::command]
+pub async fn list_postgres_databases(
+    state: State<'_, DbState>,
+) -> Result<models::PostgresServerDatabases, PyroError> {
+    connection::list_postgres_databases(&state).await
+}
+
+#[tauri::command]
+pub async fn switch_postgres_database(
+    database: String,
+    state: State<'_, DbState>,
+) -> Result<ServerInfo, PyroError> {
+    let result = connection::switch_postgres_database(database, &state).await;
+    match &result {
+        Ok(_) => tracing::info!(engine = "Postgres", "Base de datos PostgreSQL cambiada"),
+        Err(error) => tracing::warn!(
+            engine = "Postgres",
+            "Fallo al cambiar de base de datos PostgreSQL: {error}"
+        ),
+    }
+    result
+}
+
+#[tauri::command]
 pub async fn connect_db(
     config: ConnectionConfig,
     state: State<'_, DbState>,
