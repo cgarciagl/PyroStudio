@@ -34,6 +34,7 @@ interface UIState {
   // Modals state
   isConnectModalOpen: boolean;
   selectedProfileForModal?: SavedConnection;
+  connectModalStartNew: boolean;
   isCreateTableModalOpen: boolean;
   createTableDbName: string | null;
   isCreateDatabaseModalOpen: boolean;
@@ -106,7 +107,7 @@ interface UIState {
   openSnippetsModal: () => void;
   closeSnippetsModal: () => void;
 
-  openConnectModal: (profile?: SavedConnection) => void;
+  openConnectModal: (target?: SavedConnection | "new") => void;
   closeConnectModal: () => void;
 
   openCreateTableModal: (dbName: string) => void;
@@ -237,6 +238,7 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   isConnectModalOpen: false,
   selectedProfileForModal: undefined,
+  connectModalStartNew: false,
   isCreateTableModalOpen: false,
   createTableDbName: null,
   isCreateDatabaseModalOpen: false,
@@ -546,16 +548,18 @@ export const useUIStore = create<UIState>((set, get) => ({
     }
   },
 
-  openConnectModal: (profile) =>
+  openConnectModal: (target) =>
     set({
       isConnectModalOpen: true,
-      selectedProfileForModal: profile,
+      selectedProfileForModal: target === "new" ? undefined : target,
+      connectModalStartNew: target === "new",
     }),
 
   closeConnectModal: () =>
     set({
       isConnectModalOpen: false,
       selectedProfileForModal: undefined,
+      connectModalStartNew: false,
     }),
 
   openCreateTableModal: (dbName) =>

@@ -90,7 +90,7 @@ const Kbd: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 interface WelcomeViewProps {
-  onOpenConnectModal: (profileToSelect?: SavedConnection) => void;
+  onOpenConnectModal: (target?: SavedConnection | "new") => void;
   isConnected: boolean;
   databasesCount: number;
   onQuickConnect?: (config: ConnectionConfig) => Promise<void>;
@@ -701,7 +701,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   <FlaskConical className="w-3.5 h-3.5" />
                   <span className="hidden md:inline">{t("welcome.tryDemo")}</span>
                 </button>
-                <button type="button" onClick={() => onOpenConnectModal()} className={lastConnection ? secondaryBtn : primaryBtn}>
+                <button type="button" onClick={() => onOpenConnectModal("new")} className={lastConnection ? secondaryBtn : primaryBtn}>
                   <Plus className="w-3.5 h-3.5" />
                   {t("welcome.newConnection")}
                 </button>
@@ -724,7 +724,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                       {t("welcome.emptyDescription")}
                     </p>
                   </div>
-                  <button type="button" onClick={() => onOpenConnectModal()} className={`${primaryBtn} mt-1`}>
+                  <button type="button" onClick={() => onOpenConnectModal("new")} className={`${primaryBtn} mt-1`}>
                     <Plus className="w-3.5 h-3.5" />
                     {t("welcome.newConnection")}
                   </button>

@@ -129,6 +129,7 @@ export const App: React.FC = () => {
     isOnboardingOpen,
     closeOnboarding,
     selectedProfileForModal,
+    connectModalStartNew,
     isCreateTableModalOpen,
     createTableDbName,
     isImportModalOpen,
@@ -1246,6 +1247,7 @@ export const App: React.FC = () => {
         onTest={testConnection}
         isConnecting={isConnecting}
         initialProfile={selectedProfileForModal}
+        startNew={connectModalStartNew}
         onProfilesUpdated={bumpProfilesVersion}
       />
 
@@ -1259,7 +1261,7 @@ export const App: React.FC = () => {
             closeOnboarding();
             usePreferenceStore.getState().setOnboardingCompleted(true);
           }}
-          onNewConnection={() => openConnectModal()}
+          onNewConnection={() => openConnectModal("new")}
           onOpenDemo={openDemo}
         />
 

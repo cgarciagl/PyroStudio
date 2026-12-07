@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act } from "react";
 import { renderHook } from "../../../test/renderHook";
 import { useConnectionForm } from "../useConnectionForm";
+import { connectionStorage } from "../../../services/connectionStorage";
 import type { SavedConnection } from "../../../types/database";
 
 vi.mock("../../../services/tauriDb", () => ({
@@ -22,6 +23,7 @@ vi.mock("../../../services/connectionStorage", () => ({
   connectionStorage: {
     getSavedConnections: vi.fn(() => []),
     getLastActiveProfileId: vi.fn(() => null),
+    hasMissingCredential: vi.fn(async () => false),
     persistConnection: vi.fn(async () => {}),
     removeConnection: vi.fn(async () => {}),
     duplicateConnectionAsync: vi.fn(async () => null),
@@ -125,5 +127,43 @@ describe("useConnectionForm — TLS/SSH state preservation", () => {
     expect(result.current.sshRemotePort).toBe(3306);
     expect(result.current.sshAuthentication).toBe("agent");
     expect(result.current.sshPrivateKeyPath).toBe("");
+  });
+
+  it("opens in new-connection mode when startNew is true even if saved profiles exist", async () => {
+    vi.mocked(connectionStorage.getSavedConnections).mockReturnValue([directTlsSshProfile]);
+    vi.mocked(connectionStorage.getLastActiveProfileId).mockReturnValue(directTlsSshProfile.id);
+
+    const { result } = renderHook(() =>
+      useConnectionForm({
+        isOpen: true,
+        startNew: true,
+        onConnect: vi.fn(async () => {}),
+        onTest: vi.fn(async () => ({}) as never),
+      })
+    );
+
+    expect(result.current.isEditingExisting).toBe(false);
+    expect(result.current.selectedProfileId).not.toBe(directTlsSshProfile.id);
+    expect(result.current.host).toBe("127.0.0.1");
+    expect(result.current.database).toBe("");
+  });
+
+  it("selects the last active profile by default when startNew is not set", async () => {
+    vi.mocked(connectionStorage.getSavedConnections).mockReturnValue([directTlsSshProfile]);
+    vi.mocked(connectionStorage.getLastActiveProfileId).mockReturnValue(directTlsSshProfile.id);
+
+    const { result } = renderHook(() =>
+      useConnectionForm({
+        isOpen: true,
+        onConnect: vi.fn(async () => {}),
+        onTest: vi.fn(async () => ({}) as never),
+      })
+    );
+
+    await act(async () => {});
+
+    expect(result.current.isEditingExisting).toBe(true);
+    expect(result.current.selectedProfileId).toBe(directTlsSshProfile.id);
+    expect(result.current.host).toBe("db.prod.local");
   });
 });

@@ -33,6 +33,7 @@ interface ConnectionModalProps {
   onTest: (config: ConnectionConfig) => Promise<ServerInfo>;
   isConnecting: boolean;
   initialProfile?: SavedConnection;
+  startNew?: boolean;
   onProfilesUpdated?: () => void;
 }
 
@@ -45,10 +46,11 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
   onTest,
   isConnecting,
   initialProfile,
+  startNew,
   onProfilesUpdated,
 }) => {
   const { t } = useTranslation("connection");
-  const form = useConnectionForm({ isOpen, onConnect, onTest, initialProfile, onProfilesUpdated });
+  const form = useConnectionForm({ isOpen, onConnect, onTest, initialProfile, startNew, onProfilesUpdated });
   const { savedProfiles, selectedProfileId, isEditingExisting, isTesting, vaultFallbackReason, handleSaveProfile, profileToDelete, setProfileToDelete, handleDeleteProfile, executeDeleteProfile, handleTest, handleSubmit } = form;
 
   if (!isOpen) return null;

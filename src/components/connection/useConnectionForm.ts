@@ -35,6 +35,7 @@ export interface ConnectionFormProps {
   onConnect: (config: ConnectionConfig) => Promise<void>;
   onTest: (config: ConnectionConfig) => Promise<ServerInfo>;
   initialProfile?: SavedConnection;
+  startNew?: boolean;
   onProfilesUpdated?: () => void;
 }
 
@@ -42,7 +43,7 @@ export interface ConnectionFormProps {
  * State and actions of the connection dialog: saved profiles, the form, secrets,
  * testing and connecting. The sections are views over it and take only what they use.
  */
-export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, onProfilesUpdated }: ConnectionFormProps) {
+export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, startNew, onProfilesUpdated }: ConnectionFormProps) {
   const [savedProfiles, setSavedProfiles] = useState<SavedConnection[]>([]);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
   const [isEditingExisting, setIsEditingExisting] = useState(false);
@@ -162,7 +163,9 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, o
       const list = connectionStorage.getSavedConnections();
       setSavedProfiles(list);
 
-      if (initialProfile) {
+      if (startNew) {
+        resetFormToNew();
+      } else if (initialProfile) {
         selectProfile(initialProfile);
       } else {
         const lastId = connectionStorage.getLastActiveProfileId();
@@ -175,7 +178,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, o
         }
       }
     }
-  }, [isOpen, initialProfile]);
+  }, [isOpen, initialProfile, startNew]);
 
   const selectProfile = async (profile: SavedConnection) => {
     setSelectedProfileId(profile.id);
