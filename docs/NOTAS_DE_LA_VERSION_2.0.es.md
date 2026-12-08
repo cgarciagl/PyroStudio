@@ -92,7 +92,8 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   `EXPLAIN PLAN`, diagrama ER, asistente de IA y datasets de Ragnos.
 - Volcado `.sql` y restauración de un esquema (o de algunas tablas) sin el
   nombre del esquema, que también leen SQL*Plus y SQLcl; transferencias y
-  comparación de datos con MariaDB/MySQL, PostgreSQL y SQLite; importación de
+  comparación de datos con MariaDB/MySQL, PostgreSQL y SQLite (los nombres
+  en MAYÚSCULAS de Oracle llegan en minúsculas, y al revés); importación de
   Excel/CSV a tablas nuevas de Oracle.
 - Todavía no: herramientas de servidor, TLS y el túnel HTTP.
 

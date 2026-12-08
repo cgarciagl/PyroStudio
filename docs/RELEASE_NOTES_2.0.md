@@ -85,7 +85,8 @@ on CodeIgniter 4 by the same author.
   `EXPLAIN PLAN`, ER diagram, AI assistant and Ragnos datasets.
 - `.sql` dump and restore of a schema (or some tables) without the schema
   name, readable by SQL*Plus and SQLcl too; transfers and data comparison with
-  MariaDB/MySQL, PostgreSQL and SQLite; Excel/CSV import into new Oracle
+  MariaDB/MySQL, PostgreSQL and SQLite (UPPERCASE Oracle names arrive in
+  lowercase, and lowercase names arrive in Oracle in UPPERCASE); Excel/CSV import into new Oracle
   tables.
 - Not yet: server tools, TLS and the HTTP tunnel.
 

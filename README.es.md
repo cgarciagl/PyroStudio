@@ -229,7 +229,7 @@ Después conéctate con host `localhost`, puerto `5432`, usuario `pyro`, contras
 - **Diseñador de esquemas:** `MODIFY (...)`, columnas identity, `COMMENT ON`, llaves foráneas con `ON DELETE CASCADE`/`SET NULL`, índices `BITMAP` y por función. El DDL de Oracle no es transaccional: si un paso falla, PyroStudio dice cuántas sentencias ya se aplicaron.
 - **Datasets de Ragnos, diagrama ER y asistente de IA** con los tipos, nombres y dialecto de Oracle.
 - **Respaldo y restauración:** volcado `.sql` de un esquema o de algunas tablas, leído en una sola transacción `READ ONLY`: secuencias, tablas (`DBMS_METADATA` sin cláusulas de almacenamiento), datos en lotes `INSERT ALL` (los `BLOB` largos con bloques PL/SQL), tipos, funciones, paquetes, índices, llaves foráneas, comentarios, vistas, vistas materializadas y triggers. Los nombres no llevan esquema, así que el archivo se restaura en cualquier esquema con PyroStudio, SQL*Plus o SQLcl.
-- **Transferencias y comparación de datos** entre Oracle, MariaDB/MySQL, PostgreSQL y SQLite; las columnas identity siguen después de las llaves copiadas. La importación de Excel/CSV crea tablas con tipos de Oracle.
+- **Transferencias y comparación de datos** entre Oracle, MariaDB/MySQL, PostgreSQL y SQLite; las columnas identity siguen después de las llaves copiadas, y los nombres toman el caso del destino (`CLIENTES` de Oracle llega como `clientes`, y `clientes` llega a Oracle como `CLIENTES`; los nombres con mayúsculas y minúsculas mezcladas no cambian). La importación de Excel/CSV crea tablas con tipos de Oracle.
 
 ### Limitaciones de Oracle
 - Aún no disponibles: herramientas de servidor (dashboard, sesiones, consultas lentas), administración de usuarios, secuencias y rutinas, conexiones TLS (TCPS) y el túnel HTTP.

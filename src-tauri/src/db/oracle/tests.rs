@@ -1510,7 +1510,7 @@ async fn transfers_tables_to_and_from_sqlite() {
         )
         .await
         .unwrap();
-    drop_table(&oracle, "\"xfer_items\"").await;
+    drop_table(&oracle, "xfer_items").await;
 
     let to_oracle = crate::db::transfer::run_transfer(
         &sqlite,
@@ -1523,9 +1523,10 @@ async fn transfers_tables_to_and_from_sqlite() {
     assert_eq!(to_oracle.total_rows_transferred, 3);
     let copied = run(
         &oracle,
-        "SELECT \"id\", \"name\", \"price\", TO_CHAR(\"born\", 'YYYY-MM-DD'), \
-         TO_CHAR(\"seen\", 'YYYY-MM-DD HH24:MI:SS'), DBMS_LOB.GETLENGTH(\"photo\"), \
-         DBMS_LOB.GETLENGTH(\"notes\") FROM \"xfer_items\" ORDER BY \"id\"",
+        // Lowercase names arrive in Oracle's UPPERCASE, so they need no quotes.
+        "SELECT id, name, price, TO_CHAR(born, 'YYYY-MM-DD'), \
+         TO_CHAR(seen, 'YYYY-MM-DD HH24:MI:SS'), DBMS_LOB.GETLENGTH(photo), \
+         DBMS_LOB.GETLENGTH(notes) FROM xfer_items ORDER BY id",
     )
     .await;
     assert_eq!(
@@ -1561,12 +1562,8 @@ async fn transfers_tables_to_and_from_sqlite() {
         ]
     );
     // New rows continue after the copied ids.
-    run(
-        &oracle,
-        "INSERT INTO \"xfer_items\" (\"name\") VALUES ('nuevo')",
-    )
-    .await;
-    let next = run(&oracle, "SELECT MAX(\"id\") FROM \"xfer_items\"").await;
+    run(&oracle, "INSERT INTO xfer_items (name) VALUES ('nuevo')").await;
+    let next = run(&oracle, "SELECT MAX(id) FROM xfer_items").await;
     assert_eq!(next.rows[0][0], json!(4));
 
     let (back, _) = open_backend(back_path.to_str().unwrap(), false)
@@ -1575,7 +1572,7 @@ async fn transfers_tables_to_and_from_sqlite() {
     let to_sqlite = crate::db::transfer::run_transfer(
         &oracle,
         &back,
-        &transfer_request(&["xfer_items"], "", "main"),
+        &transfer_request(&["XFER_ITEMS"], "", "main"),
     )
     .await
     .unwrap();
@@ -1598,7 +1595,7 @@ async fn transfers_tables_to_and_from_sqlite() {
         .rows;
     assert_eq!(round_trip, original);
 
-    drop_table(&oracle, "\"xfer_items\"").await;
+    drop_table(&oracle, "xfer_items").await;
     sqlite.close().await;
     back.close().await;
     let _ = std::fs::remove_dir_all(&dir);
@@ -1698,11 +1695,20 @@ async fn transfers_tables_through_other_servers() {
         .await
         .unwrap();
         assert_eq!(out.failed, 0, "{:?}", out.items);
+        // UPPERCASE Oracle names arrive in lowercase.
+        let copied = server
+            .execute_query(
+                &format!("SELECT COUNT(name) FROM {database}.xfer_srv"),
+                Some(database),
+            )
+            .await
+            .unwrap();
+        assert_eq!(copied.rows[0][0], json!(2), "{:?}", server.engine());
         drop_table(&oracle, "xfer_srv").await;
         let back = crate::db::transfer::run_transfer(
             server.as_ref(),
             &oracle,
-            &transfer_request(&["XFER_SRV"], database, ""),
+            &transfer_request(&["xfer_srv"], database, ""),
         )
         .await
         .unwrap();

@@ -230,7 +230,7 @@ Then connect with host `localhost`, port `5432`, user `pyro`, password `pyro` an
 - **Schema designer:** `MODIFY (...)`, identity columns, `COMMENT ON`, foreign keys with `ON DELETE CASCADE`/`SET NULL`, `BITMAP` and function-based indexes. Oracle DDL is not transactional: if a step fails, PyroStudio says how many statements were already applied.
 - **Ragnos datasets, ER diagram and AI assistant** with Oracle's types, names and dialect.
 - **Backup and restore:** `.sql` dump of a schema or of some tables, read in one `READ ONLY` transaction: sequences, tables (`DBMS_METADATA` without storage clauses), data as `INSERT ALL` batches (long `BLOB`s through PL/SQL blocks), types, functions, packages, indexes, foreign keys, comments, views, materialized views and triggers. Names carry no schema, so the file restores into any schema with PyroStudio, SQL*Plus or SQLcl.
-- **Transfers and data comparison** between Oracle, MariaDB/MySQL, PostgreSQL and SQLite; identity columns continue after the copied keys. Excel/CSV import creates tables with Oracle types.
+- **Transfers and data comparison** between Oracle, MariaDB/MySQL, PostgreSQL and SQLite; identity columns continue after the copied keys, and names take the target's case (`CLIENTES` from Oracle arrives as `clientes`, and `clientes` arrives in Oracle as `CLIENTES`; mixed-case names stay as they are). Excel/CSV import creates tables with Oracle types.
 
 ### Oracle Limitations
 - Not yet available: server tools (dashboard, sessions, slow queries), users, sequences and routines management, TLS (TCPS) connections, and the HTTP tunnel.

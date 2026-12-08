@@ -23,7 +23,7 @@ use super::features::EngineFeature;
 use super::introspect::introspector;
 use super::models::{
     ColumnMetadata, ConnectionConfig, DatabaseSchema, EventMetadata, ForeignKeyMetadata,
-    IndexMetadata, RoutineMetadata, TableMetadata, TriggerMetadata,
+    IndexColumn, IndexMetadata, RoutineMetadata, TableMetadata, TriggerMetadata,
 };
 use super::read_only::read_only_error;
 use super::routine::{get_routine_definition, list_routines};
@@ -364,6 +364,30 @@ async fn read_objects_catalog(
 
 // ─── Cross-Engine Type & DDL Translation ─────────────────────────────────────
 
+/// Name of an object or column in the target. Oracle folds unquoted names
+/// to UPPERCASE and the other engines keep (or fold to) lowercase, so a name
+/// written in the source's natural case takes the target's: `CLIENTES` from
+/// Oracle becomes `clientes`, and `clientes` going to Oracle becomes
+/// `CLIENTES`. Mixed-case names stay as they are.
+pub(crate) fn target_case(source: DbEngine, target: DbEngine, name: &str) -> String {
+    let has_letters = name.chars().any(char::is_alphabetic);
+    if source == DbEngine::Oracle
+        && target != DbEngine::Oracle
+        && has_letters
+        && !name.chars().any(char::is_lowercase)
+    {
+        name.to_lowercase()
+    } else if target == DbEngine::Oracle
+        && source != DbEngine::Oracle
+        && has_letters
+        && !name.chars().any(char::is_uppercase)
+    {
+        name.to_uppercase()
+    } else {
+        name.to_string()
+    }
+}
+
 fn qi(engine: DbEngine, name: &str) -> Result<String, PyroError> {
     engine.dialect().quote_identifier(name)
 }
@@ -417,6 +441,46 @@ fn build_table_ddl_parts(
     let mut stmts = Vec::new();
     let mut deferred = Vec::new();
     let cross_engine = source_engine != target_engine;
+
+    // Names in the target's case (see `target_case`).
+    let rename = |name: &str| target_case(source_engine, target_engine, name);
+    let table_name = &rename(table_name);
+    let columns: &[ColumnMetadata] = &columns
+        .iter()
+        .map(|c| ColumnMetadata {
+            name: rename(&c.name),
+            ..c.clone()
+        })
+        .collect::<Vec<_>>();
+    let indexes: &[IndexMetadata] = &indexes
+        .iter()
+        .map(|i| IndexMetadata {
+            key_name: rename(&i.key_name),
+            columns: i
+                .columns
+                .iter()
+                .map(|c| IndexColumn {
+                    column_name: if c.column_name.contains('(') {
+                        c.column_name.clone()
+                    } else {
+                        rename(&c.column_name)
+                    },
+                    ..c.clone()
+                })
+                .collect(),
+            ..i.clone()
+        })
+        .collect::<Vec<_>>();
+    let fks: &[ForeignKeyMetadata] = &fks
+        .iter()
+        .map(|f| ForeignKeyMetadata {
+            name: rename(&f.name),
+            column_name: rename(&f.column_name),
+            referenced_table: rename(&f.referenced_table),
+            referenced_column: rename(&f.referenced_column),
+            ..f.clone()
+        })
+        .collect::<Vec<_>>();
 
     let table_ref = qualify(target_engine, target_db, table_name)?;
     if options.drop_existing {
@@ -782,7 +846,11 @@ fn adapt_view_sql(
 ) -> Result<(Vec<String>, Vec<String>), PyroError> {
     let mut warnings = Vec::new();
     let mut stmts = Vec::new();
-    let view_ref = qualify(target_engine, target_db, view_name)?;
+    let view_ref = qualify(
+        target_engine,
+        target_db,
+        &target_case(source_engine, target_engine, view_name),
+    )?;
     // Only PostgreSQL has materialized views; elsewhere they become plain views.
     let keep_materialized = materialized && target_engine == DbEngine::Postgres;
     if materialized && !keep_materialized {
@@ -947,7 +1015,11 @@ async fn build_transfer_preview(
     for item in &request.tables {
         if item.mode == TableTransferMode::DataOnly {
             if request.options.truncate_before_insert {
-                let tref = qualify(target_engine, &request.target_database, &item.name)?;
+                let tref = qualify(
+                    target_engine,
+                    &request.target_database,
+                    &target_case(source_engine, target_engine, &item.name),
+                )?;
                 statements.push(target_engine.dialect().truncate_table(&tref));
             }
             continue;
@@ -1317,7 +1389,11 @@ async fn run_transfer_inner(
 
         if table_err.is_none() && item.mode != TableTransferMode::StructureOnly {
             if request.options.truncate_before_insert {
-                match qualify(target_engine, &request.target_database, &item.name) {
+                match qualify(
+                    target_engine,
+                    &request.target_database,
+                    &target_case(source_engine, target_engine, &item.name),
+                ) {
                     Ok(tref) => {
                         let trunc_sql = target_engine.dialect().truncate_table(&tref);
                         if let Err(err) = target.execute_query(&trunc_sql, target_db_arg).await {
@@ -1807,7 +1883,11 @@ async fn transfer_table_rows(
     }
 
     let src_table_ref = qualify(source_engine, &request.source_database, table_name)?;
-    let tgt_table_ref = qualify(target_engine, &request.target_database, table_name)?;
+    let tgt_table_ref = qualify(
+        target_engine,
+        &request.target_database,
+        &target_case(source_engine, target_engine, table_name),
+    )?;
 
     let col_types: Vec<String> = insertable_cols
         .iter()
@@ -1838,7 +1918,12 @@ async fn transfer_table_rows(
 
     let tgt_insert_cols = insertable_cols
         .iter()
-        .map(|c| qi(target_engine, &c.name))
+        .map(|c| {
+            qi(
+                target_engine,
+                &target_case(source_engine, target_engine, &c.name),
+            )
+        })
         .collect::<Result<Vec<_>, _>>()?
         .join(", ");
 
@@ -1967,7 +2052,8 @@ async fn transfer_table_rows(
             c.column_key.eq_ignore_ascii_case("pri")
                 && parse_type(source_engine, &column_type_of(c)) == LogicalType::Integer
         }) {
-            if let Some(sql) = target_dialect.sync_sequence(&tgt_table_ref, &column.name) {
+            let column_name = target_case(source_engine, target_engine, &column.name);
+            if let Some(sql) = target_dialect.sync_sequence(&tgt_table_ref, &column_name) {
                 target.execute_query(&sql, tgt_db_arg).await?;
             }
         }
@@ -2028,6 +2114,18 @@ mod tests {
     use super::*;
     use crate::db::dialect::MYSQL_DIALECT;
     use crate::db::models::IndexColumn;
+
+    #[test]
+    fn names_take_the_case_of_the_target() {
+        use DbEngine::*;
+        assert_eq!(target_case(Oracle, Postgres, "CLIENTES"), "clientes");
+        assert_eq!(target_case(Oracle, MySql, "ORDER_ITEMS2"), "order_items2");
+        assert_eq!(target_case(Oracle, Sqlite, "MiTabla"), "MiTabla");
+        assert_eq!(target_case(Sqlite, Oracle, "clientes"), "CLIENTES");
+        assert_eq!(target_case(MySql, Oracle, "productLine"), "productLine");
+        assert_eq!(target_case(Oracle, Oracle, "clientes"), "clientes");
+        assert_eq!(target_case(MySql, Postgres, "CLIENTES"), "CLIENTES");
+    }
 
     #[test]
     fn timestamptz_text_becomes_utc_datetime() {
