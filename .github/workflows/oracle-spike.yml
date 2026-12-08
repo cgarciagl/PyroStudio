@@ -1,0 +1,56 @@
+name: Oracle driver spike (fase 0)
+
+on:
+  push:
+    branches: [ 'claude/project-thread-ezw9ij' ]
+    paths: [ 'spikes/oracle-driver/**', '.github/workflows/oracle-spike.yml' ]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Compila sin dependencias de sistema (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo build --release
+        working-directory: spikes/oracle-driver
+        run: cargo build --release
+
+  run:
+    name: Prueba contra ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ 'gvenzl/oracle-free:23-slim-faststart', 'gvenzl/oracle-xe:21-slim-faststart' ]
+    services:
+      oracle:
+        image: ${{ matrix.image }}
+        env:
+          ORACLE_PASSWORD: OraPass1
+          APP_USER: pyro
+          APP_USER_PASSWORD: PyroPass1
+        ports:
+          - 1521:1521
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      PYRO_TEST_ORACLE_URL: pyro/PyroPass1@localhost:1521/${{ contains(matrix.image, 'oracle-free') && 'FREEPDB1' || 'XEPDB1' }}
+      ORACLE_SYSTEM_PASSWORD: OraPass1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo run
+        working-directory: spikes/oracle-driver
+        run: cargo run --release
