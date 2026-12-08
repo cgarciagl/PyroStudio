@@ -105,20 +105,33 @@ flowchart LR
 
 ### Fase 0. Prueba corta del driver · riesgo alto (decide todo lo demás)
 
-Un ejemplo aislado (`src-tauri/examples/` o una rama de pruebas) contra `gvenzl/oracle-free`, con **oracle-rs** y con **oracledb**:
+Un ejemplo aislado en `spikes/oracle-driver/` contra `gvenzl/oracle-free`, con **oracle-rs** y con **oracledb**:
 
-- [ ] Conectar por servicio y por Easy Connect, con usuario normal (sin privilegios de DBA).
-- [ ] Ejecutar consultas y leer **cualquier tipo como texto** para la rejilla: `NUMBER` grande sin perder precisión, `BINARY_DOUBLE`, `DATE`, `TIMESTAMP WITH TIME ZONE`, `INTERVAL`, `RAW`, `CLOB`, `BLOB`, `NCHAR`/`NVARCHAR2`, `ROWID`, `JSON` (21c+), `BOOLEAN` (23ai), `XMLType` y `LONG` (oracle-rs aún no soporta estos dos).
-- [ ] Leer filas en streaming (cursor con prefetch) sin cargar todo en memoria.
-- [ ] Bloques PL/SQL anónimos, `DBMS_OUTPUT`, `CREATE PROCEDURE` y errores con código `ORA-xxxxx` y posición.
-- [ ] Transacciones: commit, rollback y DDL que hace commit implícito.
-- [ ] Cancelar una consulta larga (break del protocolo) sin cerrar la conexión.
-- [ ] Pool de conexiones o una forma de crear varias sesiones a la vez.
-- [ ] Compila sin dependencias de sistema en Windows, Linux y macOS (CI de release).
-- [ ] Job de CI `oracle-integration` con `gvenzl/oracle-free` y `PYRO_TEST_ORACLE_URL`, como `postgres-integration`.
-- [ ] **Decisión D1** anotada aquí con lo que faltó en cada crate.
+- [x] Conectar por servicio y por Easy Connect, con usuario normal (sin privilegios de DBA).
+- [x] Ejecutar consultas y leer **cualquier tipo como texto** para la rejilla: `NUMBER` grande sin perder precisión, `BINARY_DOUBLE`, `DATE`, `TIMESTAMP WITH TIME ZONE`, `INTERVAL`, `RAW`, `CLOB`, `BLOB`, `NCHAR`/`NVARCHAR2`, `ROWID`, `JSON` (21c+), `BOOLEAN` (23ai), `XMLType` y `LONG`. *XMLType no: va con `XMLSERIALIZE` (ver D1).*
+- [x] Leer filas en streaming (cursor con prefetch) sin cargar todo en memoria.
+- [x] Bloques PL/SQL anónimos, `DBMS_OUTPUT`, `CREATE PROCEDURE` y errores con código `ORA-xxxxx`. *Sin posición del error (ver D1).*
+- [x] Transacciones: commit, rollback y DDL que hace commit implícito.
+- [x] Cancelar una consulta larga sin cerrar la conexión. *Sin break a pedido (ver D1).*
+- [x] Pool de conexiones o una forma de crear varias sesiones a la vez.
+- [x] Compila sin dependencias de sistema en Windows, Linux y macOS.
+- [x] Job de CI con `gvenzl/oracle-free` y `PYRO_TEST_ORACLE_URL`: `.github/workflows/oracle-spike.yml` (Oracle 23 Free y 21 XE). En la fase 1 pasa a `ci.yml` como `oracle-integration` con las pruebas del backend real.
+- [x] **Decisión D1** anotada aquí con lo que faltó en cada crate.
 
 Si ninguno de los dos aguanta, se pausa el plan hasta que madure uno.
+
+> **Hecho (fase 0, 2026-12-08). Decisión D1: `oracledb` 26.0.0-beta.6, versión fijada con `=`.** Probado contra Oracle 23.26 Free (local y CI) y 21c XE (CI); compila en Windows, macOS y Linux sin Instant Client ([ejecución](https://github.com/cgarciagl/PyroStudio/actions/runs/48005754539)). Trae `aws-lc-sys` (código C compilado con `cc`), que en los tres runners compiló sin instalar nada.
+>
+> **oracle-rs 0.1.7, descartado.** Un error de SQL (`ORA-00900`, `ORA-00942`) hace que el servidor cierre la conexión, sin código de error. Una columna XMLType desincroniza el protocolo y mata la conexión. `BINARY_DOUBLE`, `BINARY_FLOAT`, `INTERVAL`, `BOOLEAN` y `NVARCHAR2` llegan como bytes basura. `fetch_more` se detiene tras las primeras 100 filas (100 de 200 000). `DBMS_OUTPUT.GET_LINE` no devuelve nada, `ALTER SESSION` falla y un `UPDATE ... WHERE ROWID = :1` cierra la conexión. No hay forma de cancelar.
+>
+> **oracledb: lo que pasa y lo que falta.**
+> - Tipos: todos llegan bien, `NUMBER` como texto exacto, LOBs completos en línea y `LONG` también. **XMLType no está soportado**: da error y la conexión sigue sirviendo, así que la rejilla debe pedir esas columnas con `XMLSERIALIZE(CONTENT col)`.
+> - Streaming: 200 000 filas en 0,19 s, la primera a los 6 ms.
+> - Errores: `ORA-xxxxx` con código y la conexión sigue viva, pero **sin posición** del error, así que el editor no puede marcar dónde falló.
+> - PL/SQL: bloques con `;` internos, `DBMS_OUTPUT` por `GET_LINE`; un procedimiento que compila con errores no falla, avisa por `last_warning()` (hay que mostrarlo).
+> - **Cancelar:** no hay break a pedido. Opciones para la fase 1: `ALTER SYSTEM CANCEL SQL 'sid, serial'` desde otra sesión (da `ORA-01013` y la conexión sigue viva, pero pide privilegio `ALTER SYSTEM`) o, sin privilegio, abandonar esa conexión. `set_call_timeout` sí corta y deja la conexión usable.
+> - Es **síncrono**: cada llamada va en `tokio::task::spawn_blocking`. `Connection` se comparte con `Arc` entre hilos y el crate trae pool propio (`create_pool`).
+> - Catálogo: la primera llamada a `DBMS_METADATA.GET_DDL` tarda 10 a 16 s (en frío) y un join `ALL_CONSTRAINTS` + `ALL_CONS_COLUMNS` tarda 1,5 s. El introspector debe evitar joins pesados del diccionario y traer el DDL bajo demanda.
 
 ### Fase 1. Conexión y editor de consultas · riesgo medio
 

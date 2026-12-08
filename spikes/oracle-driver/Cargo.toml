@@ -1,0 +1,13 @@
+[package]
+name = "oracle-driver-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Fase 0 de docs/ORACLE_PLAN.md: prueba del crate oracledb (Rust puro, sin
+# Instant Client). No forma parte de la app.
+
+[dependencies]
+oracledb = "=26.0.0-beta.6"
+
+[workspace]
