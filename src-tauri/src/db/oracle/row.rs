@@ -28,6 +28,9 @@ enum CellKind {
     Json,
     Vector,
     Text,
+    /// `RAW`: always hexadecimal, as Oracle writes it, so the text converts
+    /// back implicitly (`HEXTORAW`) in edits and key filters.
+    Raw,
 }
 
 fn cell_kind(data_type: &str) -> CellKind {
@@ -45,8 +48,9 @@ fn cell_kind(data_type: &str) -> CellKind {
         CellKind::IntervalDs
     } else if upper.starts_with("INTERVAL YEAR") {
         CellKind::IntervalYm
-    } else if upper.starts_with("RAW")
-        || upper.starts_with("LONG RAW")
+    } else if upper.starts_with("RAW") {
+        CellKind::Raw
+    } else if upper.starts_with("LONG RAW")
         || upper.starts_with("BLOB")
         || upper.starts_with("BFILE")
     {
@@ -91,6 +95,7 @@ fn kind_from(code: u8) -> CellKind {
         6 => CellKind::Binary,
         7 => CellKind::Json,
         8 => CellKind::Vector,
+        10 => CellKind::Raw,
         _ => CellKind::Text,
     }
 }
@@ -203,6 +208,9 @@ fn cell_json(row: &Row, index: usize, kind: CellKind) -> Value {
                 .map_or(Value::Null, |i| Value::String(i.to_string())),
             CellKind::IntervalYm => get::<OracleIntervalYM>(row, index)?
                 .map_or(Value::Null, |i| Value::String(i.to_string())),
+            CellKind::Raw => get::<Vec<u8>>(row, index)?.map_or(Value::Null, |bytes| {
+                Value::String(bytes.iter().map(|b| format!("{b:02X}")).collect())
+            }),
             CellKind::Binary => get::<Vec<u8>>(row, index)?
                 .map_or(Value::Null, |bytes| Value::String(display_bytes(&bytes))),
             CellKind::Json => get::<JsonValue>(row, index)?.map_or(Value::Null, |json| {
@@ -283,7 +291,8 @@ mod tests {
         assert_eq!(cell_kind("LONG"), CellKind::Text);
         assert_eq!(cell_kind("VARCHAR2(10)"), CellKind::Text);
         assert_eq!(cell_kind("VECTOR(3,float32)"), CellKind::Vector);
-        for kind in 0..10u8 {
+        assert_eq!(cell_kind("RAW(16)"), CellKind::Raw);
+        for kind in 0..11u8 {
             assert_eq!(kind_from(kind) as u8, kind);
         }
     }

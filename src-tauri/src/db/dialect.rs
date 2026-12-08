@@ -63,10 +63,16 @@ pub trait Dialect: Send + Sync {
         }
     }
 
-    /// Expression comparing a quoted column by its text form, for types
+    /// Comparison of a quoted column with a value by text, for types
     /// without an `=` operator (PostgreSQL `json`, Oracle `CLOB`).
-    fn text_form(&self, quoted_column: &str) -> String {
-        format!("{quoted_column}::text")
+    fn text_equals(&self, quoted_column: &str, value: &str) -> String {
+        format!("{quoted_column}::text = {value}")
+    }
+
+    /// Hidden row address (`ctid`, `ROWID`) and the clause that keeps one
+    /// row of a subquery, to narrow an edit of a table to a single row.
+    fn row_locator(&self) -> Option<(&'static str, &'static str)> {
+        None
     }
 
     fn single_row_limit(&self) -> &'static str;
@@ -523,6 +529,10 @@ impl Dialect for SqliteDialect {
 }
 
 impl Dialect for PostgresDialect {
+    fn row_locator(&self) -> Option<(&'static str, &'static str)> {
+        Some(("ctid", " LIMIT 1"))
+    }
+
     fn quote_name(&self, name: &str) -> String {
         format!("\"{}\"", name.replace('"', "\"\""))
     }
@@ -694,10 +704,13 @@ impl Dialect for OracleDialect {
         }
     }
 
-    /// `CLOB` values up to 4000 bytes; longer ones fail the comparison
-    /// instead of matching the wrong row.
-    fn text_form(&self, quoted_column: &str) -> String {
-        format!("TO_CHAR({quoted_column})")
+    /// `CLOB`/`NCLOB` of any length.
+    fn text_equals(&self, quoted_column: &str, value: &str) -> String {
+        format!("DBMS_LOB.COMPARE({quoted_column}, TO_CLOB({value})) = 0")
+    }
+
+    fn row_locator(&self) -> Option<(&'static str, &'static str)> {
+        Some(("ROWID", " AND ROWNUM = 1"))
     }
 
     fn ddl(&self) -> &'static DdlRules {

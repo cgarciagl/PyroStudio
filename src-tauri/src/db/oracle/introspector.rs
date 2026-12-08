@@ -387,6 +387,22 @@ async fn completion_schema(
     for row in fetch_rows(backend, &sql).await? {
         schema.entry(text(&row, 0)).or_default().push(text(&row, 1));
     }
+    // Private synonyms of the schema complete with their target's columns.
+    // A missing privilege on the target leaves the synonym without columns.
+    let synonyms = format!(
+        "SELECT s.synonym_name, c.column_name FROM all_synonyms s \
+         LEFT JOIN all_tab_columns c ON c.owner = s.table_owner AND c.table_name = s.table_name \
+         WHERE s.owner = {} AND s.db_link IS NULL ORDER BY s.synonym_name, c.column_id",
+        owner_sql(database)
+    );
+    if let Ok(rows) = fetch_rows(backend, &synonyms).await {
+        for row in rows {
+            let columns = schema.entry(text(&row, 0)).or_default();
+            if let Some(column) = optional_text(&row, 1) {
+                columns.push(column);
+            }
+        }
+    }
     Ok(schema)
 }
 
@@ -553,21 +569,44 @@ async fn browse_select_list(
         literal(table)
     );
     let rows = fetch_rows(backend, &sql).await?;
-    if !rows.iter().any(|row| text(row, 1) == "XMLTYPE") {
+    if !rows
+        .iter()
+        .any(|row| browse_expression("", &text(row, 1)).is_some())
+    {
         return Ok("*".to_string());
     }
     Ok(rows
         .iter()
         .map(|row| {
             let column = ORACLE_DIALECT.quote_name(&text(row, 0));
-            if text(row, 1) == "XMLTYPE" {
-                format!("XMLSERIALIZE(CONTENT {column} AS CLOB) AS {column}")
-            } else {
-                column
+            match browse_expression(&column, &text(row, 1)) {
+                Some(expression) => format!("{expression} AS {column}"),
+                None => column,
             }
         })
         .collect::<Vec<_>>()
         .join(", "))
+}
+
+/// Expression the grid reads instead of a column the driver cannot return
+/// as the grid needs: `XMLType` is not supported by the driver, and
+/// `TIMESTAMP WITH TIME ZONE` would arrive converted to UTC, losing the
+/// offset it was stored with.
+pub fn browse_expression(column: &str, data_type: &str) -> Option<String> {
+    let upper = data_type.to_ascii_uppercase();
+    if upper == "XMLTYPE" {
+        Some(format!("XMLSERIALIZE(CONTENT {column} AS CLOB)"))
+    } else if upper.contains("WITH TIME ZONE") && !upper.contains("LOCAL") {
+        // Trailing zeros trimmed, but at least one fraction digit: Oracle
+        // only casts the text back (for grid keys) when the fraction exists.
+        Some(format!(
+            "TO_CHAR({column}, 'YYYY-MM-DD HH24:MI:SS') \
+             || REGEXP_REPLACE(RTRIM(TO_CHAR({column}, '.FF9'), '0'), '\\.$', '.0') \
+             || TO_CHAR({column}, ' TZH:TZM')"
+        ))
+    } else {
+        None
+    }
 }
 
 /// Statistics from `ALL_TABLES` and the DDL from `DBMS_METADATA`, without

@@ -156,9 +156,9 @@ Si ninguno de los dos aguanta, se pausa el plan hasta que madure uno.
 
 ### Fase 2. Explorador, rejilla y tipos · riesgo medio
 
-- [ ] `oracle/introspector.rs`: esquemas, tablas, vistas, vistas materializadas, columnas (`ALL_TAB_COLUMNS` + `ALL_COL_COMMENTS`), PK/UK/FK (`ALL_CONSTRAINTS` + `ALL_CONS_COLUMNS`), índices (`ALL_INDEXES` + `ALL_IND_COLUMNS`), triggers, sinónimos y autocompletado.
-- [ ] `table_storage`: `DBMS_METADATA.GET_DDL`, con `SET_TRANSFORM_PARAM` para quitar `STORAGE`/`TABLESPACE`. Ventaja sobre PG: no hay que reconstruir el DDL a mano.
-- [ ] Rejilla y `CellInspectorDrawer` con los tipos de Oracle:
+- [x] `oracle/introspector.rs`: esquemas, tablas, vistas, vistas materializadas, columnas (`ALL_TAB_COLUMNS` + `ALL_COL_COMMENTS`), PK/UK/FK (`ALL_CONSTRAINTS` + `ALL_CONS_COLUMNS`), índices (`ALL_INDEXES` + `ALL_IND_COLUMNS`), triggers, sinónimos y autocompletado.
+- [x] `table_storage`: `DBMS_METADATA.GET_DDL`, con `SET_TRANSFORM_PARAM` para quitar `STORAGE`/`TABLESPACE`. Ventaja sobre PG: no hay que reconstruir el DDL a mano.
+- [x] Rejilla y `CellInspectorDrawer` con los tipos de Oracle:
 
 | Tipo Oracle | Se muestra | Edición |
 |---|---|---|
@@ -173,8 +173,15 @@ Si ninguno de los dos aguanta, se pausa el plan hasta que madure uno.
 | `BOOLEAN` (23ai) | booleano | casilla |
 | `XMLType`, `LONG`, `SDO_GEOMETRY`, tipos de objeto | texto, solo lectura | — |
 
-- [ ] Filas sin PK: acotar `UPDATE`/`DELETE` con `ROWID` (como `ctid` en PG). `ROWID` es estable mientras la fila no se mueva, así que alcanza para la edición en la rejilla.
-- [ ] `src/utils/columnTypes.ts`: clasificar los tipos de Oracle.
+- [x] Filas sin PK: acotar `UPDATE`/`DELETE` con `ROWID` (como `ctid` en PG). `ROWID` es estable mientras la fila no se mueva, así que alcanza para la edición en la rejilla.
+- [x] `src/utils/columnTypes.ts`: clasificar los tipos de Oracle.
+
+> **Hecho (fase 2, 2026-12-08).** 23 pruebas contra Oracle 23 Free; CI con 23 Free y 21 XE.
+>
+> - **Autocompletado:** incluye los sinónimos privados del esquema con las columnas de su objeto.
+> - **Rejilla:** `TIMESTAMP WITH TIME ZONE` se lee con `TO_CHAR` y conserva su desfase (`2026-12-08 13:45:10.0 -06:00`; la fracción mínima `.0` hace que Oracle acepte el texto de vuelta como llave). `RAW` se muestra en hex y vuelve con la conversión implícita. `XMLType`, `LONG`, `LONG RAW`, `BFILE`, `SDO_GEOMETRY`, `ANYDATA` y `ROWID` son de solo lectura. `NUMBER(p)`/`NUMBER(p,0)` cuentan como enteros; `BINARY_DOUBLE` y `FLOAT` como numéricos. `JSON` y `BOOLEAN` usan el inspector JSON y la casilla de siempre.
+> - **Filas sin PK:** `UPDATE`/`DELETE` se acotan con `... AND ROWID = (SELECT ROWID ... AND ROWNUM = 1)`. En vistas (sin `ROWID`) sigue la regla general: si la llave toca más de una fila, se deshace. `CLOB`/`NCLOB` se comparan con `DBMS_LOB.COMPARE`; `BLOB`, `LONG`, `XMLType`, `JSON` y espaciales se quitan de la llave.
+> - **Pendiente:** el aviso "cadena vacía = NULL" al editar `VARCHAR2` pasa a la fase 3 (edición de datos).
 
 ### Fase 3. Edición de datos y diseño de tablas · riesgo alto
 

@@ -78,10 +78,10 @@ pub fn cell_update_query(
 
 /// Single-row edit. `text_columns` are compared by their text form
 /// (`col::text = ?`): PostgreSQL needs it for types without an equality
-/// operator (`json`, `xml`, geometric types). With `by_ctid` (PostgreSQL),
-/// the key filter is
-/// narrowed to the first matching row's `ctid`, which acts as `LIMIT 1` for
-/// tables (views have no `ctid`).
+/// operator (`json`, `xml`, geometric types). With `by_ctid`, the key filter
+/// is narrowed to the first matching row's address (`ctid` in PostgreSQL,
+/// `ROWID` in Oracle; see `Dialect::row_locator`), which acts as `LIMIT 1`
+/// for tables (views have none).
 pub fn cell_update_query_with(
     dialect: &dyn Dialect,
     req: &CellUpdateRequest,
@@ -115,10 +115,12 @@ fn push_single_row_filter(
     by_ctid: bool,
 ) -> Result<(), PyroError> {
     push_row_filter(query, dialect, conditions, text_columns)?;
-    if by_ctid {
-        query.push(&format!(" AND ctid = (SELECT ctid FROM {table_ref} WHERE "));
+    if let Some((locator, one_row)) = dialect.row_locator().filter(|_| by_ctid) {
+        query.push(&format!(
+            " AND {locator} = (SELECT {locator} FROM {table_ref} WHERE "
+        ));
         push_row_filter(query, dialect, conditions, text_columns)?;
-        query.push(" LIMIT 1)");
+        query.push(&format!("{one_row})"));
     } else {
         query.push(dialect.single_row_limit());
     }
@@ -194,11 +196,7 @@ fn row_filter_clause<'a>(
         if condition.value.is_null() {
             clauses.push(format!("{column} IS NULL"));
         } else if text_columns.iter().any(|c| c == &condition.column) {
-            clauses.push(format!(
-                "{} = {}",
-                dialect.text_form(&column),
-                render_value(&condition.value)
-            ));
+            clauses.push(dialect.text_equals(&column, &render_value(&condition.value)));
         } else {
             clauses.push(format!("{column} = {}", render_value(&condition.value)));
         }

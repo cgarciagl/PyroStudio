@@ -4,7 +4,8 @@
  * Types come from every engine: MySQL (`INT(11)`, `TINYINT(1)`, `DECIMAL(10,2)`),
  * SQLite (declared types) and PostgreSQL, both wire names (`INT4`, `FLOAT8`,
  * `BOOL`, `INT4[]`) and catalog names (`integer`, `double precision`,
- * `integer[]`, `interval`, `int4range`, user enums...). A substring test
+ * `integer[]`, `interval`, `int4range`, user enums...) and Oracle (`NUMBER(10)`,
+ * `BINARY_DOUBLE`, `TIMESTAMP(6) WITH TIME ZONE`, `XMLTYPE`). A substring test
  * for "INT" alone would wrongly treat `INTERVAL`, `POINT`, ranges and arrays as
  * numbers, and number formatting would then mangle their text.
  */
@@ -25,16 +26,33 @@ const FRACTIONAL_TYPE = /(^|[^A-Z])(DECIMAL|DEC|NUMERIC|NUMBER|FLOAT[48]?|DOUBLE
 /** Ranges such as `INT4RANGE` would pass the integer pattern. */
 const NOT_A_NUMBER = /RANGE/;
 
+/** Oracle `NUMBER(10)` / `NUMBER(10,0)`: whole numbers. */
+const ORACLE_WHOLE_NUMBER = /^NUMBER\(\s*\d+\s*(,\s*0\s*)?\)$/;
+/** Oracle IEEE floating point types. */
+const ORACLE_FLOAT = /^BINARY_(DOUBLE|FLOAT)$/;
+
 export function isIntegerColumnType(type: string | undefined | null): boolean {
   const t = normalize(type);
   if (!t || isArrayColumnType(t) || NOT_A_NUMBER.test(t)) return false;
+  if (ORACLE_WHOLE_NUMBER.test(t)) return true;
   return INTEGER_TYPE.test(t) && !FRACTIONAL_TYPE.test(t);
 }
 
 export function isNumericColumnType(type: string | undefined | null): boolean {
   const t = normalize(type);
   if (!t || isArrayColumnType(t) || NOT_A_NUMBER.test(t)) return false;
-  return INTEGER_TYPE.test(t) || FRACTIONAL_TYPE.test(t);
+  return INTEGER_TYPE.test(t) || FRACTIONAL_TYPE.test(t) || ORACLE_FLOAT.test(t);
+}
+
+/**
+ * Types the grid shows but cannot write back: Oracle `XMLTYPE` (read through
+ * `XMLSERIALIZE`), `LONG`/`LONG RAW`, `BFILE` (a file on the server) and
+ * spatial or object values (`SDO_GEOMETRY`, `ANYDATA`).
+ */
+const READ_ONLY_TYPES = /^(XMLTYPE|LONG|LONG RAW|BFILE|SDO_GEOMETRY|ANYDATA|UROWID|ROWID)$/;
+
+export function isReadOnlyColumnType(type: string | undefined | null): boolean {
+  return READ_ONLY_TYPES.test(normalize(type));
 }
 
 export function isBooleanColumnType(type: string | undefined | null): boolean {

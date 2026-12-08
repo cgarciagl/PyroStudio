@@ -333,21 +333,33 @@ impl OracleBackend {
         }
     }
 
-    /// Columns compared by their text form in grid edits: LOBs have no `=`.
-    async fn text_columns(&self, schema: &str, table: &str) -> Result<Vec<String>, PyroError> {
+    /// How a grid edit addresses one row of `table`: LOBs are compared with
+    /// `DBMS_LOB.COMPARE`, columns without any comparison (`BLOB`, `LONG`,
+    /// `XMLType`, object types) are left out of the key, and tables narrow
+    /// the key to one `ROWID`, like `LIMIT 1`.
+    async fn edit_target(&self, schema: &str, table: &str) -> Result<EditTarget, PyroError> {
+        let owner = super::introspector::owner_sql(target_database(schema).unwrap_or(""));
+        let table_lit = ORACLE_DIALECT.string_literal(table);
         let sql = format!(
-            "SELECT column_name FROM all_tab_cols WHERE owner = {} AND table_name = {} \
-             AND data_type IN ('CLOB', 'NCLOB')",
-            super::introspector::owner_sql(target_database(schema).unwrap_or("")),
-            ORACLE_DIALECT.string_literal(table)
+            "SELECT c.column_name, c.data_type, \
+                (SELECT COUNT(*) FROM all_tables t WHERE t.owner = c.owner \
+                 AND t.table_name = c.table_name) \
+             FROM all_tab_cols c WHERE c.owner = {owner} AND c.table_name = {table_lit} \
+             AND c.hidden_column = 'NO'"
         );
-        Ok(self
-            .execute_query(&sql, None)
-            .await?
-            .rows
-            .iter()
-            .filter_map(|row| row.first().and_then(|v| v.as_str()).map(str::to_string))
-            .collect())
+        let rows = self.execute_query(&sql, None).await?.rows;
+        let mut target = EditTarget::default();
+        for row in &rows {
+            let name = row.first().and_then(|v| v.as_str()).unwrap_or_default();
+            let data_type = row.get(1).and_then(|v| v.as_str()).unwrap_or_default();
+            match key_comparison(data_type) {
+                KeyComparison::Equal => {}
+                KeyComparison::Text => target.text_columns.push(name.to_string()),
+                KeyComparison::Skip => target.skipped_columns.push(name.to_string()),
+            }
+            target.by_rowid = row.get(2).and_then(crate::db::query::value_to_i64) == Some(1);
+        }
+        Ok(target)
     }
 
     /// Runs a grid edit and keeps it only when it touched exactly one row.
@@ -364,6 +376,69 @@ impl OracleBackend {
             }
         })
         .await
+    }
+}
+
+#[derive(Default)]
+struct EditTarget {
+    text_columns: Vec<String>,
+    skipped_columns: Vec<String>,
+    by_rowid: bool,
+}
+
+impl EditTarget {
+    /// Key conditions the server can compare. With none left the row
+    /// cannot be told apart.
+    fn comparable(
+        &self,
+        conditions: Vec<crate::db::models::PrimaryKeyCondition>,
+    ) -> Result<Vec<crate::db::models::PrimaryKeyCondition>, PyroError> {
+        let kept: Vec<_> = conditions
+            .into_iter()
+            .filter(|c| !self.skipped_columns.contains(&c.column))
+            .collect();
+        if kept.is_empty() {
+            Err(PyroError::NoPrimaryKey)
+        } else {
+            Ok(kept)
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum KeyComparison {
+    Equal,
+    /// `CLOB`/`NCLOB`: `DBMS_LOB.COMPARE`.
+    Text,
+    Skip,
+}
+
+/// How a column of `data_type` can take part in a row filter.
+fn key_comparison(data_type: &str) -> KeyComparison {
+    let upper = data_type.to_ascii_uppercase();
+    let comparable = [
+        "NUMBER",
+        "FLOAT",
+        "BINARY_",
+        "INTEGER",
+        "VARCHAR",
+        "NVARCHAR",
+        "CHAR",
+        "NCHAR",
+        "RAW",
+        "DATE",
+        "TIMESTAMP",
+        "INTERVAL",
+        "BOOLEAN",
+        "ROWID",
+        "UROWID",
+    ];
+    if matches!(upper.as_str(), "CLOB" | "NCLOB") {
+        KeyComparison::Text
+    } else if comparable.iter().any(|prefix| upper.starts_with(prefix)) {
+        KeyComparison::Equal
+    } else {
+        KeyComparison::Skip
     }
 }
 
@@ -807,8 +882,15 @@ impl DatabaseBackend for OracleBackend {
         req: &'a CellUpdateRequest,
     ) -> BoxFuture<'a, Result<(), PyroError>> {
         async move {
-            let text_columns = self.text_columns(&req.database, &req.table).await?;
-            let query = cell_update_query_with(&ORACLE_DIALECT, req, &text_columns, false)?;
+            let target = self.edit_target(&req.database, &req.table).await?;
+            let mut req = req.clone();
+            req.primary_keys = target.comparable(req.primary_keys)?;
+            let query = cell_update_query_with(
+                &ORACLE_DIALECT,
+                &req,
+                &target.text_columns,
+                target.by_rowid,
+            )?;
             self.edit_single_row(query)
                 .await
                 .map_err(|error| prefix_error("Error actualizando celda", error))
@@ -818,8 +900,15 @@ impl DatabaseBackend for OracleBackend {
 
     fn delete_row<'a>(&'a self, req: &'a DeleteRowRequest) -> BoxFuture<'a, Result<(), PyroError>> {
         async move {
-            let text_columns = self.text_columns(&req.database, &req.table).await?;
-            let query = row_delete_query_with(&ORACLE_DIALECT, req, &text_columns, false)?;
+            let target = self.edit_target(&req.database, &req.table).await?;
+            let mut req = req.clone();
+            req.primary_keys = target.comparable(req.primary_keys)?;
+            let query = row_delete_query_with(
+                &ORACLE_DIALECT,
+                &req,
+                &target.text_columns,
+                target.by_rowid,
+            )?;
             self.edit_single_row(query)
                 .await
                 .map_err(|error| prefix_error("Error eliminando fila", error))
@@ -1177,6 +1266,28 @@ fn spawn_row_stream(mut lease: Lease, sql: String) -> RowStream {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classifies_key_columns() {
+        assert_eq!(key_comparison("NUMBER"), KeyComparison::Equal);
+        assert_eq!(
+            key_comparison("TIMESTAMP(6) WITH TIME ZONE"),
+            KeyComparison::Equal
+        );
+        assert_eq!(key_comparison("RAW"), KeyComparison::Equal);
+        assert_eq!(key_comparison("CLOB"), KeyComparison::Text);
+        for skipped in [
+            "BLOB",
+            "LONG",
+            "LONG RAW",
+            "XMLTYPE",
+            "SDO_GEOMETRY",
+            "JSON",
+            "BFILE",
+        ] {
+            assert_eq!(key_comparison(skipped), KeyComparison::Skip, "{skipped}");
+        }
+    }
 
     #[test]
     fn numbers_placeholders_outside_quotes() {

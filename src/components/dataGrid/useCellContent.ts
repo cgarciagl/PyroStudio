@@ -5,7 +5,13 @@ import type { StagedCellUpdate } from "../../stores/stagedChangesStore";
 import { formatCellDisplay } from "./cellFormat";
 import { withEnumValues } from "./enumCells";
 import { rowKeyOf } from "./rowIdentity";
-import { exactNumber, isBooleanColumnType, isJsonColumnType, isNumericColumnType } from "../../utils/columnTypes";
+import {
+  exactNumber,
+  isBooleanColumnType,
+  isJsonColumnType,
+  isNumericColumnType,
+  isReadOnlyColumnType,
+} from "../../utils/columnTypes";
 
 export interface CellContentParams {
   activeFont: string;
@@ -56,7 +62,8 @@ export function useCellContent({
       const isRowDeleted = rowData ? stagedDeletedRows.has(rowKey) : false;
 
       const value = stagedCell ? stagedCell.stagedValue : originalVal;
-      const isReadonly = !isEditingAllowed || isRowDeleted;
+      const colType = (rawColIdx !== -1 ? dataResult?.column_types?.[rawColIdx] : "")?.toUpperCase() || "";
+      const isReadonly = !isEditingAllowed || isRowDeleted || isReadOnlyColumnType(colType);
 
       // Style overrides for Staged Changes
       let themeOverride: Record<string, any> | undefined;
@@ -75,7 +82,6 @@ export function useCellContent({
         };
       }
 
-      const colType = (rawColIdx !== -1 ? dataResult?.column_types?.[rawColIdx] : "")?.toUpperCase() || "";
       const isBoolean = isBooleanColumnType(colType);
       const isNumeric =
         !isBoolean && (isNumericColumnType(colType) || typeof originalVal === "number");

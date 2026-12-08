@@ -124,13 +124,38 @@ async fn reads_every_type_for_the_grid() {
     assert_eq!(row[2], json!("3.5"));
     assert_eq!(row[4], json!("2026-12-08 13:45:10"));
     assert_eq!(row[5], json!("2026-12-08 13:45:10.123456"));
-    // The driver returns TIMESTAMP WITH TIME ZONE as the same instant in UTC.
-    assert_eq!(row[6], json!("2026-12-08 19:45:10 +00:00"));
+    // TIMESTAMP WITH TIME ZONE keeps the offset it was stored with.
+    assert_eq!(row[6], json!("2026-12-08 13:45:10.0 -06:00"));
+    assert_eq!(row[9], json!("DEADBEEF"));
     assert_eq!(row[10], json!("clob ñ"));
     assert_eq!(row[12], json!("日本"));
     // Oracle stores the empty string as NULL.
     assert_eq!(row[13], Value::Null);
     assert!(row[14].as_str().unwrap_or("").contains("<r a=\"1\"/>"));
+    // The grid text of a TIMESTAMP WITH TIME ZONE and a RAW works as a key.
+    backend
+        .update_cell(&CellUpdateRequest {
+            database: String::new(),
+            table: "PYRO_T_TYPES".into(),
+            primary_keys: vec![
+                PrimaryKeyCondition {
+                    column: "TZ".into(),
+                    value: row[6].clone(),
+                },
+                PrimaryKeyCondition {
+                    column: "R".into(),
+                    value: row[9].clone(),
+                },
+            ],
+            column_name: "V".into(),
+            new_value: json!("tz"),
+            primary_key_column: None,
+            primary_key_value: None,
+        })
+        .await
+        .unwrap();
+    let edited = run(&backend, "SELECT v FROM pyro_t_types").await;
+    assert_eq!(edited.rows[0][0], json!("tz"));
     drop_table(&backend, "PYRO_T_TYPES").await;
 }
 
@@ -321,6 +346,20 @@ async fn introspects_a_schema() {
         completion["PYRO_T_CHILD"],
         vec!["ID", "PARENT_ID", "CREATED"]
     );
+    run(
+        &backend,
+        "CREATE OR REPLACE SYNONYM pyro_s_child FOR pyro_t_child",
+    )
+    .await;
+    let completion = introspector
+        .completion_schema(&backend, &schema)
+        .await
+        .unwrap();
+    assert_eq!(
+        completion["PYRO_S_CHILD"],
+        vec!["ID", "PARENT_ID", "CREATED"]
+    );
+    run(&backend, "DROP SYNONYM pyro_s_child").await;
 
     let storage = introspector
         .table_storage(&backend, &schema, "PYRO_T_PARENT")
@@ -403,8 +442,9 @@ async fn grid_edits_touch_exactly_one_row() {
     );
     assert_eq!(names.rows[1][0], json!("b"));
 
-    // A key matching both rows changes nothing.
-    let error = backend
+    // Without a primary key, ROWID narrows a key that matches both rows
+    // to one of them, like LIMIT 1.
+    backend
         .delete_row(&DeleteRowRequest {
             database: String::new(),
             table: "PYRO_T_EDIT".into(),
@@ -414,25 +454,34 @@ async fn grid_edits_touch_exactly_one_row() {
             }],
         })
         .await
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("2 filas"), "{error}");
-    let rows = run(
-        &backend,
-        "SELECT d, ts, name, notes FROM pyro_t_edit ORDER BY d",
-    )
-    .await;
-    assert_eq!(rows.rows.len(), 2);
-    backend
-        .delete_row(&DeleteRowRequest {
-            database: String::new(),
-            table: "PYRO_T_EDIT".into(),
-            primary_keys: keys(&rows.rows[1]),
-        })
-        .await
         .unwrap();
     let count = run(&backend, "SELECT COUNT(*) FROM pyro_t_edit").await;
     assert_eq!(count.rows[0][0], json!(1));
+    // On a view (no ROWID) the same key is rolled back instead.
+    run(
+        &backend,
+        "INSERT INTO pyro_t_edit (name, notes) VALUES ('c', 'nota')",
+    )
+    .await;
+    run(
+        &backend,
+        "CREATE OR REPLACE VIEW pyro_v_edit AS SELECT * FROM pyro_t_edit",
+    )
+    .await;
+    let error = backend
+        .delete_row(&DeleteRowRequest {
+            database: String::new(),
+            table: "PYRO_V_EDIT".into(),
+            primary_keys: vec![PrimaryKeyCondition {
+                column: "NOTES".into(),
+                value: json!("nota"),
+            }],
+        })
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("2 filas"), "{error}");
+    run(&backend, "DROP VIEW pyro_v_edit").await;
     drop_table(&backend, "PYRO_T_EDIT").await;
 }
 

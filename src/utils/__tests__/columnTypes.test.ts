@@ -6,6 +6,7 @@ import {
   isIntegerColumnType,
   isJsonColumnType,
   isNumericColumnType,
+  isReadOnlyColumnType,
 } from "../columnTypes";
 
 describe("column type classification", () => {
@@ -51,5 +52,28 @@ describe("column type classification", () => {
     expect(exactNumber("123456789012345678901234567890.123456789")).toBeNull();
     expect(exactNumber("0.1234567890123456789")).toBeNull();
     expect(exactNumber("abc")).toBeNull();
+  });
+});
+
+describe("Oracle column types", () => {
+  it("treats NUMBER(p) as whole numbers and BINARY_* as numbers", () => {
+    expect(isIntegerColumnType("NUMBER(10)")).toBe(true);
+    expect(isIntegerColumnType("NUMBER(10,0)")).toBe(true);
+    expect(isIntegerColumnType("NUMBER(12,2)")).toBe(false);
+    expect(isNumericColumnType("NUMBER(12,2)")).toBe(true);
+    expect(isNumericColumnType("NUMBER")).toBe(true);
+    expect(isNumericColumnType("BINARY_DOUBLE")).toBe(true);
+    expect(isNumericColumnType("INTERVAL DAY(2) TO SECOND(6)")).toBe(false);
+    expect(isNumericColumnType("TIMESTAMP(6) WITH TIME ZONE")).toBe(false);
+    expect(isNumericColumnType("VARCHAR2(10 CHAR)")).toBe(false);
+  });
+
+  it("keeps values the grid cannot write back read-only", () => {
+    for (const type of ["XMLTYPE", "LONG", "LONG RAW", "BFILE", "SDO_GEOMETRY"]) {
+      expect(isReadOnlyColumnType(type)).toBe(true);
+    }
+    expect(isReadOnlyColumnType("CLOB")).toBe(false);
+    expect(isBooleanColumnType("BOOLEAN")).toBe(true);
+    expect(isJsonColumnType("JSON")).toBe(true);
   });
 });
