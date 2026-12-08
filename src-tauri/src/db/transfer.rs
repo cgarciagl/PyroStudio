@@ -466,7 +466,8 @@ fn build_table_ddl_parts(
                 ));
             }
             if target_engine == DbEngine::MySql
-                && dc.column_type.eq_ignore_ascii_case("TEXT")
+                && (dc.column_type.eq_ignore_ascii_case("TEXT")
+                    || dc.column_type.eq_ignore_ascii_case("LONGTEXT"))
                 && dc.default_value.is_some()
                 && !dc.default_is_expression
             {
@@ -2021,7 +2022,7 @@ mod tests {
         );
         assert_eq!(
             map_column_type(DbEngine::Sqlite, DbEngine::MySql, "TEXT", false),
-            "TEXT"
+            "LONGTEXT"
         );
         assert_eq!(
             map_column_type(DbEngine::Sqlite, DbEngine::MySql, "TEXT", true),

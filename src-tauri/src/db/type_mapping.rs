@@ -307,7 +307,9 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Char(None) | LogicalType::Text if is_indexed_or_pk => {
                 "VARCHAR(255)".into()
             }
-            LogicalType::Char(None) | LogicalType::Text => "TEXT".into(),
+            // LONGTEXT (4 GB) like the source: TEXT stops at 64 KB and would
+            // truncate a CLOB or a PostgreSQL text.
+            LogicalType::Char(None) | LogicalType::Text => "LONGTEXT".into(),
             LogicalType::Date => "DATE".into(),
             LogicalType::Time => "TIME(6)".into(),
             LogicalType::DateTime | LogicalType::TimestampTz => "DATETIME(6)".into(),
@@ -511,9 +513,9 @@ mod tests {
         assert_eq!(map("NUMERIC", false), "DECIMAL(18,4)");
         assert_eq!(map("BLOB", false), "LONGBLOB");
         assert_eq!(map("VARCHAR(40)", false), "VARCHAR(40)");
-        assert_eq!(map("NVARCHAR", false), "TEXT");
+        assert_eq!(map("NVARCHAR", false), "LONGTEXT");
         assert_eq!(map("NVARCHAR", true), "VARCHAR(255)");
-        assert_eq!(map("TEXT", false), "TEXT");
+        assert_eq!(map("TEXT", false), "LONGTEXT");
         assert_eq!(map("TEXT", true), "VARCHAR(255)");
     }
 
@@ -524,7 +526,7 @@ mod tests {
         assert_eq!(to_mysql("NUMBER(10)", false), "BIGINT");
         assert_eq!(to_mysql("NUMBER(10,2)", false), "DECIMAL(10,2)");
         assert_eq!(to_mysql("VARCHAR2(80 CHAR)", false), "VARCHAR(80)");
-        assert_eq!(to_mysql("CLOB", false), "TEXT");
+        assert_eq!(to_mysql("CLOB", false), "LONGTEXT");
         assert_eq!(to_pg("DATE").to_lowercase(), "timestamp");
         assert_eq!(
             to_pg("TIMESTAMP WITH TIME ZONE").to_lowercase(),
@@ -560,15 +562,15 @@ mod tests {
         assert_eq!(from_pg("integer", true), "BIGINT");
         assert_eq!(from_pg("character varying(30)", false), "VARCHAR(30)");
         assert_eq!(from_pg("character(2)", false), "CHAR(2)");
-        assert_eq!(from_pg("character varying", false), "TEXT");
+        assert_eq!(from_pg("character varying", false), "LONGTEXT");
         assert_eq!(from_pg("timestamp with time zone", false), "DATETIME(6)");
         assert_eq!(from_pg("timestamp without time zone", false), "DATETIME(6)");
-        assert_eq!(from_pg("time with time zone", false), "TEXT");
+        assert_eq!(from_pg("time with time zone", false), "LONGTEXT");
         assert_eq!(from_pg("jsonb", false), "JSON");
         assert_eq!(from_pg("uuid", true), "CHAR(36)");
-        assert_eq!(from_pg("text[]", false), "TEXT");
-        assert_eq!(from_pg("character varying[]", false), "TEXT");
-        assert_eq!(from_pg("money", false), "TEXT");
+        assert_eq!(from_pg("text[]", false), "LONGTEXT");
+        assert_eq!(from_pg("character varying[]", false), "LONGTEXT");
+        assert_eq!(from_pg("money", false), "LONGTEXT");
         let sqlite_to_pg = |t| map_column_type(DbEngine::Sqlite, DbEngine::Postgres, t, false);
         assert_eq!(sqlite_to_pg("NVARCHAR(120)"), "VARCHAR(120)");
         assert_eq!(sqlite_to_pg("NCHAR(3)"), "CHAR(3)");
