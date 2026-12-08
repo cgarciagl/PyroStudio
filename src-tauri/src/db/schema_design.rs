@@ -754,7 +754,8 @@ pub(crate) fn column_sql(
         sql.push(' ');
         sql.push_str(null_sql);
     }
-    if with_auto_increment && column.auto_increment {
+    let identity = with_auto_increment && column.auto_increment;
+    if identity {
         sql.push_str(rules.auto_increment);
     } else if let Some(default) = &column.default_value {
         sql.push_str(&format!(
@@ -762,7 +763,9 @@ pub(crate) fn column_sql(
             default_sql(engine, default, column.default_is_expression)
         ));
     }
-    if rules.null_after_default {
+    // An Oracle identity is NOT NULL on its own; saying so makes Oracle 21
+    // refuse to add it to a table with rows (ORA-01758).
+    if rules.null_after_default && !identity {
         sql.push(' ');
         sql.push_str(null_sql);
     }
@@ -1340,7 +1343,10 @@ fn table_column_ops(
 
     // A new auto-increment key on a keyless table is added in one statement so
     // MariaDB numbers the existing rows instead of failing on duplicate zeros.
-    let inline_key = if from_pk.is_empty() && to_pk.len() == 1 {
+    // Oracle adds the identity column first and the key after it (Oracle 21
+    // refuses a NOT NULL column, which a key implies, on a table with rows).
+    let identity_on_add = ddl(engine).modify_column == ModifyColumn::Parenthesized;
+    let inline_key = if from_pk.is_empty() && to_pk.len() == 1 && !identity_on_add {
         to.columns.iter().find(|c| {
             c.primary_key && c.auto_increment && !from_columns.contains_key(&key(&c.name))
         })
@@ -1350,7 +1356,6 @@ fn table_column_ops(
 
     // Oracle numbers the existing rows of a new identity column itself, and
     // cannot turn an existing column into one: identity goes in the ADD.
-    let identity_on_add = ddl(engine).modify_column == ModifyColumn::Parenthesized;
 
     // 1. New columns (auto-increment is applied once the key exists).
     for (index, column) in to.columns.iter().enumerate() {
