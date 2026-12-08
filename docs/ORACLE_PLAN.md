@@ -235,12 +235,14 @@ Muchas vistas `V$` piden `SELECT_CATALOG_ROLE` o `SELECT ANY DICTIONARY`. Hoy `E
 - [ ] Detección de permisos al conectar y lista de features dinámica para Oracle.
 - [ ] Cada fila de la tabla anterior, activada en `features.rs` cuando esté lista.
 
-### Fase 7. Túnel PHP con oci8 · riesgo medio (opcional)
+### Fase 7. Túnel PHP con oci8 · riesgo medio (obligatoria)
+
+> **Decidido por Carlos (2026-12-08):** el túnel `pyro_tunnel_oci.php` es parte obligatoria del plan, no opcional.
 
 - [ ] `tunnel/pyro_tunnel_oci.php` con la extensión `oci8`, misma seguridad que `pyro_tunnel.php` (las funciones de seguridad idénticas, verificadas por prueba) y el mismo formato de respuesta.
 - [ ] `tunnel.rs`, `tunnel_script.rs` y `SaveTunnelScriptModal`.
 - [ ] Copiar el script idéntico a `cgarciagl/Tunel-For-Python` y revisar que los cuatro scripts sigan iguales.
-- [ ] Mensaje claro si falta `oci8`: casi ningún hosting compartido la trae, porque necesita Instant Client en el servidor. Por eso esta fase puede quedarse fuera si no hay demanda.
+- [ ] Mensaje claro si falta `oci8`: casi ningún hosting compartido la trae, porque necesita Instant Client en el servidor. El script lo detecta y lo dice antes de cualquier otra cosa.
 
 ### Fase 8. Pulido y fin de la beta · riesgo bajo
 
