@@ -56,6 +56,67 @@
     "typeDbAfter": "to confirm in production:",
     "understandRisks": "I understand the risks and want to execute this destructive query on the database.",
     "cancel": "Cancel",
-    "executeAnyway": "Execute Anyway"
+    "executeAnyway": "Execute Anyway",
+    "confirmWord": "CONFIRM",
+    "messages": {
+      "writesServerFile": "The statement writes a file to the server's file system ('INTO {{word}}'). It may overwrite files or expose sensitive information.",
+      "sideEffectFunction": "The query calls '{{func}}()', which reads server files or consumes resources while it runs.",
+      "nestedWrite": "The query contains '{{word}}' in an unrecognized position. Safe Mode's conservative policy applies.",
+      "emptyStatement": "Empty statement.",
+      "delimiterDirective": "SQL client directive to change the delimiter to '{{delimiter}}'.",
+      "malformedSql": "Malformed or incomplete SQL syntax ({{reason}}). Safe Mode's conservative policy applies.",
+      "noKeywords": "Query without operative keywords.",
+      "drop": "The '{{entity}}' statement will permanently and irreversibly destroy the structure and its data (DDL statements autocommit implicitly in MariaDB/MySQL).",
+      "truncate": "The 'TRUNCATE TABLE' statement will empty the whole table and reset its auto-increment counters, with no transactional rollback possible.",
+      "deleteWithoutWhere": "CRITICAL ALERT! 'DELETE' without a WHERE clause will delete ALL rows in the table.",
+      "deleteWithWhere": "The 'DELETE' statement will delete the table rows that match the given WHERE condition.",
+      "updateWithoutWhere": "CRITICAL ALERT! 'UPDATE' without a WHERE clause will modify or overwrite ALL rows in the table.",
+      "updateWithWhere": "The 'UPDATE' statement will modify the rows in the target table that match the WHERE condition.",
+      "alter": "The 'ALTER' statement will modify the existing definition or structure of the table or schema (implicit autocommit).",
+      "rename": "The 'RENAME' statement will rename one or more tables or structures.",
+      "call": "Running a stored procedure ('CALL') may perform data changes or internal DDL that cannot be inspected statically.",
+      "privileges": "The '{{word}}' statement will change privileges and access permissions on the server.",
+      "create": "The 'CREATE' statement will create or replace schema objects (implicit autocommit).",
+      "insert": "The '{{word}}' statement will insert or replace rows in the database.",
+      "readOnly": "Safe read-only query.",
+      "setVariable": "Session variable setting.",
+      "transaction": "SQL transaction control ({{word}}).",
+      "maintenance": "Database maintenance or optimization ({{word}}).",
+      "sqliteSchemas": "SQLite schema management ({{word}}).",
+      "pragmaWrite": "Change to SQLite internal configuration ('{{pragma}}').",
+      "pragmaRead": "SQLite metadata or configuration query ('{{pragma}}').",
+      "unknownStatement": "SQL statement whose syntax cannot be classified with certainty ('{{word}}'). Safe Mode's conservative policy applies.",
+      "emptyScript": "Empty query or no executable statements."
+    },
+    "scopes": {
+      "serverFilesystem": "Server file system",
+      "serverSideEffects": "Server-side effects",
+      "notEvaluated": "Not evaluated",
+      "notEvaluatedSyntax": "Not evaluated / Syntax error",
+      "permanentDdl": "Permanent DDL",
+      "wholeTable": "Whole table",
+      "filteredRows": "Filtered rows",
+      "ddlStructure": "DDL structure",
+      "procedureSideEffects": "Procedure / Side effects",
+      "userSecurity": "User security",
+      "insertedRows": "Inserted rows",
+      "maintenance": "Maintenance",
+      "schemas": "Schemas",
+      "sqliteConfig": "SQLite configuration"
+    },
+    "operations": {
+      "deleteWithoutWhere": "DELETE (no WHERE)",
+      "updateWithoutWhere": "UPDATE (no WHERE)",
+      "selectWithFunction": "SELECT with {{func}}()",
+      "nestedUnknown": "UNKNOWN (nested {{word}})"
+    },
+    "unclosed": {
+      "executableComment": "unclosed executable comment",
+      "blockComment": "unclosed block comment",
+      "dollarString": "unclosed $$ string",
+      "stringLiteral": "unclosed string literal",
+      "backtickIdentifier": "unclosed backtick identifier",
+      "unknown": "unclosed syntax"
+    }
   }
 }

@@ -56,6 +56,67 @@
     "typeDbAfter": "para confirmar en producción:",
     "understandRisks": "Comprendo los riesgos y deseo ejecutar esta consulta destructiva en la base de datos.",
     "cancel": "Cancelar",
-    "executeAnyway": "Ejecutar de Todos Modos"
+    "executeAnyway": "Ejecutar de Todos Modos",
+    "confirmWord": "CONFIRMAR",
+    "messages": {
+      "writesServerFile": "La sentencia escribe un archivo en el sistema de archivos del servidor ('INTO {{word}}'). Puede sobrescribir archivos o exponer información sensible.",
+      "sideEffectFunction": "La consulta invoca '{{func}}()', que lee archivos del servidor o consume recursos durante su ejecución.",
+      "nestedWrite": "La consulta contiene '{{word}}' en una posición no reconocida. Se aplica política conservadora de Modo Seguro.",
+      "emptyStatement": "Sentencia vacía.",
+      "delimiterDirective": "Directiva de cliente SQL para cambiar delimitador a '{{delimiter}}'.",
+      "malformedSql": "Sintaxis SQL malformada o incompleta ({{reason}}). Se aplica política conservadora de Modo Seguro.",
+      "noKeywords": "Consulta sin palabras clave operativas.",
+      "drop": "La sentencia '{{entity}}' destruirá de forma permanente e irreversible la estructura y los datos asociados (los DDL realizan autocommit implícito en MariaDB/MySQL).",
+      "truncate": "La sentencia 'TRUNCATE TABLE' vaciará completamente la tabla y reiniciará sus contadores autoincrementales sin posibilidad de rollback transaccional.",
+      "deleteWithoutWhere": "¡ALERTA CRÍTICA! 'DELETE' sin cláusula WHERE eliminará TODOS los registros de la tabla.",
+      "deleteWithWhere": "La sentencia 'DELETE' eliminará registros de la tabla que coincidan con la condición WHERE especificada.",
+      "updateWithoutWhere": "¡ALERTA CRÍTICA! 'UPDATE' sin cláusula WHERE modificará o sobreescribirá TODOS los registros de la tabla.",
+      "updateWithWhere": "La sentencia 'UPDATE' modificará registros en la tabla objetivo cumpliendo la condición WHERE.",
+      "alter": "La sentencia 'ALTER' modificará la definición o estructura existente de la tabla o esquema (autocommit implícito).",
+      "rename": "La sentencia 'RENAME' cambiará el nombre de una o más tablas o estructuras.",
+      "call": "La ejecución de un procedimiento almacenado ('CALL') puede invocar operaciones de modificación o DDL internos no inspeccionables estáticamente.",
+      "privileges": "La sentencia '{{word}}' modificará los privilegios y permisos de acceso en el servidor.",
+      "create": "La sentencia 'CREATE' creará o reemplazará objetos de esquema (autocommit implícito).",
+      "insert": "La sentencia '{{word}}' insertará o reemplazará registros en la base de datos.",
+      "readOnly": "Consulta segura de sólo lectura.",
+      "setVariable": "Configuración de variable de sesión.",
+      "transaction": "Control de transacción SQL ({{word}}).",
+      "maintenance": "Mantenimiento u optimización de base de datos ({{word}}).",
+      "sqliteSchemas": "Gestión de esquemas en SQLite ({{word}}).",
+      "pragmaWrite": "Modificación de configuración interna SQLite ('{{pragma}}').",
+      "pragmaRead": "Consulta de metadatos o configuración SQLite ('{{pragma}}').",
+      "unknownStatement": "Sentencia SQL con sintaxis no categorizable con certeza ('{{word}}'). Se aplica política conservadora de Modo Seguro.",
+      "emptyScript": "Consulta vacía o sin sentencias ejecutables."
+    },
+    "scopes": {
+      "serverFilesystem": "Sistema de archivos del servidor",
+      "serverSideEffects": "Efectos secundarios en el servidor",
+      "notEvaluated": "No evaluado",
+      "notEvaluatedSyntax": "No evaluado / Error sintáctico",
+      "permanentDdl": "DDL Permanente",
+      "wholeTable": "Tabla Completa",
+      "filteredRows": "Filas Filtradas",
+      "ddlStructure": "Estructura DDL",
+      "procedureSideEffects": "Procedimiento / Efectos Secundarios",
+      "userSecurity": "Seguridad de Usuarios",
+      "insertedRows": "Inserción de Registros",
+      "maintenance": "Mantenimiento",
+      "schemas": "Esquemas",
+      "sqliteConfig": "Configuración de SQLite"
+    },
+    "operations": {
+      "deleteWithoutWhere": "DELETE (Sin WHERE)",
+      "updateWithoutWhere": "UPDATE (Sin WHERE)",
+      "selectWithFunction": "SELECT con {{func}}()",
+      "nestedUnknown": "UNKNOWN ({{word}} anidado)"
+    },
+    "unclosed": {
+      "executableComment": "Comentario ejecutable no cerrado",
+      "blockComment": "Comentario de bloque no cerrado",
+      "dollarString": "Cadena con $$ no cerrada",
+      "stringLiteral": "Literal de cadena no cerrado",
+      "backtickIdentifier": "Identificador entre comillas invertidas no cerrado",
+      "unknown": "sintaxis no cerrada"
+    }
   }
 }

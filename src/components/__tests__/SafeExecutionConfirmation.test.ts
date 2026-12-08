@@ -19,3 +19,11 @@ describe("confirmación reforzada en producción", () => {
     expect(confirmationMatches("confirmar", "CONFIRMAR")).toBe(true);
   });
 });
+
+describe("palabra de confirmación traducida", () => {
+  it("usa la palabra del idioma activo", () => {
+    expect(requiredConfirmationText(false, "ventas", "CONFIRM")).toBe("CONFIRM");
+    expect(confirmationMatches("confirm", "CONFIRM", "CONFIRM")).toBe(true);
+    expect(confirmationMatches("confirmar", "CONFIRM", "CONFIRM")).toBe(false);
+  });
+});

@@ -575,6 +575,14 @@ export interface SqlSafetyAnalysis {
   requires_explicit_confirmation: boolean;
   is_uncertain?: boolean;
   affected_scope?: string;
+  /** i18n key under `modals:safeExecution.messages`; `message` is the Spanish fallback. */
+  message_key?: string | null;
+  /** i18n key under `modals:safeExecution.scopes`. */
+  scope_key?: string | null;
+  /** i18n key under `modals:safeExecution.operations`. */
+  operation_key?: string | null;
+  /** Interpolation values for the keys above. */
+  i18n_params?: Record<string, string>;
 }
 
 
