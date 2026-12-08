@@ -1,6 +1,7 @@
 import { useConnectionStore } from "../../stores/connectionStore";
 import { connectionEngine, type DbEngine } from "../../types/database";
 import { MYSQL_DDL } from "./mysqlDdl";
+import { ORACLE_DDL } from "./oracleDdl";
 import { POSTGRES_DDL } from "./postgresDdl";
 import { SQLITE_DDL } from "./sqliteDdl";
 import type { DdlBuilder } from "./types";
@@ -12,6 +13,7 @@ export const DDL_BUILDERS: Record<DbEngine, DdlBuilder> = {
   mysql: MYSQL_DDL,
   sqlite: SQLITE_DDL,
   postgres: POSTGRES_DDL,
+  oracle: ORACLE_DDL,
 };
 
 /** DDL builder of the active session's engine. */

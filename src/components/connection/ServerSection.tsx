@@ -66,6 +66,8 @@ export function ServerSection({
 >) {
   // PostgreSQL connects to one database; its schemas are listed in the tree.
   const isPostgres = engine === "postgres";
+  // Oracle connects to one service; its schemas are listed in the tree.
+  const isOracle = engine === "oracle";
   const { t } = useTranslation("connection");
   const [isPgListOpen, setIsPgListOpen] = useState(false);
   const pgPickerRef = useRef<HTMLDivElement>(null);
@@ -188,7 +190,7 @@ export function ServerSection({
 
       <div className="space-y-1">
         <label className={labelCls}>
-          {isPostgres ? t("server.postgresDatabase") : t("server.initialDatabase")}{" "}
+          {isPostgres ? t("server.postgresDatabase") : isOracle ? t("server.oracleService") : t("server.initialDatabase")}{" "}
           <span className="font-normal">{t("server.optional")}</span>
         </label>
         {isPostgres ? (
@@ -286,7 +288,7 @@ export function ServerSection({
             type="text"
             value={database}
             onChange={(e) => setDatabase(e.target.value)}
-            placeholder={t("server.initialDatabasePlaceholder")}
+            placeholder={isOracle ? "FREEPDB1" : t("server.initialDatabasePlaceholder")}
             className={monoInput}
           />
         )}

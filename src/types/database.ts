@@ -1,7 +1,7 @@
 export type EnvironmentTag = "local" | "development" | "staging" | "production";
 
 /** Database engine. Profiles saved before SQLite support have none: MariaDB/MySQL. */
-export type DbEngine = "mysql" | "sqlite" | "postgres";
+export type DbEngine = "mysql" | "sqlite" | "postgres" | "oracle";
 
 export const DEFAULT_ENGINE: DbEngine = "mysql";
 
@@ -18,7 +18,9 @@ export function initialTreeDatabase(
   config: { engine?: DbEngine; database?: string } | undefined,
   serverInfo?: { current_database?: string },
 ): string | undefined {
-  if (connectionEngine(config) === "postgres") return serverInfo?.current_database?.trim() || undefined;
+  // Oracle too: the profile names the service and the tree lists its schemas.
+  const engine = connectionEngine(config);
+  if (engine === "postgres" || engine === "oracle") return serverInfo?.current_database?.trim() || undefined;
   return config?.database?.trim() || undefined;
 }
 

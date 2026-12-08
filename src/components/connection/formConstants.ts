@@ -1,4 +1,4 @@
-import { Database, FileText, Globe, KeyRound, Server } from "lucide-react";
+import { Database, FileText, Globe, HardDrive, KeyRound, Server } from "lucide-react";
 import i18n from "../../i18n";
 import type { DbEngine, EnvironmentTag } from "../../types/database";
 
@@ -7,12 +7,15 @@ export const ENGINE_OPTIONS: { id: DbEngine; label: string; Icon: typeof Server 
   { id: "mysql", label: "MariaDB / MySQL", Icon: Server },
   { id: "sqlite", label: "SQLite", Icon: FileText },
   { id: "postgres", label: "PostgreSQL", Icon: Database },
+  { id: "oracle", label: "Oracle (beta)", Icon: HardDrive },
 ];
 
 export const DEFAULT_TUNNEL_URL: Record<DbEngine, string> = {
   mysql: "http://localhost/tunnel/pyro_tunnel.php",
   sqlite: "http://localhost/tunnel/pyro_tunnel_sqlite.php",
   postgres: "http://localhost/tunnel/pyro_tunnel_pgsql.php",
+  // No PHP tunnel for Oracle yet (phase 8 of docs/ORACLE_PLAN.md).
+  oracle: "",
 };
 
 export const ENV_DOTS: Record<EnvironmentTag, { dot: string; label: string }> = {
@@ -32,6 +35,12 @@ export type Transport = "direct" | "http" | "ssh";
 
 /** Ways to reach the database, per engine. */
 export function transportOptions(isSqlite: boolean, engine?: DbEngine) {
+  if (engine === "oracle") {
+    return [
+      { id: "direct" as const, label: i18n.t("connection:transport.options.directLabel"), Icon: Server, hint: i18n.t("connection:transport.options.oracleDirectHint") },
+      { id: "ssh" as const, label: i18n.t("connection:transport.options.sshLabel"), Icon: KeyRound, hint: i18n.t("connection:transport.options.sshHint") },
+    ];
+  }
   if (engine === "postgres") {
     return [
       { id: "direct" as const, label: i18n.t("connection:transport.options.directLabel"), Icon: Server, hint: i18n.t("connection:transport.options.pgDirectHint") },

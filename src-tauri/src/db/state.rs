@@ -22,6 +22,7 @@ use std::time::Instant;
 pub(crate) fn is_write(sql: &str) -> bool {
     read_only::ensure_read_only_sql(sql).is_err()
 }
+use super::oracle::OracleBackend;
 use super::postgres::PostgresBackend;
 use super::sqlite::SqliteBackend;
 use super::ssh::SshTunnel;
@@ -40,6 +41,11 @@ pub enum SessionTransport {
         backend: PostgresBackend,
         tunnel: Option<SshTunnel>,
     },
+    /// Oracle connections, optionally behind an SSH tunnel kept alive with them.
+    Oracle {
+        backend: OracleBackend,
+        tunnel: Option<SshTunnel>,
+    },
 }
 
 impl SessionTransport {
@@ -51,6 +57,7 @@ impl SessionTransport {
             Self::Ssh { backend, .. } => backend,
             Self::Sqlite(backend) => backend,
             Self::Postgres { backend, .. } => backend,
+            Self::Oracle { backend, .. } => backend,
         }
     }
 }

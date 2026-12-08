@@ -4,6 +4,8 @@
  * line comments (-- and #), and block comments (/* ... *\/).
  */
 
+import { extractOracleStatements } from "./oracleStatements";
+
 export interface SqlStatementSegment {
   text: string;
   start: number;
@@ -46,8 +48,10 @@ function stripComments(text: string): string {
  */
 export function extractSqlStatements(
   sql: string,
-  options?: { backslashEscapes?: boolean; postgres?: boolean },
+  options?: { backslashEscapes?: boolean; postgres?: boolean; oracle?: boolean },
 ): SqlStatementSegment[] {
+  // Oracle: `/` terminators and PL/SQL units (see oracleStatements.ts).
+  if (options?.oracle) return extractOracleStatements(sql);
   // PostgreSQL: `$$`/`$tag$` bodies, backslash escapes only in E'...', no `#`
   // comments, backticks or DELIMITER directives.
   const postgres = options?.postgres ?? false;
@@ -274,6 +278,7 @@ export function resolveExecutionTarget({
   preferredMode = "auto",
   backslashEscapes = true,
   postgres = false,
+  oracle = false,
 }: {
   fullText: string;
   selectionText?: string | null;
@@ -281,6 +286,7 @@ export function resolveExecutionTarget({
   preferredMode?: ExecutionTargetMode;
   backslashEscapes?: boolean;
   postgres?: boolean;
+  oracle?: boolean;
 }): ExecutionTargetResult {
   const trimmedFull = (fullText || "").trim();
   const trimmedSelection = (selectionText || "").trim();
@@ -299,7 +305,7 @@ export function resolveExecutionTarget({
 
   // 2. Explicit "all" mode
   if (preferredMode === "all") {
-    const statements = extractSqlStatements(trimmedFull, { backslashEscapes, postgres });
+    const statements = extractSqlStatements(trimmedFull, { backslashEscapes, postgres, oracle });
     return {
       sql: trimmedFull,
       mode: "all",
@@ -310,7 +316,7 @@ export function resolveExecutionTarget({
   }
 
   // 3. Statement mode (or auto without selection)
-  const statements = extractSqlStatements(fullText, { backslashEscapes, postgres });
+  const statements = extractSqlStatements(fullText, { backslashEscapes, postgres, oracle });
 
   if (statements.length === 0) {
     return {

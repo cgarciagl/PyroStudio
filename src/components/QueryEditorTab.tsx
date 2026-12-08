@@ -425,6 +425,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
         preferredMode,
         backslashEscapes: engine === "mysql",
         postgres: engine === "postgres",
+        oracle: engine === "oracle",
       });
     },
     [query, executionMode, connectionStatus.config?.engine],
@@ -438,6 +439,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
       const segment = extractSqlStatements(sqlText, {
         backslashEscapes: engine === "mysql",
         postgres: engine === "postgres",
+        oracle: engine === "oracle",
       })[index];
       const view = editorViewRef.current;
       if (!segment || !view) return;

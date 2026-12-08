@@ -89,6 +89,7 @@ pub fn tokenize_sql_for_engine(sql: &str, engine: crate::db::engine::DbEngine) -
         DbEngine::MySql => tokenize_sql_with_options(sql, true),
         DbEngine::Sqlite => tokenize_sql_with_options(sql, false),
         DbEngine::Postgres => tokenize_sql_impl(sql, false, true),
+        DbEngine::Oracle => tokenize_sql_impl(sql, false, false),
     }
 }
 

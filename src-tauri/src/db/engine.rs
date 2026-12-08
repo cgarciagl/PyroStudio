@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use super::dialect::{Dialect, MYSQL_DIALECT, POSTGRES_DIALECT, SQLITE_DIALECT};
+use super::dialect::{Dialect, MYSQL_DIALECT, ORACLE_DIALECT, POSTGRES_DIALECT, SQLITE_DIALECT};
 use super::introspect::SchemaIntrospector;
 use super::mysql::introspector::MYSQL_INTROSPECTOR;
+use super::oracle::introspector::ORACLE_INTROSPECTOR;
 use super::postgres::introspector::POSTGRES_INTROSPECTOR;
 use super::sqlite::introspector::SQLITE_INTROSPECTOR;
 
@@ -18,6 +19,8 @@ pub enum DbEngine {
     MySql,
     Sqlite,
     Postgres,
+    /// Oracle Database 12.2 or later (beta, see docs/ORACLE_PLAN.md).
+    Oracle,
 }
 
 impl DbEngine {
@@ -26,6 +29,7 @@ impl DbEngine {
             Self::MySql => &MYSQL_DIALECT,
             Self::Sqlite => &SQLITE_DIALECT,
             Self::Postgres => &POSTGRES_DIALECT,
+            Self::Oracle => &ORACLE_DIALECT,
         }
     }
 
@@ -34,6 +38,7 @@ impl DbEngine {
             Self::MySql => &MYSQL_INTROSPECTOR,
             Self::Sqlite => &SQLITE_INTROSPECTOR,
             Self::Postgres => &POSTGRES_INTROSPECTOR,
+            Self::Oracle => &ORACLE_INTROSPECTOR,
         }
     }
 
@@ -43,6 +48,7 @@ impl DbEngine {
             Self::MySql => "SELECT VERSION();",
             Self::Sqlite => "SELECT 'SQLite ' || sqlite_version();",
             Self::Postgres => "SELECT version();",
+            Self::Oracle => "SELECT banner FROM v$version WHERE ROWNUM = 1",
         }
     }
 
@@ -51,6 +57,7 @@ impl DbEngine {
             Self::MySql => "MariaDB/MySQL",
             Self::Sqlite => "SQLite",
             Self::Postgres => "PostgreSQL",
+            Self::Oracle => "Oracle",
         }
     }
 }
@@ -76,6 +83,10 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&DbEngine::Postgres).unwrap(),
             "\"postgres\""
+        );
+        assert_eq!(
+            serde_json::to_string(&DbEngine::Oracle).unwrap(),
+            "\"oracle\""
         );
     }
 }

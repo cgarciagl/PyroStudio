@@ -10,6 +10,7 @@ pub enum ServerEngineVariant {
     MySql,
     Sqlite,
     PostgreSql,
+    Oracle,
     Unknown,
 }
 
@@ -31,6 +32,8 @@ impl ServerVersionInfo {
             ServerEngineVariant::Sqlite
         } else if raw.to_ascii_lowercase().contains("postgresql") {
             ServerEngineVariant::PostgreSql
+        } else if raw.to_ascii_lowercase().contains("oracle") {
+            ServerEngineVariant::Oracle
         } else if is_mariadb {
             ServerEngineVariant::MariaDb
         } else if raw.contains("MySQL")
@@ -78,6 +81,7 @@ impl ServerVersionInfo {
             ServerEngineVariant::MySql => "MySQL",
             ServerEngineVariant::Sqlite => "SQLite",
             ServerEngineVariant::PostgreSql => "PostgreSQL",
+            ServerEngineVariant::Oracle => "Oracle",
             ServerEngineVariant::Unknown => "Database",
         };
 
@@ -552,6 +556,7 @@ pub async fn detect_server_capabilities(
         DbEngine::MySql => detect_mysql_capabilities(backend).await,
         DbEngine::Sqlite => detect_sqlite_capabilities(backend).await,
         DbEngine::Postgres => detect_postgres_capabilities(backend).await,
+        DbEngine::Oracle => detect_oracle_capabilities(backend).await,
     }
 }
 
@@ -577,6 +582,57 @@ async fn detect_postgres_capabilities(
         text(2),
     );
     // Native in every supported PostgreSQL version.
+    capabilities.sequences.status = CapabilityAvailability::Compatible;
+    capabilities.sequences.name = "Secuencias (CREATE SEQUENCE)".into();
+    let sequences = capabilities.sequences.clone();
+    for item in capabilities
+        .items
+        .iter_mut()
+        .filter(|i| i.id == "sequences")
+    {
+        *item = sequences.clone();
+    }
+    Ok(capabilities)
+}
+
+/// `server_info` already read the version; the banner is only a fallback.
+async fn detect_oracle_capabilities(
+    backend: &dyn DatabaseBackend,
+) -> Result<ServerCapabilities, PyroError> {
+    let result = backend
+        .execute_query(
+            "SELECT version_full, SYS_CONTEXT('USERENV', 'SESSION_USER'), \
+             SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') FROM product_component_version \
+             WHERE product LIKE 'Oracle%' AND ROWNUM = 1",
+            None,
+        )
+        .await;
+    let result = match result {
+        Ok(result) => result,
+        // `VERSION_FULL` appeared in 18c.
+        Err(_) => {
+            backend
+                .execute_query(
+                    "SELECT version, SYS_CONTEXT('USERENV', 'SESSION_USER'), \
+                     SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') FROM product_component_version \
+                     WHERE product LIKE 'Oracle%' AND ROWNUM = 1",
+                    None,
+                )
+                .await?
+        }
+    };
+    let row = result.rows.first();
+    let text = |index: usize| {
+        row.and_then(|row| row.get(index))
+            .and_then(|value| value.as_str())
+            .map(str::to_string)
+    };
+    let mut capabilities = ServerCapabilities::without_mariadb_features(
+        DbEngine::Oracle,
+        ServerVersionInfo::parse(&format!("Oracle {}", text(0).unwrap_or_default())),
+        text(1).unwrap_or_default(),
+        text(2),
+    );
     capabilities.sequences.status = CapabilityAvailability::Compatible;
     capabilities.sequences.name = "Secuencias (CREATE SEQUENCE)".into();
     let sequences = capabilities.sequences.clone();

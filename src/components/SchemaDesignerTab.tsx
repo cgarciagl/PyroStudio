@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ORACLE_DATA_TYPES } from "../services/ddl/oracleDdl";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -114,6 +115,7 @@ const TYPE_SUGGESTIONS_BY_ENGINE: Record<DbEngine, string[]> = {
   mysql: TYPE_SUGGESTIONS,
   sqlite: [],
   postgres: POSTGRES_TYPE_SUGGESTIONS,
+  oracle: ORACLE_DATA_TYPES,
 };
 
 const SQLITE_TYPE_SUGGESTIONS = [

@@ -19,7 +19,8 @@
     "defaultMariaName": "Servidor MariaDB",
     "defaultSqliteName": "Base SQLite",
     "defaultPostgresName": "Servidor PostgreSQL",
-    "thisProfileFallback": "este perfil"
+    "thisProfileFallback": "este perfil",
+    "defaultOracleName": "Servidor Oracle"
   },
   "deleteModal": {
     "title": "Eliminar Perfil de Conexión",
@@ -83,7 +84,8 @@
     "availableDatabasesAria": "Bases de datos disponibles en el servidor",
     "databasesFound_one": "{{count}} base de datos disponible en el servidor.",
     "databasesFound_other": "{{count}} bases de datos disponibles en el servidor.",
-    "listDatabasesError": "No se pudieron listar las bases de datos del servidor"
+    "listDatabasesError": "No se pudieron listar las bases de datos del servidor",
+    "oracleService": "Servicio (sus esquemas se muestran en el árbol)"
   },
   "sqlite": {
     "titleLocal": "Archivo de base de datos",
@@ -106,7 +108,8 @@
       "httpHint": "A través del script pyro_tunnel.php alojado en el servidor web. Host y puerto se resuelven desde el servidor.",
       "pgHttpHint": "A través del script pyro_tunnel_pgsql.php alojado en el servidor web (requiere la extensión pgsql de PHP). Host y puerto se resuelven desde el servidor.",
       "sshLabel": "Túnel SSH",
-      "sshHint": "Reenvío mediante OpenSSH del sistema."
+      "sshHint": "Reenvío mediante OpenSSH del sistema.",
+      "oracleDirectHint": "TCP directo al listener de Oracle (sin Instant Client)."
     },
     "meta": {
       "directLabel": "Directa",

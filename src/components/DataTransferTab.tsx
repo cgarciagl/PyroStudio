@@ -68,6 +68,7 @@ const ENGINE_LABEL: Record<DbEngine, string> = {
   mysql: "MariaDB / MySQL",
   sqlite: "SQLite",
   postgres: "PostgreSQL",
+  oracle: "Oracle",
 };
 
 function profileToConfig(profile: SavedConnection, database: string): ConnectionConfig {

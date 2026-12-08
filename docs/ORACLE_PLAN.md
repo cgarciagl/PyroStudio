@@ -135,15 +135,24 @@ Si ninguno de los dos aguanta, se pausa el plan hasta que madure uno.
 
 ### Fase 1. Conexión y editor de consultas · riesgo medio
 
-- [ ] `DbEngine::Oracle`, `OracleDialect`, `oracle/{mod,connect,backend,row}.rs`. SSH igual que los demás (es TCP).
-- [ ] `ConnectionModal` / `useConnectionForm.ts`: motor Oracle, puerto 1521, servicio o SID, Easy Connect.
-- [ ] `capabilities.rs`: variante Oracle, versión desde `PRODUCT_COMPONENT_VERSION` o `V$VERSION` (con alternativa si no hay permiso).
-- [ ] Ejecución, scripts, streaming, transacciones (`supports_transactions = true`), cancelación con el break del driver.
-- [ ] Paginación de la rejilla con `OFFSET n ROWS FETCH NEXT m ROWS ONLY`.
-- [ ] Editor: dialecto `PLSQL` de CodeMirror, formateador `plsql`, consulta inicial (`SELECT * FROM dual`).
-- [ ] **Separador de sentencias** (`sqlStatementExtractor.ts` y `restore.rs`): `;` termina SQL normal, pero `CREATE [OR REPLACE] PROCEDURE/FUNCTION/PACKAGE/TRIGGER/TYPE` y los bloques `DECLARE`/`BEGIN` llevan `;` dentro y terminan con `/` en una línea sola. Más `q'[...]'` y comillas dobles. Es la pieza más propensa a bugs, igual que `$$` en PG.
-- [ ] `safe_mode.rs` / `read_only.rs`: reconocer `MERGE`, `BEGIN ... END`, `CALL`, `EXEC`, `TRUNCATE`, `PURGE`, `FLASHBACK`. Oracle no tiene un modo de solo lectura por sesión: usar `SET TRANSACTION READ ONLY` al iniciar cada transacción y documentar el límite.
-- [ ] `DBMS_OUTPUT` se muestra en la pestaña de mensajes del editor.
+- [x] `DbEngine::Oracle`, `OracleDialect`, `oracle/{mod,connect,backend,row,sql,introspector}.rs`. SSH igual que los demás (es TCP).
+- [x] `ConnectionModal` / `useConnectionForm.ts`: motor Oracle, puerto 1521, servicio o SID, Easy Connect. *El campo de base de datos es el servicio (por omisión `FREEPDB1`); el host acepta también `host:puerto/servicio` o un descriptor `(DESCRIPTION=...)`, que sirve para SID.*
+- [x] `capabilities.rs`: variante Oracle, versión desde `PRODUCT_COMPONENT_VERSION` o `V$VERSION` (con alternativa si no hay permiso). *`VERSION_FULL` (18c+) con alternativa a `VERSION`.*
+- [x] Ejecución, scripts, streaming, transacciones (`supports_transactions = true`), cancelación con el break del driver. *Cancelación con `ALTER SYSTEM CANCEL SQL` desde otra sesión (ver nota).*
+- [x] Paginación de la rejilla con `OFFSET n ROWS FETCH NEXT m ROWS ONLY`. *`Dialect::page_clause`; sin orden pedido, la rejilla ordena por la clave primaria.*
+- [x] Editor: dialecto `PLSQL` de CodeMirror, formateador `plsql`, consulta inicial (`SELECT * FROM dual`). *La consulta inicial lista las tablas del esquema actual.*
+- [x] **Separador de sentencias** (`sqlStatementExtractor.ts` y `restore.rs`): `;` termina SQL normal, pero `CREATE [OR REPLACE] PROCEDURE/FUNCTION/PACKAGE/TRIGGER/TYPE` y los bloques `DECLARE`/`BEGIN` llevan `;` dentro y terminan con `/` en una línea sola. Más `q'[...]'` y comillas dobles. Es la pieza más propensa a bugs, igual que `$$` en PG. *`oracle/sql.rs` (`split_script`) y `src/services/oracleStatements.ts`, con las mismas pruebas.*
+- [x] `safe_mode.rs` / `read_only.rs`: reconocer `MERGE`, `BEGIN ... END`, `CALL`, `EXEC`, `TRUNCATE`, `PURGE`, `FLASHBACK`. Oracle no tiene un modo de solo lectura por sesión: usar `SET TRANSACTION READ ONLY` al iniciar cada transacción y documentar el límite. *`read_only.rs` solo deja pasar lecturas (lista blanca), así que esas sentencias ya se rechazan.*
+- [x] `DBMS_OUTPUT` se muestra en la pestaña de mensajes del editor. *Los errores de compilación de un `CREATE PROCEDURE` salen como aviso, con línea y columna de `USER_ERRORS`.*
+
+> **Hecho (fase 1, 2026-12-08).** 22 pruebas contra Oracle 23 Free (`db::oracle`), job `oracle-integration` en `ci.yml` con 23 Free y 21 XE.
+>
+> - **Conexiones:** pool propio sobre conexiones del driver (el pool de `oracledb` no deja descartar una sesión con estado alterado), 8 por sesión, cada llamada en `spawn_blocking`. Cada sesión fija `NLS_DATE_FORMAT` y compañía en ISO, así la rejilla escribe fechas como texto y Oracle las convierte.
+> - **Autocommit emulado:** cada sentencia del editor hace commit al terminar; un script con `COMMIT`, `ROLLBACK` o `SAVEPOINT` maneja su propia transacción y lo que quede abierto al final se deshace. El modo de transacción manual del editor usa una sesión propia sin commit.
+> - **Solo lectura:** además de la lista blanca, toda sentencia que no es `SELECT`/`WITH` corre dentro de `SET TRANSACTION READ ONLY` (el servidor responde `ORA-01456`). Las consultas no lo usan: una transacción de solo lectura falla con `ORA-01466` en tablas recién modificadas.
+> - **Cancelar** pide el privilegio `ALTER SYSTEM`; sin él, el editor muestra ese motivo.
+> - **Valores en la rejilla:** decimales exactos como texto (enteros hasta 2^53 como número), JSON como texto, `TIMESTAMP WITH TIME ZONE` como el mismo instante en UTC (el driver no conserva el desfase original; se revisa en la fase 2).
+> - **Pendiente para otras fases:** TLS (TCPS) todavía no (usar SSH); el túnel HTTP se rechaza con un aviso; el diseñador del frontend genera DDL Oracle básico (`MODIFY`), la migración completa va en la fase 3; volcado, transferencia y herramientas de servidor siguen sin Oracle.
 
 ### Fase 2. Explorador, rejilla y tipos · riesgo medio
 

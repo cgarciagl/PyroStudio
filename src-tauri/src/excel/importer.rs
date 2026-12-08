@@ -2660,6 +2660,8 @@ fn max_bound_parameters(engine: crate::db::engine::DbEngine) -> usize {
         crate::db::engine::DbEngine::Sqlite => 32_000,
         // Values are inlined as literals; keep statements a reasonable size.
         crate::db::engine::DbEngine::Postgres => 10_000,
+        // Oracle allows 65,535 binds per statement.
+        crate::db::engine::DbEngine::Oracle => 30_000,
     }
 }
 

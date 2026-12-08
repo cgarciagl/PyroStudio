@@ -722,6 +722,10 @@ fn adapt_cross_engine_default(target_engine: DbEngine, dc: &mut DesignColumn) ->
                 dc.default_value = Some("(UUID())".into());
                 return None;
             }
+            DbEngine::Oracle => {
+                dc.default_value = Some("SYS_GUID()".into());
+                return None;
+            }
             DbEngine::Sqlite => {}
         }
     }
@@ -1040,6 +1044,24 @@ async fn fetch_views_for_engine(
             Ok(map)
         }
         DbEngine::MySql => Ok(plain(fetch_schema_views(backend, database).await?)),
+        DbEngine::Oracle => {
+            let sql = format!(
+                "SELECT view_name, text_vc FROM all_views WHERE owner = {}",
+                super::oracle::introspector::owner_sql(database)
+            );
+            let res = backend.execute_query(&sql, None).await?;
+            Ok(plain(
+                res.rows
+                    .iter()
+                    .filter_map(|row| {
+                        Some((
+                            row.first()?.as_str()?.to_string(),
+                            row.get(1)?.as_str()?.to_string(),
+                        ))
+                    })
+                    .collect(),
+            ))
+        }
     }
 }
 

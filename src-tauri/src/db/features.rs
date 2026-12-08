@@ -99,6 +99,8 @@ impl EngineFeature {
                 AnalyzeExecution,
                 DatabaseManagement,
             ],
+            // Phase 1 of docs/ORACLE_PLAN.md: connection, tree and editor.
+            DbEngine::Oracle => vec![Comments],
         }
     }
 }
@@ -121,7 +123,12 @@ mod tests {
 
     #[test]
     fn each_engine_lists_a_feature_once() {
-        for engine in [DbEngine::MySql, DbEngine::Sqlite, DbEngine::Postgres] {
+        for engine in [
+            DbEngine::MySql,
+            DbEngine::Sqlite,
+            DbEngine::Postgres,
+            DbEngine::Oracle,
+        ] {
             let features = EngineFeature::supported_by(engine);
             let unique: std::collections::HashSet<_> = features.iter().collect();
             assert_eq!(unique.len(), features.len(), "{engine:?}");

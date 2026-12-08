@@ -52,7 +52,7 @@ pub async fn get_column_enum_values(
                 parse_mysql_enum(&column.column_type).map(|values| (column.name, values))
             })
             .collect()),
-        DbEngine::Sqlite => Ok(HashMap::new()),
+        DbEngine::Sqlite | DbEngine::Oracle => Ok(HashMap::new()),
     }
 }
 
@@ -123,7 +123,9 @@ pub async fn query_table_data(
     // PostgreSQL returns rows in heap order: without a key order, pages
     // overlap and an edited row jumps to the last page (an UPDATE writes a
     // new row version). MariaDB already reads InnoDB tables in key order.
-    if order_clause.is_empty() && backend.engine() == DbEngine::Postgres {
+    // Oracle heap order is not stable either.
+    if order_clause.is_empty() && matches!(backend.engine(), DbEngine::Postgres | DbEngine::Oracle)
+    {
         if let Ok(pk) = get_table_primary_key(backend, &req.database, &req.table).await {
             let terms = pk
                 .columns
@@ -143,7 +145,8 @@ pub async fn query_table_data(
     let fetch_limit = limit.saturating_add(1);
 
     let data_query = format!(
-        "SELECT {select_list} FROM {table_ref}{where_clause}{order_clause} LIMIT {fetch_limit} OFFSET {offset}"
+        "SELECT {select_list} FROM {table_ref}{where_clause}{order_clause}{}",
+        dialect.page_clause(fetch_limit as u64, offset as u64)
     );
     let (data, declared_cols, estimated_total) = futures_util::join!(
         backend.execute_query(&data_query, database),
@@ -329,6 +332,11 @@ async fn estimate_table_rows(
             sql_string_literal(dialect, target_database(database).unwrap_or("public")),
             sql_string_literal(dialect, table)
         ),
+        DbEngine::Oracle => format!(
+            "SELECT num_rows FROM all_tables WHERE owner = {} AND table_name = {}",
+            super::oracle::introspector::owner_sql(target_database(database).unwrap_or("")),
+            sql_string_literal(dialect, table)
+        ),
         DbEngine::Sqlite => return None,
     };
     let result = backend.execute_query(&sql, None).await.ok()?;
@@ -399,6 +407,8 @@ pub async fn duplicate_table(
         // INCLUDING ALL copies defaults, constraints, indexes and comments;
         // identity columns get their own new sequence.
         DbEngine::Postgres => format!("CREATE TABLE {target} (LIKE {source} INCLUDING ALL);"),
+        // Columns and NOT NULL only; keys and indexes are not copied.
+        DbEngine::Oracle => format!("CREATE TABLE {target} AS SELECT * FROM {source} WHERE 1 = 0"),
         DbEngine::Sqlite => {
             let schema = database.unwrap_or("main");
             let catalog = dialect.qualify_table(Some(schema), "sqlite_master")?;
@@ -570,7 +580,8 @@ pub async fn fetch_table_chunk(
             order_clause(dialect, req.order_by.as_deref(), req.order_dir.as_deref())?;
         let offset = req.offset;
         format!(
-            "SELECT {select_list} FROM {table_ref}{base_where}{order_clause} LIMIT {fetch_limit} OFFSET {offset}"
+            "SELECT {select_list} FROM {table_ref}{base_where}{order_clause}{}",
+            dialect.page_clause(fetch_limit as u64, offset as u64)
         )
     };
 
@@ -804,7 +815,8 @@ pub fn build_keyset_chunk_query(
     };
 
     Ok(format!(
-        "SELECT {select_list} FROM {table_ref}{combined_where} ORDER BY {order_terms} LIMIT {chunk_size}"
+        "SELECT {select_list} FROM {table_ref}{combined_where} ORDER BY {order_terms}{}",
+        dialect.page_clause(chunk_size as u64, 0)
     ))
 }
 

@@ -1,4 +1,4 @@
-import { MySQL, PostgreSQL, SQLite, type SQLDialect } from "@codemirror/lang-sql";
+import { MySQL, PLSQL, PostgreSQL, SQLite, type SQLDialect } from "@codemirror/lang-sql";
 import { useConnectionStore } from "../stores/connectionStore";
 import { connectionEngine, type DbEngine } from "../types/database";
 import type { SqlFormatLanguage } from "./sqlFormat";
@@ -41,6 +41,16 @@ export const SQL_DIALECTS: Record<DbEngine, EngineSqlDialect> = {
     starterQuery:
       "SELECT table_name, table_type FROM information_schema.tables WHERE table_schema = current_schema() ORDER BY table_name LIMIT 100;",
     sessionInfoQuery: "SELECT version(), current_database(), current_schema(), current_user;",
+  },
+  oracle: {
+    ...SQL_LITERALS.oracle,
+    engine: "oracle",
+    codeMirror: PLSQL,
+    formatterLanguage: "plsql",
+    starterQuery:
+      "SELECT table_name, num_rows FROM all_tables WHERE owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') ORDER BY table_name FETCH FIRST 100 ROWS ONLY;",
+    sessionInfoQuery:
+      "SELECT banner_full, SYS_CONTEXT('USERENV', 'SERVICE_NAME'), SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA'), USER FROM v$version;",
   },
 };
 

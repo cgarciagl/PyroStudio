@@ -1171,6 +1171,9 @@ pub fn parse_query_outcomes(
                         row.push(match engine {
                             DbEngine::MySql => decode_mysql_cell(ftype, flags, cell_bytes),
                             DbEngine::Sqlite => decode_sqlite_cell(ftype, cell_bytes),
+                            DbEngine::Oracle => {
+                                Value::String(String::from_utf8_lossy(cell_bytes).into_owned())
+                            }
                             DbEngine::Postgres => crate::db::postgres::row::tunnel_cell(
                                 ftype,
                                 String::from_utf8_lossy(cell_bytes).into_owned(),

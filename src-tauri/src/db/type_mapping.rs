@@ -83,10 +83,14 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
             None
         }
     };
+    if engine == DbEngine::Oracle {
+        return parse_oracle_type(&lower, base, raw_type);
+    }
     if let Some(logical) = temporal() {
         return logical;
     }
     match engine {
+        DbEngine::Oracle => parse_oracle_type(&lower, base, raw_type),
         DbEngine::MySql => {
             if lower.starts_with("tinyint(1)")
                 || matches!(base, "bool" | "boolean")
@@ -171,6 +175,40 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
     }
 }
 
+/// Oracle types: `DATE` holds a time too, and `NUMBER(p)` is an integer.
+fn parse_oracle_type(lower: &str, base: &str, raw_type: &str) -> LogicalType {
+    match base {
+        "boolean" => LogicalType::Boolean,
+        "integer" | "int" | "smallint" => LogicalType::Integer,
+        "number" | "numeric" | "decimal" => match declared_precision(lower) {
+            Some(precision) if !precision.contains(',') || precision.ends_with(",0)") => {
+                LogicalType::Integer
+            }
+            precision => LogicalType::Decimal(precision),
+        },
+        "float" | "binary_float" | "binary_double" | "real" => LogicalType::Float,
+        "raw" | "blob" | "bfile" => LogicalType::Binary,
+        "long" if lower.starts_with("long raw") => LogicalType::Binary,
+        "varchar2" | "nvarchar2" | "varchar" | "char" | "nchar" => {
+            if lower.contains('(') {
+                // `VARCHAR2(100 CHAR)` travels as `VARCHAR2(100)`.
+                let declared = raw_type
+                    .to_ascii_uppercase()
+                    .replace(" CHAR)", ")")
+                    .replace(" BYTE)", ")");
+                LogicalType::Char(Some(declared))
+            } else {
+                LogicalType::Char(None)
+            }
+        }
+        "date" => LogicalType::DateTime,
+        "timestamp" if lower.contains("time zone") => LogicalType::TimestampTz,
+        "timestamp" => LogicalType::DateTime,
+        "json" => LogicalType::Json,
+        _ => LogicalType::Text,
+    }
+}
+
 /// `(10,2)` of `numeric(10,2)`, when the type declares it.
 fn declared_precision(lower: &str) -> Option<String> {
     let open = lower.find('(')?;
@@ -180,6 +218,17 @@ fn declared_precision(lower: &str) -> Option<String> {
         .split(',')
         .all(|part| part.trim().parse::<u32>().is_ok())
         .then(|| format!("({})", inner.replace(' ', "")))
+}
+
+/// Oracle caps NUMBER at 38 digits.
+fn precision_fits_oracle(precision: &str) -> bool {
+    let mut parts = precision
+        .trim_matches(|c| c == '(' || c == ')')
+        .split(',')
+        .map(|p| p.parse::<i64>().unwrap_or(i64::MAX));
+    let digits = parts.next().unwrap_or(i64::MAX);
+    let scale = parts.next().unwrap_or(0);
+    (1..=38).contains(&digits) && (-84..=127).contains(&scale)
 }
 
 /// MySQL caps DECIMAL at 65 digits and 30 decimals.
@@ -217,6 +266,32 @@ fn char_type_for(declared: &str) -> String {
 
 pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bool) -> String {
     match engine {
+        DbEngine::Oracle => match logical {
+            LogicalType::Boolean => "NUMBER(1)".into(),
+            LogicalType::Integer => "NUMBER(19)".into(),
+            LogicalType::Float => "BINARY_DOUBLE".into(),
+            LogicalType::Decimal(Some(precision)) if precision_fits_oracle(precision) => {
+                format!("NUMBER{precision}")
+            }
+            LogicalType::Decimal(_) => "NUMBER".into(),
+            LogicalType::Binary => "BLOB".into(),
+            LogicalType::Char(Some(declared)) => {
+                let declared = char_type_for(declared);
+                match declared.strip_prefix("VARCHAR") {
+                    Some(size) => format!("VARCHAR2{size}"),
+                    None => declared,
+                }
+            }
+            LogicalType::Char(None) | LogicalType::Text if is_indexed_or_pk => {
+                "VARCHAR2(4000)".into()
+            }
+            LogicalType::Char(None) | LogicalType::Text | LogicalType::Json => "CLOB".into(),
+            LogicalType::Date => "DATE".into(),
+            LogicalType::Time => "VARCHAR2(16)".into(),
+            LogicalType::DateTime => "TIMESTAMP".into(),
+            LogicalType::TimestampTz => "TIMESTAMP WITH TIME ZONE".into(),
+            LogicalType::Uuid => "VARCHAR2(36)".into(),
+        },
         DbEngine::MySql => match logical {
             LogicalType::Boolean => "TINYINT(1)".into(),
             LogicalType::Integer => "BIGINT".into(),
@@ -312,6 +387,24 @@ pub fn parse_default(engine: DbEngine, value: String, is_expression: bool) -> Lo
                 }
             }
         }
+        DbEngine::Oracle => {
+            let trimmed = value.trim();
+            if matches!(
+                lower.as_str(),
+                "sysdate" | "systimestamp" | "current_timestamp" | "localtimestamp"
+            ) {
+                LogicalDefault::CurrentTimestamp
+            } else if lower == "trunc(sysdate)" {
+                LogicalDefault::CurrentDate
+            } else if trimmed.len() >= 2 && trimmed.starts_with('\'') && trimmed.ends_with('\'') {
+                LogicalDefault::Literal(trimmed[1..trimmed.len() - 1].replace("''", "'"))
+            } else {
+                LogicalDefault::Raw {
+                    value,
+                    is_expression,
+                }
+            }
+        }
         DbEngine::Sqlite => {
             let trimmed = value.trim();
             if lower.contains("datetime('now')") || lower.contains("current_timestamp") {
@@ -349,6 +442,9 @@ pub fn render_default(engine: DbEngine, logical: LogicalDefault) -> (String, boo
         (DbEngine::Postgres, LogicalDefault::Bit(on)) => {
             (if on { "true" } else { "false" }.into(), true)
         }
+        (DbEngine::Oracle, LogicalDefault::CurrentTimestamp) => ("CURRENT_TIMESTAMP".into(), true),
+        (DbEngine::Oracle, LogicalDefault::CurrentDate) => ("TRUNC(SYSDATE)".into(), true),
+        (DbEngine::Oracle, LogicalDefault::Bit(on)) => (if on { "1" } else { "0" }.into(), true),
         (DbEngine::Sqlite, LogicalDefault::Bit(on)) => (if on { "1" } else { "0" }.into(), false),
         (_, LogicalDefault::Literal(text)) => (text, false),
         (

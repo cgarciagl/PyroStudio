@@ -195,7 +195,8 @@ fn row_filter_clause<'a>(
             clauses.push(format!("{column} IS NULL"));
         } else if text_columns.iter().any(|c| c == &condition.column) {
             clauses.push(format!(
-                "{column}::text = {}",
+                "{} = {}",
+                dialect.text_form(&column),
                 render_value(&condition.value)
             ));
         } else {

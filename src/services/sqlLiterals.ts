@@ -60,6 +60,14 @@ export const SQL_LITERALS: Record<DbEngine, SqlLiteralRules> = {
     singleRowStatement: (head, target, filter) =>
       `${head}${filter} AND ctid = (SELECT ctid FROM ${target}${filter} LIMIT 1)`,
   },
+  oracle: {
+    quoteIdentifier: (name) => `"${name.replace(/"/g, '""')}"`,
+    // No backslash escapes: only quotes are doubled.
+    stringLiteral: (text) => `'${text.replace(/'/g, "''")}'`,
+    singleRowLimit: "",
+    // Like LIMIT 1: of identical rows (tables without a key) only one changes.
+    singleRowStatement: (head, _target, filter) => `${head}${filter} AND ROWNUM = 1`,
+  },
 };
 
 /** `schema.table`, or just `table` without a schema. */

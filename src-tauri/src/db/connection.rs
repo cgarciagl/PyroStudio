@@ -7,6 +7,7 @@ use super::models::{
     ServerInfo,
 };
 use super::mysql;
+use super::oracle;
 use super::postgres;
 use super::sqlite;
 use super::ssh::{self, SshTunnel};
@@ -74,6 +75,12 @@ pub async fn test_connection(mut config: ConnectionConfig) -> Result<ServerInfo,
         DbEngine::Postgres => {
             let ssh_tunnel = open_ssh_if_configured(&mut config).await?;
             let server_info = postgres::connect::probe_server(&config).await;
+            drop(ssh_tunnel);
+            server_info
+        }
+        DbEngine::Oracle => {
+            let ssh_tunnel = open_ssh_if_configured(&mut config).await?;
+            let server_info = oracle::connect::probe_server(&config).await;
             drop(ssh_tunnel);
             server_info
         }
@@ -246,6 +253,21 @@ pub async fn create_standalone_session(
         });
     }
 
+    if config.engine == DbEngine::Oracle {
+        let saved_config = config.clone();
+        let tunnel = open_ssh_if_configured(&mut config).await?;
+        let (backend, server_info) = oracle::connect::open_backend(&config).await?;
+        return Ok(ActiveSession {
+            backend: SessionBackend::new(
+                SessionTransport::Oracle { backend, tunnel },
+                saved_config.read_only,
+                audit_label(&saved_config),
+            ),
+            config: saved_config,
+            server_info,
+        });
+    }
+
     if config.engine == DbEngine::Postgres {
         let saved_config = config.clone();
         let tunnel = open_ssh_if_configured(&mut config).await?;
@@ -316,6 +338,12 @@ fn ensure_single_tunnel(config: &ConnectionConfig) -> Result<(), PyroError> {
         .ssh_tunnel
         .as_ref()
         .is_some_and(|tunnel| tunnel.enabled);
+    if http_enabled && config.engine == DbEngine::Oracle {
+        return Err(PyroError::InvalidOperation(
+            "El túnel HTTP todavía no está disponible para Oracle; usa conexión directa o túnel SSH."
+                .into(),
+        ));
+    }
     if http_enabled && ssh_enabled {
         return Err(PyroError::InvalidOperation(
             "Selecciona HTTP Tunnel o SSH Tunnel; no se pueden combinar.".into(),

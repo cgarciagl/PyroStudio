@@ -29,6 +29,7 @@ pub mod migration;
 pub mod models;
 pub mod mysql;
 pub mod operations;
+pub mod oracle;
 pub mod param_query;
 pub mod partition;
 pub mod postgres;
