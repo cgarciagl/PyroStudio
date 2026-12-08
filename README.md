@@ -134,7 +134,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 
 ## 🧩 With Ragnos
 
-[Ragnos](https://github.com/cgarciagl/Ragnos) is a declarative CRUD framework on CodeIgniter 4, by the same author, and PyroStudio is its database tool. Right-click any table → **Generate Ragnos dataset...**: PyroStudio reads the table (MariaDB/MySQL or PostgreSQL) and writes a **dataset spec** (JSON, validated against Ragnos' schema). Ragnos turns it into the controller:
+[Ragnos](https://github.com/cgarciagl/Ragnos) is a declarative CRUD framework on CodeIgniter 4, by the same author, and PyroStudio is its database tool. Right-click any table → **Generate Ragnos dataset...**: PyroStudio reads the table (MariaDB/MySQL, PostgreSQL or Oracle) and writes a **dataset spec** (JSON, validated against Ragnos' schema). Ragnos turns it into the controller:
 
 ```bash
 php spark ragnos:make --from-spec=productos.json             # creates the controller
@@ -185,6 +185,7 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 - **Percona Server / AWS Aurora MySQL:** Fully compatible over the standard MySQL protocol.
 - **SQLite:** `.db`, `.sqlite`, `.sqlite3`, and `.db3` files (bundled SQLite 3, zero system dependencies), local or via the `tunnel/pyro_tunnel_sqlite.php` HTTP tunnel.
 - **PostgreSQL:** 13 or newer (tested on 16 and 17), directly, through SSH or via the `tunnel/pyro_tunnel_pgsql.php` HTTP tunnel.
+- **Oracle (experimental beta):** 12.2 or newer (tested on 21c XE and 23ai Free), directly or through SSH. No Oracle Instant Client needed.
 
 ### PostgreSQL Support & Features
 - **Schemas as databases:** the connection profile picks the PostgreSQL database and the explorer lists its schemas; `search_path` follows the selected schema. Schemas are created and dropped from the explorer.
@@ -221,6 +222,17 @@ Then connect with host `localhost`, port `5432`, user `pyro`, password `pyro` an
 ### PostgreSQL Limitations
 - Not yet available: partitions, events (pg_cron), directory/binlog/scheduled backups.
 - Over the HTTP tunnel each request opens its own connection, so session state (temporary tables, `SET`) does not persist between requests.
+
+### Oracle (experimental beta)
+- **Schemas as databases:** the connection profile picks the service name (or holds a full connect descriptor) and the explorer lists the schemas; synonyms are included in autocompletion.
+- **Editor:** SQL and PL/SQL with SQL*Plus-style `/` separators, `DBMS_OUTPUT`, compile errors of procedures, cancel (needs `ALTER SYSTEM`), and `EXPLAIN PLAN` shown with `DBMS_XPLAN`.
+- **Grid:** exact `NUMBER`s, `DATE` with time, `TIMESTAMP WITH TIME ZONE` with its offset, `RAW` as hex, `CLOB` editing; `XMLType`, `LONG` and `SDO_GEOMETRY` are read-only. Tables without a primary key are narrowed to one row with `ROWID`. Oracle stores an empty string as NULL, and the editors say so.
+- **Schema designer:** `MODIFY (...)`, identity columns, `COMMENT ON`, foreign keys with `ON DELETE CASCADE`/`SET NULL`, `BITMAP` and function-based indexes. Oracle DDL is not transactional: if a step fails, PyroStudio says how many statements were already applied.
+- **Ragnos datasets, ER diagram and AI assistant** with Oracle's types, names and dialect.
+
+### Oracle Limitations
+- Not yet available: dump/restore and transfers with Oracle, server tools (dashboard, sessions, slow queries), users, sequences and routines management, TLS (TCPS) connections, and the HTTP tunnel.
+- An existing column cannot be turned into an identity column (Oracle does not allow it): add a new one.
 
 ### SQLite Support & Features
 - **Engine support:** Local or remote SQLite 3 files via `tunnel/pyro_tunnel_sqlite.php`.

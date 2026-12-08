@@ -133,7 +133,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 
 ## 🧩 Con Ragnos
 
-[Ragnos](https://github.com/cgarciagl/Ragnos) es un framework CRUD declarativo sobre CodeIgniter 4, del mismo autor, y PyroStudio es su herramienta de base de datos. Clic derecho sobre cualquier tabla → **Generar dataset Ragnos...**: PyroStudio lee la tabla (MariaDB/MySQL o PostgreSQL) y escribe una **spec de dataset** (JSON, validada contra el schema de Ragnos). Ragnos la convierte en el controlador:
+[Ragnos](https://github.com/cgarciagl/Ragnos) es un framework CRUD declarativo sobre CodeIgniter 4, del mismo autor, y PyroStudio es su herramienta de base de datos. Clic derecho sobre cualquier tabla → **Generar dataset Ragnos...**: PyroStudio lee la tabla (MariaDB/MySQL, PostgreSQL u Oracle) y escribe una **spec de dataset** (JSON, validada contra el schema de Ragnos). Ragnos la convierte en el controlador:
 
 ```bash
 php spark ragnos:make --from-spec=productos.json             # crea el controlador
@@ -184,6 +184,7 @@ Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o po
 - **Percona Server / AWS Aurora MySQL:** Totalmente compatibles en capas de protocolo estándar.
 - **SQLite:** archivos `.db`, `.sqlite`, `.sqlite3` y `.db3` (SQLite 3 empaquetado, sin dependencias del sistema), en local o mediante el túnel `tunnel/pyro_tunnel_sqlite.php`.
 - **PostgreSQL:** 13 o superior (probado con 16 y 17), en conexión directa, por SSH o mediante el túnel HTTP `tunnel/pyro_tunnel_pgsql.php`.
+- **Oracle (beta experimental):** 12.2 o superior (probado con 21c XE y 23ai Free), en conexión directa o por SSH. No necesita Oracle Instant Client.
 
 ### Soporte y Características de PostgreSQL
 - **Esquemas como bases de datos:** el perfil de conexión elige la base de PostgreSQL y el explorador muestra sus esquemas; el `search_path` sigue al esquema seleccionado. Los esquemas se crean y se borran desde el explorador.
@@ -220,6 +221,17 @@ Después conéctate con host `localhost`, puerto `5432`, usuario `pyro`, contras
 ### Limitaciones de PostgreSQL
 - Aún no disponibles: particiones, eventos (pg_cron) y respaldos por directorio, binlog o programados.
 - Por el túnel HTTP cada petición abre su propia conexión, así que el estado de sesión (tablas temporales, `SET`) no se conserva entre peticiones.
+
+### Oracle (beta experimental)
+- **Esquemas como bases de datos:** el perfil de conexión elige el nombre del servicio (o lleva un descriptor de conexión completo) y el explorador muestra los esquemas; el autocompletado incluye los sinónimos.
+- **Editor:** SQL y PL/SQL con separadores `/` al estilo SQL*Plus, `DBMS_OUTPUT`, errores de compilación de procedimientos, cancelar (requiere `ALTER SYSTEM`) y `EXPLAIN PLAN` mostrado con `DBMS_XPLAN`.
+- **Rejilla:** `NUMBER` exactos, `DATE` con hora, `TIMESTAMP WITH TIME ZONE` con su desfase, `RAW` en hexadecimal y edición de `CLOB`; `XMLType`, `LONG` y `SDO_GEOMETRY` son de solo lectura. Las tablas sin clave primaria se acotan a una fila con `ROWID`. Oracle guarda la cadena vacía como NULL, y los editores lo avisan.
+- **Diseñador de esquemas:** `MODIFY (...)`, columnas identity, `COMMENT ON`, llaves foráneas con `ON DELETE CASCADE`/`SET NULL`, índices `BITMAP` y por función. El DDL de Oracle no es transaccional: si un paso falla, PyroStudio dice cuántas sentencias ya se aplicaron.
+- **Datasets de Ragnos, diagrama ER y asistente de IA** con los tipos, nombres y dialecto de Oracle.
+
+### Limitaciones de Oracle
+- Aún no disponibles: volcado/restauración y transferencias con Oracle, herramientas de servidor (dashboard, sesiones, consultas lentas), administración de usuarios, secuencias y rutinas, conexiones TLS (TCPS) y el túnel HTTP.
+- Una columna existente no se puede convertir en identity (Oracle no lo permite): agrega una nueva.
 
 ### Soporte y Características de SQLite
 - **Compatibilidad de motor:** Archivos SQLite 3 locales o remotos a través del túnel PHP `tunnel/pyro_tunnel_sqlite.php`.

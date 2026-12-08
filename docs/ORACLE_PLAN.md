@@ -208,13 +208,21 @@ Si ninguno de los dos aguanta, se pausa el plan hasta que madure uno.
 
 ### Fase 4. Dataset Ragnos, diagrama ER e IA · riesgo medio → **Oracle beta**
 
-- [ ] `db/ragnos/`: `normalize_type` / `map_column` para tipos Oracle (`VARCHAR2` → text con `max_length`, `NUMBER(p,0)` → integer, `NUMBER(p,s)` → decimal, `DATE`/`TIMESTAMP` → date/datetime, `CLOB` → textarea, `NUMBER(1)` → ¿booleano?), identity como autoincremento y defaults de `DATA_DEFAULT`.
-- [ ] **Comparar con el soporte de Oracle que ya tiene Ragnos** (lo que lee `ragnos:make` desde Oracle y cómo mapea cada tipo) para que el dataset de PyroStudio y el de Ragnos coincidan. Las dudas o cambios al formato de la spec se le pasan a Carlos; no se inventan.
-- [ ] Pruebas de `ragnos` con `PYRO_TEST_ORACLE_URL` (esquema de ejemplo con FK, identity, `NUMBER(1)`, `CLOB`).
-- [ ] Diagrama ER: funciona con el introspector. FKs hacia otro esquema con `referenced_schema`, como en PG.
-- [ ] IA: prompt con dialecto Oracle (`FETCH FIRST`, sin `LIMIT`, `dual`, MAYÚSCULAS) y reglas de seguridad para PL/SQL.
-- [ ] `EXPLAIN` básico: `EXPLAIN PLAN FOR` + `DBMS_XPLAN.DISPLAY` mostrado como texto en la pestaña del plan (el árbol visual va en la fase 6).
-- [ ] README y notas de versión: «Oracle (beta experimental)», con sus límites.
+- [x] `db/ragnos/`: `normalize_type` / `map_column` para tipos Oracle (`VARCHAR2` → text con `max_length`, `NUMBER(p,0)` → integer, `NUMBER(p,s)` → decimal, `DATE`/`TIMESTAMP` → date/datetime, `CLOB` → textarea, `NUMBER(1)` → ¿booleano?), identity como autoincremento y defaults de `DATA_DEFAULT`.
+- [x] **Comparar con el soporte de Oracle que ya tiene Ragnos** (lo que lee `ragnos:make` desde Oracle y cómo mapea cada tipo) para que el dataset de PyroStudio y el de Ragnos coincidan. Las dudas o cambios al formato de la spec se le pasan a Carlos; no se inventan.
+- [x] Pruebas de `ragnos` con `PYRO_TEST_ORACLE_URL` (esquema de ejemplo con FK, identity, `NUMBER(1)`, `CLOB`).
+- [x] Diagrama ER: funciona con el introspector. FKs hacia otro esquema con `referenced_schema`, como en PG.
+- [x] IA: prompt con dialecto Oracle (`FETCH FIRST`, sin `LIMIT`, `dual`, MAYÚSCULAS) y reglas de seguridad para PL/SQL.
+- [x] `EXPLAIN` básico: `EXPLAIN PLAN FOR` + `DBMS_XPLAN.DISPLAY` mostrado como texto en la pestaña del plan (el árbol visual va en la fase 6).
+- [x] README y notas de versión: «Oracle (beta experimental)», con sus límites.
+
+> **Hecho (fase 4, 2026-12-08).** Pruebas contra Oracle 23 Free y 21 XE: dataset Ragnos del fixture compartido, diagrama ER y contexto de IA, `EXPLAIN PLAN`.
+>
+> - **Ragnos** (comparado con `ControllerGenerator::normalizeType` y `OCI8\Connection::_fieldData` de Ragnos f355148): `NUMBER(1)` → switch, `NUMBER(p)`/`INTEGER` → number + integer, `NUMBER(p,s)` y `NUMBER` → money + decimal, `VARCHAR2(n [CHAR])` → max_length[n], `CLOB` → textarea, `DATE` → date (como Ragnos, aunque Oracle guarde la hora), `TIMESTAMP` → datetime, identity → autoIncrement. Los nombres siguen `OracleNames::ragnos`: MAYÚSCULAS sin comillas → minúsculas (`MSRP` → `msrp`), mezcla tal cual (`productLine`); la tabla pedida en minúsculas se busca en MAYÚSCULAS. Oracle no tiene enum: esas columnas quedan como texto, igual que en Ragnos.
+> - **ER e IA:** funcionan con el introspector. El prompt suma reglas de PL/SQL (un bloque, `EXECUTE IMMEDIATE` o `DBMS_*` nunca es de solo lectura; sin DDL escondido en SQL dinámico). Las muestras del agente usan `FETCH FIRST`. El agente (DatabaseAgent) sigue apagado para Oracle.
+> - **EXPLAIN:** `EXPLAIN PLAN SET STATEMENT_ID ... FOR` en una sesión fija, filas de `PLAN_TABLE` al formato de la vista del plan y `DBMS_XPLAN.DISPLAY` como texto. `EXPLAIN PLAN` corre también en conexiones de solo lectura: solo llena la tabla temporal `PLAN_TABLE` y nunca ejecuta la sentencia.
+> - **Además:** al transferir a MySQL el texto sin límite (CLOB, `text` de PG y SQLite) pasa a `LONGTEXT`, no a `TEXT` (64 KB), decidido con Carlos.
+> - README (es/en), RAGNOS.md y las notas de la 2.0 mencionan «Oracle (beta experimental)» con sus límites.
 
 **Con las fases 0 a 4 se publica la «Oracle beta» en una 2.x.** La versión, el tag y la release los hace Carlos.
 

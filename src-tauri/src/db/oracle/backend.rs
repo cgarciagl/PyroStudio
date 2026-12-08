@@ -624,7 +624,7 @@ fn run_statement(
     if sql::alters_session(&sql) {
         lease.reuse = false;
     }
-    lease.begin(!sql::is_query(&sql))?;
+    lease.begin(!sql::is_read_only_safe(&sql))?;
     let plsql_unit = sql::is_plsql_unit(&sql);
     let outcome = run_prepared(lease, &sql, limit, start);
     let mut result = match outcome {
@@ -1221,7 +1221,7 @@ fn spawn_row_stream(mut lease: Lease, sql: String) -> RowStream {
                 .blocking_send(Err(EngineError::new(error.to_string())
                     .with_context("Error leyendo fila de consulta")));
         };
-        if let Err(error) = lease.begin(!sql::is_query(&sql)) {
+        if let Err(error) = lease.begin(!sql::is_read_only_safe(&sql)) {
             let _ = sender.blocking_send(Err(EngineError::new(error.to_string())));
             return;
         }

@@ -13,7 +13,7 @@ of the Ragnos version installed in your project.
 
 ```mermaid
 flowchart LR
-    T[(Table<br/>MariaDB · MySQL · PostgreSQL)] -->|right click| D[Generate Ragnos dataset<br/>edit fields, grid, permissions, menu]
+    T[(Table<br/>MariaDB · MySQL · PostgreSQL · Oracle)] -->|right click| D[Generate Ragnos dataset<br/>edit fields, grid, permissions, menu]
     D -->|validated against<br/>Ragnos' JSON Schema| J[productos.json]
     J -->|php spark ragnos:make --from-spec| C[app/Controllers/Tienda/Productos.php]
     J -.->|optional: menu| M[app/Config/RagnosMenu.php]
@@ -22,7 +22,7 @@ flowchart LR
 
 | | |
 |---|---|
-| **Engines** | MariaDB/MySQL and PostgreSQL (SQLite works too). Direct, SSH and HTTP tunnel connections. |
+| **Engines** | MariaDB/MySQL, PostgreSQL and Oracle (beta); SQLite works too. Oracle names and types are read as Ragnos reads them: `NUMBER(1)` is a switch, `NUMBER(p)` an integer, `CLOB` a textarea, and unquoted uppercase names become lowercase. Direct, SSH and HTTP tunnel connections (Oracle: direct and SSH). |
 | **Format** | [Ragnos dataset spec v1](https://github.com/cgarciagl/Ragnos/blob/main/docs/spec/dataset-spec.md) ([JSON Schema](https://github.com/cgarciagl/Ragnos/blob/main/docs/spec/ragnos-dataset-spec-1.schema.json)) |
 | **Needs** | Ragnos 2.0 or later for `ragnos:make --from-spec` |
 | **Privacy** | The spec never contains connection data (host, user, password, tunnel) |

@@ -101,6 +101,15 @@ pub async fn draft_from_database(
     table: &str,
 ) -> Result<DatasetDraft, PyroError> {
     let intro = introspector(backend);
+    let oracle = backend.engine() == crate::db::engine::DbEngine::Oracle;
+    // Oracle: a lowercase name is the unquoted (uppercase) table, as in Ragnos.
+    let stored;
+    let table = if oracle {
+        stored = oracle_stored_name(table);
+        stored.as_str()
+    } else {
+        table
+    };
     let columns = intro.table_columns(backend, database, table).await?;
     if columns.is_empty() {
         return Err(PyroError::InvalidOperation(format!(
@@ -120,16 +129,69 @@ pub async fn draft_from_database(
         .list_indexes(backend, database, table)
         .await
         .unwrap_or_default();
-    Ok(draft_spec(
-        &TableSource {
-            table: table.to_string(),
-            columns,
-            foreign_keys,
-            enum_values,
-            indexes,
-        },
-        env!("CARGO_PKG_VERSION"),
-    ))
+    let mut source = TableSource {
+        table: table.to_string(),
+        columns,
+        foreign_keys,
+        enum_values,
+        indexes,
+    };
+    if oracle {
+        source = with_ragnos_names(source);
+    }
+    Ok(draft_spec(&source, env!("CARGO_PKG_VERSION")))
+}
+
+/// Name as Ragnos sees an Oracle identifier (`OracleNames::ragnos`): all in
+/// uppercase (stored without quotes) → lowercase; mixed case stays.
+pub fn ragnos_name(name: &str) -> String {
+    let unquoted = name.starts_with(|c: char| c.is_ascii_uppercase() || c == '_')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || matches!(c, '_' | '$' | '#'));
+    if unquoted {
+        name.to_ascii_lowercase()
+    } else {
+        name.to_string()
+    }
+}
+
+/// Name as Oracle stores it (`OracleNames::stored`): all lowercase →
+/// uppercase; anything else as written.
+pub fn oracle_stored_name(name: &str) -> String {
+    let plain = name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '$' | '#'));
+    if plain {
+        name.to_ascii_uppercase()
+    } else {
+        name.to_string()
+    }
+}
+
+/// An Oracle table with the names Ragnos uses for it.
+fn with_ragnos_names(mut source: TableSource) -> TableSource {
+    source.table = ragnos_name(&source.table);
+    for column in &mut source.columns {
+        column.name = ragnos_name(&column.name);
+    }
+    for fk in &mut source.foreign_keys {
+        fk.column_name = ragnos_name(&fk.column_name);
+        fk.referenced_table = ragnos_name(&fk.referenced_table);
+        fk.referenced_column = ragnos_name(&fk.referenced_column);
+    }
+    source.enum_values = source
+        .enum_values
+        .into_iter()
+        .map(|(column, values)| (ragnos_name(&column), values))
+        .collect();
+    for index in &mut source.indexes {
+        for column in &mut index.columns {
+            column.column_name = ragnos_name(&column.column_name);
+        }
+    }
+    source
 }
 
 /// Drafts the spec for `source` (pure: no I/O, used by the tests).
@@ -308,12 +370,18 @@ pub fn normalize_type(data_type: &str) -> String {
         "character" | "bpchar" => "char".into(),
         "double precision" | "float8" | "float4" | "real" => "double".into(),
         "bool" | "boolean" => "boolean".into(),
+        // Oracle (NUMBER depends on its precision: see `column_type_name`).
+        "varchar2" | "nvarchar2" => "varchar".into(),
+        "nchar" => "char".into(),
+        "clob" | "nclob" => "text".into(),
+        "binary_double" | "binary_float" => "double".into(),
         other if other.starts_with("timestamp") => "timestamp".into(),
         other => other.into(),
     }
 }
 
-/// Declared length of `varchar(15)` / `character varying(15)`, or 0.
+/// Declared length of `varchar(15)` / `character varying(15)` /
+/// `VARCHAR2(15 CHAR)`, or 0.
 fn declared_length(column_type: &str) -> u64 {
     let Some(open) = column_type.find('(') else {
         return 0;
@@ -322,12 +390,46 @@ fn declared_length(column_type: &str) -> u64 {
     let Some(close) = rest.find(')') else {
         return 0;
     };
-    rest[..close].trim().parse().unwrap_or(0)
+    let inner = rest[..close].trim();
+    let inner = inner
+        .strip_suffix(" CHAR")
+        .or_else(|| inner.strip_suffix(" BYTE"))
+        .unwrap_or(inner);
+    inner.trim().parse().unwrap_or(0)
+}
+
+/// Type name of a column for the mapping. Oracle's NUMBER is read like
+/// Ragnos' `normalizeType`: `NUMBER(1)` is a switch (`tinyint` of length 1),
+/// `NUMBER(p)` / `NUMBER(p,0)` / `INTEGER` an integer, and `NUMBER(p,s)` or a
+/// bare `NUMBER` a decimal.
+fn column_type_name(column: &ColumnMetadata) -> String {
+    if !column.data_type.eq_ignore_ascii_case("NUMBER") {
+        return normalize_type(&column.data_type);
+    }
+    let declared = column.column_type.trim().to_ascii_uppercase();
+    if declared == "INTEGER" {
+        return "int".into();
+    }
+    match declared
+        .strip_prefix("NUMBER(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        Some(inner) => {
+            let mut parts = inner.split(',').map(str::trim);
+            let precision = parts.next().unwrap_or("");
+            match parts.next() {
+                Some(scale) if scale != "0" => "decimal".into(),
+                _ if precision == "1" => "tinyint".into(),
+                _ => "int".into(),
+            }
+        }
+        None => "decimal".into(),
+    }
 }
 
 /// `tinyint(1)` (MySQL/MariaDB boolean). MySQL 8 keeps the width only for (1).
 fn is_tinyint_one(column: &ColumnMetadata) -> bool {
-    normalize_type(&column.data_type) == "tinyint" && declared_length(&column.column_type) == 1
+    column_type_name(column) == "tinyint" && declared_length(&column.column_type) == 1
 }
 
 /// Visible label: the column comment, or the name with `_` → space and a capital first letter.
@@ -376,7 +478,7 @@ pub fn map_column(
     enum_values: Option<&Vec<String>>,
     references: Option<&str>,
 ) -> Value {
-    let raw = normalize_type(&column.data_type);
+    let raw = column_type_name(column);
     let mut rules = if column.is_nullable {
         "permit_empty".to_string()
     } else {
@@ -503,6 +605,10 @@ pub fn literal_default(column: &ColumnMetadata, field_type: &str) -> Option<Valu
         || unwrapped.eq_ignore_ascii_case("current_date")
         || unwrapped.eq_ignore_ascii_case("current_time")
         || unwrapped.eq_ignore_ascii_case("localtimestamp")
+        // Oracle
+        || unwrapped.eq_ignore_ascii_case("sysdate")
+        || unwrapped.eq_ignore_ascii_case("systimestamp")
+        || unwrapped.eq_ignore_ascii_case("user")
         || unwrapped.eq_ignore_ascii_case("true")
         || unwrapped.eq_ignore_ascii_case("false");
     if is_expression || raw.contains("::") {

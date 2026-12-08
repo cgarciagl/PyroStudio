@@ -89,6 +89,17 @@ pub fn is_query(sql: &str) -> bool {
     )
 }
 
+/// Statements that never write user data on a read-only connection:
+/// queries, and `EXPLAIN PLAN`, which only fills the session's
+/// `PLAN_TABLE` (a temporary table) and never runs the statement.
+pub fn is_read_only_safe(sql: &str) -> bool {
+    if is_query(sql) {
+        return true;
+    }
+    let words = leading_words(sql, 2);
+    words.first().is_some_and(|w| w == "EXPLAIN") && words.get(1).is_some_and(|w| w == "PLAN")
+}
+
 /// `ALTER SESSION` leaves settings behind that the next user of the
 /// connection must not inherit.
 pub fn alters_session(sql: &str) -> bool {

@@ -346,7 +346,13 @@ fn limit_sample_query_for_engine(
         _ => false,
     });
 
-    Ok(if has_top_level_limit {
+    Ok(if engine == crate::db::engine::DbEngine::Oracle {
+        // No LIMIT in Oracle, and table aliases take no AS.
+        format!(
+            "SELECT * FROM ({sql}) pyro_agent_sample{}",
+            engine.dialect().page_clause(u64::from(max_rows), 0)
+        )
+    } else if has_top_level_limit {
         format!("SELECT * FROM ({sql}) AS pyro_agent_sample LIMIT {max_rows}")
     } else {
         format!("{sql} LIMIT {max_rows}")
@@ -536,6 +542,19 @@ mod tests {
         assert_eq!(
             limited("SELECT * FROM t WHERE id IN (SELECT id FROM u LIMIT 5)"),
             "SELECT * FROM t WHERE id IN (SELECT id FROM u LIMIT 5) LIMIT 20"
+        );
+    }
+
+    #[test]
+    fn oracle_samples_use_fetch_first() {
+        assert_eq!(
+            limit_sample_query_for_engine(
+                "SELECT * FROM emp ORDER BY id",
+                20,
+                crate::db::engine::DbEngine::Oracle
+            )
+            .unwrap(),
+            "SELECT * FROM (SELECT * FROM emp ORDER BY id) pyro_agent_sample FETCH FIRST 20 ROWS ONLY"
         );
     }
 

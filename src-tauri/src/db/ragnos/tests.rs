@@ -548,7 +548,16 @@ pub(crate) async fn check_fixture_specs(
     assert_eq!(products["table"], expected["table"]);
     assert_eq!(products["primaryKey"], expected["primaryKey"]);
     let ours = comparable_fields(&products);
-    let theirs = comparable_fields(&expected);
+    let oracle = backend.engine() == crate::db::engine::DbEngine::Oracle;
+    let mut theirs = comparable_fields(&expected);
+    if oracle {
+        // Ragnos reads Oracle's unquoted MSRP in lowercase (OracleNames::ragnos).
+        for field in &mut theirs {
+            if field["name"] == "MSRP" {
+                field["name"] = json!("msrp");
+            }
+        }
+    }
     assert_eq!(ours.len(), theirs.len(), "{products:#}");
     for (a, b) in ours.iter().zip(&theirs) {
         if b["name"] == "productScale" {
@@ -583,14 +592,20 @@ pub(crate) async fn check_fixture_specs(
     assert_eq!(active["rules"], "permit_empty");
     assert_eq!(active["default"], json!(1));
     let size = by_name("size");
-    assert_eq!(size["type"], "dropdown");
-    assert_eq!(size["rules"], "permit_empty|in_list[small,medium,large]");
-    assert_eq!(
-        size["options"],
-        json!({"small": "Small", "medium": "Medium", "large": "Large"})
-    );
-    let keys: Vec<&String> = size["options"].as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["small", "medium", "large"]);
+    if oracle {
+        // Oracle has no enum type: a text column, as Ragnos reads it.
+        assert_eq!(size.get("type"), None);
+        assert_eq!(size["rules"], "permit_empty|max_length[6]");
+    } else {
+        assert_eq!(size["type"], "dropdown");
+        assert_eq!(size["rules"], "permit_empty|in_list[small,medium,large]");
+        assert_eq!(
+            size["options"],
+            json!({"small": "Small", "medium": "Medium", "large": "Large"})
+        );
+        let keys: Vec<&String> = size["options"].as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["small", "medium", "large"]);
+    }
     assert_eq!(by_name("created_at")["type"], "datetime");
     assert_eq!(by_name("created_at").get("default"), None);
     let credit = by_name("credit");
@@ -662,4 +677,31 @@ async fn run_make_passes_the_spec_and_dry_run() {
     assert!(make::run_make(empty.path(), &text, "x.json", true, None)
         .await
         .is_err());
+}
+
+#[test]
+fn maps_oracle_types_like_ragnos() {
+    let field = |data_type: &str, column_type: &str| {
+        map_column(&col("c", data_type, column_type, true), None, None)
+    };
+    assert_eq!(field("NUMBER", "NUMBER(1)")["type"], "switch");
+    assert_eq!(
+        field("NUMBER", "NUMBER(10)")["rules"],
+        "permit_empty|integer"
+    );
+    assert_eq!(field("NUMBER", "INTEGER")["type"], "number");
+    assert_eq!(field("NUMBER", "NUMBER(10,2)")["type"], "money");
+    assert_eq!(field("NUMBER", "NUMBER")["type"], "money");
+    assert_eq!(
+        field("VARCHAR2", "VARCHAR2(80 CHAR)")["rules"],
+        "permit_empty|max_length[80]"
+    );
+    assert_eq!(field("CLOB", "CLOB")["type"], "textarea");
+    // Like Ragnos, an Oracle DATE is a date field.
+    assert_eq!(field("DATE", "DATE")["type"], "date");
+    assert_eq!(field("TIMESTAMP(6)", "TIMESTAMP")["type"], "datetime");
+    assert_eq!(ragnos_name("CUSTOMER_ID"), "customer_id");
+    assert_eq!(ragnos_name("productLine"), "productLine");
+    assert_eq!(oracle_stored_name("gen_usuarios"), "GEN_USUARIOS");
+    assert_eq!(oracle_stored_name("productLine"), "productLine");
 }

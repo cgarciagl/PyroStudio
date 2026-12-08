@@ -209,6 +209,9 @@ pub async fn analyze_slow_query(
     if backend.engine() == super::engine::DbEngine::Postgres {
         return super::postgres::server::analyze_query(backend, database, sql, trimmed).await;
     }
+    if backend.engine() == super::engine::DbEngine::Oracle {
+        return super::oracle::explain::analyze_query(backend, database, sql, trimmed).await;
+    }
     let explain_sql = format!("EXPLAIN {trimmed}");
 
     let res = backend.execute_query(&explain_sql, database).await?;

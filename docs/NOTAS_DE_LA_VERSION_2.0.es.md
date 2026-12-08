@@ -83,7 +83,19 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   esquema.
 - Los tres scripts del túnel ahora son idénticos en `cgarciagl/Tunel-For-Python`.
 
+## Experimental: Oracle (beta)
+
+- Conexión a Oracle 12.2 o superior (probado con 21c XE y 23ai Free), directa
+  o por SSH, sin Oracle Instant Client.
+- Explorador, editor de SQL y PL/SQL (separadores `/`, `DBMS_OUTPUT`), edición
+  en la rejilla (`ROWID` en tablas sin clave), diseñador de esquemas, índices,
+  `EXPLAIN PLAN`, diagrama ER, asistente de IA y datasets de Ragnos.
+- Todavía no: volcado, restauración y transferencias, herramientas de
+  servidor, TLS y el túnel HTTP.
+
 ## Planeado después de la 2.0
 
 - Particiones de PostgreSQL.
+- Oracle: volcado, restauración, transferencias, herramientas de servidor y el
+  túnel HTTP `pyro_tunnel_oci.php`.
 - Respaldos por directorio, binlog y programados para PostgreSQL.

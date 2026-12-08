@@ -76,7 +76,18 @@ on CodeIgniter 4 by the same author.
   schema.
 - The three tunnel scripts are now identical in `cgarciagl/Tunel-For-Python`.
 
+## Experimental: Oracle (beta)
+
+- Connect to Oracle 12.2 or newer (tested on 21c XE and 23ai Free), directly
+  or through SSH, without Oracle Instant Client.
+- Explorer, SQL and PL/SQL editor (`/` separators, `DBMS_OUTPUT`), grid
+  editing (`ROWID` for tables without a key), schema designer, indexes,
+  `EXPLAIN PLAN`, ER diagram, AI assistant and Ragnos datasets.
+- Not yet: dump, restore and transfers, server tools, TLS and the HTTP tunnel.
+
 ## Planned after 2.0
 
 - PostgreSQL partitions.
+- Oracle: dump, restore, transfers, server tools and the `pyro_tunnel_oci.php`
+  HTTP tunnel.
 - Directory, binlog and scheduled backups for PostgreSQL.
