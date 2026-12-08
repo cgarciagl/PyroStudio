@@ -240,6 +240,7 @@ Muchas vistas `V$` piden `SELECT_CATALOG_ROLE` o `SELECT ANY DICTIONARY`. Hoy `E
 > **Decidido por Carlos (2026-12-08):** el túnel `pyro_tunnel_oci.php` es parte obligatoria del plan, no opcional.
 
 - [ ] `tunnel/pyro_tunnel_oci.php` con la extensión `oci8`, misma seguridad que `pyro_tunnel.php` (las funciones de seguridad idénticas, verificadas por prueba) y el mismo formato de respuesta.
+- [ ] Puerto permitido por defecto: `PYRO_DEFAULT_ALLOWED_DB_PORTS = ['1521']` (el listener de Oracle), como el de PG usa `['5432']`; otros puertos con `PYRO_TUNNEL_ALLOWED_DB_PORTS` o `$allowedDbPorts`.
 - [ ] `tunnel.rs`, `tunnel_script.rs` y `SaveTunnelScriptModal`.
 - [ ] Copiar el script idéntico a `cgarciagl/Tunel-For-Python` y revisar que los cuatro scripts sigan iguales.
 - [ ] Mensaje claro si falta `oci8`: casi ningún hosting compartido la trae, porque necesita Instant Client en el servidor. El script lo detecta y lo dice antes de cualquier otra cosa.
