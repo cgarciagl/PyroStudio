@@ -1,0 +1,255 @@
+# Plan: soporte de Oracle en PyroStudio
+
+*Plan por fases (diciembre 2026), basado en `main` al commit `615b254`. Todavía no hay código de Oracle. Marca cada casilla al terminar y agrega una nota «Hecho» con el commit, como en `POSTGRESQL_PLAN.md`.*
+
+## 1. Resumen
+
+> **Objetivo:** una **«Oracle beta» experimental en una versión 2.x** (conexión, árbol, editor, rejilla, diseñador, diagrama ER y «Generar dataset Ragnos»), porque Ragnos ya soporta Oracle y PyroStudio debe poder generar datasets desde esquemas Oracle. Después vienen volcado, transferencia, herramientas de servidor y túnel PHP. Todo se desarrolla en `main` detrás del motor nuevo, sin cambiar nada para MariaDB/MySQL, SQLite ni PostgreSQL.
+
+La arquitectura multi-motor que dejó PostgreSQL (`DbEngine`, `Dialect` con `DdlRules`, `SchemaIntrospector`, `EngineFeature`, `type_mapping.rs`) sirve tal cual: Oracle es un cuarto valor de `DbEngine`. La diferencia grande con PostgreSQL es que **sqlx no soporta Oracle**, así que el backend se escribe sobre otro crate y no reutiliza `sqlx_support.rs`. Por eso la fase 0 es una prueba corta del driver antes de comprometer nada.
+
+Tamaño de referencia: hoy hay ~135 ramas `DbEngine::Postgres` en Rust y ~76 comparaciones con `'postgres'` en el frontend. Oracle tocará más o menos los mismos lugares.
+
+## 2. Dónde entra Oracle
+
+```mermaid
+flowchart TB
+    UI[Frontend React<br/>capabilitiesStore · sqlDialect.ts · ddl/*]
+    UI -->|invoke| CMD[Comandos Tauri / service.rs]
+    CMD --> ENG{{DbEngine<br/>MySql · Sqlite · Postgres · <b>Oracle</b>}}
+    ENG --> DIA[Dialect + DdlRules]
+    ENG --> INT[SchemaIntrospector]
+    ENG --> FEAT[EngineFeature]
+    ENG --> TM[type_mapping.rs<br/>LogicalType]
+    CMD --> BK[DatabaseBackend]
+    BK --> SQLX[sqlx<br/>MySQL · SQLite · PG]
+    BK --> ORA[<b>oracle/ backend</b><br/>oracle-rs u oracledb<br/>Rust puro, sin Instant Client]
+    BK --> TUN[tunnel.rs → PHP]
+    TUN -.fase 7.-> P4[<b>pyro_tunnel_oci.php · oci8</b>]
+    ORA --> DB[(Oracle 12.2+)]
+    style ORA fill:#fde2c8,stroke:#e8590c
+    style P4 fill:#fde2c8,stroke:#e8590c
+```
+
+| Pieza | Archivo | Para Oracle |
+|---|---|---|
+| Motor | `db/engine.rs` | Agregar `Oracle` (`"oracle"` en serde) |
+| Ejecución | `db/backend.rs` | Implementar `oracle/backend.rs` sin sqlx |
+| Dialecto | `db/dialect.rs` | `OracleDialect`: comillas dobles, `MERGE` en lugar de upsert, `FETCH FIRST` |
+| Introspección | `db/introspect.rs` | `oracle/introspector.rs` sobre vistas `ALL_*` |
+| Tipos | `db/type_mapping.rs` | Un parse y un render de tipos Oracle |
+| Funciones | `db/features.rs` | Lista nueva, creciendo por fases |
+| Editor | `src/services/sqlDialect.ts`, `sqlFormat.ts` | `PLSQL` de `@codemirror/lang-sql`, `plsql` de `sql-formatter` |
+| DDL frontend | `src/services/ddl/` | `oracleDdl.ts` |
+| Ragnos | `db/ragnos/` | Mapeo de tipos Oracle a campos de Ragnos |
+
+## 3. Decisiones
+
+### D1. Driver (se decide en la fase 0)
+
+| | [oracle-rs](https://docs.rs/crate/oracle-rs/latest) | [oracledb](https://docs.rs/crate/oracledb/latest) | [oracle](https://docs.rs/crate/oracle/latest) |
+|---|---|---|---|
+| Quién | Comunidad | Oracle | Comunidad (sobre ODPI-C) |
+| Instant Client | No | No | **Sí, en cada equipo** |
+| Async | Sí, tokio | No (iría en `spawn_blocking`) | No |
+| Madurez | 0.1.x (dic 2025 →) | 26.0.0-beta (nov 2026) | Estable |
+| Versiones de BD | 12.1+ | 12, 18, 19, 21, 26 | Todas |
+
+El crate `oracle` queda descartado: obligar a instalar Instant Client rompe la distribución en Windows, Linux y macOS. Entre los dos en Rust puro, **oracle-rs encaja mejor** (async, como el resto del backend) y **oracledb tiene mejor respaldo**. La fase 0 prueba los dos con la misma lista.
+
+### D2. Esquema = nivel «database» de PyroStudio
+
+En Oracle un esquema es un usuario, y una conexión entra a una base (o a una PDB) por **nombre de servicio**. Igual que en PostgreSQL:
+
+```mermaid
+flowchart LR
+    C["Perfil: host, puerto 1521,<br/>usuario, <b>servicio = FREEPDB1</b>"] --> S1["HR (nivel 'database' de Pyro)"]
+    C --> S2["VENTAS"]
+    C --> S3["... solo esquemas con objetos visibles"]
+    S1 --> T1[EMPLOYEES]
+    S1 --> T2[DEPARTMENTS]
+```
+
+- El esquema activo se fija con `ALTER SESSION SET CURRENT_SCHEMA = ...` (el equivalente al `USE` / `search_path`).
+- `list_databases` muestra solo esquemas con objetos visibles para el usuario y oculta los del sistema (`SYS`, `SYSTEM`, `XDB`, `MDSYS`, etc., con `ORACLE_MAINTAINED = 'Y'` desde 12c).
+- Perfil: servicio (por defecto) o SID, y una cadena Easy Connect opcional. TCPS y wallet quedan para después de la beta.
+
+### D3. Versión mínima: Oracle 12.2
+
+12.2 trae identificadores de hasta 128 bytes, columnas identity, `FETCH FIRST`, `ORACLE_MAINTAINED` y `DBMS_METADATA` completo. Versiones anteriores no se prueban ni se bloquean. CI usa `gvenzl/oracle-free` (23ai). Con `gvenzl/oracle-xe:21` se cubre una versión anterior si hace falta.
+
+### D4. Mayúsculas y comillas
+
+Los nombres sin comillas se guardan en MAYÚSCULAS. PyroStudio siempre cita los nombres que lee del catálogo, así que se usan tal cual. En el diseñador, una tabla nueva escrita en minúsculas se propone en MAYÚSCULAS, con aviso, para que después se pueda consultar sin comillas.
+
+### D5. Cadena vacía = NULL
+
+Oracle guarda `''` como `NULL`. La rejilla y el editor de registros lo avisan al editar texto, y la transferencia desde otros motores lo menciona en el resumen.
+
+## 4. Fases
+
+```mermaid
+flowchart LR
+    F0[F0 Prueba del driver] --> F1[F1 Conexión y editor]
+    F1 --> F2[F2 Explorador, rejilla y tipos]
+    F2 --> F3[F3 Edición y diseñador]
+    F3 --> F4[F4 Dataset Ragnos, ER e IA]
+    F4 --> BETA{{Oracle beta 2.x}}
+    BETA --> F5[F5 Volcado y transferencia]
+    BETA --> F6[F6 Herramientas de servidor]
+    F5 --> F7[F7 Túnel PHP oci8]
+    F6 --> F8[F8 Pulido y fin de la beta]
+    F7 --> F8
+    style BETA fill:#d3f9d8,stroke:#2b8a3e
+```
+
+### Fase 0. Prueba corta del driver · riesgo alto (decide todo lo demás)
+
+Un ejemplo aislado (`src-tauri/examples/` o una rama de pruebas) contra `gvenzl/oracle-free`, con **oracle-rs** y con **oracledb**:
+
+- [ ] Conectar por servicio y por Easy Connect, con usuario normal (sin privilegios de DBA).
+- [ ] Ejecutar consultas y leer **cualquier tipo como texto** para la rejilla: `NUMBER` grande sin perder precisión, `BINARY_DOUBLE`, `DATE`, `TIMESTAMP WITH TIME ZONE`, `INTERVAL`, `RAW`, `CLOB`, `BLOB`, `NCHAR`/`NVARCHAR2`, `ROWID`, `JSON` (21c+), `BOOLEAN` (23ai), `XMLType` y `LONG` (oracle-rs aún no soporta estos dos).
+- [ ] Leer filas en streaming (cursor con prefetch) sin cargar todo en memoria.
+- [ ] Bloques PL/SQL anónimos, `DBMS_OUTPUT`, `CREATE PROCEDURE` y errores con código `ORA-xxxxx` y posición.
+- [ ] Transacciones: commit, rollback y DDL que hace commit implícito.
+- [ ] Cancelar una consulta larga (break del protocolo) sin cerrar la conexión.
+- [ ] Pool de conexiones o una forma de crear varias sesiones a la vez.
+- [ ] Compila sin dependencias de sistema en Windows, Linux y macOS (CI de release).
+- [ ] Job de CI `oracle-integration` con `gvenzl/oracle-free` y `PYRO_TEST_ORACLE_URL`, como `postgres-integration`.
+- [ ] **Decisión D1** anotada aquí con lo que faltó en cada crate.
+
+Si ninguno de los dos aguanta, se pausa el plan hasta que madure uno.
+
+### Fase 1. Conexión y editor de consultas · riesgo medio
+
+- [ ] `DbEngine::Oracle`, `OracleDialect`, `oracle/{mod,connect,backend,row}.rs`. SSH igual que los demás (es TCP).
+- [ ] `ConnectionModal` / `useConnectionForm.ts`: motor Oracle, puerto 1521, servicio o SID, Easy Connect.
+- [ ] `capabilities.rs`: variante Oracle, versión desde `PRODUCT_COMPONENT_VERSION` o `V$VERSION` (con alternativa si no hay permiso).
+- [ ] Ejecución, scripts, streaming, transacciones (`supports_transactions = true`), cancelación con el break del driver.
+- [ ] Paginación de la rejilla con `OFFSET n ROWS FETCH NEXT m ROWS ONLY`.
+- [ ] Editor: dialecto `PLSQL` de CodeMirror, formateador `plsql`, consulta inicial (`SELECT * FROM dual`).
+- [ ] **Separador de sentencias** (`sqlStatementExtractor.ts` y `restore.rs`): `;` termina SQL normal, pero `CREATE [OR REPLACE] PROCEDURE/FUNCTION/PACKAGE/TRIGGER/TYPE` y los bloques `DECLARE`/`BEGIN` llevan `;` dentro y terminan con `/` en una línea sola. Más `q'[...]'` y comillas dobles. Es la pieza más propensa a bugs, igual que `$$` en PG.
+- [ ] `safe_mode.rs` / `read_only.rs`: reconocer `MERGE`, `BEGIN ... END`, `CALL`, `EXEC`, `TRUNCATE`, `PURGE`, `FLASHBACK`. Oracle no tiene un modo de solo lectura por sesión: usar `SET TRANSACTION READ ONLY` al iniciar cada transacción y documentar el límite.
+- [ ] `DBMS_OUTPUT` se muestra en la pestaña de mensajes del editor.
+
+### Fase 2. Explorador, rejilla y tipos · riesgo medio
+
+- [ ] `oracle/introspector.rs`: esquemas, tablas, vistas, vistas materializadas, columnas (`ALL_TAB_COLUMNS` + `ALL_COL_COMMENTS`), PK/UK/FK (`ALL_CONSTRAINTS` + `ALL_CONS_COLUMNS`), índices (`ALL_INDEXES` + `ALL_IND_COLUMNS`), triggers, sinónimos y autocompletado.
+- [ ] `table_storage`: `DBMS_METADATA.GET_DDL`, con `SET_TRANSFORM_PARAM` para quitar `STORAGE`/`TABLESPACE`. Ventaja sobre PG: no hay que reconstruir el DDL a mano.
+- [ ] Rejilla y `CellInspectorDrawer` con los tipos de Oracle:
+
+| Tipo Oracle | Se muestra | Edición |
+|---|---|---|
+| `NUMBER(p,s)` | texto, sin perder precisión | texto |
+| `NUMBER(1)` | número | número (Ragnos lo puede tratar como booleano) |
+| `VARCHAR2`, `NVARCHAR2`, `CHAR` | texto | texto, con aviso de cadena vacía = NULL |
+| `DATE` | fecha **con hora** | fecha y hora |
+| `TIMESTAMP [WITH [LOCAL] TIME ZONE]`, `INTERVAL` | texto | texto |
+| `CLOB`, `NCLOB` | texto | inspector de texto |
+| `BLOB`, `RAW` | hex | igual que BLOB |
+| `JSON` (21c+) | JSON | inspector JSON |
+| `BOOLEAN` (23ai) | booleano | casilla |
+| `XMLType`, `LONG`, `SDO_GEOMETRY`, tipos de objeto | texto, solo lectura | — |
+
+- [ ] Filas sin PK: acotar `UPDATE`/`DELETE` con `ROWID` (como `ctid` en PG). `ROWID` es estable mientras la fila no se mueva, así que alcanza para la edición en la rejilla.
+- [ ] `src/utils/columnTypes.ts`: clasificar los tipos de Oracle.
+
+### Fase 3. Edición de datos y diseño de tablas · riesgo alto
+
+- [ ] `update_cell` / `delete_row` / `EditRecordModal` con `RETURNING ... INTO` o releyendo por `ROWID`.
+- [ ] `DdlRules` de Oracle: `ALTER TABLE ... MODIFY (col ...)`, `RENAME COLUMN`, `DROP CONSTRAINT`, sin posición de columna, **DDL no transaccional** (cada sentencia hace commit, como en MySQL: el diseñador aplica paso a paso y avisa si uno falla).
+- [ ] `schema_design.rs` / `column_change.rs`: identity (`GENERATED BY DEFAULT AS IDENTITY`), `DEFAULT`, `NOT NULL`, `COMMENT ON TABLE/COLUMN`, PK/FK/UK, `CHECK`.
+- [ ] `type_mapping.rs`: parse y render de tipos Oracle (`VARCHAR2(n CHAR)`, `NUMBER(p,s)`, `CLOB`, `TIMESTAMP`, etc.).
+- [ ] `src/services/ddl/oracleDdl.ts` y presets de columnas (id identity, `VARCHAR2(255 CHAR)`, `NUMBER(10,2)`, `DATE`, `CLOB`).
+- [ ] Gestor de índices: normal, `UNIQUE`, `BITMAP`, por función.
+- [ ] Renombrar y borrar tablas (`DROP TABLE ... CASCADE CONSTRAINTS`; `PURGE` opcional por la papelera de reciclaje).
+
+### Fase 4. Dataset Ragnos, diagrama ER e IA · riesgo medio → **Oracle beta**
+
+- [ ] `db/ragnos/`: `normalize_type` / `map_column` para tipos Oracle (`VARCHAR2` → text con `max_length`, `NUMBER(p,0)` → integer, `NUMBER(p,s)` → decimal, `DATE`/`TIMESTAMP` → date/datetime, `CLOB` → textarea, `NUMBER(1)` → ¿booleano?), identity como autoincremento y defaults de `DATA_DEFAULT`.
+- [ ] **Comparar con el soporte de Oracle que ya tiene Ragnos** (lo que lee `ragnos:make` desde Oracle y cómo mapea cada tipo) para que el dataset de PyroStudio y el de Ragnos coincidan. Las dudas o cambios al formato de la spec se le pasan a Carlos; no se inventan.
+- [ ] Pruebas de `ragnos` con `PYRO_TEST_ORACLE_URL` (esquema de ejemplo con FK, identity, `NUMBER(1)`, `CLOB`).
+- [ ] Diagrama ER: funciona con el introspector. FKs hacia otro esquema con `referenced_schema`, como en PG.
+- [ ] IA: prompt con dialecto Oracle (`FETCH FIRST`, sin `LIMIT`, `dual`, MAYÚSCULAS) y reglas de seguridad para PL/SQL.
+- [ ] `EXPLAIN` básico: `EXPLAIN PLAN FOR` + `DBMS_XPLAN.DISPLAY` mostrado como texto en la pestaña del plan (el árbol visual va en la fase 6).
+- [ ] README y notas de versión: «Oracle (beta experimental)», con sus límites.
+
+**Con las fases 0 a 4 se publica la «Oracle beta» en una 2.x.** La versión, el tag y la release los hace Carlos.
+
+### Fase 5. Volcado, restauración y transferencia · riesgo alto
+
+- [ ] `oracle/dump.rs`: volcado propio dentro de una transacción `READ ONLY` (o `SERIALIZABLE`) con: secuencias → tablas sin FKs (DDL de `DBMS_METADATA`) → datos con `INSERT` (o `INSERT ALL` por lotes) → índices → FKs → comentarios → vistas → rutinas y paquetes → triggers. Nombres sin esquema para restaurar en cualquiera. Data Pump queda fuera (corre en el servidor).
+- [ ] Restauración con el separador de la fase 1 (bloques con `/`).
+- [ ] `transfer.rs` / `data_compare.rs`: Oracle ↔ MariaDB ↔ PostgreSQL ↔ SQLite con `LogicalType`. Cadena vacía = NULL en el resumen. Identity ajustada tras copiar (`ALTER TABLE ... MODIFY ... START WITH LIMIT VALUE`).
+- [ ] Excel: importar crea tablas con tipos Oracle, exportar igual que los demás.
+- [ ] Feature `SqlDump` activa en Oracle.
+
+### Fase 6. Herramientas de servidor · riesgo medio (depende de permisos)
+
+Muchas vistas `V$` piden `SELECT_CATALOG_ROLE` o `SELECT ANY DICTIONARY`. Hoy `EngineFeature` es fija por motor: para Oracle hace falta **comprobar el permiso al conectar** y ocultar la pantalla (o explicar qué permiso falta) cuando no se tiene.
+
+| EngineFeature | En Oracle | Permiso |
+|---|---|---|
+| AnalyzeExecution / EXPLAIN | `/*+ GATHER_PLAN_STATISTICS */` + `DBMS_XPLAN.DISPLAY_CURSOR`, siempre con `ROLLBACK`; árbol en `QueryPlanViewer` desde `PLAN_TABLE` | `V$SQL_PLAN` |
+| ProcessList | `V$SESSION` + `ALTER SYSTEM CANCEL SQL` / `KILL SESSION` | `V$` + `ALTER SYSTEM` |
+| LocksInspector | `V$LOCK`, `V$SESSION.BLOCKING_SESSION` | `V$` |
+| SlowQueryAnalyzer | `V$SQL` ordenada por tiempo | `V$` |
+| Dashboard / HealthMonitor | `V$SYSSTAT`, `V$SGA`, tablespaces (`DBA_` o `USER_TABLESPACES`) | `V$` |
+| Routines | procedimientos, funciones y **paquetes** (`ALL_SOURCE`, `DBMS_METADATA`) | ninguno |
+| Sequences | nativo (sin las de identity) | ninguno |
+| Users | usuarios = esquemas, roles, `GRANT` de sistema y de objeto | `CREATE USER` / DBA |
+| TableMaintenance | `DBMS_STATS.GATHER_TABLE_STATS`, `ALTER INDEX ... REBUILD`, `ALTER TABLE ... SHRINK SPACE` | dueño de la tabla |
+| DatabaseManagement | crear/borrar esquema = `CREATE USER` / `DROP USER ... CASCADE` | DBA |
+| Partitions | particionado nativo (después de la beta) | ninguno |
+| No aplican | `Events` (salvo `DBMS_SCHEDULER`), `StorageEngines`, `ColumnPosition`, binlog | — |
+
+- [ ] Detección de permisos al conectar y lista de features dinámica para Oracle.
+- [ ] Cada fila de la tabla anterior, activada en `features.rs` cuando esté lista.
+
+### Fase 7. Túnel PHP con oci8 · riesgo medio (opcional)
+
+- [ ] `tunnel/pyro_tunnel_oci.php` con la extensión `oci8`, misma seguridad que `pyro_tunnel.php` (las funciones de seguridad idénticas, verificadas por prueba) y el mismo formato de respuesta.
+- [ ] `tunnel.rs`, `tunnel_script.rs` y `SaveTunnelScriptModal`.
+- [ ] Copiar el script idéntico a `cgarciagl/Tunel-For-Python` y revisar que los cuatro scripts sigan iguales.
+- [ ] Mensaje claro si falta `oci8`: casi ningún hosting compartido la trae, porque necesita Instant Client en el servidor. Por eso esta fase puede quedarse fuera si no hay demanda.
+
+### Fase 8. Pulido y fin de la beta · riesgo bajo
+
+- [ ] `advisor.rs`, `masking.rs`, `test_data.rs`, `diff.rs` (SchemaDiff con sintaxis Oracle).
+- [ ] Demo con Docker en `docs/demo/oracle/` (`gvenzl/oracle-free` con un esquema de ejemplo) y capturas de la app real.
+- [ ] Pruebas E2E con el binario Tauri (tauri-driver + Xvfb), como se hizo con PG.
+- [ ] Quitar «beta» del README y las notas.
+
+## 5. Riesgos principales
+
+```mermaid
+quadrantChart
+    title Riesgos (impacto vs probabilidad)
+    x-axis Baja probabilidad --> Alta probabilidad
+    y-axis Bajo impacto --> Alto impacto
+    quadrant-1 Atender primero
+    quadrant-2 Vigilar
+    quadrant-3 Aceptar
+    quadrant-4 Mitigar con pruebas
+    Driver inmaduro: [0.7, 0.9]
+    Separador con barra: [0.75, 0.7]
+    Permisos V$: [0.85, 0.45]
+    Tipos raros: [0.6, 0.4]
+    Cadena vacia NULL: [0.65, 0.3]
+    DDL no transaccional: [0.5, 0.55]
+    Regresiones otros motores: [0.3, 0.85]
+    Imagen CI pesada: [0.5, 0.25]
+```
+
+1. **Driver inmaduro.** Los dos crates en Rust puro son jóvenes. Mitigación: fase 0 con la lista completa, aislar el crate detrás de `oracle/backend.rs` para poder cambiarlo, y fijar la versión exacta en `Cargo.toml`.
+2. **Separador con `/` y PL/SQL.** Un error parte un paquete a la mitad. Mitigación: pruebas en Rust y TS con paquetes, triggers y bloques reales.
+3. **Permisos sobre `V$`.** Muchos usuarios no los tienen. Mitigación: detección al conectar y mensajes claros (fase 6).
+4. **Regresiones en los otros motores.** Mitigación: todo detrás de `DbEngine::Oracle` y CI con los cuatro motores.
+5. **DDL no transaccional.** El diseñador no puede revertir un cambio a medias. Mitigación: aplicar paso a paso, mostrar qué pasos se aplicaron y cuál falló.
+6. **Imagen de CI pesada.** `gvenzl/oracle-free` pide ~2 GB de RAM y tarda en arrancar. Mitigación: un job aparte con espera de salud, que no bloquee los demás.
+
+## 6. Cómo se prueba
+
+- Local y CI: `docker run -d -p 1521:1521 -e ORACLE_PASSWORD=... -e APP_USER=pyro -e APP_USER_PASSWORD=... gvenzl/oracle-free` y `PYRO_TEST_ORACLE_URL`.
+- Esquema de ejemplo: `HR` de Oracle (`db-sample-schemas`, licencia MIT) para el árbol, el ER y el dataset de Ragnos.
+- Pruebas de ida y vuelta: crear tabla → leer DDL → recrear → comparar; volcado → restaurar → comparar datos.
