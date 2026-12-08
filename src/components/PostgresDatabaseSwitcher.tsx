@@ -42,7 +42,9 @@ export const PostgresDatabaseSwitcher: React.FC<PostgresDatabaseSwitcherProps> =
   const containerRef = useRef<HTMLDivElement>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
 
-  // Reset cached list whenever the underlying connection changes.
+  // Reset cached list whenever the underlying connection or the active database
+  // changes; otherwise the label keeps the previous database and selecting it
+  // again to switch back would be ignored.
   useEffect(() => {
     setDatabases([]);
     setServerCurrentDb(null);
@@ -50,7 +52,7 @@ export const PostgresDatabaseSwitcher: React.FC<PostgresDatabaseSwitcherProps> =
     setError(null);
     setFilter("");
     setIsOpen(false);
-  }, [connectionKey]);
+  }, [connectionKey, currentDatabase]);
 
   const loadDatabases = async () => {
     setIsLoading(true);

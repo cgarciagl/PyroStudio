@@ -158,28 +158,18 @@ pub async fn list_postgres_databases(
         ));
     }
 
-    let sql = "SELECT datname::text, current_database()::text \
-               FROM pg_database \
-               WHERE datistemplate = false \
-                 AND datallowconn = true \
-                 AND has_database_privilege(oid, 'CONNECT') \
-               ORDER BY datname";
-    let result = session.backend.execute_query(sql, None).await?;
-    let mut databases = Vec::with_capacity(result.rows.len());
-    let mut current_database: Option<String> = None;
-
-    for row in &result.rows {
-        if let Some(name) = row.first().and_then(|v| v.as_str()) {
-            databases.push(name.to_string());
-        }
-        if current_database.is_none() {
-            if let Some(cur) = row.get(1).and_then(|v| v.as_str()) {
-                current_database = Some(cur.to_string());
-            }
-        }
-    }
-
-    let current_database = current_database
+    let result = session
+        .backend
+        .execute_query(postgres::connect::LIST_SERVER_DATABASES_SQL, None)
+        .await?;
+    let databases = extract_database_names(&result.rows);
+    let current = session
+        .backend
+        .execute_query("SELECT current_database()::text", None)
+        .await?;
+    let current_database = extract_database_names(&current.rows)
+        .into_iter()
+        .next()
         .unwrap_or_else(|| postgres::connect::database_name(&session.config).to_string());
 
     Ok(PostgresServerDatabases {

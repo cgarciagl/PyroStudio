@@ -84,6 +84,7 @@ import type {
   OpenTab,
   ConnectionConfig,
   ConnectionInfo,
+  ServerInfo,
   TableMetadata,
 } from "./types/database";
 import { uid } from "./utils/uid";
@@ -552,24 +553,27 @@ export const App: React.FC = () => {
     if (targetDb === currentPgDb) return;
 
     const performSwitch = async () => {
+      // Only the switch itself can fail here; reloading the tree reports its own errors.
+      let serverInfo: ServerInfo;
       try {
-        const serverInfo = await switchPostgresDatabase(targetDb);
-        usePendingChangesStore.getState().clearAll();
-        clearSchema();
-        clearTabs();
-        setSelectedDatabase(null);
-        const nextConfig = useConnectionStore.getState().connectionStatus.config;
-        const initialSchema = nextConfig
-          ? initialTreeDatabase(nextConfig as ConnectionConfig, serverInfo)
-          : serverInfo.current_database;
-        await loadDatabases(initialSchema);
+        serverInfo = await switchPostgresDatabase(targetDb);
       } catch (err) {
         showAlert({
           title: t("app.switchPgDbErrorTitle", { db: targetDb }),
           message: errorText(err),
           variant: "danger",
         });
+        return;
       }
+      usePendingChangesStore.getState().clearAll();
+      clearSchema();
+      clearTabs();
+      setSelectedDatabase(null);
+      const nextConfig = useConnectionStore.getState().connectionStatus.config;
+      const initialSchema = nextConfig
+        ? initialTreeDatabase(nextConfig as ConnectionConfig, serverInfo)
+        : serverInfo.current_database;
+      await loadDatabases(initialSchema);
     };
 
     if (tabs.length === 0) {

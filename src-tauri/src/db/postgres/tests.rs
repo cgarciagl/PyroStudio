@@ -2422,3 +2422,81 @@ async fn ragnos_specs_from_real_tables() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn lists_and_switches_server_databases() {
+    use crate::db::connection::{
+        connect, disconnect, list_postgres_databases, list_postgres_databases_for_config,
+        switch_postgres_database,
+    };
+    let (Some(admin), Some(cfg)) = (pool().await, config_from_env(false)) else {
+        return;
+    };
+    let other = "Pyro Switch IT";
+    sqlx::raw_sql(&format!("DROP DATABASE IF EXISTS \"{other}\""))
+        .execute(&admin)
+        .await
+        .unwrap();
+    sqlx::raw_sql(&format!("CREATE DATABASE \"{other}\""))
+        .execute(&admin)
+        .await
+        .unwrap();
+    let start = cfg.database.clone().unwrap_or_default();
+
+    let listed = list_postgres_databases_for_config(cfg.clone())
+        .await
+        .unwrap();
+    assert!(listed.iter().any(|db| db == other), "{listed:?}");
+    // An unreachable configured database falls back to `postgres`.
+    let mut missing = cfg.clone();
+    missing.database = Some("pyro_no_existe".into());
+    let listed = list_postgres_databases_for_config(missing).await.unwrap();
+    assert!(listed.iter().any(|db| db == other), "{listed:?}");
+
+    let state = crate::db::state::DbState::new();
+    connect(cfg, &state).await.unwrap();
+    assert_eq!(
+        list_postgres_databases(&state)
+            .await
+            .unwrap()
+            .current_database,
+        start
+    );
+    switch_postgres_database(other.into(), &state)
+        .await
+        .unwrap();
+    assert_eq!(
+        list_postgres_databases(&state)
+            .await
+            .unwrap()
+            .current_database,
+        other
+    );
+    // A failed switch keeps the current session.
+    assert!(switch_postgres_database("pyro_no_existe".into(), &state)
+        .await
+        .is_err());
+    assert!(switch_postgres_database("  ".into(), &state).await.is_err());
+    assert_eq!(
+        list_postgres_databases(&state)
+            .await
+            .unwrap()
+            .current_database,
+        other
+    );
+    switch_postgres_database(start.clone(), &state)
+        .await
+        .unwrap();
+    assert_eq!(
+        list_postgres_databases(&state)
+            .await
+            .unwrap()
+            .current_database,
+        start
+    );
+    disconnect(&state).await.unwrap();
+    sqlx::raw_sql(&format!("DROP DATABASE IF EXISTS \"{other}\""))
+        .execute(&admin)
+        .await
+        .unwrap();
+}
