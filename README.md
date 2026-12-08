@@ -229,9 +229,12 @@ Then connect with host `localhost`, port `5432`, user `pyro`, password `pyro` an
 - **Grid:** exact `NUMBER`s, `DATE` with time, `TIMESTAMP WITH TIME ZONE` with its offset, `RAW` as hex, `CLOB` editing; `XMLType`, `LONG` and `SDO_GEOMETRY` are read-only. Tables without a primary key are narrowed to one row with `ROWID`. Oracle stores an empty string as NULL, and the editors say so.
 - **Schema designer:** `MODIFY (...)`, identity columns, `COMMENT ON`, foreign keys with `ON DELETE CASCADE`/`SET NULL`, `BITMAP` and function-based indexes. Oracle DDL is not transactional: if a step fails, PyroStudio says how many statements were already applied.
 - **Ragnos datasets, ER diagram and AI assistant** with Oracle's types, names and dialect.
+- **Backup and restore:** `.sql` dump of a schema or of some tables, read in one `READ ONLY` transaction: sequences, tables (`DBMS_METADATA` without storage clauses), data as `INSERT ALL` batches (long `BLOB`s through PL/SQL blocks), types, functions, packages, indexes, foreign keys, comments, views, materialized views and triggers. Names carry no schema, so the file restores into any schema with PyroStudio, SQL*Plus or SQLcl.
+- **Transfers and data comparison** between Oracle, MariaDB/MySQL, PostgreSQL and SQLite; identity columns continue after the copied keys. Excel/CSV import creates tables with Oracle types.
 
 ### Oracle Limitations
-- Not yet available: dump/restore and transfers with Oracle, server tools (dashboard, sessions, slow queries), users, sequences and routines management, TLS (TCPS) connections, and the HTTP tunnel.
+- Not yet available: server tools (dashboard, sessions, slow queries), users, sequences and routines management, TLS (TCPS) connections, and the HTTP tunnel.
+- Dumps leave out `LONG`, `BFILE` and object-type columns (with a warning), and restoring never creates the schema: Oracle schemas are users.
 - An existing column cannot be turned into an identity column (Oracle does not allow it): add a new one.
 
 ### SQLite Support & Features

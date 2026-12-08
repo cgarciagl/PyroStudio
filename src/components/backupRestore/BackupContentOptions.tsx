@@ -24,6 +24,8 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
     includeCreateDb,
     includeReplicationCoords,
     isPostgres,
+    isOracle,
+    sqlDumpOnly,
     includeRoutines,
     includeTriggers,
     includeViews,
@@ -243,7 +245,7 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          {backupScope === "database" && (
+          {backupScope === "database" && !isOracle && (
             <label className="flex items-center space-x-2.5 cursor-pointer text-fg hover:text-fg">
               <input
                 type="checkbox"
@@ -271,7 +273,7 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
                 className="w-4 h-4 rounded bg-surface border-line-strong text-accent-text focus:ring-accent"
               />
               <span>
-                {t("contentOptions.addDropTable")} <code className="text-accent-text text-[11px]">DROP TABLE IF EXISTS</code>
+                {t("contentOptions.addDropTable")} <code className="text-accent-text text-[11px]">{isOracle ? "DROP TABLE ... CASCADE CONSTRAINTS" : "DROP TABLE IF EXISTS"}</code>
               </span>
             </label>
           )}
@@ -315,8 +317,8 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
             </label>
           )}
 
-          {/* PostgreSQL dumps add foreign keys after the data, and there are no binlog coordinates. */}
-          {!isPostgres && (
+          {/* PostgreSQL and Oracle dumps add foreign keys after the data, and there are no binlog coordinates. */}
+          {!sqlDumpOnly && (
           <label className="flex items-center space-x-2.5 cursor-pointer text-fg hover:text-fg">
             <input
               type="checkbox"
@@ -329,7 +331,7 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
           </label>
           )}
 
-          {!isPostgres && (
+          {!sqlDumpOnly && (
           <label className="flex items-center space-x-2.5 cursor-pointer text-fg hover:text-fg col-span-1 sm:col-span-2">
             <input
               type="checkbox"

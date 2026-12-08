@@ -83,11 +83,14 @@ on CodeIgniter 4 by the same author.
 - Explorer, SQL and PL/SQL editor (`/` separators, `DBMS_OUTPUT`), grid
   editing (`ROWID` for tables without a key), schema designer, indexes,
   `EXPLAIN PLAN`, ER diagram, AI assistant and Ragnos datasets.
-- Not yet: dump, restore and transfers, server tools, TLS and the HTTP tunnel.
+- `.sql` dump and restore of a schema (or some tables) without the schema
+  name, readable by SQL*Plus and SQLcl too; transfers and data comparison with
+  MariaDB/MySQL, PostgreSQL and SQLite; Excel/CSV import into new Oracle
+  tables.
+- Not yet: server tools, TLS and the HTTP tunnel.
 
 ## Planned after 2.0
 
 - PostgreSQL partitions.
-- Oracle: dump, restore, transfers, server tools and the `pyro_tunnel_oci.php`
-  HTTP tunnel.
+- Oracle: server tools and the `pyro_tunnel_oci.php` HTTP tunnel.
 - Directory, binlog and scheduled backups for PostgreSQL.

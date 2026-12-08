@@ -192,6 +192,7 @@ jobs:
           --health-retries 30
     env:
       PYRO_TEST_ORACLE_URL: pyro/PyroPass1@localhost:1521/${{ contains(matrix.image, 'oracle-free') && 'FREEPDB1' || 'XEPDB1' }}
+      PYRO_TEST_ORACLE_ADMIN_URL: system/OraPass1@localhost:1521/${{ contains(matrix.image, 'oracle-free') && 'FREEPDB1' || 'XEPDB1' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

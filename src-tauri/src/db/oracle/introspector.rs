@@ -420,9 +420,11 @@ async fn list_indexes(
                 AND k.table_name = i.table_name AND k.index_name = i.index_name \
                 AND k.constraint_type = 'P') THEN 1 ELSE 0 END, \
             CASE i.uniqueness WHEN 'UNIQUE' THEN 1 ELSE 0 END, \
-            i.index_type, ic.column_position, ic.column_name \
+            i.index_type, ic.column_position, ic.column_name, ic.descend, e.column_expression \
          FROM all_indexes i \
          JOIN all_ind_columns ic ON ic.index_owner = i.owner AND ic.index_name = i.index_name \
+         LEFT JOIN all_ind_expressions e ON e.index_owner = ic.index_owner \
+              AND e.index_name = ic.index_name AND e.column_position = ic.column_position \
          WHERE i.table_owner = {owner} AND i.table_name = {} AND i.index_type <> 'LOB' \
          ORDER BY 2 DESC, i.index_name, ic.column_position",
         literal(table)
@@ -432,7 +434,7 @@ async fn list_indexes(
         let name = text(&row, 0);
         let column = IndexColumn {
             seq_in_index: integer(&row, 4) as u32,
-            column_name: text(&row, 5),
+            column_name: index_column_name(&text(&row, 5), optional_text(&row, 7).as_deref()),
             sub_part: None,
             collation: None,
         };
@@ -449,6 +451,22 @@ async fn list_indexes(
         }
     }
     Ok(indexes)
+}
+
+/// Name of an index column. Function-based and `DESC` entries sit on a
+/// hidden column (`SYS_NC00004$`): they show their expression instead, and
+/// a `DESC` entry over a plain column shows that column.
+pub fn index_column_name(column: &str, expression: Option<&str>) -> String {
+    let Some(expression) = expression.map(str::trim).filter(|e| !e.is_empty()) else {
+        return column.to_string();
+    };
+    match expression
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+    {
+        Some(name) if !name.contains('"') => name.to_string(),
+        _ => expression.to_string(),
+    }
 }
 
 /// `BEFORE EACH ROW` → `BEFORE`.
@@ -768,6 +786,19 @@ mod tests {
         assert_eq!(column_type("NUMBER", 22, None, Some(0), 0, ""), "INTEGER");
         assert_eq!(column_type("RAW", 16, None, None, 0, ""), "RAW(16)");
         assert_eq!(column_type("DATE", 7, None, None, 0, ""), "DATE");
+    }
+
+    #[test]
+    fn names_expression_index_columns() {
+        assert_eq!(index_column_name("NAME", None), "NAME");
+        assert_eq!(
+            index_column_name("SYS_NC00004$", Some("\"AMOUNT\"")),
+            "AMOUNT"
+        );
+        assert_eq!(
+            index_column_name("SYS_NC00005$", Some("UPPER(\"NAME\")")),
+            "UPPER(\"NAME\")"
+        );
     }
 
     #[test]

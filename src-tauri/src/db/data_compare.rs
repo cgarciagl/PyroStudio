@@ -96,6 +96,10 @@ struct Side<'a> {
     key_list: String,
     /// Positions of the key columns inside the compared columns.
     key_positions: Vec<usize>,
+    /// Quoted key columns, for engines without row values.
+    key_quoted: Vec<String>,
+    /// `(a, b) > (x, y)` works (every engine but Oracle).
+    row_values: bool,
 }
 
 impl<'a> Side<'a> {
@@ -119,6 +123,11 @@ impl<'a> Side<'a> {
             dialect,
             database,
             table_ref: dialect.qualify_table(Some(database), table)?,
+            row_values: backend.engine() != DbEngine::Oracle,
+            key_quoted: key_columns
+                .iter()
+                .map(|n| dialect.quote_identifier(n))
+                .collect::<Result<Vec<_>, _>>()?,
             select_list: quote_all(columns)?,
             key_list: quote_all(key_columns)?,
             key_positions: key_columns
@@ -144,17 +153,43 @@ impl<'a> Side<'a> {
             format!("({})", self.key_list)
         };
         let mut parts = Vec::new();
-        if let Some(lower) = lower {
-            parts.push(format!("{key} > {}", tuple(lower)));
-        }
-        if let Some(upper) = upper {
-            parts.push(format!("{key} <= {}", tuple(upper)));
+        if self.key_positions.len() > 1 && !self.row_values {
+            if let Some(lower) = lower {
+                parts.push(self.expanded_comparison(lower, ">"));
+            }
+            if let Some(upper) = upper {
+                parts.push(format!("NOT {}", self.expanded_comparison(upper, ">")));
+            }
+        } else {
+            if let Some(lower) = lower {
+                parts.push(format!("{key} > {}", tuple(lower)));
+            }
+            if let Some(upper) = upper {
+                parts.push(format!("{key} <= {}", tuple(upper)));
+            }
         }
         if parts.is_empty() {
             String::new()
         } else {
             format!(" WHERE {}", parts.join(" AND "))
         }
+    }
+
+    /// `(a, b) > (x, y)` for engines without row values (Oracle):
+    /// `(a > x OR (a = x AND b > y))`. Keys are never NULL.
+    fn expanded_comparison(&self, values: &[Value], op: &str) -> String {
+        let keys = &self.key_quoted;
+        let mut alternatives = Vec::new();
+        for (i, key) in keys.iter().enumerate() {
+            let mut terms: Vec<String> = keys[..i]
+                .iter()
+                .zip(values)
+                .map(|(k, v)| format!("{k} = {}", literal(self.dialect, v)))
+                .collect();
+            terms.push(format!("{key} {op} {}", literal(self.dialect, &values[i])));
+            alternatives.push(format!("({})", terms.join(" AND ")));
+        }
+        format!("({})", alternatives.join(" OR "))
     }
 
     async fn query(&self, sql: &str) -> Result<Vec<Vec<Value>>, PyroError> {
@@ -173,10 +208,11 @@ impl<'a> Side<'a> {
         upper: Option<&[Value]>,
     ) -> Result<Vec<Vec<Value>>, PyroError> {
         let sql = format!(
-            "SELECT {list} FROM {}{} ORDER BY {} LIMIT {CHUNK_ROWS}",
+            "SELECT {list} FROM {}{} ORDER BY {}{}",
             self.table_ref,
             self.range_predicate(lower, upper),
-            self.key_list
+            self.key_list,
+            self.dialect.page_clause(CHUNK_ROWS as u64, 0)
         );
         self.query(&sql).await
     }

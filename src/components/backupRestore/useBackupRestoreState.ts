@@ -38,7 +38,11 @@ export function useBackupRestoreState() {
   const isSqlite = capabilities?.engine === "sqlite";
   /** PostgreSQL: single-file SQL dumps only (directory, binlog and scheduled backups are MariaDB/MySQL). */
   const isPostgres = capabilities?.engine === "postgres";
-  const hasServerBackups = !isSqlite && !isPostgres;
+  /** Oracle: single-file SQL dumps; schemas are users, so a restore never creates one. */
+  const isOracle = capabilities?.engine === "oracle";
+  /** Engines whose backups are only the logical SQL dump. */
+  const sqlDumpOnly = isPostgres || isOracle;
+  const hasServerBackups = !isSqlite && !sqlDumpOnly;
 
   const { databases, selectedDatabase, tables, loadDatabases, loadSchemaObjects } =
     useSchemaStore();
@@ -273,6 +277,8 @@ export function useBackupRestoreState() {
     capabilities,
     isSqlite,
     isPostgres,
+    isOracle,
+    sqlDumpOnly,
     hasServerBackups,
     databases,
     selectedDatabase,

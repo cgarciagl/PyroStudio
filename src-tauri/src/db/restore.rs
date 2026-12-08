@@ -413,7 +413,23 @@ async fn execute_sql_restore_on(
     // Create database if requested
     let target_db = req.target_database.trim();
     let engine = backend.engine();
-    if req.create_database_if_not_exists && !target_db.is_empty() {
+    if engine == DbEngine::Oracle && !target_db.is_empty() {
+        // Oracle schemas are users: PyroStudio does not create them here.
+        let check = format!(
+            "SELECT 1 FROM all_users WHERE username = {}",
+            engine.dialect().string_literal(target_db)
+        );
+        let exists = backend
+            .execute_query(&check, None)
+            .await
+            .map(|result| !result.rows.is_empty())
+            .unwrap_or(false);
+        if !exists {
+            return Err(PyroError::InvalidOperation(format!(
+                "El esquema destino '{target_db}' no existe en Oracle. Cree el usuario antes de restaurar."
+            )));
+        }
+    } else if req.create_database_if_not_exists && !target_db.is_empty() {
         // PyroStudio's database level is a schema in PostgreSQL.
         let create_sql = if engine == DbEngine::Postgres {
             format!(

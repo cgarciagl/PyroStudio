@@ -6,6 +6,7 @@
 
 pub mod backend;
 pub mod connect;
+pub mod dump;
 pub mod explain;
 pub mod introspector;
 pub mod row;

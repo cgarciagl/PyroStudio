@@ -68,11 +68,22 @@ pub fn column_names(row: &Row) -> Vec<String> {
     row.columns().iter().map(|c| c.name().to_string()).collect()
 }
 
+/// Kind of a result column. Binary columns aliased `__pyro_hex_N` (data
+/// transfer) are read as hexadecimal, whatever their bytes hold.
+fn named_kind(name: &str, data_type: &str) -> u8 {
+    let kind = cell_kind(data_type);
+    if kind == CellKind::Binary && name.to_ascii_lowercase().starts_with("__pyro_hex_") {
+        CellKind::Raw as u8
+    } else {
+        kind as u8
+    }
+}
+
 /// Column kinds of a result, computed once per query.
 pub fn column_kinds(row: &Row) -> Vec<u8> {
     row.columns()
         .iter()
-        .map(|c| cell_kind(&c.data_type()) as u8)
+        .map(|c| named_kind(c.name(), &c.data_type()))
         .collect()
 }
 
@@ -80,7 +91,7 @@ pub fn column_kinds(row: &Row) -> Vec<u8> {
 pub fn metadata_kinds(columns: &[oracledb::Metadata]) -> Vec<u8> {
     columns
         .iter()
-        .map(|c| cell_kind(&c.data_type()) as u8)
+        .map(|c| named_kind(c.name(), &c.data_type()))
         .collect()
 }
 

@@ -28,6 +28,7 @@ use super::models::{
 use super::read_only::read_only_error;
 use super::routine::{get_routine_definition, list_routines};
 use super::row_filter::target_database;
+use super::schema_design::is_safe_expression;
 use super::schema_design::{
     column_sql, design_column, foreign_key_clause, is_generated_extra, DesignColumn,
     DesignForeignKey,
@@ -585,10 +586,34 @@ fn build_table_ddl_parts(
         if idx.is_primary {
             continue;
         }
+        // Expression entries (Oracle function-based indexes) only travel
+        // to Oracle.
+        if idx.columns.iter().any(|c| c.column_name.contains('(')) {
+            let expressions_fit = source_engine == DbEngine::Oracle
+                && target_engine == DbEngine::Oracle
+                && idx
+                    .columns
+                    .iter()
+                    .all(|c| !c.column_name.contains('(') || is_safe_expression(&c.column_name));
+            if !expressions_fit {
+                warnings.push(format!(
+                    "Tabla `{table_name}`: se omitió el índice de expresión `{}`.",
+                    idx.key_name
+                ));
+                continue;
+            }
+        }
         let col_list = idx
             .columns
             .iter()
-            .map(|c| qi(target_engine, &c.column_name))
+            .map(|c| {
+                if c.column_name.contains('(') {
+                    // `"SOURCE"."F"(...)`: the function of the target schema.
+                    Ok(super::oracle::sql::strip_function_owner(&c.column_name))
+                } else {
+                    qi(target_engine, &c.column_name)
+                }
+            })
             .collect::<Result<Vec<_>, _>>()?
             .join(", ");
         if col_list.is_empty() {
@@ -640,6 +665,16 @@ fn build_table_ddl_parts(
         }
     }
 
+    if target_engine == DbEngine::Oracle {
+        stmts = stmts
+            .iter()
+            .map(|s| super::oracle::sql::portable_ddl(s))
+            .collect();
+        deferred = deferred
+            .iter()
+            .map(|s| super::oracle::sql::portable_ddl(s))
+            .collect();
+    }
     Ok((stmts, deferred, warnings))
 }
 
@@ -808,6 +843,12 @@ fn adapt_view_sql(
         ));
         return Ok((stmts, warnings));
     }
+    if target_engine == DbEngine::Oracle {
+        stmts = stmts
+            .iter()
+            .map(|s| super::oracle::sql::portable_ddl(s))
+            .collect();
+    }
 
     let view_rules = target_engine.dialect().ddl();
     let create_kw = if view_rules.create_or_replace_view && !options.drop_existing {
@@ -964,6 +1005,12 @@ async fn build_transfer_preview(
     if cross_engine && !request.triggers.is_empty() {
         warnings.push(
             "Los triggers no se copian entre motores distintos: su sintaxis difiere y requieren traducción manual."
+                .to_string(),
+        );
+    }
+    if cross_engine && target_engine == DbEngine::Oracle && !request.tables.is_empty() {
+        warnings.push(
+            "Oracle guarda las cadenas vacías como NULL: los textos vacíos del origen llegarán como NULL (y fallarán en columnas NOT NULL)."
                 .to_string(),
         );
     }
@@ -1801,7 +1848,10 @@ async fn transfer_table_rows(
         .map(|c| qi(source_engine, &c.name))
         .collect::<Result<Vec<_>, _>>()?;
 
-    let order_clause = if pk_cols.is_empty() {
+    let order_clause = if pk_cols.is_empty() && source_engine == DbEngine::Oracle {
+        // LOB columns cannot be sorted; the physical order is stable.
+        " ORDER BY ROWID".to_string()
+    } else if pk_cols.is_empty() {
         let ordinals: Vec<String> = (1..=insertable_cols.len()).map(|i| i.to_string()).collect();
         if ordinals.is_empty() {
             String::new()
@@ -1826,7 +1876,10 @@ async fn transfer_table_rows(
 
     loop {
         let select_sql = format!(
-            "SELECT {src_select_cols} FROM {src_table_ref}{order_clause} LIMIT {batch_size} OFFSET {offset}"
+            "SELECT {src_select_cols} FROM {src_table_ref}{order_clause}{}",
+            source_engine
+                .dialect()
+                .page_clause(batch_size as u64, offset as u64)
         );
         let chunk = source.execute_query(&select_sql, src_db_arg).await?;
         let row_count = chunk.rows.len();
@@ -1834,27 +1887,58 @@ async fn transfer_table_rows(
             break;
         }
 
-        let mut values_sql = Vec::with_capacity(row_count);
-        for row in &chunk.rows {
-            let row_literals: Vec<String> = (0..insertable_cols.len())
-                .map(|idx| {
-                    let val = row.get(idx).unwrap_or(&Value::Null);
-                    if utc_columns[idx] {
-                        if let Some(utc) = val.as_str().and_then(timestamptz_to_utc) {
-                            return target_dialect.value_literal(&Value::String(utc));
-                        }
-                    }
-                    format_value_for_target(target_dialect, val, &col_types[idx])
+        if target_engine == DbEngine::Oracle {
+            let logical: Vec<LogicalType> = col_types
+                .iter()
+                .map(|ty| parse_type(source_engine, ty))
+                .collect();
+            let rows = chunk
+                .rows
+                .iter()
+                .map(|row| {
+                    (0..insertable_cols.len())
+                        .map(|idx| {
+                            let val = row.get(idx).unwrap_or(&Value::Null);
+                            let val = if utc_columns[idx] {
+                                val.as_str()
+                                    .and_then(timestamptz_to_utc)
+                                    .map(Value::String)
+                                    .unwrap_or_else(|| val.clone())
+                            } else {
+                                val.clone()
+                            };
+                            super::oracle::dump::transfer_literal(&logical[idx], &val)
+                        })
+                        .collect()
                 })
                 .collect();
-            values_sql.push(format!("({})", row_literals.join(", ")));
+            for statement in
+                super::oracle::dump::insert_statements(&tgt_table_ref, &tgt_insert_cols, rows)
+            {
+                target.execute_query(&statement, tgt_db_arg).await?;
+            }
+        } else {
+            let mut values_sql = Vec::with_capacity(row_count);
+            for row in &chunk.rows {
+                let row_literals: Vec<String> = (0..insertable_cols.len())
+                    .map(|idx| {
+                        let val = row.get(idx).unwrap_or(&Value::Null);
+                        if utc_columns[idx] {
+                            if let Some(utc) = val.as_str().and_then(timestamptz_to_utc) {
+                                return target_dialect.value_literal(&Value::String(utc));
+                            }
+                        }
+                        format_value_for_target(target_dialect, val, &col_types[idx])
+                    })
+                    .collect();
+                values_sql.push(format!("({})", row_literals.join(", ")));
+            }
+            let insert_sql = format!(
+                "INSERT INTO {tgt_table_ref} ({tgt_insert_cols}) VALUES {};",
+                values_sql.join(", ")
+            );
+            target.execute_query(&insert_sql, tgt_db_arg).await?;
         }
-
-        let insert_sql = format!(
-            "INSERT INTO {tgt_table_ref} ({tgt_insert_cols}) VALUES {};",
-            values_sql.join(", ")
-        );
-        target.execute_query(&insert_sql, tgt_db_arg).await?;
 
         copied += row_count as u64;
         offset += row_count;

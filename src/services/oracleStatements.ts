@@ -50,6 +50,35 @@ export function isPlsqlUnit(text: string): boolean {
   return kind !== undefined && PLSQL_OBJECTS.has(kind);
 }
 
+const SQLPLUS_SET_OPTIONS = new Set([
+  "DEFINE",
+  "SQLBLANKLINES",
+  "ECHO",
+  "FEEDBACK",
+  "SERVEROUTPUT",
+  "TERMOUT",
+  "VERIFY",
+  "HEADING",
+  "PAGESIZE",
+  "LINESIZE",
+  "TIMING",
+  "LONG",
+  "SCAN",
+  "TRIMSPOOL",
+  "ESCAPE",
+]);
+
+/** SQL*Plus settings and messages (`SET DEFINE OFF`, `PROMPT ...`), which only the client understands. */
+export function isSqlplusCommand(line: string): boolean {
+  const words = line
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w.replace(/;+$/, "").toUpperCase());
+  if (["PROMPT", "REM", "REMARK", "SPOOL", "WHENEVER", "SHOW"].includes(words[0])) return true;
+  return words[0] === "SET" && SQLPLUS_SET_OPTIONS.has(words[1] ?? "");
+}
+
 const Q_CLOSE: Record<string, string> = { "[": "]", "{": "}", "(": ")", "<": ">" };
 const isWordChar = (ch: string | undefined) => !!ch && /[A-Za-z0-9_$#]/.test(ch);
 
@@ -86,6 +115,16 @@ export function extractOracleStatements(sql: string): SqlStatementSegment[] {
     if (ch === "\n") {
       lineStart = true;
       continue;
+    }
+    // SQL*Plus commands between statements are skipped, as the server would reject them.
+    if (lineStart && !/\s/.test(ch) && stripLeadingComments(sql.slice(start, i)).length === 0) {
+      const nl = sql.indexOf("\n", i);
+      const end = nl === -1 ? len : nl;
+      if (isSqlplusCommand(sql.slice(i, end))) {
+        start = Math.min(end + 1, len);
+        i = end;
+        continue;
+      }
     }
     if (!/\s/.test(ch)) lineStart = false;
 

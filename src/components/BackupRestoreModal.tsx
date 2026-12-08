@@ -27,6 +27,7 @@ export const BackupRestoreModal: React.FC = () => {
     isBusy,
     isSqlite,
     isPostgres,
+    isOracle,
     hasServerBackups,
     loadHistory,
     loadProfiles,
@@ -45,7 +46,7 @@ export const BackupRestoreModal: React.FC = () => {
       }}
       closeOnBackdrop={!isBusy}
       closeOnEscape={!isBusy}
-      title={<><span>{t("modal.title")}</span> <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-accent-soft text-accent-text border border-accent/30">{isSqlite ? "SQLite" : isPostgres ? "PostgreSQL" : "MariaDB / MySQL"}</span></>}
+      title={<><span>{t("modal.title")}</span> <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-accent-soft text-accent-text border border-accent/30">{isSqlite ? "SQLite" : isPostgres ? "PostgreSQL" : isOracle ? "Oracle" : "MariaDB / MySQL"}</span></>}
       subtitle={<>{isSqlite ? t("modal.subtitleSqlite") : t("modal.subtitleMysql")}</>}
       icon={<Archive className="w-5 h-5" />}
       size="lg"

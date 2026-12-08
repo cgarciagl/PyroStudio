@@ -90,12 +90,14 @@ declarativo sobre CodeIgniter 4 del mismo autor.
 - Explorador, editor de SQL y PL/SQL (separadores `/`, `DBMS_OUTPUT`), edición
   en la rejilla (`ROWID` en tablas sin clave), diseñador de esquemas, índices,
   `EXPLAIN PLAN`, diagrama ER, asistente de IA y datasets de Ragnos.
-- Todavía no: volcado, restauración y transferencias, herramientas de
-  servidor, TLS y el túnel HTTP.
+- Volcado `.sql` y restauración de un esquema (o de algunas tablas) sin el
+  nombre del esquema, que también leen SQL*Plus y SQLcl; transferencias y
+  comparación de datos con MariaDB/MySQL, PostgreSQL y SQLite; importación de
+  Excel/CSV a tablas nuevas de Oracle.
+- Todavía no: herramientas de servidor, TLS y el túnel HTTP.
 
 ## Planeado después de la 2.0
 
 - Particiones de PostgreSQL.
-- Oracle: volcado, restauración, transferencias, herramientas de servidor y el
-  túnel HTTP `pyro_tunnel_oci.php`.
+- Oracle: herramientas de servidor y el túnel HTTP `pyro_tunnel_oci.php`.
 - Respaldos por directorio, binlog y programados para PostgreSQL.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractSqlStatements, resolveExecutionTarget } from "../sqlStatementExtractor";
-import { isPlsqlUnit } from "../oracleStatements";
+import { isPlsqlUnit, isSqlplusCommand } from "../oracleStatements";
 import { SQL_LITERALS } from "../sqlLiterals";
 import { formatSql } from "../sqlFormat";
 import { DEFAULT_SQL_FORMAT } from "../../stores/preferenceStore";
@@ -9,6 +9,16 @@ import { DDL_BUILDERS } from "../ddl";
 const oracle = { oracle: true };
 
 describe("Oracle statement splitting", () => {
+  it("skips SQL*Plus commands between statements, as a PyroStudio dump writes them", () => {
+    const sql = "SET DEFINE OFF\nSET SQLBLANKLINES ON\n\nSELECT 'SET DEFINE OFF' FROM dual;\nSET TRANSACTION READ ONLY;\n";
+    expect(extractSqlStatements(sql, oracle).map((s) => s.text)).toEqual([
+      "SELECT 'SET DEFINE OFF' FROM dual",
+      "SET TRANSACTION READ ONLY",
+    ]);
+    expect(isSqlplusCommand("prompt hola")).toBe(true);
+    expect(isSqlplusCommand("SET ROLE ALL")).toBe(false);
+  });
+
   it("keeps PL/SQL units whole until the / line", () => {
     const script = [
       "SELECT 'a;b' FROM dual;",

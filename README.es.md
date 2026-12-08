@@ -228,9 +228,12 @@ Después conéctate con host `localhost`, puerto `5432`, usuario `pyro`, contras
 - **Rejilla:** `NUMBER` exactos, `DATE` con hora, `TIMESTAMP WITH TIME ZONE` con su desfase, `RAW` en hexadecimal y edición de `CLOB`; `XMLType`, `LONG` y `SDO_GEOMETRY` son de solo lectura. Las tablas sin clave primaria se acotan a una fila con `ROWID`. Oracle guarda la cadena vacía como NULL, y los editores lo avisan.
 - **Diseñador de esquemas:** `MODIFY (...)`, columnas identity, `COMMENT ON`, llaves foráneas con `ON DELETE CASCADE`/`SET NULL`, índices `BITMAP` y por función. El DDL de Oracle no es transaccional: si un paso falla, PyroStudio dice cuántas sentencias ya se aplicaron.
 - **Datasets de Ragnos, diagrama ER y asistente de IA** con los tipos, nombres y dialecto de Oracle.
+- **Respaldo y restauración:** volcado `.sql` de un esquema o de algunas tablas, leído en una sola transacción `READ ONLY`: secuencias, tablas (`DBMS_METADATA` sin cláusulas de almacenamiento), datos en lotes `INSERT ALL` (los `BLOB` largos con bloques PL/SQL), tipos, funciones, paquetes, índices, llaves foráneas, comentarios, vistas, vistas materializadas y triggers. Los nombres no llevan esquema, así que el archivo se restaura en cualquier esquema con PyroStudio, SQL*Plus o SQLcl.
+- **Transferencias y comparación de datos** entre Oracle, MariaDB/MySQL, PostgreSQL y SQLite; las columnas identity siguen después de las llaves copiadas. La importación de Excel/CSV crea tablas con tipos de Oracle.
 
 ### Limitaciones de Oracle
-- Aún no disponibles: volcado/restauración y transferencias con Oracle, herramientas de servidor (dashboard, sesiones, consultas lentas), administración de usuarios, secuencias y rutinas, conexiones TLS (TCPS) y el túnel HTTP.
+- Aún no disponibles: herramientas de servidor (dashboard, sesiones, consultas lentas), administración de usuarios, secuencias y rutinas, conexiones TLS (TCPS) y el túnel HTTP.
+- Los volcados omiten columnas `LONG`, `BFILE` y de tipos objeto (con un aviso), y la restauración nunca crea el esquema: en Oracle los esquemas son usuarios.
 - Una columna existente no se puede convertir en identity (Oracle no lo permite): agrega una nueva.
 
 ### Soporte y Características de SQLite

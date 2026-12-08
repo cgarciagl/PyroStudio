@@ -20,7 +20,15 @@ pub fn is_binary_column_type(column_type: &str) -> bool {
     let base = t.split('(').next().unwrap_or(&t).trim();
     matches!(
         base,
-        "BINARY" | "VARBINARY" | "TINYBLOB" | "BLOB" | "MEDIUMBLOB" | "LONGBLOB" | "BIT" | "BYTEA"
+        "BINARY"
+            | "VARBINARY"
+            | "TINYBLOB"
+            | "BLOB"
+            | "MEDIUMBLOB"
+            | "LONGBLOB"
+            | "BIT"
+            | "BYTEA"
+            | "RAW"
     )
 }
 
@@ -664,6 +672,18 @@ async fn write_sql_dump(
 
     let result = if backend.engine() == DbEngine::Postgres {
         super::postgres::dump::write_dump(dump_backend, req, consistent_snapshot).await
+    } else if backend.engine() == DbEngine::Oracle {
+        // DBMS_METADATA transforms are session settings: every query of the
+        // dump must run on one connection.
+        if consistent_snapshot {
+            super::oracle::dump::write_dump(dump_backend, req, true).await
+        } else {
+            let session = backend.open_dedicated_session().await?;
+            let dedicated = crate::db::backend::DedicatedSessionBackend::new(backend, session);
+            let result = super::oracle::dump::write_dump(&dedicated, req, false).await;
+            dedicated.release().await;
+            result
+        }
     } else {
         write_sql_dump_inner(dump_backend, req, consistent_snapshot).await
     };

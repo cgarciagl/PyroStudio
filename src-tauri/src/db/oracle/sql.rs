@@ -132,6 +132,122 @@ pub fn prepare(sql: &str) -> String {
     text.to_string()
 }
 
+/// `DROP ... IF EXISTS` and `CREATE ... IF NOT EXISTS` for servers before
+/// 23ai: the statement runs through `EXECUTE IMMEDIATE` and the "does not
+/// exist" (or "already exists") error is ignored. Tables are dropped with
+/// their foreign keys. Other statements stay as they are.
+pub fn portable_ddl(statement: &str) -> String {
+    let text = statement.trim().trim_end_matches(';').trim_end();
+    let upper = text.to_ascii_uppercase();
+    let block = |sql: &str, codes: &[i32]| {
+        let condition = codes
+            .iter()
+            .map(|code| format!("SQLCODE != {code}"))
+            .collect::<Vec<_>>()
+            .join(" AND ");
+        format!(
+            "BEGIN EXECUTE IMMEDIATE '{}'; EXCEPTION WHEN OTHERS THEN IF {condition} THEN RAISE; END IF; END;",
+            sql.replace('\'', "''")
+        )
+    };
+    if let Some(rest) = upper.strip_prefix("DROP ") {
+        if let Some(pos) = rest.find(" IF EXISTS ") {
+            let kind = &text[5..5 + pos];
+            let target = text[5 + pos + " IF EXISTS ".len()..].trim();
+            let (suffix, codes): (&str, &[i32]) = match kind.to_ascii_uppercase().as_str() {
+                "TABLE" => (" CASCADE CONSTRAINTS", &[-942]),
+                "VIEW" => ("", &[-942]),
+                "MATERIALIZED VIEW" => ("", &[-12003]),
+                "INDEX" => ("", &[-1418]),
+                "SEQUENCE" => ("", &[-2289]),
+                "TRIGGER" => ("", &[-4080]),
+                "PROCEDURE" | "FUNCTION" | "PACKAGE" | "TYPE" => ("", &[-4043]),
+                _ => ("", &[-942, -4043]),
+            };
+            return block(&format!("DROP {kind} {target}{suffix}"), codes);
+        }
+    }
+    if upper.starts_with("CREATE ") {
+        if let Some(pos) = upper.find(" IF NOT EXISTS ") {
+            let sql = format!("{}{}", &text[..pos], &text[pos + " IF NOT EXISTS".len()..]);
+            // Name already used; column list already indexed.
+            return block(&sql, &[-955, -1408]);
+        }
+    }
+    statement.to_string()
+}
+
+/// Drops the owner of function calls in an index expression:
+/// `"PYRO"."NET"("TOTAL")` → `"NET"("TOTAL")`, so the copy calls the
+/// function of its own schema.
+pub fn strip_function_owner(expression: &str) -> String {
+    let chars: Vec<char> = expression.chars().collect();
+    let mut out = String::with_capacity(expression.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '"' {
+            // `"A".` followed by `"B"(`.
+            if let Some(close) = chars[i + 1..]
+                .iter()
+                .position(|&c| c == '"')
+                .map(|p| i + 1 + p)
+            {
+                if chars.get(close + 1) == Some(&'.') && chars.get(close + 2) == Some(&'"') {
+                    if let Some(end) = chars[close + 3..]
+                        .iter()
+                        .position(|&c| c == '"')
+                        .map(|p| close + 3 + p)
+                    {
+                        if chars.get(end + 1) == Some(&'(') {
+                            i = close + 2;
+                            continue;
+                        }
+                    }
+                }
+                out.extend(&chars[i..=close]);
+                i = close + 1;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// SQL*Plus settings and messages, which only the client understands.
+pub fn is_sqlplus_command(line: &str) -> bool {
+    let words: Vec<String> = line
+        .split_whitespace()
+        .take(2)
+        .map(|w| w.trim_end_matches(';').to_ascii_uppercase())
+        .collect();
+    match words.first().map(String::as_str) {
+        Some("PROMPT" | "REM" | "REMARK" | "SPOOL" | "WHENEVER" | "SHOW") => true,
+        Some("SET") => words.get(1).is_some_and(|w| {
+            matches!(
+                w.as_str(),
+                "DEFINE"
+                    | "SQLBLANKLINES"
+                    | "ECHO"
+                    | "FEEDBACK"
+                    | "SERVEROUTPUT"
+                    | "TERMOUT"
+                    | "VERIFY"
+                    | "HEADING"
+                    | "PAGESIZE"
+                    | "LINESIZE"
+                    | "TIMING"
+                    | "LONG"
+                    | "SCAN"
+                    | "TRIMSPOOL"
+                    | "ESCAPE"
+            )
+        }),
+        _ => false,
+    }
+}
+
 /// Closing delimiter of an alternative-quoting literal `q'[...]'`.
 fn q_quote_close(open: char) -> char {
     match open {
@@ -173,6 +289,22 @@ pub fn split_script(script: &str) -> Vec<String> {
                 push(&mut current, &mut statements);
                 i = j + 1;
                 at_line_start = true;
+                continue;
+            }
+        }
+        // SQL*Plus commands (`SET DEFINE OFF`, `PROMPT ...`) between
+        // statements: the client handles them, the server would reject them.
+        if at_line_start
+            && !ch.is_whitespace()
+            && strip_leading_comments(&current).trim().is_empty()
+        {
+            let end = chars[i..]
+                .iter()
+                .position(|&c| c == '\n')
+                .map_or(chars.len(), |p| i + p);
+            let line: String = chars[i..end].iter().collect();
+            if is_sqlplus_command(&line) {
+                i = end;
                 continue;
             }
         }
@@ -273,6 +405,46 @@ mod tests {
         assert_eq!(
             prepare("-- c\nCREATE TABLE t (a NUMBER);"),
             "-- c\nCREATE TABLE t (a NUMBER)"
+        );
+    }
+
+    #[test]
+    fn strips_function_owners() {
+        assert_eq!(
+            strip_function_owner("\"PYRO\".\"NET\"(\"TOTAL\")"),
+            "\"NET\"(\"TOTAL\")"
+        );
+        assert_eq!(
+            strip_function_owner("UPPER(\"T\".\"NAME\")"),
+            "UPPER(\"T\".\"NAME\")"
+        );
+    }
+
+    #[test]
+    fn rewrites_if_exists_for_older_servers() {
+        assert_eq!(
+            portable_ddl("DROP TABLE IF EXISTS \"S\".\"T\";"),
+            "BEGIN EXECUTE IMMEDIATE 'DROP TABLE \"S\".\"T\" CASCADE CONSTRAINTS'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;"
+        );
+        assert_eq!(
+            portable_ddl("CREATE TABLE IF NOT EXISTS t (x VARCHAR2(5) DEFAULT 'a');"),
+            "BEGIN EXECUTE IMMEDIATE 'CREATE TABLE t (x VARCHAR2(5) DEFAULT ''a'')'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -955 AND SQLCODE != -1408 THEN RAISE; END IF; END;"
+        );
+        assert_eq!(
+            portable_ddl("CREATE TABLE t (x INT);"),
+            "CREATE TABLE t (x INT);"
+        );
+    }
+
+    #[test]
+    fn skips_sqlplus_commands_between_statements() {
+        let script = "SET DEFINE OFF\nSET SQLBLANKLINES ON\nPROMPT loading\nSELECT 'SET DEFINE OFF' FROM dual;\nSET TRANSACTION READ ONLY;\n";
+        assert_eq!(
+            split_script(script),
+            vec![
+                "SELECT 'SET DEFINE OFF' FROM dual",
+                "SET TRANSACTION READ ONLY"
+            ]
         );
     }
 

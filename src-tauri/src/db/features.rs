@@ -99,8 +99,8 @@ impl EngineFeature {
                 AnalyzeExecution,
                 DatabaseManagement,
             ],
-            // Phase 1 of docs/ORACLE_PLAN.md: connection, tree and editor.
-            DbEngine::Oracle => vec![Comments],
+            // Grows phase by phase (docs/ORACLE_PLAN.md).
+            DbEngine::Oracle => vec![Comments, SqlDump],
         }
     }
 }

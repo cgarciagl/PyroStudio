@@ -666,7 +666,10 @@ async fn create_new_table(
         return Ok(());
     }
 
-    if session.backend.engine() == DbEngine::Postgres {
+    if matches!(
+        session.backend.engine(),
+        DbEngine::Postgres | DbEngine::Oracle
+    ) {
         return create_postgres_table(session, req, table).await;
     }
 
@@ -741,6 +744,7 @@ async fn create_new_table(
 
 /// The wizard offers MySQL type names; PostgreSQL gets its own spelling and an
 /// identity column instead of `AUTO_INCREMENT`, with no storage options.
+/// New table for PostgreSQL or Oracle: the wizard's types are translated.
 async fn create_postgres_table(
     session: &crate::db::state::ActiveSession,
     req: &ImportRequest,
@@ -762,12 +766,22 @@ async fn create_postgres_table(
         let name = dialect
             .quote_identifier(&column.name)
             .map_err(|error| error.to_string())?;
-        let data_type = postgres_import_type(&column.data_type);
-        let identity = if column.auto_increment && data_type.contains("INT") {
-            dialect.ddl().auto_increment
+        let data_type = if session.backend.engine() == DbEngine::Oracle {
+            crate::db::type_mapping::map_column_type(
+                DbEngine::MySql,
+                DbEngine::Oracle,
+                &column.data_type,
+                column.is_primary_key,
+            )
         } else {
-            ""
+            postgres_import_type(&column.data_type)
         };
+        let identity =
+            if column.auto_increment && column.data_type.to_ascii_uppercase().contains("INT") {
+                dialect.ddl().auto_increment
+            } else {
+                ""
+            };
         let nullability = if column.is_nullable && !column.is_primary_key {
             ""
         } else {
@@ -1752,7 +1766,11 @@ async fn execute_import_batch(
                     database_error_code(&error)
                 )
             })?;
-        tally.record_inserted(req, rows.len(), rows_affected);
+        tally.record_inserted(
+            req,
+            rows.len(),
+            batch_rows_affected(dialect, rows.len(), rows_affected),
+        );
         return Ok(());
     }
 
@@ -1769,7 +1787,11 @@ async fn execute_import_batch(
                 .commit()
                 .await
                 .map_err(|_| "No se pudo confirmar la transacción del lote.".to_string())?;
-            tally.record_inserted(req, rows.len(), rows_affected);
+            tally.record_inserted(
+                req,
+                rows.len(),
+                batch_rows_affected(dialect, rows.len(), rows_affected),
+            );
         }
         Err(_) => {
             batch_transaction
@@ -1831,6 +1853,16 @@ async fn execute_import_batch(
     Ok(())
 }
 
+/// A PL/SQL batch (Oracle, see [`build_insert_query`]) reports no row
+/// count: it inserts every row or fails as a whole.
+fn batch_rows_affected(dialect: &dyn Dialect, rows: usize, affected: u64) -> u64 {
+    if !dialect.ddl().multi_row_values && rows > 1 {
+        rows as u64
+    } else {
+        affected
+    }
+}
+
 fn build_insert_query(
     dialect: &dyn Dialect,
     req: &ImportRequest,
@@ -1852,6 +1884,23 @@ fn build_insert_query(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let columns = quoted_columns.join(", ");
+    // Oracle before 23ai has no multi-row VALUES, and `INSERT ALL` gives
+    // every row the same identity value: one PL/SQL block with an INSERT per
+    // row keeps the batch in one round trip.
+    if !dialect.ddl().multi_row_values && rows.len() > 1 {
+        let mut query = ParamQuery::new("BEGIN".to_string());
+        for (_, values) in rows {
+            query.push(&format!(" {prefix} {table_sql} ({columns}) VALUES "));
+            query.push_bind_tuple(
+                mapped_columns
+                    .iter()
+                    .map(|(excel_index, _)| import_cell_param(row_cell(values, *excel_index))),
+            );
+            query.push(";");
+        }
+        query.push(" END;");
+        return Ok(query);
+    }
     let mut query = ParamQuery::new(format!("{prefix} {table_sql} ({columns}) VALUES "));
     for (row_index, (_, values)) in rows.iter().enumerate() {
         if row_index > 0 {
