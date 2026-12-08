@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::dialect::MYSQL_DIALECT;
@@ -21,6 +23,40 @@ pub struct SqlSafetyAnalysis {
     pub is_uncertain: bool,
     #[serde(default)]
     pub affected_scope: Option<String>,
+    /// i18n key (`modals:safeExecution.messages.*`) so the UI can show `message`
+    /// in the active language; `message` stays as the Spanish fallback.
+    #[serde(default)]
+    pub message_key: Option<String>,
+    /// i18n key (`modals:safeExecution.scopes.*`) for `affected_scope`.
+    #[serde(default)]
+    pub scope_key: Option<String>,
+    /// i18n key (`modals:safeExecution.operations.*`) for an `operation` label
+    /// that contains words (not just SQL keywords).
+    #[serde(default)]
+    pub operation_key: Option<String>,
+    /// Interpolation values for the keys above.
+    #[serde(default)]
+    pub i18n_params: BTreeMap<String, String>,
+}
+
+fn i18n_params(pairs: &[(&str, String)]) -> BTreeMap<String, String> {
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), v.clone()))
+        .collect()
+}
+
+/// Language-neutral key for a `Token::UnclosedSyntax` reason
+/// (`modals:safeExecution.unclosed.*`).
+fn unclosed_reason_key(reason: &str) -> &'static str {
+    match reason {
+        "Comentario ejecutable no cerrado" => "executableComment",
+        "Comentario de bloque no cerrado" => "blockComment",
+        "Cadena con $$ no cerrada" => "dollarString",
+        "Literal de cadena no cerrado" => "stringLiteral",
+        "Identificador entre comillas invertidas no cerrado" => "backtickIdentifier",
+        _ => "unknown",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -582,6 +618,10 @@ fn escalate_side_effects(tokens: &[Token], base: SqlSafetyAnalysis) -> SqlSafety
                 requires_explicit_confirmation: true,
                 is_uncertain: false,
                 affected_scope: Some("Sistema de archivos del servidor".to_string()),
+                message_key: Some("writesServerFile".to_string()),
+                scope_key: Some("serverFilesystem".to_string()),
+                operation_key: None,
+                i18n_params: i18n_params(&[("word", w.to_string())]),
             };
         }
 
@@ -621,6 +661,10 @@ fn escalate_side_effects(tokens: &[Token], base: SqlSafetyAnalysis) -> SqlSafety
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Efectos secundarios en el servidor".to_string()),
+            message_key: Some("sideEffectFunction".to_string()),
+            scope_key: Some("serverSideEffects".to_string()),
+            operation_key: Some("selectWithFunction".to_string()),
+            i18n_params: i18n_params(&[("func", func.to_string())]),
         };
     }
 
@@ -636,6 +680,10 @@ fn escalate_side_effects(tokens: &[Token], base: SqlSafetyAnalysis) -> SqlSafety
             requires_explicit_confirmation: true,
             is_uncertain: true,
             affected_scope: Some("No evaluado".to_string()),
+            message_key: Some("nestedWrite".to_string()),
+            scope_key: Some("notEvaluated".to_string()),
+            operation_key: Some("nestedUnknown".to_string()),
+            i18n_params: i18n_params(&[("word", w.to_string())]),
         };
     }
 
@@ -653,6 +701,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
+            message_key: Some("emptyStatement".to_string()),
+            scope_key: None,
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
         };
     }
 
@@ -666,6 +718,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
+            message_key: Some("delimiterDirective".to_string()),
+            scope_key: None,
+            operation_key: None,
+            i18n_params: i18n_params(&[("delimiter", d.to_string())]),
         };
     }
 
@@ -682,6 +738,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: true,
             is_uncertain: true,
             affected_scope: Some("No evaluado / Error sintáctico".to_string()),
+            message_key: Some("malformedSql".to_string()),
+            scope_key: Some("notEvaluatedSyntax".to_string()),
+            operation_key: None,
+            i18n_params: i18n_params(&[("reasonKey", unclosed_reason_key(reason).to_string())]),
         };
     }
 
@@ -696,6 +756,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
+            message_key: Some("noKeywords".to_string()),
+            scope_key: None,
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
         };
     }
 
@@ -781,6 +845,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                 requires_explicit_confirmation: true,
                 is_uncertain: false,
                 affected_scope: Some("DDL Permanente".to_string()),
+                message_key: Some("drop".to_string()),
+                scope_key: Some("permanentDdl".to_string()),
+                operation_key: None,
+                i18n_params: i18n_params(&[("entity", entity.to_string())]),
             }
         }
 
@@ -792,6 +860,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: true,
             is_uncertain: false,
             affected_scope: Some("Tabla Completa".to_string()),
+            message_key: Some("truncate".to_string()),
+            scope_key: Some("wholeTable".to_string()),
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
         },
 
         "DELETE" => {
@@ -807,6 +879,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     requires_explicit_confirmation: true,
                     is_uncertain: false,
                     affected_scope: Some("Tabla Completa".to_string()),
+                    message_key: Some("deleteWithoutWhere".to_string()),
+                    scope_key: Some("wholeTable".to_string()),
+                    operation_key: Some("deleteWithoutWhere".to_string()),
+                    i18n_params: BTreeMap::new(),
                 }
             } else {
                 SqlSafetyAnalysis {
@@ -817,6 +893,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     requires_explicit_confirmation: false,
                     is_uncertain: false,
                     affected_scope: Some("Filas Filtradas".to_string()),
+                    message_key: Some("deleteWithWhere".to_string()),
+                    scope_key: Some("filteredRows".to_string()),
+                    operation_key: None,
+                    i18n_params: BTreeMap::new(),
                 }
             }
         }
@@ -833,6 +913,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     requires_explicit_confirmation: true,
                     is_uncertain: false,
                     affected_scope: Some("Tabla Completa".to_string()),
+                    message_key: Some("updateWithoutWhere".to_string()),
+                    scope_key: Some("wholeTable".to_string()),
+                    operation_key: Some("updateWithoutWhere".to_string()),
+                    i18n_params: BTreeMap::new(),
                 }
             } else {
                 SqlSafetyAnalysis {
@@ -843,6 +927,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     requires_explicit_confirmation: false,
                     is_uncertain: false,
                     affected_scope: Some("Filas Filtradas".to_string()),
+                    message_key: Some("updateWithWhere".to_string()),
+                    scope_key: Some("filteredRows".to_string()),
+                    operation_key: None,
+                    i18n_params: BTreeMap::new(),
                 }
             }
         }
@@ -855,6 +943,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Estructura DDL".to_string()),
+            message_key: Some("alter".to_string()),
+            scope_key: Some("ddlStructure".to_string()),
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
         },
 
         "RENAME" => SqlSafetyAnalysis {
@@ -865,6 +957,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Estructura DDL".to_string()),
+            message_key: Some("rename".to_string()),
+            scope_key: Some("ddlStructure".to_string()),
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
         },
 
         "CALL" => SqlSafetyAnalysis {
@@ -875,6 +971,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: true,
             is_uncertain: true,
             affected_scope: Some("Procedimiento / Efectos Secundarios".to_string()),
+            message_key: Some("call".to_string()),
+            scope_key: Some("procedureSideEffects".to_string()),
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
         },
 
         "GRANT" | "REVOKE" => SqlSafetyAnalysis {
@@ -885,6 +985,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Seguridad de Usuarios".to_string()),
+            message_key: Some("privileges".to_string()),
+            scope_key: Some("userSecurity".to_string()),
+            operation_key: None,
+            i18n_params: i18n_params(&[("word", main_word.to_string())]),
         },
 
         "CREATE" => SqlSafetyAnalysis {
@@ -895,6 +999,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Estructura DDL".to_string()),
+            message_key: Some("create".to_string()),
+            scope_key: Some("ddlStructure".to_string()),
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
         },
 
         "INSERT" | "REPLACE" => SqlSafetyAnalysis {
@@ -905,6 +1013,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Inserción de Registros".to_string()),
+            message_key: Some("insert".to_string()),
+            scope_key: Some("insertedRows".to_string()),
+            operation_key: None,
+            i18n_params: i18n_params(&[("word", main_word.to_string())]),
         },
 
         "SELECT" | "SHOW" | "DESCRIBE" | "DESC" | "EXPLAIN" | "USE" => SqlSafetyAnalysis {
@@ -915,6 +1027,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
+            message_key: Some("readOnly".to_string()),
+            scope_key: None,
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
         },
 
         "SET" => SqlSafetyAnalysis {
@@ -925,6 +1041,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
+            message_key: Some("setVariable".to_string()),
+            scope_key: None,
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
         },
 
         "BEGIN" | "START" | "COMMIT" | "ROLLBACK" | "SAVEPOINT" | "RELEASE" => SqlSafetyAnalysis {
@@ -935,6 +1055,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
+            message_key: Some("transaction".to_string()),
+            scope_key: None,
+            operation_key: None,
+            i18n_params: i18n_params(&[("word", main_word.to_string())]),
         },
 
         "VACUUM" | "REINDEX" => SqlSafetyAnalysis {
@@ -945,6 +1069,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Mantenimiento".to_string()),
+            message_key: Some("maintenance".to_string()),
+            scope_key: Some("maintenance".to_string()),
+            operation_key: None,
+            i18n_params: i18n_params(&[("word", main_word.to_string())]),
         },
 
         "ATTACH" | "DETACH" => SqlSafetyAnalysis {
@@ -955,6 +1083,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Esquemas".to_string()),
+            message_key: Some("sqliteSchemas".to_string()),
+            scope_key: Some("schemas".to_string()),
+            operation_key: None,
+            i18n_params: i18n_params(&[("word", main_word.to_string())]),
         },
 
         "PRAGMA" => {
@@ -1016,6 +1148,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     requires_explicit_confirmation: is_critical,
                     is_uncertain: false,
                     affected_scope: Some("Configuración de SQLite".to_string()),
+                    message_key: Some("pragmaWrite".to_string()),
+                    scope_key: Some("sqliteConfig".to_string()),
+                    operation_key: None,
+                    i18n_params: i18n_params(&[("pragma", pragma_name.to_string())]),
                 }
             } else {
                 SqlSafetyAnalysis {
@@ -1026,6 +1162,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     requires_explicit_confirmation: false,
                     is_uncertain: false,
                     affected_scope: None,
+                    message_key: Some("pragmaRead".to_string()),
+                    scope_key: None,
+                    operation_key: None,
+                    i18n_params: i18n_params(&[("pragma", pragma_name.to_string())]),
                 }
             }
         },
@@ -1042,6 +1182,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                 requires_explicit_confirmation: true,
                 is_uncertain: true,
                 affected_scope: Some("No evaluado".to_string()),
+                message_key: Some("unknownStatement".to_string()),
+                scope_key: Some("notEvaluated".to_string()),
+                operation_key: None,
+                i18n_params: i18n_params(&[("word", main_word.to_string())]),
             }
         }
     }
@@ -1091,6 +1235,10 @@ pub fn analyze_sql_safety_for_engine(
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
+            message_key: Some("emptyScript".to_string()),
+            scope_key: None,
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
         };
     }
 
@@ -1373,6 +1521,31 @@ mod tests {
         assert!(analysis.is_destructive);
         assert_eq!(analysis.danger_level, DangerLevel::Critical);
         assert!(analysis.requires_explicit_confirmation);
+    }
+
+    #[test]
+    fn test_analysis_carries_i18n_keys() {
+        let analysis = analyze_sql_safety("DELETE FROM users");
+        assert_eq!(analysis.message_key.as_deref(), Some("deleteWithoutWhere"));
+        assert_eq!(analysis.scope_key.as_deref(), Some("wholeTable"));
+        assert_eq!(
+            analysis.operation_key.as_deref(),
+            Some("deleteWithoutWhere")
+        );
+
+        let analysis = analyze_sql_safety("DROP TABLE users");
+        assert_eq!(analysis.message_key.as_deref(), Some("drop"));
+        assert_eq!(
+            analysis.i18n_params.get("entity").map(String::as_str),
+            Some("DROP TABLE")
+        );
+
+        let analysis = analyze_sql_safety("SELECT 'abc");
+        assert_eq!(analysis.message_key.as_deref(), Some("malformedSql"));
+        assert_eq!(
+            analysis.i18n_params.get("reasonKey").map(String::as_str),
+            Some("stringLiteral")
+        );
     }
 
     #[test]

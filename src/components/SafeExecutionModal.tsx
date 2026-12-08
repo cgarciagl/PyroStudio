@@ -11,6 +11,7 @@ import {
 import type { SqlSafetyAnalysis } from "../types/database";
 import { useConnectionStore } from "../stores/connectionStore";
 import { iconBtn, modalHeader, modalTitle, secondaryBtn } from "./ui/styles";
+import { localizeSafetyAnalysis } from "../utils/safetyAnalysisText";
 
 interface SafeExecutionModalProps {
   isOpen: boolean;
@@ -27,13 +28,18 @@ interface SafeExecutionModalProps {
 export function requiredConfirmationText(
   isProduction: boolean,
   database: string | undefined,
+  confirmWord = "CONFIRMAR",
 ): string {
-  return isProduction && database?.trim() ? database.trim() : "CONFIRMAR";
+  return isProduction && database?.trim() ? database.trim() : confirmWord;
 }
 
 /** Whether `typed` matches the required text (database names are case-sensitive). */
-export function confirmationMatches(typed: string, required: string): boolean {
-  return required === "CONFIRMAR"
+export function confirmationMatches(
+  typed: string,
+  required: string,
+  confirmWord = "CONFIRMAR",
+): boolean {
+  return required === confirmWord
     ? typed.trim().toUpperCase() === required
     : typed.trim() === required;
 }
@@ -68,14 +74,20 @@ export const SafeExecutionModal: React.FC<SafeExecutionModalProps> = ({
   if (!isOpen) return null;
 
   const isCritical = analysis.danger_level === "Critical" || isProduction;
+  const isMissingWhere =
+    analysis.operation_key === "deleteWithoutWhere" ||
+    analysis.operation_key === "updateWithoutWhere" ||
+    analysis.operation.includes("Sin WHERE");
   const needsWordConfirmation =
-    (analysis.danger_level === "Critical" && analysis.operation.includes("Sin WHERE")) ||
+    (analysis.danger_level === "Critical" && isMissingWhere) ||
     (isProduction && analysis.danger_level === "Critical");
 
-  const requiredText = requiredConfirmationText(isProduction, database);
+  const localized = localizeSafetyAnalysis(t, analysis);
+  const confirmWord = t("safeExecution.confirmWord");
+  const requiredText = requiredConfirmationText(isProduction, database, confirmWord);
   const canExecute = isCritical
     ? needsWordConfirmation
-      ? confirmationMatches(confirmationWord, requiredText) && confirmedCheckbox
+      ? confirmationMatches(confirmationWord, requiredText, confirmWord) && confirmedCheckbox
       : confirmedCheckbox
     : true;
 
@@ -109,7 +121,7 @@ export const SafeExecutionModal: React.FC<SafeExecutionModalProps> = ({
                 {isCritical ? t("safeExecution.criticalTitle") : t("safeExecution.warningTitle")}
               </h2>
               <div className="text-[11px] opacity-80 font-mono">
-                {t("safeExecution.operationLabel")} <span className="font-semibold">{analysis.operation}</span>
+                {t("safeExecution.operationLabel")} <span className="font-semibold">{localized.operation}</span>
               </div>
             </div>
           </div>
@@ -170,10 +182,10 @@ export const SafeExecutionModal: React.FC<SafeExecutionModalProps> = ({
           >
             <Info className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <div>{analysis.message}</div>
-              {analysis.affected_scope && (
+              <div>{localized.message}</div>
+              {localized.scope && (
                 <div className="text-[11px] font-mono opacity-90">
-                  <span className="font-semibold text-fg-muted">{t("safeExecution.detectedScope")}</span> {analysis.affected_scope}
+                  <span className="font-semibold text-fg-muted">{t("safeExecution.detectedScope")}</span> {localized.scope}
                 </div>
               )}
               {analysis.is_uncertain && (
@@ -211,9 +223,9 @@ export const SafeExecutionModal: React.FC<SafeExecutionModalProps> = ({
               {needsWordConfirmation && (
                 <div className="space-y-1.5">
                   <label className="text-[11px] text-danger font-medium">
-                    {requiredText === "CONFIRMAR" ? (
+                    {requiredText === confirmWord ? (
                       <>
-                        {t("safeExecution.typeConfirmBefore")} <strong className="font-mono text-fg">CONFIRMAR</strong> {t("safeExecution.typeConfirmAfter")}
+                        {t("safeExecution.typeConfirmBefore")} <strong className="font-mono text-fg">{confirmWord}</strong> {t("safeExecution.typeConfirmAfter")}
                       </>
                     ) : (
                       <>
@@ -229,7 +241,7 @@ export const SafeExecutionModal: React.FC<SafeExecutionModalProps> = ({
                     autoComplete="off"
                     spellCheck={false}
                     className={`w-full bg-canvas border border-line-strong focus:border-accent rounded px-3 py-1.5 text-xs text-fg font-mono focus:outline-none ${
-                      requiredText === "CONFIRMAR" ? "uppercase" : ""
+                      requiredText === confirmWord ? "uppercase" : ""
                     }`}
                   />
                 </div>
