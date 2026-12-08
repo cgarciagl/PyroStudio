@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useStagedChangesStore } from "../stagedChangesStore";
+import { SQL_LITERALS } from "../../services/sqlLiterals";
+import { wholeRowKey } from "../../utils/rowKeys";
 
 const state = () => useStagedChangesStore.getState();
 
@@ -143,5 +145,24 @@ describe("staged changes regression", () => {
       primaryKeys: [],
     });
     expect(() => state().generateSqlForTable("test_db", "users")).toThrow(/WHERE/);
+  });
+
+  it("compares Oracle LOBs of a whole-row key and leaves out types without =", () => {
+    state().clearAll();
+    state().stageCellUpdate({
+      database: "PYRO",
+      table: "T",
+      rowIndex: 0,
+      rowKey: "idx:0",
+      colIndex: 0,
+      columnName: "NAME",
+      originalValue: "a",
+      stagedValue: "b",
+      primaryKeys: wholeRowKey(["NAME", "NOTES", "DATA"], ["a", "nota", "CAFE"], ["VARCHAR2", "CLOB", "BLOB"]),
+    });
+    const [sql] = state().generateSqlForTable("PYRO", "T", SQL_LITERALS.oracle);
+    expect(sql).toBe(
+      `UPDATE "PYRO"."T" SET "NAME" = 'b' WHERE "NAME" = 'a' AND DBMS_LOB.COMPARE("NOTES", TO_CLOB('nota')) = 0 AND ROWNUM = 1;`,
+    );
   });
 });

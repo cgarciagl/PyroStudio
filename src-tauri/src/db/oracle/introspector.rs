@@ -212,8 +212,9 @@ pub fn column_type(
     char_used: &str,
 ) -> String {
     match data_type {
+        // BYTE is the default length unit: written as users type it.
         "VARCHAR2" | "CHAR" => {
-            let unit = if char_used == "C" { " CHAR" } else { " BYTE" };
+            let unit = if char_used == "C" { " CHAR" } else { "" };
             let length = if char_used == "C" {
                 char_length
             } else {
@@ -233,7 +234,8 @@ pub fn column_type(
             Some(p) if p != 126 => format!("FLOAT({p})"),
             _ => "FLOAT".to_string(),
         },
-        other => other.to_string(),
+        // TIMESTAMP(6) is the default precision.
+        other => other.replacen("TIMESTAMP(6)", "TIMESTAMP", 1),
     }
 }
 
@@ -752,7 +754,7 @@ mod tests {
         );
         assert_eq!(
             column_type("VARCHAR2", 100, None, None, 100, "B"),
-            "VARCHAR2(100 BYTE)"
+            "VARCHAR2(100)"
         );
         assert_eq!(
             column_type("NUMBER", 22, Some(10), Some(2), 0, ""),

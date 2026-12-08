@@ -518,6 +518,29 @@ mod tests {
     }
 
     #[test]
+    fn oracle_types_cross_engines() {
+        let to_pg = |t| map_column_type(DbEngine::Oracle, DbEngine::Postgres, t, false);
+        let to_mysql = |t, idx| map_column_type(DbEngine::Oracle, DbEngine::MySql, t, idx);
+        assert_eq!(to_mysql("NUMBER(10)", false), "BIGINT");
+        assert_eq!(to_mysql("NUMBER(10,2)", false), "DECIMAL(10,2)");
+        assert_eq!(to_mysql("VARCHAR2(80 CHAR)", false), "VARCHAR(80)");
+        assert_eq!(to_mysql("CLOB", false), "TEXT");
+        assert_eq!(to_pg("DATE").to_lowercase(), "timestamp");
+        assert_eq!(
+            to_pg("TIMESTAMP WITH TIME ZONE").to_lowercase(),
+            "timestamptz"
+        );
+        assert_eq!(to_pg("RAW(16)").to_lowercase(), "bytea");
+        let from_mysql = |t, idx| map_column_type(DbEngine::MySql, DbEngine::Oracle, t, idx);
+        assert_eq!(from_mysql("varchar(50)", false), "VARCHAR2(50)");
+        assert_eq!(from_mysql("int(11)", true), "NUMBER(19)");
+        assert_eq!(from_mysql("decimal(12,2)", false), "NUMBER(12,2)");
+        assert_eq!(from_mysql("text", true), "VARCHAR2(4000)");
+        assert_eq!(from_mysql("text", false), "CLOB");
+        assert_eq!(from_mysql("datetime", false), "TIMESTAMP");
+    }
+
+    #[test]
     fn postgres_types_cross_engines() {
         let to_pg = |t| map_column_type(DbEngine::MySql, DbEngine::Postgres, t, false);
         assert_eq!(to_pg("tinyint(1)"), "BOOLEAN");

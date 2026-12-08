@@ -12,6 +12,7 @@ import {
 import { standardizeNumericString } from "../utils/pasteParser";
 import { iconBtn, modalHeader, modalTitle, secondaryBtn } from "./ui/styles";
 import { isNumericColumnType } from "../utils/columnTypes";
+import { useSqlLiteralRules } from "../services/sqlLiterals";
 
 interface EditRecordModalProps {
   isOpen: boolean;
@@ -43,6 +44,7 @@ export const EditRecordModal: React.FC<EditRecordModalProps> = ({
   onSave,
 }) => {
   const { t } = useTranslation("dataGrid");
+  const emptyStringIsNull = useSqlLiteralRules().emptyStringIsNull === true;
   const activePkCols = React.useMemo(() => {
     if (pkColumns && pkColumns.length > 0) return pkColumns;
     if (pkColumn) return [pkColumn];
@@ -190,6 +192,11 @@ export const EditRecordModal: React.FC<EditRecordModalProps> = ({
 
         {/* Fields List Form */}
         <form onSubmit={handleSubmit} className="flex-1 flex flex-col overflow-hidden">
+          {emptyStringIsNull && (
+            <p className="px-6 pt-4 text-[11px] text-fg-muted" data-edit-record-empty-string-note>
+              {t("emptyStringIsNull")}
+            </p>
+          )}
           <div className="p-6 overflow-y-auto space-y-3.5 flex-1 divide-y divide-line">
             {columns.map((col, idx) => {
               const isPk = activePkCols.includes(col);

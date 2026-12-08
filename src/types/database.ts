@@ -282,6 +282,8 @@ export interface PrimaryKey {
 export interface PrimaryKeyCondition {
   column: string;
   value: any;
+  /** Column type, for whole-row keys (tables without a primary key). */
+  columnType?: string;
 }
 
 export interface CellUpdateRequest {

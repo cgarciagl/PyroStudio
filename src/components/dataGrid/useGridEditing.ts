@@ -31,12 +31,14 @@ import { useStagedTableChanges } from "./useStagedTableChanges";
 import { isNumericColumnType } from "../../utils/columnTypes";
 import { useTableDataLoader } from "./useTableDataLoader";
 import { useSqlLiteralRules } from "../../services/sqlLiterals";
+import i18n from "../../i18n";
 
 
 
 import type { CellContextMenuState } from "./GridCellContextMenu";
 import { useRecordActions } from "./useRecordActions";
 import { rowKeyOf } from "./rowIdentity";
+import { wholeRowKey } from "../../utils/rowKeys";
 
 type StagedTableChanges = ReturnType<typeof useStagedTableChanges>;
 
@@ -169,11 +171,7 @@ export function useGridEditing({
         }
       } else {
         // Full row mode: Treat all columns as composite identifier using row values
-        for (let idx = 0; idx < dataResult.columns.length; idx++) {
-          const cName = dataResult.columns[idx];
-          const cVal = rowData[idx] ?? null;
-          primaryKeys.push({ column: cName, value: cVal });
-        }
+        primaryKeys.push(...wholeRowKey(dataResult.columns, rowData, dataResult.column_types));
       }
 
       let payloadValue: any;
@@ -228,6 +226,13 @@ export function useGridEditing({
 
       const originalVal = rawColIdx !== -1 ? rowData[rawColIdx] : null;
 
+      // Oracle stores '' as NULL: stage what it will hold, and say why.
+      if (dialect.emptyStringIsNull && payloadValue === "") {
+        payloadValue = null;
+        setSaveStatus({ success: true, message: i18n.t("dataGrid:emptyStringIsNull") });
+        setTimeout(() => setSaveStatus(null), 5000);
+      }
+
       // Stage change without executing UPDATE immediately.
       // Do not mutate dataResult.rows in place: useCellContent renders staged values
       // from stagedUpdatesMap, while keeping dataResult.rows pristine preserves original
@@ -255,6 +260,8 @@ export function useGridEditing({
       database,
       table,
       stageCellUpdate,
+      dialect,
+      setSaveStatus,
     ],
   );
 
@@ -352,12 +359,7 @@ export function useGridEditing({
           }
           if (!validPk) continue;
         } else {
-          for (let idx = 0; idx < dataResult.columns.length; idx++) {
-            primaryKeys.push({
-              column: dataResult.columns[idx],
-              value: rowData[idx] ?? null,
-            });
-          }
+          primaryKeys.push(...wholeRowKey(dataResult.columns, rowData, dataResult.column_types));
         }
 
         const originalVal = rawColIdx !== -1 ? rowData[rawColIdx] : null;
@@ -587,12 +589,7 @@ export function useGridEditing({
             }
             if (!validPk) continue;
           } else {
-            for (let idx = 0; idx < dataResult.columns.length; idx++) {
-              primaryKeys.push({
-                column: dataResult.columns[idx],
-                value: rowData[idx] ?? null,
-              });
-            }
+            primaryKeys.push(...wholeRowKey(dataResult.columns, rowData, dataResult.column_types));
           }
 
           changesToStage.push({

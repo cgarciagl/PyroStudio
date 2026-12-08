@@ -14,6 +14,12 @@ export interface SqlLiteralRules {
    * no `=` operator; for text keys the cast is a no-op that keeps index use.
    */
   keyColumn?: (quotedColumn: string, value: unknown) => string;
+  /**
+   * Whole key condition for a column of a known type (`columnType` of the
+   * key): a string to use, `null` to leave the column out of the key, or
+   * `undefined` for the usual `column = value`.
+   */
+  keyCondition?: (quotedColumn: string, literal: string, columnType: string) => string | null | undefined;
   /** Boolean literal; `1`/`0` when absent (PostgreSQL rejects integers for booleans). */
   booleanLiteral?: (value: boolean) => string;
   /**
@@ -21,6 +27,8 @@ export interface SqlLiteralRules {
    * statement up to `WHERE`, the target and the key filter (` WHERE ...`).
    */
   singleRowStatement?: (head: string, target: string, filter: string) => string;
+  /** The engine stores `''` as NULL (Oracle): editors say so. */
+  emptyStringIsNull?: boolean;
 }
 
 /** MariaDB/MySQL string escapes, including backslash sequences. */
@@ -67,6 +75,14 @@ export const SQL_LITERALS: Record<DbEngine, SqlLiteralRules> = {
     singleRowLimit: "",
     // Like LIMIT 1: of identical rows (tables without a key) only one changes.
     singleRowStatement: (head, _target, filter) => `${head}${filter} AND ROWNUM = 1`,
+    emptyStringIsNull: true,
+    // LOBs have no `=`; BLOB, LONG, XMLType and JSON cannot be compared at all.
+    keyCondition: (quotedColumn, literal, columnType) => {
+      const type = columnType.toUpperCase();
+      if (/^N?CLOB/.test(type)) return `DBMS_LOB.COMPARE(${quotedColumn}, TO_CLOB(${literal})) = 0`;
+      if (/^(BLOB|LONG|XMLTYPE|JSON|BFILE|SDO_|ANYDATA)/.test(type)) return null;
+      return undefined;
+    },
   },
 };
 

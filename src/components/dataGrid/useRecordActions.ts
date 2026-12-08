@@ -30,6 +30,7 @@ import { qualifiedTable } from "../../services/sqlLiterals";
 import type { GridEditingParams } from "./useGridEditing";
 import { isNumericColumnType } from "../../utils/columnTypes";
 import { errorText } from "../../utils/errors";
+import { wholeRowKey } from "../../utils/rowKeys";
 export type RecordActionsParams = Pick<
   GridEditingParams,
   | "activePkColumns"
@@ -133,12 +134,7 @@ export function useRecordActions({
           primaryKeys.push({ column: pkCol, value: pkVal });
         }
       } else {
-        for (let idx = 0; idx < dataResult.columns.length; idx++) {
-          primaryKeys.push({
-            column: dataResult.columns[idx],
-            value: currentRow[idx] ?? null,
-          });
-        }
+        primaryKeys.push(...wholeRowKey(dataResult.columns, currentRow, dataResult.column_types));
       }
 
       changesToStage.push({
@@ -181,12 +177,7 @@ export function useRecordActions({
         primaryKeys.push({ column: pkCol, value: rowData[pkIdx] });
       }
     } else {
-      for (let idx = 0; idx < dataResult.columns.length; idx++) {
-        primaryKeys.push({
-          column: dataResult.columns[idx],
-          value: rowData[idx] ?? null,
-        });
-      }
+      primaryKeys.push(...wholeRowKey(dataResult.columns, rowData, dataResult.column_types));
     }
 
     const rk = rowKeyOf(rowData, dataResult.columns, activePkColumns);

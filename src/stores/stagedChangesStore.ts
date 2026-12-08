@@ -83,12 +83,20 @@ const singleRow = (rules: SqlLiteralRules, head: string, target: string, filter:
     ? `${rules.singleRowStatement(head, target, filter)};`
     : `${head}${filter}${rules.singleRowLimit};`;
 
+const keyCondition = (pk: PrimaryKeyCondition, rules: SqlLiteralRules): string | null => {
+  if (pk.value === null || pk.value === undefined) return `${rules.quoteIdentifier(pk.column)} IS NULL`;
+  const literal = formatSqlValue(pk.value, rules);
+  if (pk.columnType && rules.keyCondition) {
+    const condition = rules.keyCondition(rules.quoteIdentifier(pk.column), literal, pk.columnType);
+    if (condition !== undefined) return condition;
+  }
+  return `${keyColumn(rules, pk.column, pk.value)} = ${literal}`;
+};
+
 const primaryKeyFilter = (primaryKeys: PrimaryKeyCondition[], rules: SqlLiteralRules): string => {
-  const conditions = primaryKeys.map((pk) =>
-    pk.value === null || pk.value === undefined
-      ? `${rules.quoteIdentifier(pk.column)} IS NULL`
-      : `${keyColumn(rules, pk.column, pk.value)} = ${formatSqlValue(pk.value, rules)}`,
-  );
+  const conditions = primaryKeys
+    .map((pk) => keyCondition(pk, rules))
+    .filter((condition): condition is string => condition !== null);
   return conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
 };
 

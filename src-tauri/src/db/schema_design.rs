@@ -150,6 +150,8 @@ fn is_timestamp_keyword(value: &str) -> bool {
         || upper == "CURRENT_TIME"
         || upper == "CURRENT_DATE"
         || upper == "LOCALTIMESTAMP"
+        || upper == "SYSDATE"
+        || upper == "SYSTIMESTAMP"
         || upper
             .strip_prefix("CURRENT_TIMESTAMP(")
             .or_else(|| upper.strip_prefix("NOW("))
@@ -186,7 +188,10 @@ pub(crate) fn parse_default(
     if trimmed.parse::<f64>().is_ok() {
         return (Some(trimmed.to_string()), false);
     }
+    // Oracle reports the default as written: anything but a literal is an
+    // expression (`SYSDATE`, `SYS_GUID()`, `TRUE`).
     let is_expression = ddl(engine).defaults_verbatim
+        || engine == DbEngine::Oracle
         || extra.to_ascii_lowercase().contains("default_generated")
         || is_timestamp_keyword(trimmed)
         || trimmed.ends_with(')');
@@ -738,13 +743,17 @@ pub(crate) fn column_sql(
         }
         false => String::new(),
     };
+    let null_sql = if column.nullable { "NULL" } else { "NOT NULL" };
     let mut sql = format!(
-        "{} {}{} {}",
+        "{} {}{}",
         qi(engine, &column.name),
         column.column_type.trim(),
         collation,
-        if column.nullable { "NULL" } else { "NOT NULL" }
     );
+    if !rules.null_after_default {
+        sql.push(' ');
+        sql.push_str(null_sql);
+    }
     if with_auto_increment && column.auto_increment {
         sql.push_str(rules.auto_increment);
     } else if let Some(default) = &column.default_value {
@@ -752,6 +761,10 @@ pub(crate) fn column_sql(
             " DEFAULT {}",
             default_sql(engine, default, column.default_is_expression)
         ));
+    }
+    if rules.null_after_default {
+        sql.push(' ');
+        sql.push_str(null_sql);
     }
     if rules.on_update {
         if let Some(on_update) = &column.on_update {
@@ -781,8 +794,16 @@ pub(crate) fn foreign_key_clause(engine: DbEngine, fk: &DesignForeignKey) -> Str
     } else {
         format!("CONSTRAINT {} ", qi(engine, &fk.name))
     };
+    let actions = if ddl(engine).foreign_key_on_update {
+        format!(" ON DELETE {} ON UPDATE {}", fk.on_delete, fk.on_update)
+    } else if matches!(fk.on_delete.as_str(), "CASCADE" | "SET NULL") {
+        // Oracle: no action is the default and has no keyword.
+        format!(" ON DELETE {}", fk.on_delete)
+    } else {
+        String::new()
+    };
     format!(
-        "{}FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {}",
+        "{}FOREIGN KEY ({}) REFERENCES {} ({}){actions}",
         constraint_prefix,
         name_list(engine, &fk.columns),
         match &fk.referenced_schema {
@@ -794,8 +815,6 @@ pub(crate) fn foreign_key_clause(engine: DbEngine, fk: &DesignForeignKey) -> Str
             None => qi(engine, &fk.referenced_table),
         },
         name_list(engine, &fk.referenced_columns),
-        fk.on_delete,
-        fk.on_update
     )
 }
 
@@ -935,6 +954,9 @@ static TYPE_ALIASES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
         (r"^timestamp(\(\d+\))? without time zone$", "timestamp$1"),
         (r"^time(\(\d+\))? with time zone$", "timetz$1"),
         (r"^time(\(\d+\))? without time zone$", "time$1"),
+        // Oracle
+        (r"^varchar2\b", "varchar"),
+        (r"^number\((\d+), ?0\)$", "number($1)"),
     ]
     .into_iter()
     .map(|(pattern, canonical)| (Regex::new(pattern).expect("valid regex"), canonical))
@@ -978,16 +1000,15 @@ fn type_family(base: &str) -> TypeFamily {
     match base {
         "tinyint" | "smallint" | "mediumint" | "int" | "integer" | "bigint" | "bit" | "bool"
         | "boolean" => TypeFamily::Integer,
-        "decimal" | "numeric" | "float" | "double" | "real" => TypeFamily::Fractional,
-        "char" | "varchar" | "tinytext" | "text" | "mediumtext" | "longtext" | "enum" | "set" => {
-            TypeFamily::Text
-        }
+        "decimal" | "numeric" | "float" | "double" | "real" | "number" | "binary_double"
+        | "binary_float" => TypeFamily::Fractional,
+        "char" | "varchar" | "tinytext" | "text" | "mediumtext" | "longtext" | "enum" | "set"
+        | "nvarchar2" | "nchar" | "clob" | "nclob" => TypeFamily::Text,
         "date" | "datetime" | "timestamp" | "timestamptz" | "time" | "timetz" | "year" => {
             TypeFamily::Temporal
         }
-        "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob" | "longblob" | "bytea" => {
-            TypeFamily::Binary
-        }
+        "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob" | "longblob" | "bytea"
+        | "raw" => TypeFamily::Binary,
         "json" | "jsonb" => TypeFamily::Json,
         _ => TypeFamily::Other,
     }
@@ -1163,11 +1184,18 @@ fn key_set(names: &[String]) -> Vec<String> {
 
 /// `COMMENT ON COLUMN` for engines without inline column comments.
 fn comment_on_column(engine: DbEngine, table: &str, column: &str, comment: &str) -> Option<String> {
-    if ddl(engine).modify_column != ModifyColumn::AlterParts {
+    let rules = ddl(engine);
+    if rules.inline_column_comments || rules.alter_strategy != AlterStrategy::InPlace {
         return None;
     }
     let value = if comment.is_empty() {
-        "NULL".to_string()
+        // Oracle has no `IS NULL`: the empty string removes the comment.
+        if engine == DbEngine::Oracle {
+            "''"
+        } else {
+            "NULL"
+        }
+        .to_string()
     } else {
         sql_string_literal(engine.dialect(), comment)
     };
@@ -1192,11 +1220,15 @@ pub(crate) fn modify_column_sql(
     new: &DesignColumn,
 ) -> Vec<String> {
     let table_sql = qi(engine, table);
-    if ddl(engine).modify_column == ModifyColumn::Modify {
-        return vec![format!(
-            "ALTER TABLE {table_sql} MODIFY COLUMN {};",
-            column_sql(engine, new, true)
-        )];
+    match ddl(engine).modify_column {
+        ModifyColumn::Modify => {
+            return vec![format!(
+                "ALTER TABLE {table_sql} MODIFY COLUMN {};",
+                column_sql(engine, new, true)
+            )]
+        }
+        ModifyColumn::Parenthesized => return modify_column_parenthesized(engine, table, old, new),
+        ModifyColumn::AlterParts => {}
     }
     let column = qi(engine, &new.name);
     let alter = |clause: String| format!("ALTER TABLE {table_sql} ALTER COLUMN {column} {clause};");
@@ -1244,6 +1276,52 @@ pub(crate) fn modify_column_sql(
     out
 }
 
+/// Oracle: `MODIFY (col …)` naming only what changed. Restating the current
+/// nullability fails (ORA-01442/ORA-01451), a default is removed with
+/// `DEFAULT NULL`, and an identity can be dropped but not added to an
+/// existing column (`build_migration` rejects that).
+fn modify_column_parenthesized(
+    engine: DbEngine,
+    table: &str,
+    old: &DesignColumn,
+    new: &DesignColumn,
+) -> Vec<String> {
+    let table_sql = qi(engine, table);
+    let column = qi(engine, &new.name);
+    let mut out = Vec::new();
+    if old.auto_increment && !new.auto_increment {
+        out.push(format!(
+            "ALTER TABLE {table_sql} MODIFY ({column} DROP IDENTITY);"
+        ));
+    }
+    let mut parts = Vec::new();
+    if normalized_type(&old.column_type) != normalized_type(&new.column_type) {
+        parts.push(new.column_type.trim().to_string());
+    }
+    if !new.auto_increment && (!same_default(old, new) || old.auto_increment) {
+        parts.push(format!(
+            "DEFAULT {}",
+            new.default_value
+                .as_deref()
+                .map(|d| default_sql(engine, d, new.default_is_expression))
+                .unwrap_or_else(|| "NULL".to_string())
+        ));
+    }
+    if old.nullable != new.nullable {
+        parts.push(if new.nullable { "NULL" } else { "NOT NULL" }.to_string());
+    }
+    if !parts.is_empty() {
+        out.push(format!(
+            "ALTER TABLE {table_sql} MODIFY ({column} {});",
+            parts.join(" ")
+        ));
+    }
+    if old.comment != new.comment {
+        out.extend(comment_on_column(engine, table, &new.name, &new.comment));
+    }
+    out
+}
+
 /// Column, primary key and foreign key changes of one table present on both sides.
 fn table_column_ops(
     engine: DbEngine,
@@ -1270,6 +1348,10 @@ fn table_column_ops(
         None
     };
 
+    // Oracle numbers the existing rows of a new identity column itself, and
+    // cannot turn an existing column into one: identity goes in the ADD.
+    let identity_on_add = ddl(engine).modify_column == ModifyColumn::Parenthesized;
+
     // 1. New columns (auto-increment is applied once the key exists).
     for (index, column) in to.columns.iter().enumerate() {
         if from_columns.contains_key(&key(&column.name)) {
@@ -1283,10 +1365,11 @@ fn table_column_ops(
             format!(" AFTER {}", qi(engine, &to.columns[index - 1].name))
         };
         let is_inline_key = inline_key.is_some_and(|k| key(&k.name) == key(&column.name));
-        let definition = column_sql(engine, column, is_inline_key);
+        let definition = column_sql(engine, column, is_inline_key || identity_on_add);
         let suffix = if is_inline_key { " PRIMARY KEY" } else { "" };
+        let add = ddl(engine).add_column;
         out.push(statement(
-            format!("ALTER TABLE {table} ADD COLUMN {definition}{suffix}{position};"),
+            format!("ALTER TABLE {table} {add} {definition}{suffix}{position};"),
             format!("Agregar columna `{}` en `{}`", column.name, to.name),
             DangerLevel::Safe,
             false,
@@ -1365,10 +1448,14 @@ fn table_column_ops(
                 format!("ADD PRIMARY KEY ({})", name_list(engine, &to_pk)),
             )
         };
-        let sql = match (from_pk.is_empty(), to_pk.is_empty()) {
-            (true, _) => format!("ALTER TABLE {table} {add_pk};"),
-            (false, true) => format!("ALTER TABLE {table} {drop_pk};"),
-            (false, false) => format!("ALTER TABLE {table} {drop_pk}, {add_pk};"),
+        let sqls = match (from_pk.is_empty(), to_pk.is_empty()) {
+            (true, _) => vec![format!("ALTER TABLE {table} {add_pk};")],
+            (false, true) => vec![format!("ALTER TABLE {table} {drop_pk};")],
+            (false, false) if !ddl(engine).combined_alter_clauses => vec![
+                format!("ALTER TABLE {table} {drop_pk};"),
+                format!("ALTER TABLE {table} {add_pk};"),
+            ],
+            (false, false) => vec![format!("ALTER TABLE {table} {drop_pk}, {add_pk};")],
         };
         if from_pk.is_empty() {
             warnings.push(format!(
@@ -1376,13 +1463,15 @@ fn table_column_ops(
                 to.name
             ));
         }
-        out.push(statement(
-            sql,
-            format!("Cambiar la clave primaria de `{}`", to.name),
-            DangerLevel::Medium,
-            false,
-            &to.name,
-        ));
+        for sql in sqls {
+            out.push(statement(
+                sql,
+                format!("Cambiar la clave primaria de `{}`", to.name),
+                DangerLevel::Medium,
+                false,
+                &to.name,
+            ));
+        }
     }
 
     // 4. Modified columns (and new ones that still need auto-increment).
@@ -1400,7 +1489,9 @@ fn table_column_ops(
             }
             Some(old) => !columns_equal(old, column),
             None => {
-                column.auto_increment && !inline_key.is_some_and(|k| key(&k.name) == column_key)
+                column.auto_increment
+                    && !identity_on_add
+                    && !inline_key.is_some_and(|k| key(&k.name) == column_key)
             }
         };
         if !changed {
@@ -2230,9 +2321,17 @@ pub async fn run_migration(
         .await?;
     if !result.success {
         let rolled_back = if transactional {
-            " No se aplicó ningún cambio (la transacción se revirtió)."
+            " No se aplicó ningún cambio (la transacción se revirtió).".to_string()
         } else {
-            ""
+            // Each DDL statement commits on its own: say how far it got.
+            match result.failed_statement_index {
+                Some(0) => " No se aplicó ningún cambio.".to_string(),
+                Some(applied) => format!(
+                    " Ya se aplicaron {applied} de {} sentencias; las anteriores no se revierten.",
+                    statements.len()
+                ),
+                None => String::new(),
+            }
         };
         let failed = result
             .failed_statement_index
@@ -2248,6 +2347,131 @@ pub async fn run_migration(
     Ok(result)
 }
 
+/// Columns that exist in `from` without identity and get one in `to`
+/// (`table.column`).
+fn identity_additions(from: &DesignedSchema, to: &DesignedSchema) -> Vec<String> {
+    let mut found = Vec::new();
+    for table in &to.tables {
+        let source = source_name(&table.original_name, &table.name);
+        let Some(old_table) = from.tables.iter().find(|t| key(&t.name) == source) else {
+            continue;
+        };
+        for column in table.columns.iter().filter(|c| c.auto_increment) {
+            let source = source_name(&column.original_name, &column.name);
+            if old_table
+                .columns
+                .iter()
+                .any(|c| key(&c.name) == source && !c.auto_increment)
+            {
+                found.push(format!("{}.{}", table.name, column.name));
+            }
+        }
+    }
+    found
+}
+
+/// Oracle rules on a design: no identity for an existing column, foreign
+/// key actions Oracle has (`ON DELETE CASCADE | SET NULL`, no `ON UPDATE`),
+/// and new lowercase names in uppercase so they can be used without quotes
+/// (docs/ORACLE_PLAN.md, D4). Returns the warnings to show.
+fn prepare_oracle_design(
+    current: &DesignedSchema,
+    desired: &mut DesignedSchema,
+) -> Result<Vec<String>, PyroError> {
+    let blocked = identity_additions(current, desired);
+    if !blocked.is_empty() {
+        return Err(invalid(format!(
+            "Oracle no puede convertir una columna existente en identidad ({}): agrega una columna nueva con identidad.",
+            blocked.join(", ")
+        )));
+    }
+    let plain_lowercase = |name: &str| {
+        name.starts_with(|c: char| c.is_ascii_lowercase())
+            && name.chars().all(|c| {
+                c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '$' | '#')
+            })
+    };
+    let mut renamed = Vec::new();
+    for table in &mut desired.tables {
+        for fk in &mut table.foreign_keys {
+            fk.on_update = "NO ACTION".to_string();
+            fk.on_delete = match fk.on_delete.as_str() {
+                "CASCADE" | "SET NULL" => fk.on_delete.clone(),
+                "SET DEFAULT" => {
+                    return Err(invalid(format!(
+                        "Oracle no admite ON DELETE SET DEFAULT (`{}`).",
+                        fk.name
+                    )))
+                }
+                _ => "NO ACTION".to_string(),
+            };
+        }
+        let source = source_name(&table.original_name, &table.name);
+        let existing = current.tables.iter().find(|t| key(&t.name) == source);
+        let is_new_table = existing.is_none();
+        if is_new_table && plain_lowercase(&table.name) {
+            let upper = table.name.to_ascii_uppercase();
+            renamed.push(format!("{} → {upper}", table.name));
+            table.name = upper;
+        }
+        for column in &mut table.columns {
+            let column_source = source_name(&column.original_name, &column.name);
+            let is_new_column =
+                existing.is_none_or(|t| !t.columns.iter().any(|c| key(&c.name) == column_source));
+            if is_new_column && plain_lowercase(&column.name) {
+                let upper = column.name.to_ascii_uppercase();
+                renamed.push(format!("{}.{} → {upper}", table.name, column.name));
+                // Keys and foreign keys of this table name it too.
+                for fk in &mut table.foreign_keys {
+                    for name in &mut fk.columns {
+                        if *name == column.name {
+                            *name = upper.clone();
+                        }
+                    }
+                }
+                column.name = upper;
+            }
+        }
+    }
+    // Foreign keys that point at renamed tables or columns.
+    let names: Vec<(String, Vec<String>)> = desired
+        .tables
+        .iter()
+        .map(|t| {
+            (
+                t.name.clone(),
+                t.columns.iter().map(|c| c.name.clone()).collect(),
+            )
+        })
+        .collect();
+    for table in &mut desired.tables {
+        for fk in &mut table.foreign_keys {
+            if fk.referenced_schema.is_some() {
+                continue;
+            }
+            if let Some((name, columns)) = names
+                .iter()
+                .find(|(name, _)| key(name) == key(&fk.referenced_table))
+            {
+                fk.referenced_table = name.clone();
+                for referenced in &mut fk.referenced_columns {
+                    if let Some(column) = columns.iter().find(|c| key(c) == key(referenced)) {
+                        *referenced = column.clone();
+                    }
+                }
+            }
+        }
+    }
+    Ok(if renamed.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!(
+            "Oracle guarda en MAYÚSCULAS los nombres sin comillas; los nombres nuevos se crearán así para poder usarlos sin comillas: {}.",
+            renamed.join(", ")
+        )]
+    })
+}
+
 /// Builds the reversible migration that turns `current` into `desired`.
 pub fn build_migration(
     database: &str,
@@ -2255,11 +2479,22 @@ pub fn build_migration(
     current: &DesignedSchema,
     desired: &DesignedSchema,
 ) -> Result<SchemaMigration, PyroError> {
-    let desired = normalize_design(desired)?;
+    let mut desired = normalize_design(desired)?;
     if ddl(engine).auto_increment_is_primary_key {
         validate_sqlite_autoincrement(&desired)?;
     }
+    let mut oracle_warnings = Vec::new();
+    if engine == DbEngine::Oracle {
+        oracle_warnings = prepare_oracle_design(current, &mut desired)?;
+    }
     let (up, mut warnings) = diff_schemas(engine, current, &desired)?;
+    warnings.extend(oracle_warnings);
+    if engine == DbEngine::Oracle && !identity_additions(&desired, current).is_empty() {
+        warnings.push(
+            "El script DOWN no puede devolver la identidad a una columna existente (Oracle no lo permite)."
+                .to_string(),
+        );
+    }
     let (down_from, down_to) = reverse_for_down(current, &desired);
     let (down, down_dropped) = match diff_schemas(engine, &down_from, &down_to) {
         Ok((statements, down_warnings)) => (

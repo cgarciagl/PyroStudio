@@ -179,6 +179,17 @@ pub struct DdlRules {
     pub drop_foreign_key: &'static str,
     /// DDL runs inside a transaction, so a migration is all or nothing.
     pub transactional_ddl: bool,
+    /// Clause that adds a column to `ALTER TABLE` (`ADD COLUMN`, Oracle `ADD`).
+    pub add_column: &'static str,
+    /// `DEFAULT` / identity come before `NULL` / `NOT NULL` (Oracle requires it).
+    pub null_after_default: bool,
+    /// Foreign keys take `ON UPDATE` (Oracle has none, and only
+    /// `ON DELETE CASCADE` / `SET NULL`).
+    pub foreign_key_on_update: bool,
+    /// Several clauses in one `ALTER TABLE` (`DROP PRIMARY KEY, ADD ...`).
+    pub combined_alter_clauses: bool,
+    /// Suffix of `DROP TABLE` from the tree (Oracle `CASCADE CONSTRAINTS`).
+    pub drop_table_suffix: &'static str,
 }
 
 /// How an existing column is changed in place.
@@ -189,6 +200,9 @@ pub enum ModifyColumn {
     /// One `ALTER COLUMN` per changed attribute (`TYPE`, `SET NOT NULL`,
     /// `SET DEFAULT`, identity) plus `COMMENT ON COLUMN` (PostgreSQL).
     AlterParts,
+    /// `MODIFY (col type DEFAULT … NULL)` with only what changed, plus
+    /// `COMMENT ON COLUMN` (Oracle: restating the current nullability fails).
+    Parenthesized,
 }
 
 pub static MYSQL_DDL: DdlRules = DdlRules {
@@ -208,6 +222,11 @@ pub static MYSQL_DDL: DdlRules = DdlRules {
     modify_column: ModifyColumn::Modify,
     drop_foreign_key: "DROP FOREIGN KEY",
     transactional_ddl: false,
+    add_column: "ADD COLUMN",
+    null_after_default: false,
+    foreign_key_on_update: true,
+    combined_alter_clauses: true,
+    drop_table_suffix: "",
 };
 
 pub static SQLITE_DDL: DdlRules = DdlRules {
@@ -228,6 +247,11 @@ pub static SQLITE_DDL: DdlRules = DdlRules {
     modify_column: ModifyColumn::Modify,
     drop_foreign_key: "DROP FOREIGN KEY",
     transactional_ddl: false,
+    add_column: "ADD COLUMN",
+    null_after_default: false,
+    foreign_key_on_update: true,
+    combined_alter_clauses: false,
+    drop_table_suffix: "",
 };
 
 pub static POSTGRES_DDL: DdlRules = DdlRules {
@@ -248,10 +272,14 @@ pub static POSTGRES_DDL: DdlRules = DdlRules {
     modify_column: ModifyColumn::AlterParts,
     drop_foreign_key: "DROP CONSTRAINT",
     transactional_ddl: true,
+    add_column: "ADD COLUMN",
+    null_after_default: false,
+    foreign_key_on_update: true,
+    combined_alter_clauses: true,
+    drop_table_suffix: "",
 };
 
-/// Oracle. The designer rules are a first approximation; phase 3 of
-/// docs/ORACLE_PLAN.md completes them (`MODIFY (col ...)`).
+/// Oracle.
 pub static ORACLE_DDL: DdlRules = DdlRules {
     column_charset: false,
     on_update: false,
@@ -267,10 +295,16 @@ pub static ORACLE_DDL: DdlRules = DdlRules {
     index_names_per_schema: true,
     create_or_replace_view: true,
     column_position: false,
-    modify_column: ModifyColumn::Modify,
+    modify_column: ModifyColumn::Parenthesized,
     drop_foreign_key: "DROP CONSTRAINT",
     // Every DDL statement commits on its own.
     transactional_ddl: false,
+    add_column: "ADD",
+    null_after_default: true,
+    foreign_key_on_update: false,
+    combined_alter_clauses: false,
+    // Foreign keys of other tables go with it, as the designer drops them.
+    drop_table_suffix: " CASCADE CONSTRAINTS",
 };
 
 pub struct MySqlDialect;
@@ -789,7 +823,26 @@ impl Dialect for OracleDialect {
         };
         let table_ref = self.qualify_table(Some(&req.database), &req.table)?;
         let name = self.qualify_table(Some(&req.database), &req.index_name)?;
-        let columns = quoted_index_columns(self, &req.columns)?;
+        // Function-based indexes: an entry with parentheses is an expression
+        // (`UPPER("NAME")`), written as is.
+        let mut parts = Vec::with_capacity(req.columns.len());
+        for column in &req.columns {
+            let column = column.trim();
+            if column.contains('(') {
+                if !crate::db::schema_design::is_safe_expression(column) {
+                    return Err(PyroError::InvalidOperation(format!(
+                        "Expresión de índice no válida: {column}"
+                    )));
+                }
+                parts.push(column.to_string());
+            } else {
+                parts.push(quoted_index_columns(self, &[column.to_string()])?);
+            }
+        }
+        if parts.is_empty() {
+            quoted_index_columns(self, &[])?;
+        }
+        let columns = parts.join(", ");
         Ok(format!(
             "CREATE {keyword} {name} ON {table_ref} ({columns});"
         ))
@@ -872,6 +925,20 @@ mod tests {
                 .unwrap(),
             "ALTER TABLE \"HR\".\"EMP\" DROP PRIMARY KEY;"
         );
+        let function_index = CreateIndexRequest {
+            index_type: "INDEX".into(),
+            columns: vec!["UPPER(\"NAME\")".into(), "DEPT".into()],
+            ..req
+        };
+        assert_eq!(
+            ORACLE_DIALECT.create_index(&function_index).unwrap(),
+            "CREATE INDEX \"HR\".\"EMP_IX\" ON \"HR\".\"EMP\" (UPPER(\"NAME\"), \"DEPT\");"
+        );
+        let injected = CreateIndexRequest {
+            columns: vec!["UPPER(NAME)); DROP TABLE x; --".into()],
+            ..function_index
+        };
+        assert!(ORACLE_DIALECT.create_index(&injected).is_err());
     }
 
     fn index_request(index_type: &str) -> CreateIndexRequest {

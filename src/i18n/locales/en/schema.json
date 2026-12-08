@@ -277,6 +277,10 @@
       "HASH": {
         "label": "HASH",
         "description": "Equality lookups only (=)"
+      },
+      "BITMAP": {
+        "label": "BITMAP",
+        "description": "Low-cardinality columns in read-mostly tables (not for write-heavy tables)"
       }
     },
     "nameRequired": "Index name is required.",
@@ -317,7 +321,9 @@
     "dropConfirmIndex": "the index '{{name}}'",
     "dropConfirmMsg": "Are you sure you want to drop {{target}} from table '{{table}}'?",
     "dropConfirmDetails": "This action will modify the table structure and cannot be undone.",
-    "dropConfirmBtn": "Drop Index"
+    "dropConfirmBtn": "Drop Index",
+    "expression": "Expression (function-based index)",
+    "expressionHint": "Added after the checked columns, for example UPPER(\"NAME\")."
   },
   "schemaDesigner": {
     "dropTableTitle": "Remove table from design",

@@ -38,9 +38,8 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
     description: "Estándar relacional recomendado (BIGINT / INTEGER AUTO_INCREMENT)",
     badge: "1 Clic",
     createColumn: (engine: DbEngine) => ({
-      name: "id",
-      dataType: engine === "sqlite" ? "INTEGER" : "BIGINT",
-      length: integerLength(engine, "20"),
+      name: engine === "oracle" ? "ID" : "id",
+      ...autoIncrementType(engine),
       isPrimaryKey: true,
       isAutoIncrement: true,
       isNullable: false,
@@ -55,15 +54,17 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
     description: "Identificador universal distribuido de 36 caracteres",
     badge: "Universal",
     createColumn: (engine: DbEngine) => ({
-      name: "uuid",
-      // PostgreSQL has a native type and generator (gen_random_uuid, PostgreSQL 13+).
-      dataType: engine === "sqlite" ? "TEXT" : engine === "postgres" ? "UUID" : "CHAR",
-      length: engine === "mysql" ? "36" : "",
+      name: engine === "oracle" ? "UUID" : "uuid",
+      // PostgreSQL has a native type and generator (gen_random_uuid, PostgreSQL 13+);
+      // Oracle keeps the 16 bytes of SYS_GUID().
+      dataType:
+        engine === "sqlite" ? "TEXT" : engine === "postgres" ? "UUID" : engine === "oracle" ? "RAW" : "CHAR",
+      length: engine === "mysql" ? "36" : engine === "oracle" ? "16" : "",
       isPrimaryKey: true,
       isAutoIncrement: false,
       isNullable: false,
       isUnique: false,
-      defaultValue: engine === "postgres" ? "gen_random_uuid()" : "",
+      defaultValue: engine === "postgres" ? "gen_random_uuid()" : engine === "oracle" ? "SYS_GUID()" : "",
       comment: "Identificador único universal (UUID)",
     }),
   },
@@ -72,9 +73,9 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
     label: "Código de Negocio",
     description: "Clave alfanumérica única de catálogo o negocio",
     badge: "Negocio",
-    createColumn: () => ({
-      name: "codigo",
-      dataType: "VARCHAR",
+    createColumn: (engine: DbEngine) => ({
+      name: engine === "oracle" ? "CODIGO" : "codigo",
+      dataType: engine === "oracle" ? "VARCHAR2" : "VARCHAR",
       length: "50",
       isPrimaryKey: true,
       isAutoIncrement: false,
@@ -96,9 +97,17 @@ export interface ColumnSyncContext {
 
 const NO_OTHER_COLUMNS: ColumnSyncContext = { otherPrimaryKeys: 0, otherAutoIncrement: false };
 
-/** SQLite only autoincrements an `INTEGER PRIMARY KEY` row id. */
+/** Type of a new auto-increment key (Oracle: `NUMBER(19)` identity). */
+function autoIncrementType(engine: DbEngine): { dataType: string; length: string } {
+  if (engine === "sqlite") return { dataType: "INTEGER", length: "" };
+  if (engine === "oracle") return { dataType: "NUMBER", length: "19" };
+  return { dataType: "BIGINT", length: integerLength(engine, "20") };
+}
+
+/** SQLite only autoincrements an `INTEGER PRIMARY KEY` row id; Oracle identities are numbers. */
 function canAutoIncrement(dataType: string, engine: DbEngine): boolean {
   if (engine === "sqlite") return dataType.trim().toUpperCase() === "INTEGER";
+  if (engine === "oracle") return ["NUMBER", "INTEGER", "INT", "SMALLINT"].includes(dataType.trim().toUpperCase());
   return isIntegerType(dataType);
 }
 
@@ -134,8 +143,7 @@ export function synchronizeColumnAttributes<
     next.isPrimaryKey = true;
     next.isNullable = false;
     if (!canAutoIncrement(next.dataType, engine)) {
-      next.dataType = engine === "sqlite" ? "INTEGER" : "BIGINT";
-      next.length = integerLength(engine, "20");
+      Object.assign(next, autoIncrementType(engine));
     }
   }
 

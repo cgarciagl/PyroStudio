@@ -367,8 +367,9 @@ pub async fn drop_table(
     table: &str,
 ) -> Result<(), PyroError> {
     let database = target_database(database);
-    let table_ref = backend.engine().dialect().qualify_table(database, table)?;
-    let sql = format!("DROP TABLE {table_ref};");
+    let dialect = backend.engine().dialect();
+    let table_ref = dialect.qualify_table(database, table)?;
+    let sql = format!("DROP TABLE {table_ref}{};", dialect.ddl().drop_table_suffix);
     backend.execute_query(&sql, database).await?;
     Ok(())
 }

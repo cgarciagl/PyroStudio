@@ -321,5 +321,6 @@
       "extraCloseParen": "Hay un paréntesis de cierre sin su apertura.",
       "unclosedParen": "Falta cerrar un paréntesis."
     }
-  }
+  },
+  "emptyStringIsNull": "Oracle guarda la cadena vacía como NULL."
 }

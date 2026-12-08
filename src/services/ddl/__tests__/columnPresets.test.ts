@@ -393,3 +393,21 @@ describe("columnPresets — Phase 5 Primary Key & Auto-Increment", () => {
     });
   });
 });
+
+describe("Oracle presets", () => {
+  const preset = (id: string) => PRIMARY_KEY_PRESETS.find((p) => p.id === id)!.createColumn("oracle");
+
+  it("uses Oracle types and uppercase names", () => {
+    expect(preset("id_autoincrement")).toMatchObject({ name: "ID", dataType: "NUMBER", length: "19", isAutoIncrement: true });
+    expect(preset("uuid")).toMatchObject({ name: "UUID", dataType: "RAW", length: "16", defaultValue: "SYS_GUID()" });
+    expect(preset("code")).toMatchObject({ name: "CODIGO", dataType: "VARCHAR2" });
+  });
+
+  it("lets NUMBER be an identity and turns other types into NUMBER(19)", () => {
+    const base = { dataType: "", length: "", isPrimaryKey: false, isAutoIncrement: false, isNullable: true };
+    const number = synchronizeColumnAttributes({ ...base, dataType: "NUMBER", length: "10" }, { isPrimaryKey: true }, "oracle");
+    expect(number.isAutoIncrement).toBe(true);
+    const text = synchronizeColumnAttributes({ ...base, dataType: "VARCHAR2", length: "20" }, { isAutoIncrement: true }, "oracle");
+    expect(text).toMatchObject({ dataType: "NUMBER", length: "19", isPrimaryKey: true });
+  });
+});

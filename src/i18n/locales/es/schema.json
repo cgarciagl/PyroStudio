@@ -277,6 +277,10 @@
       "HASH": {
         "label": "HASH",
         "description": "Solo búsquedas por igualdad (=)"
+      },
+      "BITMAP": {
+        "label": "BITMAP",
+        "description": "Columnas con pocos valores distintos en tablas de consulta (no para tablas con muchas escrituras)"
       }
     },
     "nameRequired": "El nombre del índice es obligatorio.",
@@ -317,7 +321,9 @@
     "dropConfirmIndex": "el índice '{{name}}'",
     "dropConfirmMsg": "¿Estás seguro de eliminar {{target}} de la tabla '{{table}}'?",
     "dropConfirmDetails": "Esta acción modificará la estructura de la tabla y no se puede deshacer.",
-    "dropConfirmBtn": "Eliminar Índice"
+    "dropConfirmBtn": "Eliminar Índice",
+    "expression": "Expresión (índice por función)",
+    "expressionHint": "Se agrega después de las columnas marcadas, por ejemplo UPPER(\"NAME\")."
   },
   "schemaDesigner": {
     "dropTableTitle": "Eliminar tabla del diseño",

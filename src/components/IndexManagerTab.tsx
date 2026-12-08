@@ -43,6 +43,8 @@ interface AddIndexModalProps {
 const INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "FULLTEXT", "SPATIAL"] as const;
 /** PostgreSQL access methods (the backend maps them to `USING gin` and so on). */
 const POSTGRES_INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "GIN", "GIST", "BRIN", "HASH"] as const;
+const ORACLE_INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "BITMAP"] as const;
+type IndexTypeKey = (typeof POSTGRES_INDEX_TYPE_VALUES)[number] | (typeof ORACLE_INDEX_TYPE_VALUES)[number];
 
 /** Preview of the statement the backend builds for this engine. */
 export function indexPreviewSql(
@@ -54,6 +56,14 @@ export function indexPreviewSql(
   columns: string[],
   comment: string,
 ): string {
+  if (engine === "oracle") {
+    // Entries with parentheses are expressions (function-based index).
+    const rules = SQL_LITERALS.oracle;
+    const keyword = type === "INDEX" ? "INDEX" : `${type} INDEX`;
+    const schema = database ? `${rules.quoteIdentifier(database)}.` : "";
+    const parts = columns.map((c) => (c.includes("(") ? c : rules.quoteIdentifier(c)));
+    return `CREATE ${keyword} ${schema}${rules.quoteIdentifier(name)} ON ${qualifiedTable(rules, database, table)} (${parts.join(", ")});`;
+  }
   if (engine === "postgres") {
     const rules = SQL_LITERALS.postgres;
     const method = ["GIN", "GIST", "BRIN", "HASH"].includes(type) ? ` USING ${type.toLowerCase()}` : "";
@@ -82,11 +92,14 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
 }) => {
   const { t } = useTranslation("schema");
   const engine = useConnectionStore((state) => connectionEngine(state.connectionStatus.config));
-  const indexTypes: readonly string[] = engine === "postgres" ? POSTGRES_INDEX_TYPE_VALUES : INDEX_TYPE_VALUES;
+  const indexTypes: readonly string[] =
+    engine === "postgres" ? POSTGRES_INDEX_TYPE_VALUES : engine === "oracle" ? ORACLE_INDEX_TYPE_VALUES : INDEX_TYPE_VALUES;
+  const isOracle = engine === "oracle";
   const [indexName, setIndexName] = useState("");
   const [indexType, setIndexType] = useState("INDEX");
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
   const [comment, setComment] = useState("");
+  const [expression, setExpression] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -95,8 +108,12 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
     setIndexType("INDEX");
     setSelectedColumns([]);
     setComment("");
+    setExpression("");
     setError(null);
   };
+
+  /** Selected columns plus the expression of a function-based index (Oracle). */
+  const indexColumns = expression.trim() ? [...selectedColumns, expression.trim()] : selectedColumns;
 
   const handleClose = () => {
     reset();
@@ -127,7 +144,7 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
       setError(t("indexManager.nameRequired"));
       return;
     }
-    if (selectedColumns.length === 0) {
+    if (indexColumns.length === 0) {
       setError(t("indexManager.columnsRequired"));
       return;
     }
@@ -138,8 +155,8 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
         table,
         index_name: indexName.trim(),
         index_type: indexType,
-        columns: selectedColumns,
-        comment: comment.trim() || undefined,
+        columns: indexColumns,
+        comment: isOracle ? undefined : comment.trim() || undefined,
       };
       await dbService.createIndex(req);
       onIndexAdded();
@@ -206,10 +223,10 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
                   }`}
                 >
                   <div className="text-xs font-bold font-mono mb-0.5">
-                    {t(`indexManager.types.${typeVal as (typeof POSTGRES_INDEX_TYPE_VALUES)[number]}.label` as const)}
+                    {t(`indexManager.types.${typeVal as IndexTypeKey}.label` as const)}
                   </div>
                   <div className="text-[11px] text-fg-subtle leading-tight">
-                    {t(`indexManager.types.${typeVal as (typeof POSTGRES_INDEX_TYPE_VALUES)[number]}.description` as const)}
+                    {t(`indexManager.types.${typeVal as IndexTypeKey}.description` as const)}
                   </div>
                 </button>
               ))}
@@ -277,7 +294,25 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
             )}
           </div>
 
-          {/* Comment */}
+          {/* Expression of a function-based index (Oracle) */}
+          {isOracle && (
+            <div>
+              <label className="block text-xs font-semibold text-fg mb-1.5">
+                {t("indexManager.expression")} <span className="text-fg-subtle font-normal">{t("indexManager.optional")}</span>
+              </label>
+              <input
+                type="text"
+                value={expression}
+                onChange={(e) => setExpression(e.target.value)}
+                placeholder={'UPPER("NAME")'}
+                className="w-full px-3 py-2 rounded-md bg-raised border border-line text-fg font-mono text-sm placeholder:text-fg-subtle focus:outline-none focus:border-line focus:ring-1 focus: transition-colors"
+              />
+              <p className="mt-1 text-[11px] text-fg-subtle">{t("indexManager.expressionHint")}</p>
+            </div>
+          )}
+
+          {/* Comment (Oracle has no index comments) */}
+          {!isOracle && (
           <div>
             <label className="block text-xs font-semibold text-fg mb-1.5">
               {t("indexManager.comment")} <span className="text-fg-subtle font-normal">{t("indexManager.optional")}</span>
@@ -290,15 +325,16 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
               className="w-full px-3 py-2 rounded-md bg-raised border border-line text-fg text-sm placeholder:text-fg-subtle focus:outline-none focus:border-line focus:ring-1 focus: transition-colors"
             />
           </div>
+          )}
 
           {/* SQL preview */}
-          {selectedColumns.length > 0 && indexName.trim() && (
+          {indexColumns.length > 0 && indexName.trim() && (
             <div className="rounded-lg bg-canvas border border-line p-3" data-index-manager-sql-preview>
               <p className="text-[11px] text-fg-subtle mb-1.5 font-medium">
                 {t("indexManager.generatedSql")}
               </p>
               <p className="text-xs font-mono text-success break-all whitespace-pre-wrap">
-                {indexPreviewSql(engine, database, table, indexName.trim(), indexType, selectedColumns, comment.trim())}
+                {indexPreviewSql(engine, database, table, indexName.trim(), indexType, indexColumns, comment.trim())}
               </p>
             </div>
           )}
