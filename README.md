@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/logo.png" alt="PyroStudio logo" width="128" />
+</p>
+
 ```
 ██████╗ ██╗   ██╗██████╗  ██████╗     ███████╗████████╗██╗   ██╗██████╗ ██╗ ██████╗ 
 ██╔══██╗╚██╗ ██╔╝██╔══██╗██╔═══██╗    ██╔════╝╚══██╔══╝██║   ██║██╔══██╗██║██╔═══██╗
@@ -8,7 +12,7 @@
 ```
 
 <p align="center">
-  <strong>🔥 Native, Ultralight, High-Performance Client for MariaDB, MySQL, PostgreSQL & SQLite</strong>
+  <strong>🔥 Native, Ultralight, High-Performance Client for MariaDB, MySQL, PostgreSQL, Oracle & SQLite</strong>
   <br />
   <em>Built with Tauri v2 (Rust) + React 19 (TypeScript & Tailwind CSS)</em>
   <br />
@@ -22,7 +26,10 @@
   <img src="https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/MariaDB-003545?style=for-the-badge&logo=mariadb&logoColor=white" alt="MariaDB" />
   <img src="https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL" />
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/Oracle-F80000?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjIuMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48ZWxsaXBzZSBjeD0iMTIiIGN5PSI1IiByeD0iOSIgcnk9IjMiLz48cGF0aCBkPSJNMyA1djE0YTkgMyAwIDAgMCAxOCAwVjUiLz48cGF0aCBkPSJNMyAxMmE5IDMgMCAwIDAgMTggMCIvPjwvc3ZnPg==" alt="Oracle" />
   <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
+  <a href="https://github.com/cgarciagl/PyroStudio/releases/latest"><img src="https://img.shields.io/github/v/release/cgarciagl/PyroStudio?style=for-the-badge&color=E85D04&label=Release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="MIT License" />
 </p>
 
@@ -34,14 +41,16 @@
 
 ## 📌 What is PyroStudio?
 
-**PyroStudio** is a native desktop GUI client purpose-built for database administrators (DBAs) and software developers who demand instant speed, strict credential security, and advanced diagnostics for **MariaDB, MySQL and PostgreSQL**, as well as **SQLite** files—without the heavy memory footprint or sluggishness of traditional Electron- or Java-based tools.
+**PyroStudio** is a native desktop GUI client purpose-built for database administrators (DBAs) and software developers who demand instant speed, strict credential security, and advanced diagnostics for **MariaDB, MySQL, PostgreSQL and Oracle**, as well as **SQLite** files—without the heavy memory footprint or sluggishness of traditional Electron- or Java-based tools.
 
 Unlike generic database clients, PyroStudio natively integrates:
 - **Hardened binary HTTP tunnel (PHP)** for servers behind strict firewalls or WAFs.
-- **True out-of-band query cancellation** (`KILL QUERY`) over both direct connections and HTTP tunnels.
+- **True out-of-band query cancellation** (`KILL QUERY`, `pg_cancel_backend`, `ALTER SYSTEM CANCEL SQL`) over direct connections and HTTP tunnels.
 - **Defense-in-depth Safe Mode** with syntactic analysis of potentially destructive statements.
 - **Hardware-accelerated Canvas Data Grid (60 FPS)** for browsing millions of cells with inline editing.
-- **Performance diagnostics suite:** visual EXPLAIN, heuristic Index Advisor, `slow_log` viewer, and interactive session termination (`KILL CONNECTION`).
+- **Streaming Excel (`.xlsx`) & CSV import/export** directly to disk without interactive row limits, plus **schema diff, data compare, and cross-engine transfers**.
+- **Performance diagnostics suite:** visual EXPLAIN, heuristic Index Advisor, `slow_log` / `pg_stat_statements` viewer, and interactive session termination.
+- **Project Workspaces:** share connections and SQL favorites per folder/team without ever exposing secrets (see [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Ragnos dataset generator:** right-click a table to produce a [Ragnos](https://github.com/cgarciagl/Ragnos) dataset spec (see [With Ragnos](#-with-ragnos)).
 - **Full bilingual UI & AI responses (English / Español):** switch languages anytime from the initial tour or Preferences → Appearance.
 
@@ -87,7 +96,7 @@ Unlike generic database clients, PyroStudio natively integrates:
   </tr>
   <tr>
     <td><b>Natural Language → SQL</b> — describe the data you need and the assistant writes the query using your real schema; insert or run it in one click.</td>
-    <td><b>Database Agent</b> — inspects tables, indexes, server health, and <code>EXPLAIN</code> plans with read-only tools and delivers a diagnostic report with reviewable scripts (MariaDB/MySQL).</td>
+    <td><b>Database Agent</b> — inspects tables, indexes, server health, and <code>EXPLAIN</code> plans with read-only tools and delivers a diagnostic report with reviewable scripts (MariaDB/MySQL, PostgreSQL).</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/en/ia-optimizar.png" alt="AI Assistant optimizing a query" /></td>
@@ -128,7 +137,7 @@ Unlike generic database clients, PyroStudio natively integrates:
   <img src="docs/screenshots/en/migracion-transferencia.png" alt="Cross-connection and cross-engine data transfer wizard" width="900" />
 </p>
 
-> **4-Step Migration Wizard** — transfers tables (structure, data, or both), views, routines, triggers, and events across databases and saved connections, with automatic type and DDL translation between **MariaDB/MySQL ↔ SQLite**, SQL preview, and real-time progress.
+> **4-Step Migration Wizard** — transfers tables (structure, data, or both), views, routines, triggers, and events across databases and saved connections, with automatic type and DDL translation between **MariaDB/MySQL, PostgreSQL, Oracle and SQLite**, SQL preview, and real-time progress.
 
 ---
 
@@ -187,10 +196,28 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 - **PostgreSQL:** 13 or newer (tested on 16 and 17), directly, through SSH or via the `tunnel/pyro_tunnel_pgsql.php` HTTP tunnel.
 - **Oracle (experimental beta):** 12.2 or newer (tested on 21c XE and 23ai Free), directly or through SSH. No Oracle Instant Client needed.
 
+#### Engine Feature Matrix
+
+| Feature | MariaDB / MySQL | PostgreSQL | Oracle *(beta)* | SQLite |
+| :--- | :---: | :---: | :---: | :---: |
+| Direct TCP / local file | ✅ | ✅ | ✅ | ✅ |
+| SSH tunnel | ✅ | ✅ | ✅ | — |
+| HTTP tunnel (PHP) | ✅ | ✅ | — | ✅ |
+| TLS / SSL | ✅ | ✅ | — | — |
+| Data grid & inline editing | ✅ | ✅ | ✅ | ✅ |
+| Schema designer & indexes | ✅ | ✅ | ✅ | ✅ |
+| EXPLAIN plan | ✅ | ✅ *(+ ANALYZE)* | ✅ | ✅ |
+| Backup & restore | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* |
+| Cross-engine transfer & data compare | ✅ | ✅ | ✅ | ✅ |
+| Schema diff | ✅ | ✅ | — | — |
+| Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ |
+| Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | — | — |
+| ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ |
+
 ### PostgreSQL Support & Features
 - **Schemas as databases:** the connection profile picks the PostgreSQL database and the explorer lists its schemas; `search_path` follows the selected schema. Schemas are created and dropped from the explorer.
 - **Editing and design:** grid edits (tables without a primary key are narrowed to one row with `ctid`; enum columns are edited from a list of their values), schema designer with transactional migrations (`ALTER COLUMN ... TYPE ... USING`, identity columns, `COMMENT ON`).
-- **Dump, restore and transfer:** schema-independent `.sql` dumps that restore without superuser rights, plus transfers between PostgreSQL, MariaDB/MySQL and SQLite.
+- **Dump, restore and transfer:** schema-independent `.sql` dumps that restore without superuser rights, plus transfers between PostgreSQL, MariaDB/MySQL, Oracle and SQLite.
 - **Server tools:** dashboard and health monitor (`pg_stat_database`), process list with cancel/terminate, slow queries (`pg_stat_statements`), visual EXPLAIN and `EXPLAIN ANALYZE` (always rolled back, so it never leaves changes), lock inspector (`pg_blocking_pids`), VACUUM/ANALYZE/REINDEX, functions, procedures, triggers, sequences, roles and privileges.
 - **Index advisor, schema diff, test data and ER diagram:** with PostgreSQL syntax; foreign keys that point into another schema are drawn too.
 - **AI assistant:** prompts and safety rules for the PostgreSQL dialect, including EXPLAIN plans in the context.
@@ -294,7 +321,7 @@ When launching PyroStudio, the connection profile manager appears:
    > [!IMPORTANT]
    > Connections marked as **Production** automatically enable reinforced visual alerts in the header and enforce Safe Mode confirmation on any potentially destructive operation.
 3. **Connection Type:**
-   - **Direct TCP:** Provide Host, Port (default `3306`), Username, Password, and optional default Database.
+   - **Direct TCP:** Provide Host, Port (default `3306` for MariaDB/MySQL, `5432` for PostgreSQL, `1521` for Oracle), Username, Password, and optional default Database or Service name.
    - **SSH Tunneling:** Reach databases isolated in private networks through an SSH bastion host.
    - **HTTP Tunnel (PHP):** For shared hosting or web-only access. Upload `tunnel/pyro_tunnel.php` to your HTTP server and enter the tunnel URL.
      The script is secure by default: it **requires an auth token** (`PYRO_TUNNEL_TOKEN`, minimum 16 characters; without it every request is rejected) and only connects to `localhost` databases.
@@ -331,7 +358,7 @@ PyroStudio implements a syntactic risk analyzer in `src-tauri/src/db/safe_mode.r
 
 - In the SQL editor (`QueryEditorTab`), each executed query receives a unique tracking ID (`query_id`).
 - You can cancel long-running queries at any time via the **Cancel** button or by setting a configurable timeout (5s, 10s, 30s, 60s, 120s, or Unlimited).
-- Cancellation propagates to the Rust backend, issuing a direct `KILL QUERY` against the MySQL/MariaDB thread over both direct TCP connections and the PHP HTTP tunnel.
+- Cancellation propagates to the Rust backend, issuing a direct `KILL QUERY` (MariaDB/MySQL), `pg_cancel_backend` (PostgreSQL), or `ALTER SYSTEM CANCEL SQL` (Oracle) over direct connections and the PHP HTTP tunnel (where supported).
 
 ---
 
@@ -406,8 +433,8 @@ If the table has **no Primary Key**, behavior depends on your preference (`Ctrl+
 #### 2. `ERR_CONNECTION_REFUSED` when opening a locally compiled executable
 If you compiled directly with `cargo build --release` inside `src-tauri`, the frontend static assets (`dist/`) were not embedded in the binary. Always build with `pnpm run build` followed by `pnpm run tauri:build`.
 
-#### 3. `Access denied for user` when trying to kill processes (`KILL`)
-Terminating another user's queries or sessions requires the `PROCESS` or `SUPER` privilege in MariaDB/MySQL. Contact your database administrator for the required grants.
+#### 3. `Access denied for user` when trying to kill or cancel queries
+Terminating another user's queries or sessions requires `PROCESS` or `SUPER` in MariaDB/MySQL, `pg_signal_backend` (or superuser) in PostgreSQL, or `ALTER SYSTEM` in Oracle. Contact your database administrator for the required grants.
 
 ---
 

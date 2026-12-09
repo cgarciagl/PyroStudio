@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/logo.png" alt="Logo de PyroStudio" width="128" />
+</p>
+
 ```
 ██████╗ ██╗   ██╗██████╗  ██████╗     ███████╗████████╗██╗   ██╗██████╗ ██╗ ██████╗ 
 ██╔══██╗╚██╗ ██╔╝██╔══██╗██╔═══██╗    ██╔════╝╚══██╔══╝██║   ██║██╔══██╗██║██╔═══██╗
@@ -8,7 +12,7 @@
 ```
 
 <p align="center">
-  <strong>🔥 Cliente Nativo, Ultraligero y de Alto Rendimiento para MariaDB, MySQL & SQLite</strong>
+  <strong>🔥 Cliente Nativo, Ultraligero y de Alto Rendimiento para MariaDB, MySQL, PostgreSQL, Oracle y SQLite</strong>
   <br />
   <em>Construido con Tauri v2 (Rust) + React 19 (TypeScript & Tailwind CSS)</em>
   <br />
@@ -22,7 +26,10 @@
   <img src="https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/MariaDB-003545?style=for-the-badge&logo=mariadb&logoColor=white" alt="MariaDB" />
   <img src="https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL" />
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/Oracle-F80000?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjIuMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48ZWxsaXBzZSBjeD0iMTIiIGN5PSI1IiByeD0iOSIgcnk9IjMiLz48cGF0aCBkPSJNMyA1djE0YTkgMyAwIDAgMCAxOCAwVjUiLz48cGF0aCBkPSJNMyAxMmE5IDMgMCAwIDAgMTggMCIvPjwvc3ZnPg==" alt="Oracle" />
   <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
+  <a href="https://github.com/cgarciagl/PyroStudio/releases/latest"><img src="https://img.shields.io/github/v/release/cgarciagl/PyroStudio?style=for-the-badge&color=E85D04&label=Release" alt="Última versión" /></a>
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="MIT License" />
 </p>
 
@@ -34,15 +41,18 @@
 
 ## 📌 ¿Qué es PyroStudio?
 
-**PyroStudio** es un cliente gráfico de escritorio diseñado específicamente para administradores de bases de datos (DBA) y desarrolladores de software que exigen velocidad instantánea, seguridad rigurosa de credenciales y diagnósticos avanzados para **MariaDB, MySQL y PostgreSQL**, además de archivos **SQLite**, sin el consumo excesivo de memoria ni la lentitud de herramientas tradicionales basadas en Electron o Java.
+**PyroStudio** es un cliente gráfico de escritorio diseñado específicamente para administradores de bases de datos (DBA) y desarrolladores de software que exigen velocidad instantánea, seguridad rigurosa de credenciales y diagnósticos avanzados para **MariaDB, MySQL, PostgreSQL y Oracle**, además de archivos **SQLite**, sin el consumo excesivo de memoria ni la lentitud de herramientas tradicionales basadas en Electron o Java.
 
 A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 - **Túnel HTTP binario endurecido (PHP)** para servidores detrás de cortafuegos o WAFs estrictos.
-- **Cancelación real de consultas fuera de banda** (`KILL QUERY`) en conexiones directas y sobre túnel HTTP.
+- **Cancelación real de consultas fuera de banda** (`KILL QUERY`, `pg_cancel_backend`, `ALTER SYSTEM CANCEL SQL`) en conexiones directas y sobre túnel HTTP.
 - **Safe Mode de defensa en profundidad** con análisis de sentencias potencialmente destructivas.
 - **Cuadrícula Canvas por aceleración gráfica (60 FPS)** para explorar millones de celdas con edición in-place.
-- **Herramientas de diagnóstico de rendimiento:** EXPLAIN visual, Asesor de Índices heurístico, visor de `slow_log` y terminación interactiva de sesiones (`KILL CONNECTION`).
+- **Importación y exportación Excel (`.xlsx`) / CSV por streaming** directo a disco sin límite interactivo de filas, además de **comparador de esquemas, comparación de datos y transferencias entre motores**.
+- **Herramientas de diagnóstico de rendimiento:** EXPLAIN visual, Asesor de Índices heurístico, visor de `slow_log` / `pg_stat_statements` y terminación interactiva de sesiones.
+- **Workspaces por proyecto:** organiza y comparte conexiones y favoritos SQL por carpeta/equipo sin exponer contraseñas (ver [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Generador de datasets de Ragnos:** clic derecho sobre una tabla para producir la spec de un dataset de [Ragnos](https://github.com/cgarciagl/Ragnos) (ver [Con Ragnos](#-con-ragnos)).
+- **Interfaz y respuestas de IA bilingües (Español / English):** cambia de idioma en cualquier momento desde el recorrido inicial o en Preferencias → Apariencia.
 
 ---
 
@@ -86,7 +96,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
   </tr>
   <tr>
     <td><b>Lenguaje natural → SQL</b> — describe los datos que necesitas y el asistente escribe la consulta con el esquema real; insértala o ejecútala con un clic.</td>
-    <td><b>Agente de base de datos</b> — inspecciona tablas, índices, salud del servidor y planes <code>EXPLAIN</code> con herramientas propias, y entrega un diagnóstico con scripts listos para revisar (MariaDB/MySQL).</td>
+    <td><b>Agente de base de datos</b> — inspecciona tablas, índices, salud del servidor y planes <code>EXPLAIN</code> con herramientas propias, y entrega un diagnóstico con scripts listos para revisar (MariaDB/MySQL, PostgreSQL).</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/ia-optimizar.png" alt="Asistente IA optimizando una consulta" /></td>
@@ -127,7 +137,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
   <img src="docs/screenshots/migracion-transferencia.png" alt="Asistente de migración y transferencia entre conexiones y motores" width="900" />
 </p>
 
-> **Asistente de migración (4 pasos)** — transfiere tablas (estructura, datos o ambos), vistas, rutinas, triggers y eventos entre diferentes bases de datos y conexiones registradas, con traducción automática de tipos y DDL entre **MariaDB/MySQL ↔ SQLite**, vista previa SQL y progreso en tiempo real.
+> **Asistente de migración (4 pasos)** — transfiere tablas (estructura, datos o ambos), vistas, rutinas, triggers y eventos entre diferentes bases de datos y conexiones registradas, con traducción automática de tipos y DDL entre **MariaDB/MySQL, PostgreSQL, Oracle y SQLite**, vista previa SQL y progreso en tiempo real.
 
 ---
 
@@ -186,10 +196,28 @@ Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o po
 - **PostgreSQL:** 13 o superior (probado con 16 y 17), en conexión directa, por SSH o mediante el túnel HTTP `tunnel/pyro_tunnel_pgsql.php`.
 - **Oracle (beta experimental):** 12.2 o superior (probado con 21c XE y 23ai Free), en conexión directa o por SSH. No necesita Oracle Instant Client.
 
+#### Matriz comparativa de motores
+
+| Característica | MariaDB / MySQL | PostgreSQL | Oracle *(beta)* | SQLite |
+| :--- | :---: | :---: | :---: | :---: |
+| Conexión TCP directa / archivo local | ✅ | ✅ | ✅ | ✅ |
+| Reenvío SSH | ✅ | ✅ | ✅ | — |
+| Túnel HTTP (PHP) | ✅ | ✅ | — | ✅ |
+| TLS / SSL | ✅ | ✅ | — | — |
+| Cuadrícula y edición inline | ✅ | ✅ | ✅ | ✅ |
+| Diseñador de esquemas e índices | ✅ | ✅ | ✅ | ✅ |
+| Plan EXPLAIN | ✅ | ✅ *(+ ANALYZE)* | ✅ | ✅ |
+| Respaldo y restauración | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* |
+| Transferencia entre motores y comparación de datos | ✅ | ✅ | ✅ | ✅ |
+| Comparación de esquemas | ✅ | ✅ | — | — |
+| Importación y exportación Excel (`.xlsx`) / CSV | ✅ | ✅ | ✅ | ✅ |
+| Herramientas de servidor *(panel, bloqueos, procesos, lentas)* | ✅ | ✅ | — | — |
+| Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ✅ | ✅ |
+
 ### Soporte y Características de PostgreSQL
 - **Esquemas como bases de datos:** el perfil de conexión elige la base de PostgreSQL y el explorador muestra sus esquemas; el `search_path` sigue al esquema seleccionado. Los esquemas se crean y se borran desde el explorador.
 - **Edición y diseño:** edición en la rejilla (las tablas sin clave primaria se acotan a una fila con `ctid`; las columnas enum se editan con la lista de sus valores) y diseñador de esquemas con migraciones transaccionales (`ALTER COLUMN ... TYPE ... USING`, columnas identity, `COMMENT ON`).
-- **Volcado, restauración y transferencia:** volcados `.sql` independientes del esquema que se restauran sin superusuario, y transferencias entre PostgreSQL, MariaDB/MySQL y SQLite.
+- **Volcado, restauración y transferencia:** volcados `.sql` independientes del esquema que se restauran sin superusuario, y transferencias entre PostgreSQL, MariaDB/MySQL, Oracle y SQLite.
 - **Herramientas de servidor:** dashboard y monitor de salud (`pg_stat_database`), lista de procesos con cancelar/terminar, consultas lentas (`pg_stat_statements`), EXPLAIN visual y `EXPLAIN ANALYZE` (siempre se revierte, así que no deja cambios), inspector de bloqueos (`pg_blocking_pids`), VACUUM/ANALYZE/REINDEX, funciones, procedimientos, triggers, secuencias, roles y privilegios.
 - **Asesor de índices, comparación de esquemas, datos de prueba y diagrama ER:** con sintaxis de PostgreSQL; también se dibujan las claves foráneas que apuntan a otro esquema.
 - **Asistente de IA:** instrucciones y reglas de seguridad para el dialecto de PostgreSQL, con planes EXPLAIN en el contexto.
@@ -293,7 +321,7 @@ Al iniciar PyroStudio, se presentará el gestor de perfiles de conexión:
    > [!IMPORTANT]
    > Las conexiones marcadas como **Production** activan automáticamente alertas visuales reforzadas en la cabecera y exigen confirmación en cualquier operación clasificada como potencialmente destructiva por Safe Mode.
 3. **Tipo de Conexión:**
-   - **TCP Directo:** Especifica Host, Puerto (por defecto `3306`), Usuario, Contraseña y Base de Datos predeterminada.
+   - **TCP Directo:** Especifica Host, Puerto (por defecto `3306` en MariaDB/MySQL, `5432` en PostgreSQL, `1521` en Oracle), Usuario, Contraseña y Base de Datos o nombre de servicio predeterminado.
    - **Reenvío SSH:** Conéctate a bases de datos aisladas en redes privadas a través de un host bastión SSH.
    - **Túnel HTTP (PHP):** Para servidores compartidos o accesibles solo vía web. Sube `tunnel/pyro_tunnel.php` a tu servidor HTTP y proporciona la URL del túnel.
      El script es seguro por defecto: **exige un token** (`PYRO_TUNNEL_TOKEN`, mínimo 16 caracteres; sin él rechaza toda petición) y solo conecta a bases de datos en `localhost`.
@@ -304,8 +332,6 @@ Al iniciar PyroStudio, se presentará el gestor de perfiles de conexión:
      5. Tras 5 tokens incorrectos desde una IP en 5 minutos, el túnel la bloquea temporalmente (HTTP 429). Desactívalo con `PYRO_TUNNEL_RATE_LIMIT=off`; detrás de un proxy inverso propio, define `PYRO_TUNNEL_TRUSTED_PROXY=1`.
 
      La tabla completa de variables `PYRO_TUNNEL_*` está en [SECURITY.md](SECURITY.md#variables-de-entorno).
-
-     Detalles en [SECURITY.md](SECURITY.md).
 4. **Seguridad TLS / SSL:**
    - Por defecto, PyroStudio valida certificados mediante la autoridad de certificación pública del sistema.
    - Puedes adjuntar una Autoridad Certificadora personalizada (`Custom CA Path`).
@@ -324,7 +350,7 @@ PyroStudio implementa un parser sintáctico de análisis de riesgo en `src-tauri
   - `TRUNCATE TABLE`.
   - Inyecciones multi-sentencia que oculten comandos destructivos tras un punto y coma.
 - **Interacción:** El modal interactivo de confirmación exige escribir el nombre del objeto o aceptar expresamente el riesgo antes de transmitir la instrucción.
-- **Límite Conocido de Seguridad:** *Safe Mode es una defensa adicional en profundidad para evitar despistes humanos, NO una garantía absoluta de seguridad ni un sustituto del principio de mínimo privilegio en el servidor MySQL.* Se recomienda otorgar únicamente permisos de solo lectura (`SELECT`) a usuarios que no requieran alterar datos en producción.
+- **Límite Conocido de Seguridad:** *Safe Mode es una defensa adicional en profundidad para evitar despistes humanos, NO una garantía absoluta de seguridad ni un sustituto del principio de mínimo privilegio en el servidor de base de datos.* Se recomienda otorgar únicamente permisos de solo lectura (`SELECT`) a usuarios que no requieran alterar datos en producción.
 
 ---
 
@@ -332,7 +358,7 @@ PyroStudio implementa un parser sintáctico de análisis de riesgo en `src-tauri
 
 - En el editor SQL (`QueryEditorTab`), cada consulta ejecutada genera un identificador de rastreo único (`query_id`).
 - Puedes cancelar consultas de larga duración en cualquier momento mediante el botón **Cancelar** o estableciendo un tiempo de espera (*Timeout*) configurable (5s, 10s, 30s, 60s, 120s o Sin Límite).
-- La orden de cancelación se propaga al backend de Rust, emitiendo un `KILL QUERY` directo hacia el hilo del motor MySQL, tanto en conexiones TCP directas como a través del script PHP del túnel HTTP.
+- La orden de cancelación se propaga al backend de Rust, emitiendo un `KILL QUERY` (MariaDB/MySQL), `pg_cancel_backend` (PostgreSQL) o `ALTER SYSTEM CANCEL SQL` (Oracle), tanto en conexiones directas como a través del túnel HTTP cuando está soportado.
 
 ---
 
@@ -407,8 +433,8 @@ Si la tabla **no tiene Clave Primaria (Primary Key)** definida, el comportamient
 #### 2. Error `ERR_CONNECTION_REFUSED` al abrir el ejecutable
 Si compilaste con `cargo build --release` directamente en la carpeta `src-tauri`, los archivos estáticos del frontend (`dist/`) no fueron incrustados en el binario. Debes compilar utilizando `pnpm run build` seguido de `pnpm run tauri:build`.
 
-#### 3. Error `Access denied for user` al intentar terminar procesos (`KILL`)
-Interrumpir consultas de otros usuarios o cerrar sesiones en el Centro de Operaciones requiere el privilegio `PROCESS` o `SUPER` en MariaDB/MySQL. Consulta con el administrador del servidor para obtener los permisos adecuados.
+#### 3. Error `Access denied for user` al intentar cancelar o terminar procesos
+Interrumpir consultas de otros usuarios o cerrar sesiones requiere el privilegio `PROCESS` o `SUPER` en MariaDB/MySQL, `pg_signal_backend` (o superusuario) en PostgreSQL, o `ALTER SYSTEM` en Oracle. Consulta con el administrador del servidor para obtener los permisos adecuados.
 
 ---
 
