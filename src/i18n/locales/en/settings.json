@@ -288,6 +288,7 @@
     "saveMysqlTunnelScript": "Save pyro_tunnel.php (MySQL / MariaDB)",
     "saveSqliteTunnelScript": "Save pyro_tunnel_sqlite.php (SQLite)",
     "savePostgresTunnelScript": "Save pyro_tunnel_pgsql.php (PostgreSQL)",
+    "saveOracleTunnelScript": "Save pyro_tunnel_oci.php (Oracle)",
     "gridSectionTitle": "Data grid",
     "gridSectionDescription": "Applies to table data and query results. Row height adapts to the font size.",
     "gridFontSizeTitle": "Font size",

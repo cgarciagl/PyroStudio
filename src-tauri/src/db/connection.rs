@@ -338,12 +338,6 @@ fn ensure_single_tunnel(config: &ConnectionConfig) -> Result<(), PyroError> {
         .ssh_tunnel
         .as_ref()
         .is_some_and(|tunnel| tunnel.enabled);
-    if http_enabled && config.engine == DbEngine::Oracle {
-        return Err(PyroError::InvalidOperation(
-            "El túnel HTTP todavía no está disponible para Oracle; usa conexión directa o túnel SSH."
-                .into(),
-        ));
-    }
     if http_enabled && ssh_enabled {
         return Err(PyroError::InvalidOperation(
             "Selecciona HTTP Tunnel o SSH Tunnel; no se pueden combinar.".into(),

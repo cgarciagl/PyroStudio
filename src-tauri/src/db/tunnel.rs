@@ -126,6 +126,10 @@ impl TunnelClient {
                 let (user, schema) = self.postgres_session_names().await?;
                 (format!("{user} ({host_info})"), schema)
             }
+            None if self.config.engine == DbEngine::Oracle => {
+                let (user, schema) = self.oracle_session_names().await?;
+                (format!("{user} ({host_info})"), schema)
+            }
             None => (
                 format!("{} ({})", self.config.user, host_info),
                 self.config.database.clone(),
@@ -156,10 +160,35 @@ impl TunnelClient {
         Ok((cell(0).unwrap_or_else(|| self.config.user.clone()), cell(1)))
     }
 
-    /// Port sent to the tunnel; a PostgreSQL profile without one uses 5432.
+    /// Current user and schema of an Oracle tunnel session.
+    async fn oracle_session_names(&self) -> Result<(String, Option<String>), PyroError> {
+        let result = self
+            .execute_query(
+                "SELECT SYS_CONTEXT('USERENV', 'SESSION_USER'), \
+                 SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') FROM dual",
+                None,
+            )
+            .await?;
+        let cell = |index: usize| {
+            result
+                .rows
+                .first()
+                .and_then(|row| row.get(index))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        };
+        Ok((cell(0).unwrap_or_else(|| self.config.user.clone()), cell(1)))
+    }
+
+    /// Port sent to the tunnel; PostgreSQL defaults to 5432, Oracle to 1521.
     fn port_field(&self) -> String {
-        if self.config.engine == DbEngine::Postgres && self.config.port == 0 {
-            return crate::db::postgres::connect::DEFAULT_PORT.to_string();
+        if self.config.port == 0 {
+            if self.config.engine == DbEngine::Postgres {
+                return crate::db::postgres::connect::DEFAULT_PORT.to_string();
+            }
+            if self.config.engine == DbEngine::Oracle {
+                return crate::db::oracle::connect::DEFAULT_PORT.to_string();
+            }
         }
         self.config.port.to_string()
     }
@@ -174,15 +203,31 @@ impl TunnelClient {
 
     /// Fields that select the database: the schema (`db`) and, for SQLite,
     /// the file on the server (`dbfile`, which the SQLite tunnel reads first).
-    /// PostgreSQL connects to the profile's database (`db`) and puts the
-    /// schema in `search_path` (`schema`); read-only sessions also ask the
-    /// server to reject writes (`readOnly`).
+    /// PostgreSQL and Oracle connect to the profile's database/service (`db`)
+    /// and pass the active schema in `schema`; read-only sessions also send
+    /// `readOnly=1`.
     fn database_fields(&self, database: Option<&str>) -> Vec<(String, String)> {
         if self.config.engine == DbEngine::Postgres {
             let mut fields = vec![
                 (
                     "db".to_string(),
                     crate::db::postgres::connect::database_name(&self.config).to_string(),
+                ),
+                (
+                    "schema".to_string(),
+                    database.map(str::trim).unwrap_or_default().to_string(),
+                ),
+            ];
+            if self.config.read_only {
+                fields.push(("readOnly".to_string(), "1".to_string()));
+            }
+            return fields;
+        }
+        if self.config.engine == DbEngine::Oracle {
+            let mut fields = vec![
+                (
+                    "db".to_string(),
+                    crate::db::oracle::connect::service_name(&self.config).to_string(),
                 ),
                 (
                     "schema".to_string(),
@@ -458,7 +503,7 @@ impl TunnelClient {
             ),
             ("qid".to_string(), query_id.to_string()),
         ];
-        if self.config.engine == DbEngine::Postgres {
+        if matches!(self.config.engine, DbEngine::Postgres | DbEngine::Oracle) {
             form.extend(self.database_fields(None));
         }
 
@@ -1172,7 +1217,23 @@ pub fn parse_query_outcomes(
                             DbEngine::MySql => decode_mysql_cell(ftype, flags, cell_bytes),
                             DbEngine::Sqlite => decode_sqlite_cell(ftype, cell_bytes),
                             DbEngine::Oracle => {
-                                Value::String(String::from_utf8_lossy(cell_bytes).into_owned())
+                                let text = String::from_utf8_lossy(cell_bytes).into_owned();
+                                if ftype == 2 {
+                                    // Safe JS integers as Number; large integers and decimals stay String for exact precision.
+                                    if let Ok(n) = text.parse::<i64>() {
+                                        if (-9_007_199_254_740_991..=9_007_199_254_740_991)
+                                            .contains(&n)
+                                        {
+                                            serde_json::json!(n)
+                                        } else {
+                                            Value::String(text)
+                                        }
+                                    } else {
+                                        Value::String(text)
+                                    }
+                                } else {
+                                    Value::String(text)
+                                }
                             }
                             DbEngine::Postgres => crate::db::postgres::row::tunnel_cell(
                                 ftype,

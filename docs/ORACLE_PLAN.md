@@ -271,11 +271,13 @@ Muchas vistas `V$` piden `SELECT_CATALOG_ROLE` o `SELECT ANY DICTIONARY`. Hoy `E
 
 > **Decidido por Carlos (2026-12-08):** el túnel `pyro_tunnel_oci.php` es parte obligatoria del plan, no opcional.
 
-- [ ] `tunnel/pyro_tunnel_oci.php` con la extensión `oci8`, misma seguridad que `pyro_tunnel.php` (las funciones de seguridad idénticas, verificadas por prueba) y el mismo formato de respuesta.
-- [ ] Puerto permitido por defecto: `PYRO_DEFAULT_ALLOWED_DB_PORTS = ['1521']` (el listener de Oracle), como el de PG usa `['5432']`; otros puertos con `PYRO_TUNNEL_ALLOWED_DB_PORTS` o `$allowedDbPorts`.
-- [ ] `tunnel.rs`, `tunnel_script.rs` y `SaveTunnelScriptModal`.
+- [x] `tunnel/pyro_tunnel_oci.php` con la extensión `oci8`, misma seguridad que `pyro_tunnel.php` (las funciones de seguridad idénticas, verificadas por prueba) y el mismo formato de respuesta.
+- [x] Puerto permitido por defecto: `PYRO_DEFAULT_ALLOWED_DB_PORTS = ['1521']` (el listener de Oracle), como el de PG usa `['5432']`; otros puertos con `PYRO_TUNNEL_ALLOWED_DB_PORTS` o `$allowedDbPorts`.
+- [x] `tunnel.rs`, `tunnel_script.rs` y `SaveTunnelScriptModal`.
 - [ ] Copiar el script idéntico a `cgarciagl/Tunel-For-Python` y revisar que los cuatro scripts sigan iguales.
-- [ ] Mensaje claro si falta `oci8`: casi ningún hosting compartido la trae, porque necesita Instant Client en el servidor. El script lo detecta y lo dice antes de cualquier otra cosa.
+- [x] Mensaje claro si falta `oci8`: casi ningún hosting compartido la trae, porque necesita Instant Client en el servidor. El script lo detecta y lo dice antes de cualquier otra cosa.
+
+> **Hecho en PyroStudio (fase 7, 2026-12-09).** `tunnel/pyro_tunnel_oci.php` comparte bit a bit las 21 funciones de seguridad de `pyro_tunnel.php` (verificado por `php tunnel/tests/tunnel_oci_test.php`, 26/26 pruebas), usa `PYRO_DEFAULT_ALLOWED_DB_PORTS = ['1521']`, soporta Easy Connect/TNS con `TCPS`, formatos ISO de sesión, `ALTER SESSION SET CURRENT_SCHEMA`, `readOnly=1`, lotes transaccionales con `OCI_NO_AUTO_COMMIT`, LOBs y `RAW`/`BLOB` en hexadecimal, y devuelve error `203` con aviso explícito de `oci8` + Instant Client cuando falta la extensión. Integrado en `tunnel.rs`, `tunnel_script.rs`, `connection.rs`, `SaveTunnelScriptModal`, `SettingsModal` y el formulario de conexión (`es`/`en`). Queda pendiente copiar el archivo a `cgarciagl/Tunel-For-Python` (repositorio externo no montado en este entorno).
 
 ### Fase 8. Pulido y fin de la beta · riesgo bajo
 

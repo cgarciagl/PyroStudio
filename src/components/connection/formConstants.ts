@@ -14,8 +14,7 @@ export const DEFAULT_TUNNEL_URL: Record<DbEngine, string> = {
   mysql: "http://localhost/tunnel/pyro_tunnel.php",
   sqlite: "http://localhost/tunnel/pyro_tunnel_sqlite.php",
   postgres: "http://localhost/tunnel/pyro_tunnel_pgsql.php",
-  // No PHP tunnel for Oracle yet (phase 8 of docs/ORACLE_PLAN.md).
-  oracle: "",
+  oracle: "http://localhost/tunnel/pyro_tunnel_oci.php",
 };
 
 export const ENV_DOTS: Record<EnvironmentTag, { dot: string; label: string }> = {
@@ -38,6 +37,12 @@ export function transportOptions(isSqlite: boolean, engine?: DbEngine) {
   if (engine === "oracle") {
     return [
       { id: "direct" as const, label: i18n.t("connection:transport.options.directLabel"), Icon: Server, hint: i18n.t("connection:transport.options.oracleDirectHint") },
+      {
+        id: "http" as const,
+        label: i18n.t("connection:transport.options.httpLabel"),
+        Icon: Globe,
+        hint: i18n.t("connection:transport.options.oracleHttpHint"),
+      },
       { id: "ssh" as const, label: i18n.t("connection:transport.options.sshLabel"), Icon: KeyRound, hint: i18n.t("connection:transport.options.sshHint") },
     ];
   }

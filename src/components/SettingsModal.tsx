@@ -878,6 +878,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <Download className="w-3.5 h-3.5" />
                       {t("settings:database.savePostgresTunnelScript")}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setTunnelScriptModalKind("oracle")}
+                      className={secondaryBtn}
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      {t("settings:database.saveOracleTunnelScript")}
+                    </button>
                   </div>
                 </div>
               </div>

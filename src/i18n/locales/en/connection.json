@@ -109,7 +109,8 @@
       "pgHttpHint": "Through the pyro_tunnel_pgsql.php script hosted on the web server (needs PHP's pgsql extension). Host and port are resolved from the server.",
       "sshLabel": "SSH tunnel",
       "sshHint": "Port forwarding via the system OpenSSH.",
-      "oracleDirectHint": "Direct TCP to the Oracle listener (no Instant Client needed)."
+      "oracleDirectHint": "Direct TCP to the Oracle listener (no Instant Client needed).",
+      "oracleHttpHint": "Through the pyro_tunnel_oci.php script hosted on the web server (requires PHP's oci8 extension and Instant Client on the server)."
     },
     "meta": {
       "directLabel": "Direct",
@@ -215,6 +216,7 @@
     "subtitleMysql": "PHP HTTP tunnel script for MariaDB & MySQL",
     "subtitleSqlite": "PHP HTTP tunnel script for SQLite",
     "subtitlePostgres": "PHP HTTP tunnel script for PostgreSQL",
+    "subtitleOracle": "PHP HTTP tunnel script for Oracle (oci8)",
     "dialogTitle": "Save {{script}}",
     "description": "Save the {{script}} version bundled with this PyroStudio build to upload it to your PHP server.",
     "tokenLabel": "Tunnel token (optional)",
