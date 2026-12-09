@@ -35,6 +35,9 @@
       "subtitle": "Crea un esquema en la base de datos de esta conexión.",
       "nameLabel": "Nombre del esquema",
       "namePlaceholder": "p. ej. ventas, reportes, staging",
+      "passwordLabel": "Contraseña del usuario (esquema)",
+      "passwordPlaceholder": "Contraseña para CREATE USER",
+      "passwordRequired": "Escribe una contraseña para el usuario de Oracle.",
       "submit": "Crear esquema"
     }
   },

@@ -8,5 +8,10 @@ export function killThreadSql(engine: DbEngine | null, threadId: number, mode: K
   if (engine === "postgres") {
     return mode === "query" ? `SELECT pg_cancel_backend(${threadId})` : `SELECT pg_terminate_backend(${threadId})`;
   }
+  if (engine === "oracle") {
+    return mode === "query"
+      ? `ALTER SYSTEM CANCEL SQL '${threadId}'`
+      : `ALTER SYSTEM KILL SESSION '${threadId}' IMMEDIATE`;
+  }
   return mode === "query" ? `KILL QUERY ${threadId}` : `KILL ${threadId}`;
 }

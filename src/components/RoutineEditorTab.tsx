@@ -30,7 +30,7 @@ import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 interface RoutineEditorTabProps {
   database: string;
   routineName: string;
-  routineType: "PROCEDURE" | "FUNCTION";
+  routineType: "PROCEDURE" | "FUNCTION" | "PACKAGE";
   onRoutineDeleted?: (name: string) => void;
 }
 
@@ -42,10 +42,24 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
 }) => {
   const { t } = useTranslation("objects");
   const editorPrefs = useEditorPreferences();
-  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres");
+  const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine);
+  const isPostgres = engine === "postgres";
+  const isOracle = engine === "oracle";
   const isLight = useIsLightTheme();
-  const isNew = !routineName || routineName === "nuevo_procedimiento" || routineName === "nueva_funcion" || routineName === "sp_nuevo_procedimiento" || routineName === "fn_nueva_funcion";
-  const [name, setName] = useState(isNew ? (routineType === "PROCEDURE" ? "sp_nuevo_procedimiento" : "fn_nueva_funcion") : routineName);
+  const isNew =
+    !routineName ||
+    routineName === "nuevo_procedimiento" ||
+    routineName === "nueva_funcion" ||
+    routineName === "sp_nuevo_procedimiento" ||
+    routineName === "fn_nueva_funcion" ||
+    routineName === "pkg_nuevo_paquete";
+  const defaultNewName =
+    routineType === "PROCEDURE"
+      ? isOracle ? "SP_NUEVO_PROCEDIMIENTO" : "sp_nuevo_procedimiento"
+      : routineType === "PACKAGE"
+        ? "PKG_NUEVO_PAQUETE"
+        : isOracle ? "FN_NUEVA_FUNCION" : "fn_nueva_funcion";
+  const [name, setName] = useState(isNew ? defaultNewName : routineName);
   const [originalName, setOriginalName] = useState(isNew ? null : routineName);
   const currentType = routineType;
   const [code, setCode] = useState("");
@@ -64,6 +78,27 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
   const [execError, setExecError] = useState<string | null>(null);
 
   const loadRoutine = useCallback(async () => {
+    if (isNew && isOracle) {
+      const target = `"${database.replace(/"/g, '""')}"."${name.replace(/"/g, '""')}"`;
+      if (currentType === "PROCEDURE") {
+        setCode(
+          `CREATE OR REPLACE PROCEDURE ${target} (\n  p_param1 IN NUMBER\n) AS\nBEGIN\n  DBMS_OUTPUT.PUT_LINE('PyroStudio: ' || p_param1);\nEND;`
+        );
+        setParams([{ mode: "IN", name: "P_PARAM1", data_type: "NUMBER" }]);
+      } else if (currentType === "PACKAGE") {
+        setCode(
+          `CREATE OR REPLACE PACKAGE ${target} AS\n  FUNCTION saludo(p_nombre IN VARCHAR2) RETURN VARCHAR2;\nEND;\n/\n\nCREATE OR REPLACE PACKAGE BODY ${target} AS\n  FUNCTION saludo(p_nombre IN VARCHAR2) RETURN VARCHAR2 IS\n  BEGIN\n    RETURN 'Hola ' || p_nombre;\n  END;\nEND;\n/`
+        );
+        setParams([]);
+      } else {
+        setCode(
+          `CREATE OR REPLACE FUNCTION ${target} (\n  p_param1 IN NUMBER\n) RETURN VARCHAR2 AS\nBEGIN\n  RETURN 'Valor: ' || p_param1;\nEND;`
+        );
+        setParams([{ mode: "IN", name: "P_PARAM1", data_type: "NUMBER" }]);
+        setReturnType("VARCHAR2");
+      }
+      return;
+    }
     if (isNew && isPostgres) {
       // PostgreSQL template: PL/pgSQL body between dollar quotes.
       const target = `"${database.replace(/"/g, '""')}"."${name.replace(/"/g, '""')}"`;

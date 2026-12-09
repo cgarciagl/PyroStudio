@@ -1908,3 +1908,341 @@ async fn compares_table_data_with_composite_keys() {
     drop_table(&oracle, "cmp_src").await;
     drop_table(&oracle, "cmp_tgt").await;
 }
+
+/// Phase 6: privilege detection adapts the dynamic `EngineFeature` list for
+/// unprivileged users vs DBA users.
+#[tokio::test]
+async fn detects_oracle_privileges_and_dynamic_features() {
+    use crate::db::capabilities::detect_server_capabilities;
+    use crate::db::features::EngineFeature;
+
+    let Some(user_backend) = backend().await else {
+        return;
+    };
+    let user_caps = detect_server_capabilities(&user_backend).await.unwrap();
+    assert!(user_caps.features.contains(&EngineFeature::Routines));
+    assert!(user_caps.features.contains(&EngineFeature::Sequences));
+    assert!(user_caps
+        .features
+        .contains(&EngineFeature::TableMaintenance));
+    assert!(user_caps.features.contains(&EngineFeature::Partitions));
+    assert!(!user_caps.features.contains(&EngineFeature::Users));
+    assert!(!user_caps
+        .features
+        .contains(&EngineFeature::DatabaseManagement));
+
+    let Ok(admin_url) = std::env::var("PYRO_TEST_ORACLE_ADMIN_URL") else {
+        return;
+    };
+    let (admin, _) = connect::open_backend(&config_from_url(&admin_url, false).unwrap())
+        .await
+        .unwrap();
+    let admin_caps = detect_server_capabilities(&admin).await.unwrap();
+    for feat in [
+        EngineFeature::AnalyzeExecution,
+        EngineFeature::ProcessList,
+        EngineFeature::LocksInspector,
+        EngineFeature::SlowQueryAnalyzer,
+        EngineFeature::Dashboard,
+        EngineFeature::HealthMonitor,
+        EngineFeature::Users,
+        EngineFeature::DatabaseManagement,
+        EngineFeature::Routines,
+        EngineFeature::Sequences,
+        EngineFeature::TableMaintenance,
+        EngineFeature::Partitions,
+    ] {
+        assert!(
+            admin_caps.features.contains(&feat),
+            "admin should have {feat:?}, got {:?}",
+            admin_caps.features
+        );
+    }
+    assert!(admin_caps.analyze_format_json.status.is_available());
+    assert!(admin_caps.partitions.status.is_available());
+}
+
+/// Phase 6: procedures, functions and packages (spec + body with `/`).
+#[tokio::test]
+async fn manages_routines_including_packages() {
+    use crate::db::routine::{
+        drop_routine, execute_routine, get_routine_definition, list_routines, save_routine,
+    };
+
+    let Some(oracle) = backend().await else {
+        return;
+    };
+    let schema = "";
+    let _ = drop_routine(&oracle, schema, "P6_FN_DOUBLE", "FUNCTION").await;
+    let _ = drop_routine(&oracle, schema, "P6_SP_NOOP", "PROCEDURE").await;
+    let _ = drop_routine(&oracle, schema, "P6_PKG_MATH", "PACKAGE").await;
+
+    save_routine(
+        &oracle,
+        schema,
+        None,
+        "FUNCTION",
+        "CREATE OR REPLACE FUNCTION p6_fn_double(p_x IN NUMBER) RETURN NUMBER AS BEGIN RETURN p_x * 2; END;",
+    )
+    .await
+    .unwrap();
+    save_routine(
+        &oracle,
+        schema,
+        None,
+        "PROCEDURE",
+        "CREATE OR REPLACE PROCEDURE p6_sp_noop(p_msg IN VARCHAR2) AS BEGIN DBMS_OUTPUT.PUT_LINE(p_msg); END;",
+    )
+    .await
+    .unwrap();
+    save_routine(
+        &oracle,
+        schema,
+        None,
+        "PACKAGE",
+        "CREATE OR REPLACE PACKAGE p6_pkg_math AS FUNCTION inc(v NUMBER) RETURN NUMBER; END;\n/\n\
+         CREATE OR REPLACE PACKAGE BODY p6_pkg_math AS FUNCTION inc(v NUMBER) RETURN NUMBER IS BEGIN RETURN v + 1; END; END;\n/",
+    )
+    .await
+    .unwrap();
+
+    let all = list_routines(&oracle, schema, None).await.unwrap();
+    assert!(all
+        .iter()
+        .any(|r| r.name == "P6_FN_DOUBLE" && r.routine_type == "FUNCTION"));
+    assert!(all
+        .iter()
+        .any(|r| r.name == "P6_SP_NOOP" && r.routine_type == "PROCEDURE"));
+    assert!(all
+        .iter()
+        .any(|r| r.name == "P6_PKG_MATH" && r.routine_type == "PACKAGE"));
+
+    let fn_def = get_routine_definition(&oracle, schema, "P6_FN_DOUBLE", "FUNCTION")
+        .await
+        .unwrap();
+    assert_eq!(fn_def.params.len(), 1);
+    assert_eq!(fn_def.return_type.as_deref(), Some("NUMBER"));
+
+    let pkg_def = get_routine_definition(&oracle, schema, "P6_PKG_MATH", "PACKAGE")
+        .await
+        .unwrap();
+    assert!(pkg_def.ddl.contains("PACKAGE BODY"));
+
+    let res = execute_routine(&oracle, schema, "P6_FN_DOUBLE", "FUNCTION", &[json!(21)])
+        .await
+        .unwrap();
+    assert_eq!(res.rows[0][0], json!(42));
+
+    drop_routine(&oracle, schema, "P6_FN_DOUBLE", "FUNCTION")
+        .await
+        .unwrap();
+    drop_routine(&oracle, schema, "P6_SP_NOOP", "PROCEDURE")
+        .await
+        .unwrap();
+    drop_routine(&oracle, schema, "P6_PKG_MATH", "PACKAGE")
+        .await
+        .unwrap();
+}
+
+/// Phase 6: native sequences listed while hiding internal identity sequences.
+#[tokio::test]
+async fn lists_native_sequences_without_identity() {
+    use crate::db::sequence::{drop_sequence, get_sequence_definition, list_sequences};
+
+    let Some(oracle) = backend().await else {
+        return;
+    };
+    drop_table(&oracle, "p6_ident_tbl").await;
+    let _ = drop_sequence(&oracle, "", "P6_SEQ_MANUAL").await;
+
+    run(
+        &oracle,
+        "CREATE TABLE p6_ident_tbl (id NUMBER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, v VARCHAR2(10))",
+    )
+    .await;
+    run(
+        &oracle,
+        "CREATE SEQUENCE p6_seq_manual START WITH 10 INCREMENT BY 5 CACHE 20 NOCYCLE",
+    )
+    .await;
+
+    let seqs = list_sequences(&oracle, "").await.unwrap();
+    assert!(seqs.iter().any(|s| s.name == "P6_SEQ_MANUAL"));
+    assert!(
+        seqs.iter().all(|s| !s.name.starts_with("ISEQ$$_")),
+        "identity sequences must be hidden: {seqs:?}"
+    );
+
+    let def = get_sequence_definition(&oracle, "", "P6_SEQ_MANUAL")
+        .await
+        .unwrap();
+    assert_eq!(def.properties.increment, Some(5));
+    assert!(def.ddl.contains("CREATE SEQUENCE"));
+
+    drop_sequence(&oracle, "", "P6_SEQ_MANUAL").await.unwrap();
+    drop_table(&oracle, "p6_ident_tbl").await;
+}
+
+/// Phase 6: table maintenance (`DBMS_STATS`, `REBUILD`, `VALIDATE`) and native partitions.
+#[tokio::test]
+async fn runs_table_maintenance_and_inspects_partitions() {
+    use crate::db::operations::execute_table_operation;
+    use crate::db::partition::get_table_partitions;
+
+    let Some(oracle) = backend().await else {
+        return;
+    };
+    drop_table(&oracle, "p6_part_sales").await;
+    run(
+        &oracle,
+        "CREATE TABLE p6_part_sales (id NUMBER PRIMARY KEY, sale_year NUMBER NOT NULL, amount NUMBER) \
+         PARTITION BY RANGE (sale_year) (\
+           PARTITION p_2025 VALUES LESS THAN (2026), \
+           PARTITION p_2026 VALUES LESS THAN (2027), \
+           PARTITION p_max VALUES LESS THAN (MAXVALUE)\
+         )",
+    )
+    .await;
+    run(&oracle, "INSERT INTO p6_part_sales VALUES (1, 2025, 100)").await;
+    run(&oracle, "INSERT INTO p6_part_sales VALUES (2, 2026, 200)").await;
+
+    let stats = execute_table_operation(&oracle, "", "P6_PART_SALES", "ANALYZE")
+        .await
+        .unwrap();
+    assert_eq!(stats.msg_type, "status");
+    let reindex = execute_table_operation(&oracle, "", "P6_PART_SALES", "REINDEX")
+        .await
+        .unwrap();
+    assert_eq!(reindex.msg_type, "status");
+    let check = execute_table_operation(&oracle, "", "P6_PART_SALES", "CHECK")
+        .await
+        .unwrap();
+    assert_eq!(check.msg_type, "status");
+
+    let parts = get_table_partitions(&oracle, "", "P6_PART_SALES")
+        .await
+        .unwrap();
+    assert!(parts.is_partitioned);
+    assert_eq!(parts.partition_method.as_deref(), Some("RANGE"));
+    assert_eq!(parts.partition_expression.as_deref(), Some("SALE_YEAR"));
+    assert_eq!(parts.partitions.len(), 3);
+    assert_eq!(parts.partitions[0].partition_name, "P_2025");
+
+    drop_table(&oracle, "p6_part_sales").await;
+}
+
+/// Phase 6: V$-backed server tools (Dashboard, LiveMetrics, Health, SlowQueries,
+/// LocksInspector, and AnalyzeExecution with guaranteed ROLLBACK).
+#[tokio::test]
+async fn monitors_dashboard_health_slow_queries_locks_and_analyze_execution() {
+    use crate::db::explain::{analyze_slow_query, execute_analyze_format_json};
+    use crate::db::health::{
+        get_database_dashboard, get_health_report, get_live_engine_metrics, get_server_slow_queries,
+    };
+    use crate::db::locks::get_active_locks_and_transactions;
+
+    let Ok(admin_url) = std::env::var("PYRO_TEST_ORACLE_ADMIN_URL") else {
+        return;
+    };
+    let (admin, _) = connect::open_backend(&config_from_url(&admin_url, false).unwrap())
+        .await
+        .unwrap();
+
+    let dash = get_database_dashboard(&admin, "PYRO").await.unwrap();
+    assert!(dash.server_summary.is_some());
+    let live = get_live_engine_metrics(&admin).await.unwrap();
+    assert!(live.max_connections > 0);
+    let health = get_health_report(&admin, "PYRO").await.unwrap();
+    assert!(!health.issues.is_empty());
+    let slow = get_server_slow_queries(&admin, None).await.unwrap();
+    assert_eq!(slow.log_output, "V$SQL");
+    let locks = get_active_locks_and_transactions(&admin).await.unwrap();
+    assert!(locks.current_connection_id.is_some());
+
+    // AnalyzeExecution must gather actual rows and always ROLLBACK DML.
+    drop_table(&admin, "p6_analyze_t").await;
+    run(
+        &admin,
+        "CREATE TABLE p6_analyze_t (id NUMBER PRIMARY KEY, v VARCHAR2(20))",
+    )
+    .await;
+    run(&admin, "INSERT INTO p6_analyze_t VALUES (1, 'keep_me')").await;
+
+    let plan = analyze_slow_query(&admin, None, "SELECT * FROM p6_analyze_t WHERE id = 1")
+        .await
+        .unwrap();
+    assert!(!plan.visual_nodes.is_empty());
+    assert!(plan.is_analyze_supported);
+
+    let exec =
+        execute_analyze_format_json(&admin, None, "DELETE FROM p6_analyze_t WHERE id = 1", true)
+            .await
+            .unwrap();
+    assert!(!exec.node_telemetry.is_empty());
+    // Verify ROLLBACK kept the row intact!
+    let after = run(&admin, "SELECT COUNT(*) FROM p6_analyze_t").await;
+    assert_eq!(after.rows[0][0], json!(1));
+    drop_table(&admin, "p6_analyze_t").await;
+}
+
+/// Phase 6: Oracle user creation, system/object grants, inspection and `DROP USER CASCADE`.
+#[tokio::test]
+async fn manages_users_roles_and_privileges() {
+    use crate::db::oracle::users::{build_drop, build_plan};
+    use crate::db::user::{
+        get_user_permissions, list_database_users, AccountAttributes, NewAccount, PrivilegeScope,
+        RoleRef, ScopeGrant, UserChangeRequest,
+    };
+
+    let Ok(admin_url) = std::env::var("PYRO_TEST_ORACLE_ADMIN_URL") else {
+        return;
+    };
+    let (admin, _) = connect::open_backend(&config_from_url(&admin_url, false).unwrap())
+        .await
+        .unwrap();
+
+    let test_user = "PYRO_P6_TMP_USER";
+    let _ = admin
+        .execute_query(&format!("DROP USER \"{test_user}\" CASCADE"), None)
+        .await;
+
+    let req = UserChangeRequest {
+        user: test_user.into(),
+        host: String::new(),
+        create: Some(NewAccount {
+            password: Some("PyroTmp123".into()),
+            plugin: None,
+        }),
+        new_password: None,
+        attributes: AccountAttributes::default(),
+        grants: vec![ScopeGrant {
+            scope: PrivilegeScope::Global,
+            privileges: vec!["CREATE SESSION".into()],
+            with_grant_option: false,
+        }],
+        roles: vec![RoleRef {
+            name: "CONNECT".into(),
+            host: None,
+        }],
+    };
+    for step in build_plan(None, &req).unwrap() {
+        admin.execute_query(&step.sql, None).await.unwrap();
+    }
+
+    let users = list_database_users(&admin).await.unwrap();
+    assert!(users.iter().any(|u| u.user == test_user));
+
+    let perms = get_user_permissions(&admin, test_user, "").await.unwrap();
+    assert!(perms
+        .grants
+        .iter()
+        .any(|g| g.scope == PrivilegeScope::Global
+            && g.privileges.contains(&"CREATE SESSION".into())));
+    assert!(perms.roles.iter().any(|r| r.name == "CONNECT"));
+
+    for sql in build_drop(test_user).unwrap() {
+        admin.execute_query(&sql, None).await.unwrap();
+    }
+    let users_after = list_database_users(&admin).await.unwrap();
+    assert!(!users_after.iter().any(|u| u.user == test_user));
+}

@@ -257,8 +257,15 @@ Muchas vistas `V$` piden `SELECT_CATALOG_ROLE` o `SELECT ANY DICTIONARY`. Hoy `E
 | Partitions | particionado nativo (después de la beta) | ninguno |
 | No aplican | `Events` (salvo `DBMS_SCHEDULER`), `StorageEngines`, `ColumnPosition`, binlog | — |
 
-- [ ] Detección de permisos al conectar y lista de features dinámica para Oracle.
-- [ ] Cada fila de la tabla anterior, activada en `features.rs` cuando esté lista.
+- [x] Detección de permisos al conectar y lista de features dinámica para Oracle.
+- [x] Cada fila de la tabla anterior, activada en `features.rs` cuando esté lista.
+
+> **Hecho (fase 6, 2026-12-09).** 53 pruebas en `db::oracle::` pasando contra Oracle 23 Free (incluidas 6 pruebas de integración nuevas con usuario normal y con `PYRO_TEST_ORACLE_ADMIN_URL`).
+>
+> - **Permisos dinámicos (`oracle/privileges.rs`, `capabilities.rs`):** al conectar se consultan `SESSION_PRIVS` (`CREATE USER`, `DROP USER`, `ALTER SYSTEM`) y las vistas `V$SESSION`, `V$LOCK`, `V$SQL`, `V$SQL_PLAN` y `V$SYSSTAT`. Sin privilegios elevados solo se muestran `Routines`, `Sequences`, `TableMaintenance` y `Partitions` (más `Comments` y `SqlDump`); con `SELECT_CATALOG_ROLE` / DBA se activan `AnalyzeExecution`, `ProcessList`, `LocksInspector`, `SlowQueryAnalyzer`, `Dashboard`, `HealthMonitor`, `Users` y `DatabaseManagement`.
+> - **EXPLAIN y `AnalyzeExecution` (`oracle/explain.rs`):** el árbol visual de `QueryPlanViewer` se construye jerárquicamente desde `(id, parent_id)` de `PLAN_TABLE`. `AnalyzeExecution` inyecta `/*+ GATHER_PLAN_STATISTICS */` (o `statistics_level = ALL` en `WITH`) en una sesión dedicada, lee telemetría real de `V$SQL_PLAN_STATISTICS_ALL` y `DBMS_XPLAN.DISPLAY_CURSOR`, y siempre ejecuta `ROLLBACK`.
+> - **Monitorización `V$` (`oracle/monitor.rs`, `oracle/server.rs`):** Dashboard y métricas en vivo (`V$INSTANCE`, `V$SESSION`, `V$SGA`, `V$SYSSTAT`, `DBA_SEGMENTS`), informe de salud (sesiones, buffer cache, `DBA_TABLESPACE_USAGE_METRICS`, bloqueos, tablas sin PK y estadísticas obsoletas), analizador de consultas lentas y lista de procesos (`V$SQL` + `V$SESSION`, cancelar/matar con `ALTER SYSTEM CANCEL SQL` / `KILL SESSION ... IMMEDIATE`) e inspector de bloqueos (`V$SESSION` + `V$LOCK` + `V$TRANSACTION`).
+> - **Rutinas, secuencias, mantenimiento, particiones y usuarios:** `oracle/routines.rs` soporta procedimientos, funciones y paquetes (especificación + cuerpo separados por `/`, con carpeta propia en el explorador); `oracle/sequences.rs` oculta secuencias internas de identidad (`ISEQ$$_%` / `ALL_TAB_IDENTITY_COLS`); `oracle/server.rs` implementa `DBMS_STATS.GATHER_TABLE_STATS`, `ALTER INDEX ... REBUILD`, `SHRINK SPACE CASCADE`, `VALIDATE STRUCTURE` (con respaldo a `DBMS_STATS` ante `ORA-14508` en tablas particionadas) y particiones nativas (`ALL_PART_TABLES` / `ALL_TAB_PARTITIONS`); `oracle/users.rs` gestiona usuarios/esquemas, roles y privilegios de sistema y objeto (`CREATE USER` / `ALTER USER` / `GRANT` / `REVOKE` / `DROP USER ... CASCADE`), reflejado también en `CreateDatabaseModal` y `UserManagerTab`.
 
 ### Fase 7. Túnel PHP con oci8 · riesgo medio (obligatoria)
 

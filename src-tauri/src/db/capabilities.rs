@@ -627,21 +627,41 @@ async fn detect_oracle_capabilities(
             .and_then(|value| value.as_str())
             .map(str::to_string)
     };
+    let privs = super::oracle::privileges::detect_privileges(backend).await;
     let mut capabilities = ServerCapabilities::without_mariadb_features(
         DbEngine::Oracle,
         ServerVersionInfo::parse(&format!("Oracle {}", text(0).unwrap_or_default())),
         text(1).unwrap_or_default(),
         text(2),
     );
+    capabilities.features = super::oracle::privileges::features_for(&privs);
+
     capabilities.sequences.status = CapabilityAvailability::Compatible;
     capabilities.sequences.name = "Secuencias (CREATE SEQUENCE)".into();
+
+    capabilities.partitions.status = CapabilityAvailability::Compatible;
+    capabilities.partitions.name = "Tablas Particionadas (RANGE, LIST, HASH)".into();
+
+    capabilities.analyze_format_json.name =
+        "Ejecución y telemetría real (GATHER_PLAN_STATISTICS)".into();
+    capabilities.analyze_format_json.status = if privs.v_sql_plan {
+        CapabilityAvailability::Compatible
+    } else {
+        CapabilityAvailability::InsufficientPrivileges {
+            required_privilege: "SELECT_CATALOG_ROLE / SELECT ON V$SQL_PLAN".into(),
+        }
+    };
+
     let sequences = capabilities.sequences.clone();
-    for item in capabilities
-        .items
-        .iter_mut()
-        .filter(|i| i.id == "sequences")
-    {
-        *item = sequences.clone();
+    let partitions = capabilities.partitions.clone();
+    let analyze = capabilities.analyze_format_json.clone();
+    for item in capabilities.items.iter_mut() {
+        match item.id.as_str() {
+            "sequences" => *item = sequences.clone(),
+            "partitions" => *item = partitions.clone(),
+            "analyze_format_json" => *item = analyze.clone(),
+            _ => {}
+        }
     }
     Ok(capabilities)
 }

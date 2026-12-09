@@ -83,7 +83,9 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
   const [pendingKill, setPendingKill] = useState<PendingKill | null>(null);
   // PostgreSQL: statistics come from pg_stat_statements and the slow-statement
   // log goes to the server log, which a client cannot read.
-  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres");
+  const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine);
+  const isPostgres = engine === "postgres";
+  const isOracle = engine === "oracle";
 
   const load = async (pickTab = false) => {
     setLoading(true);
@@ -176,7 +178,7 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
             <dt className="text-fg-muted">{t("slowQuery.server.sinceBoot")}</dt>
             <dd className="font-mono tabular-nums text-fg">{report.total_server_slow_queries_count.toLocaleString()}</dd>
           </div>
-          {!isPostgres && (
+          {!isPostgres && !isOracle && (
             <div className="flex items-baseline gap-1.5">
               <dt className="text-fg-muted">{t("slowQuery.server.noIndexLabel")}</dt>
               <dd className="text-fg">{report.log_queries_not_using_indexes ? t("slowQuery.server.logged") : t("slowQuery.server.notLogged")}</dd>
@@ -185,7 +187,7 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
         </dl>
       )}
 
-      {needsSetup && (
+      {needsSetup && !isOracle && (
         <details className="rounded-lg border border-line bg-surface px-3 py-2 text-xs">
           <summary className="cursor-pointer text-fg">
             {t(isPostgres ? "slowQuery.server.setupSummaryPg" : "slowQuery.server.setupSummary")}{" "}
@@ -219,7 +221,7 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
               ["slow_log", t("slowQuery.server.subtabs.slow_log")],
               ["processlist", t("slowQuery.server.subtabs.processlist")],
             ] as const
-          ).filter(([id]) => !(isPostgres && id === "slow_log")).map(([id, label]) => (
+          ).filter(([id]) => !((isPostgres || isOracle) && id === "slow_log")).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={tabClass(tab === id)}>
               {label} <span className="tabular-nums text-fg-subtle">{counts[id]}</span>
             </button>

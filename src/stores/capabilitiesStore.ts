@@ -29,6 +29,17 @@ const POSTGRES_FEATURES: EngineFeature[] = [
   "databaseManagement",
 ];
 
+/** Base features of Oracle (without DBA/V$ privileges); privileged tools are
+ * added dynamically by `detect_oracle_capabilities` on connect. */
+const ORACLE_FEATURES: EngineFeature[] = [
+  "comments",
+  "sqlDump",
+  "routines",
+  "sequences",
+  "tableMaintenance",
+  "partitions",
+];
+
 interface CapabilitiesState {
   capabilities: ServerCapabilities | null;
   /** Engine of the session the capabilities belong to (fallback when they fail to load). */
@@ -83,6 +94,7 @@ export const useCapabilitiesStore = create<CapabilitiesState>((set, get) => ({
     // Not loaded (or failed): SQLite never offers the server-only features.
     if (get().engine === "sqlite") return SQLITE_FEATURES.includes(feature);
     if (get().engine === "postgres") return POSTGRES_FEATURES.includes(feature);
+    if (get().engine === "oracle") return ORACLE_FEATURES.includes(feature);
     return true;
   },
 

@@ -35,6 +35,9 @@
       "subtitle": "Creates a schema in this connection's database.",
       "nameLabel": "Schema name",
       "namePlaceholder": "e.g. sales, reports, staging",
+      "passwordLabel": "User (schema) password",
+      "passwordPlaceholder": "Password for CREATE USER",
+      "passwordRequired": "Enter a password for the Oracle user.",
       "submit": "Create schema"
     }
   },

@@ -14,6 +14,9 @@ pub async fn execute_table_operation(
     if backend.engine() == super::engine::DbEngine::Postgres {
         return super::postgres::server::table_operation(backend, database, table, operation).await;
     }
+    if backend.engine() == super::engine::DbEngine::Oracle {
+        return super::oracle::server::table_operation(backend, database, table, operation).await;
+    }
     let qualified = qualify_table(Some(database), table)?;
     let start = Instant::now();
 
@@ -65,6 +68,11 @@ pub async fn execute_maintenance_flush(
             "PostgreSQL no tiene FLUSH; usa VACUUM o ANALYZE.".into(),
         ));
     }
+    if backend.engine() == super::engine::DbEngine::Oracle {
+        return Err(PyroError::InvalidOperation(
+            "Oracle no tiene FLUSH; usa DBMS_STATS, REBUILD o SHRINK SPACE.".into(),
+        ));
+    }
     let sql = match flush_type.to_uppercase().as_str() {
         "TABLES" => "FLUSH TABLES;",
         "PRIVILEGES" => "FLUSH PRIVILEGES;",
@@ -94,6 +102,9 @@ pub async fn execute_kill_process(
     }
     if backend.engine() == super::engine::DbEngine::Postgres {
         return super::postgres::server::kill_process(backend, process_id, kill_type).await;
+    }
+    if backend.engine() == super::engine::DbEngine::Oracle {
+        return super::oracle::server::kill_process(backend, process_id, kill_type).await;
     }
 
     let sql = match kill_type.to_uppercase().as_str() {

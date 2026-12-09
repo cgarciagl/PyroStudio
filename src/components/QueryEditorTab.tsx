@@ -862,7 +862,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
       }
     };
     const engine = useCapabilitiesStore.getState().capabilities?.engine;
-    if (engine === "postgres" || isQueryStatement(sql)) {
+    if (engine === "postgres" || engine === "oracle" || isQueryStatement(sql)) {
       void run();
       return;
     }
@@ -1444,7 +1444,10 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
             onRunAnalyze={canAnalyze ? handleRunAnalyze : undefined}
             onCloseAnalyze={() => setAnalyzeResult(null)}
             isAnalyzing={isAnalyzing}
-            analyzeRolledBack={useCapabilitiesStore.getState().capabilities?.engine === "postgres"}
+            analyzeRolledBack={
+              useCapabilitiesStore.getState().capabilities?.engine === "postgres" ||
+              useCapabilitiesStore.getState().capabilities?.engine === "oracle"
+            }
           />
         ) : result ? (
           result.columns.length > 0 ? (

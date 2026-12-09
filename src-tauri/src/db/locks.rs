@@ -165,6 +165,14 @@ pub fn build_kill_sql(
             KillThreadMode::Connection => format!("SELECT pg_terminate_backend({thread_id})"),
         });
     }
+    if engine == DbEngine::Oracle {
+        return Ok(match mode {
+            KillThreadMode::Query => format!("ALTER SYSTEM CANCEL SQL '{thread_id}'"),
+            KillThreadMode::Connection => {
+                format!("ALTER SYSTEM KILL SESSION '{thread_id}' IMMEDIATE")
+            }
+        });
+    }
     Ok(match mode {
         KillThreadMode::Query => format!("KILL QUERY {thread_id}"),
         KillThreadMode::Connection => format!("KILL {thread_id}"),
@@ -198,6 +206,9 @@ pub async fn get_active_locks_and_transactions(
     }
     if backend.engine() == DbEngine::Postgres {
         return super::postgres::monitor::locks_report(backend).await;
+    }
+    if backend.engine() == DbEngine::Oracle {
+        return super::oracle::monitor::locks_report(backend).await;
     }
 
     let mut warnings = Vec::new();

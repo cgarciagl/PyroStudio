@@ -10,6 +10,9 @@ pub async fn get_table_partitions(
     database: &str,
     table: &str,
 ) -> Result<TablePartitioningInfo, PyroError> {
+    if backend.engine() == super::engine::DbEngine::Oracle {
+        return super::oracle::server::table_partitions(backend, database, table).await;
+    }
     let clean_db = sql_string_literal(backend.engine().dialect(), database);
     let clean_tbl = sql_string_literal(backend.engine().dialect(), table);
 

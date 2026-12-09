@@ -37,15 +37,18 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
 }) => {
   const { t } = useTranslation("schema");
   const [dbName, setDbName] = useState("");
+  const [oraclePassword, setOraclePassword] = useState("");
   const [selectedCollationIdx, setSelectedCollationIdx] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // PostgreSQL's schemas are PyroStudio's "database" level: this creates a schema.
+  // PostgreSQL and Oracle schemas are PyroStudio's "database" level.
   const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine ?? "mysql");
   const isPostgres = engine === "postgres";
+  const isOracle = engine === "oracle";
+  const isSchemaEngine = isPostgres || isOracle;
   const k = <K extends "nameRequired" | "nameInvalid" | "createError" | "title" | "subtitle" | "nameLabel" | "namePlaceholder" | "submit">(
     key: K
-  ) => (isPostgres ? (`createDatabase.schema.${key}` as const) : (`createDatabase.${key}` as const));
+  ) => (isSchemaEngine ? (`createDatabase.schema.${key}` as const) : (`createDatabase.${key}` as const));
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -75,16 +78,23 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
       return;
     }
 
+    if (isOracle && !oraclePassword.trim()) {
+      setError(t("createDatabase.schema.passwordRequired"));
+      return;
+    }
+
     setIsSubmitting(true);
     setError(null);
 
     const { charset, collation } = COMMON_CHARSETS_COLLATIONS[selectedCollationIdx];
-    const sql = createDatabaseSql(engine, cleanName, charset, collation);
+    const targetName = isOracle && cleanName === cleanName.toLowerCase() ? cleanName.toUpperCase() : cleanName;
+    const sql = createDatabaseSql(engine, targetName, charset, collation, oraclePassword);
 
     try {
       await dbService.executeConfirmedQuery(sql);
-      onDatabaseCreated(cleanName);
+      onDatabaseCreated(targetName);
       setDbName("");
+      setOraclePassword("");
       onClose();
     } catch (err: unknown) {
       const msg = errorText(err, t(k("createError")));
@@ -126,7 +136,23 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
             />
           </div>
 
-          {!isPostgres && (
+          {isOracle && (
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-fg">
+              {t("createDatabase.schema.passwordLabel")} <span className="text-accent-text">*</span>
+            </label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={oraclePassword}
+              onChange={(e) => setOraclePassword(e.target.value)}
+              placeholder={t("createDatabase.schema.passwordPlaceholder")}
+              className="w-full px-3 py-2 bg-canvas border border-line rounded-lg text-xs font-mono text-fg placeholder:text-fg-subtle focus:outline-hidden focus:border-accent transition-colors"
+            />
+          </div>
+          )}
+
+          {!isSchemaEngine && (
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-fg">
               {t("createDatabase.collationLabel")}
@@ -166,7 +192,7 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !dbName.trim()}
+              disabled={isSubmitting || !dbName.trim() || (isOracle && !oraclePassword.trim())}
               className={primaryBtn}
             >
               {isSubmitting ? (

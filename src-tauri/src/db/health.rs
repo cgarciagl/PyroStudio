@@ -39,6 +39,9 @@ pub async fn get_database_dashboard(
     if backend.engine() == super::engine::DbEngine::Postgres {
         return super::postgres::monitor::dashboard(backend, database).await;
     }
+    if backend.engine() == super::engine::DbEngine::Oracle {
+        return super::oracle::monitor::dashboard(backend, database).await;
+    }
     let clean_db = sql_string_literal(backend.engine().dialect(), database);
 
     // 1. Tables and Views metrics
@@ -233,6 +236,9 @@ pub async fn get_health_report(
 ) -> Result<HealthReport, PyroError> {
     if backend.engine() == super::engine::DbEngine::Postgres {
         return super::postgres::monitor::health_report(backend, database).await;
+    }
+    if backend.engine() == super::engine::DbEngine::Oracle {
+        return super::oracle::monitor::health_report(backend, database).await;
     }
     let clean_db = sql_string_literal(backend.engine().dialect(), database);
     let status_map = fetch_key_value_map(backend, "SHOW GLOBAL STATUS").await;
@@ -605,6 +611,9 @@ pub async fn get_server_slow_queries(
 ) -> Result<ServerSlowQueriesReport, PyroError> {
     if backend.engine() == super::engine::DbEngine::Postgres {
         return super::postgres::server::slow_queries(backend).await;
+    }
+    if backend.engine() == super::engine::DbEngine::Oracle {
+        return super::oracle::server::slow_queries(backend).await;
     }
     let slow_vars = fetch_key_value_map(
         backend,
@@ -1010,6 +1019,9 @@ pub async fn get_live_engine_metrics(
 ) -> Result<LiveEngineMetrics, PyroError> {
     if backend.engine() == super::engine::DbEngine::Postgres {
         return super::postgres::monitor::live_metrics(backend).await;
+    }
+    if backend.engine() == super::engine::DbEngine::Oracle {
+        return super::oracle::monitor::live_metrics(backend).await;
     }
     let timestamp_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)

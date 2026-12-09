@@ -9,8 +9,14 @@ pub mod connect;
 pub mod dump;
 pub mod explain;
 pub mod introspector;
+pub mod monitor;
+pub mod privileges;
+pub mod routines;
 pub mod row;
+pub mod sequences;
+pub mod server;
 pub mod sql;
+pub mod users;
 
 pub use backend::OracleBackend;
 

@@ -99,8 +99,17 @@ impl EngineFeature {
                 AnalyzeExecution,
                 DatabaseManagement,
             ],
-            // Grows phase by phase (docs/ORACLE_PLAN.md).
-            DbEngine::Oracle => vec![Comments, SqlDump],
+            // Base features available without DBA/V$ privileges; privileged tools
+            // are added dynamically in `capabilities::detect_oracle_capabilities`
+            // (docs/ORACLE_PLAN.md, phase 6).
+            DbEngine::Oracle => vec![
+                Comments,
+                SqlDump,
+                Routines,
+                Sequences,
+                TableMaintenance,
+                Partitions,
+            ],
         }
     }
 }

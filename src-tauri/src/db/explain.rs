@@ -387,6 +387,11 @@ pub async fn execute_analyze_format_json(
         return super::postgres::server::analyze_execution(backend, database, sql, trimmed.trim())
             .await;
     }
+    if backend.engine() == super::engine::DbEngine::Oracle {
+        // Always rolled back, so it needs no confirmation.
+        return super::oracle::explain::analyze_execution(backend, database, sql, trimmed.trim())
+            .await;
+    }
 
     // 1. Safety check: ANALYZE executes the query!
     let safety = analyze_sql_safety(trimmed);

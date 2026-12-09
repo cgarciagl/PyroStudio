@@ -218,7 +218,7 @@ export interface OpenTab {
   /** Cursor offset in the query editor, restored with the session. */
   cursorPos?: number;
   routineName?: string;
-  routineType?: "PROCEDURE" | "FUNCTION";
+  routineType?: "PROCEDURE" | "FUNCTION" | "PACKAGE";
   triggerName?: string;
   /** Table of an existing trigger (PostgreSQL trigger names are per table). */
   triggerTable?: string;
@@ -495,7 +495,7 @@ export interface CreateTableOptions {
 
 export interface RoutineMetadata {
   name: string;
-  routine_type: "PROCEDURE" | "FUNCTION";
+  routine_type: "PROCEDURE" | "FUNCTION" | "PACKAGE";
   data_type?: string;
   definer?: string;
   created?: string;
@@ -512,7 +512,7 @@ export interface RoutineParam {
 
 export interface RoutineDetail {
   name: string;
-  routine_type: "PROCEDURE" | "FUNCTION";
+  routine_type: "PROCEDURE" | "FUNCTION" | "PACKAGE";
   ddl: string;
   params: RoutineParam[];
   return_type?: string;

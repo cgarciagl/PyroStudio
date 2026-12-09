@@ -698,15 +698,15 @@ export const App: React.FC = () => {
     });
   };
 
-  /** Drops a database (on PostgreSQL, a schema with CASCADE) after a destructive confirmation. */
+  /** Drops a database (on PostgreSQL/Oracle, a schema/user with CASCADE) after a destructive confirmation. */
   const handleDropDatabase = (dbName: string) => {
     const engine = activeSqlDialect().engine;
-    const isPostgres = engine === "postgres";
+    const isSchemaEngine = engine === "postgres" || engine === "oracle";
     showConfirm({
-      title: t(isPostgres ? "app.dropSchemaTitle" : "app.dropDatabaseTitle"),
-      message: t(isPostgres ? "app.dropSchemaMessage" : "app.dropDatabaseMessage", { db: dbName }),
+      title: t(isSchemaEngine ? "app.dropSchemaTitle" : "app.dropDatabaseTitle"),
+      message: t(isSchemaEngine ? "app.dropSchemaMessage" : "app.dropDatabaseMessage", { db: dbName }),
       details: dropDatabaseSql(engine, dbName),
-      confirmText: t(isPostgres ? "app.dropSchemaConfirm" : "app.dropDatabaseConfirm"),
+      confirmText: t(isSchemaEngine ? "app.dropSchemaConfirm" : "app.dropDatabaseConfirm"),
       variant: "danger",
       icon: "trash",
       onConfirm: async () => {
@@ -720,7 +720,7 @@ export const App: React.FC = () => {
           await loadDatabases();
         } catch (err) {
           showAlert({
-            title: t(isPostgres ? "app.dropSchemaTitle" : "app.dropDatabaseTitle"),
+            title: t(isSchemaEngine ? "app.dropSchemaTitle" : "app.dropDatabaseTitle"),
             message: t("app.dropDatabaseError", { db: dbName }),
             details: errorText(err),
             variant: "danger",
@@ -747,7 +747,7 @@ export const App: React.FC = () => {
   const handleSelectRoutine = (
     dbName: string,
     routineName: string,
-    routineType: "PROCEDURE" | "FUNCTION",
+    routineType: "PROCEDURE" | "FUNCTION" | "PACKAGE",
   ) => {
     const tabId = `routine-${dbName}-${routineName}`;
     openTab({
@@ -778,10 +778,14 @@ export const App: React.FC = () => {
 
   const handleOpenCreateRoutine = (
     dbName: string,
-    routineType: "PROCEDURE" | "FUNCTION",
+    routineType: "PROCEDURE" | "FUNCTION" | "PACKAGE",
   ) => {
     const defaultName =
-      routineType === "PROCEDURE" ? "sp_nuevo_procedimiento" : "fn_nueva_funcion";
+      routineType === "PROCEDURE"
+        ? "sp_nuevo_procedimiento"
+        : routineType === "PACKAGE"
+          ? "pkg_nuevo_paquete"
+          : "fn_nueva_funcion";
     const tabId = `routine-${dbName}-${uid()}`;
     openTab({
       id: tabId,

@@ -52,7 +52,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const { t, i18n } = useTranslation("diagnostics");
   // PostgreSQL counts transactions (pg_stat_database), its buffer is
   // shared_buffers and its row counters are not InnoDB's.
-  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres");
+  const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine);
+  const isPostgres = engine === "postgres";
+  const isOracle = engine === "oracle";
   const locale = i18n.language || "es";
   const [data, setData] = useState<DatabaseDashboardInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -434,7 +436,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 />
               </div>
               <span className="text-[11px] text-fg-subtle truncate">
-                {isPostgres ? "shared_buffers" : "RAM"} ({formatBytes(srv.innodb_buffer_pool_bytes)})
+                {isPostgres ? "shared_buffers" : isOracle ? "SGA" : "RAM"} ({formatBytes(srv.innodb_buffer_pool_bytes)})
               </span>
             </div>
 
@@ -477,7 +479,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div className="p-3 rounded-lg bg-surface border border-line flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-medium text-fg-muted">{t("dashboard.live.rowOps")}</span>
-                <span className="text-[10px] font-mono text-accent-text">{isPostgres ? "pg_stat_database" : "InnoDB"}</span>
+                <span className="text-[10px] font-mono text-accent-text">{isPostgres ? "pg_stat_database" : isOracle ? "V$SYSSTAT" : "InnoDB"}</span>
               </div>
               <div className="my-1.5 flex items-baseline justify-between">
                 <div>

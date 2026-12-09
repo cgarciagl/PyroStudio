@@ -1427,6 +1427,9 @@ async fn user_change_plan(
     if session.backend.engine() == crate::db::engine::DbEngine::Postgres {
         return crate::db::postgres::users::build_plan(current.as_ref(), request);
     }
+    if session.backend.engine() == crate::db::engine::DbEngine::Oracle {
+        return crate::db::oracle::users::build_plan(current.as_ref(), request);
+    }
     let is_mariadb = session
         .server_info
         .version
@@ -1478,10 +1481,10 @@ pub async fn delete_user(
     state: &DbState,
 ) -> Result<(), PyroError> {
     let session = get_session(state).await?;
-    let statements = if session.backend.engine() == crate::db::engine::DbEngine::Postgres {
-        crate::db::postgres::users::build_drop(&user)?
-    } else {
-        vec![crate::db::user::build_drop_user(&user, &host)?]
+    let statements = match session.backend.engine() {
+        crate::db::engine::DbEngine::Postgres => crate::db::postgres::users::build_drop(&user)?,
+        crate::db::engine::DbEngine::Oracle => crate::db::oracle::users::build_drop(&user)?,
+        _ => vec![crate::db::user::build_drop_user(&user, &host)?],
     };
     let preview = statements
         .iter()
@@ -1631,14 +1634,24 @@ pub async fn kill_server_thread(
     require_confirmation(confirmation_token.as_deref(), &sql)?;
     let start = std::time::Instant::now();
     let mut entry = crate::db::audit::AuditEntry::new(&session.backend.audit_label, None, &sql);
-    let result = session.backend.execute_query(&sql, None).await;
+    let result = if session.backend.engine() == crate::db::engine::DbEngine::Oracle {
+        let mode_str = match mode {
+            crate::db::locks::KillThreadMode::Query => "QUERY",
+            crate::db::locks::KillThreadMode::Connection => "CONNECTION",
+        };
+        crate::db::oracle::server::kill_process(&session.backend, thread_id, mode_str)
+            .await
+            .map(|_| ())
+    } else {
+        session.backend.execute_query(&sql, None).await.map(|_| ())
+    };
     entry.duration_ms = start.elapsed().as_millis() as u64;
     if let Err(ref err) = result {
         entry.success = false;
         entry.error = Some(err.to_string());
     }
     crate::db::audit::record(entry);
-    result.map(|_| ())
+    result
 }
 
 #[cfg(test)]

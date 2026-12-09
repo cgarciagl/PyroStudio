@@ -67,7 +67,7 @@ interface SidebarProps {
   onSelectRoutine?: (
     dbName: string,
     routineName: string,
-    routineType: "PROCEDURE" | "FUNCTION"
+    routineType: "PROCEDURE" | "FUNCTION" | "PACKAGE"
   ) => void;
   onSelectTrigger?: (dbName: string, triggerName: string, triggerTable?: string) => void;
   onNewQueryTab?: (sql?: string, dbName?: string) => void;
@@ -76,7 +76,7 @@ interface SidebarProps {
   activeTrigger?: string;
   isDbListLoading: boolean;
   onOpenCreateDatabase?: () => void;
-  /** Drops a database (a schema on PostgreSQL); asks first. */
+  /** Drops a database (a schema on PostgreSQL/Oracle); asks first. */
   onDropDatabase?: (dbName: string) => void;
   onOpenCreateTable?: (dbName: string) => void;
   onOpenImportExcel?: (dbName: string, tableName?: string) => void;
@@ -89,7 +89,7 @@ interface SidebarProps {
   onTruncateTable?: (dbName: string, tableName: string) => void;
   onOpenCreateRoutine?: (
     dbName: string,
-    routineType: "PROCEDURE" | "FUNCTION"
+    routineType: "PROCEDURE" | "FUNCTION" | "PACKAGE"
   ) => void;
   onOpenCreateTrigger?: (dbName: string, tableName?: string) => void;
   onOpenDashboard?: (dbName: string) => void;
@@ -104,7 +104,7 @@ interface ContextMenuState {
   dbName: string;
   tableName?: string;
   routineName?: string;
-  routineType?: "PROCEDURE" | "FUNCTION";
+  routineType?: "PROCEDURE" | "FUNCTION" | "PACKAGE";
   triggerName?: string;
   /** Table of the trigger (PostgreSQL trigger names are per table). */
   triggerTable?: string;
@@ -355,7 +355,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   );
   };
 
-  const renderRoutineRow = (dbName: string, routine: { name: string }, routineType: "PROCEDURE" | "FUNCTION") => {
+  const renderRoutineRow = (dbName: string, routine: { name: string }, routineType: "PROCEDURE" | "FUNCTION" | "PACKAGE") => {
     const isCurrent = activeRoutine === `${dbName}.${routine.name}`;
                                         return (
                                           <div
@@ -523,7 +523,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {onOpenCreateDatabase && (
             <button
               onClick={onOpenCreateDatabase}
-              title={t(engine === "postgres" ? "sidebar.createSchemaTitle" : "sidebar.createDbTitle")}
+              title={t(engine === "postgres" || engine === "oracle" ? "sidebar.createSchemaTitle" : "sidebar.createDbTitle")}
               className="p-1 rounded hover:bg-hover text-fg-muted hover:text-fg transition-colors flex items-center space-x-0.5"
             >
               <Database className="w-3.5 h-3.5" />
@@ -615,6 +615,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             const isViewsOpen = (expandedFolders[`${db.name}-views`] ?? false) || !!normalizedSearch;
             const isProcsOpen = (expandedFolders[`${db.name}-procs`] ?? false) || !!normalizedSearch;
             const isFuncsOpen = (expandedFolders[`${db.name}-funcs`] ?? false) || !!normalizedSearch;
+            const isPackagesOpen = (expandedFolders[`${db.name}-packages`] ?? false) || !!normalizedSearch;
             const isTriggersOpen = (expandedFolders[`${db.name}-triggers`] ?? false) || !!normalizedSearch;
             const isSequencesOpen = (expandedFolders[`${db.name}-sequences`] ?? false) || !!normalizedSearch;
             const isEventsOpen = (expandedFolders[`${db.name}-events`] ?? false) || !!normalizedSearch;
@@ -624,6 +625,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             let views: TableMetadata[] = [];
             let filteredProcs: RoutineMetadata[] = [];
             let filteredFuncs: RoutineMetadata[] = [];
+            let filteredPackages: RoutineMetadata[] = [];
             let filteredTriggers: TriggerMetadata[] = [];
             let filteredSequences: SequenceMetadata[] = [];
             let filteredEvents: EventMetadata[] = [];
@@ -640,6 +642,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   if (r.name.toLowerCase().includes(normalizedSearch)) {
                     if (r.routine_type === "PROCEDURE") filteredProcs.push(r);
                     else if (r.routine_type === "FUNCTION") filteredFuncs.push(r);
+                    else if (r.routine_type === "PACKAGE") filteredPackages.push(r);
                   }
                 }
                 filteredTriggers = dbTriggers.filter((tr) => tr.name.toLowerCase().includes(normalizedSearch));
@@ -653,6 +656,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 for (const r of dbRoutines) {
                   if (r.routine_type === "PROCEDURE") filteredProcs.push(r);
                   else if (r.routine_type === "FUNCTION") filteredFuncs.push(r);
+                  else if (r.routine_type === "PACKAGE") filteredPackages.push(r);
                 }
                 filteredTriggers = dbTriggers;
                 filteredSequences = dbSequences;
@@ -792,6 +796,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             createTitle: t("sidebar.newProcedure"),
                           })}
                           {renderGroupedChildren(isProcsOpen, t("sidebar.noProcedures"), db.name, "procedures", () => filteredProcs.map((r) => ({ name: r.name, row: renderRoutineRow(db.name, r, "PROCEDURE") })))}
+                        </div>
+                        )}
+
+                        {supportsFeature("routines") && engine === "oracle" && (
+                        <div className="flex flex-col">
+                          {renderNodeHeader({
+                            folderKey: `${db.name}-packages`,
+                            isOpen: isPackagesOpen,
+                            kind: "procedures",
+                            label: t("sidebar.packages"),
+                            count: filteredPackages.length,
+                            dbName: db.name,
+                            browse: "procedures",
+                            onCreate: onOpenCreateRoutine ? () => onOpenCreateRoutine(db.name, "PACKAGE") : undefined,
+                            createTitle: t("sidebar.newPackage"),
+                          })}
+                          {renderGroupedChildren(isPackagesOpen, t("sidebar.noPackages"), db.name, "procedures", () => filteredPackages.map((r) => ({ name: r.name, row: renderRoutineRow(db.name, r, "PACKAGE") })))}
                         </div>
                         )}
 
@@ -935,7 +956,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                           engine === "postgres"
                                             ? // Reading the sequence row shows its state without advancing it.
                                               `SELECT * FROM "${db.name.replace(/"/g, '""')}"."${seq.name.replace(/"/g, '""')}";`
-                                            : `SELECT NEXT VALUE FOR \`${db.name}\`.\`${seq.name}\` AS next_value;`,
+                                            : engine === "oracle"
+                                              ? `SELECT * FROM all_sequences WHERE sequence_owner = '${db.name.replace(/'/g, "''")}' AND sequence_name = '${seq.name.replace(/'/g, "''")}';`
+                                              : `SELECT NEXT VALUE FOR \`${db.name}\`.\`${seq.name}\` AS next_value;`,
                                           db.name
                                         );
                                       }}
@@ -1163,7 +1186,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className="w-full flex items-center space-x-2 px-3 py-1.5 hover:bg-hover hover:text-fg transition-colors text-left"
                 >
                   <Database className="w-3.5 h-3.5 text-fg-muted" />
-                  <span>{t(engine === "postgres" ? "sidebar.menu.newSchema" : "sidebar.menu.newDatabase")}</span>
+                  <span>{t(engine === "postgres" || engine === "oracle" ? "sidebar.menu.newSchema" : "sidebar.menu.newDatabase")}</span>
                 </button>
               )}
 
@@ -1242,7 +1265,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   data-drop-database
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>{t(engine === "postgres" ? "sidebar.menu.dropSchema" : "sidebar.menu.dropDatabase")}</span>
+                  <span>{t(engine === "postgres" || engine === "oracle" ? "sidebar.menu.dropSchema" : "sidebar.menu.dropDatabase")}</span>
                 </button>
               )}
 

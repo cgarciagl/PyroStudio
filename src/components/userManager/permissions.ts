@@ -119,16 +119,72 @@ export const POSTGRES_PRIVILEGE_CATEGORIES: readonly PrivilegeCategory[] = [
   },
 ];
 
+/**
+ * Oracle users: global scope holds system privileges, table scope holds object
+ * privileges on `"OWNER"."TABLE"` (see `oracle/users.rs`).
+ */
+export const ORACLE_PRIVILEGE_CATEGORIES: readonly PrivilegeCategory[] = [
+  {
+    id: "dml",
+    label: "Datos (DML)",
+    privileges: [
+      { name: "SELECT", scopes: ["table"] },
+      { name: "INSERT", scopes: ["table"] },
+      { name: "UPDATE", scopes: ["table"] },
+      { name: "DELETE", scopes: ["table"] },
+      { name: "FLASHBACK", scopes: ["table"] },
+      { name: "SELECT ANY TABLE", scopes: G },
+    ],
+  },
+  {
+    id: "ddl",
+    label: "Estructura (DDL)",
+    privileges: [
+      { name: "ALTER", scopes: ["table"] },
+      { name: "INDEX", scopes: ["table"] },
+      { name: "REFERENCES", scopes: ["table"] },
+      { name: "CREATE TABLE", scopes: G },
+      { name: "CREATE VIEW", scopes: G },
+      { name: "CREATE SEQUENCE", scopes: G },
+      { name: "CREATE PROCEDURE", scopes: G },
+      { name: "CREATE TRIGGER", scopes: G },
+      { name: "CREATE SYNONYM", scopes: G },
+    ],
+  },
+  {
+    id: "admin",
+    label: "Administrativos",
+    privileges: [
+      { name: "CREATE SESSION", scopes: G },
+      { name: "UNLIMITED TABLESPACE", scopes: G },
+      { name: "SELECT ANY DICTIONARY", scopes: G },
+      { name: "CREATE USER", scopes: G },
+      { name: "ALTER USER", scopes: G },
+      { name: "DROP USER", scopes: G },
+      { name: "ALTER SYSTEM", scopes: G },
+    ],
+  },
+];
+
 export function privilegeCategories(engine: DbEngine | null = "mysql"): readonly PrivilegeCategory[] {
-  return engine === "postgres" ? POSTGRES_PRIVILEGE_CATEGORIES : PRIVILEGE_CATEGORIES;
+  if (engine === "postgres") return POSTGRES_PRIVILEGE_CATEGORIES;
+  if (engine === "oracle") return ORACLE_PRIVILEGE_CATEGORIES;
+  return PRIVILEGE_CATEGORIES;
 }
 
-/** Read-only preset for a scope: PostgreSQL reads a schema with USAGE and a table with SELECT. */
+/** Read-only preset for a scope. */
 export function readOnlyPrivileges(kind: ScopeKind, engine: DbEngine | null = "mysql"): string[] {
-  if (engine !== "postgres") return READ_ONLY_PRIVILEGES;
-  if (kind === "database") return ["USAGE"];
-  if (kind === "table") return ["SELECT"];
-  return [];
+  if (engine === "postgres") {
+    if (kind === "database") return ["USAGE"];
+    if (kind === "table") return ["SELECT"];
+    return [];
+  }
+  if (engine === "oracle") {
+    if (kind === "global") return ["CREATE SESSION"];
+    if (kind === "table") return ["SELECT"];
+    return [];
+  }
+  return READ_ONLY_PRIVILEGES;
 }
 
 /** Catalogue privileges valid on a scope kind, in display order. */
@@ -290,8 +346,8 @@ export function draftFrom(p: UserPermissions): UserDraft {
 export function newUserDraft(engine: DbEngine | null = "mysql"): UserDraft {
   return {
     user: "",
-    // PostgreSQL roles have no host part.
-    host: engine === "postgres" ? "" : "%",
+    // PostgreSQL roles and Oracle users have no host part.
+    host: engine === "postgres" || engine === "oracle" ? "" : "%",
     attributes: { ...DEFAULT_ATTRIBUTES },
     grants: [],
     roles: [],
@@ -338,9 +394,11 @@ export function validateNewAccount(
 ): string | null {
   const user = draft.user.trim();
   const host = draft.host.trim();
+  const noHost = engine === "postgres" || engine === "oracle";
   if (!user) return i18n.t("messages:hooks.userMissingName");
-  if (user.length > (engine === "postgres" ? 63 : 80)) return i18n.t("messages:hooks.userNameTooLong");
-  if (!host && engine !== "postgres") return i18n.t("messages:hooks.userMissingHost");
+  const maxLen = engine === "postgres" ? 63 : engine === "oracle" ? 128 : 80;
+  if (user.length > maxLen) return i18n.t("messages:hooks.userNameTooLong");
+  if (!host && !noHost) return i18n.t("messages:hooks.userMissingHost");
   if (existing.some((u) => u.user === user && u.host === host)) {
     return i18n.t("messages:hooks.userAlreadyExists", { user, host });
   }
@@ -374,6 +432,10 @@ export function dropUserSql(user: string, host: string, engine: DbEngine | null 
       `DROP OWNED BY ${role};`,
       `DROP ROLE ${role};`,
     ].join("\n");
+  }
+  if (engine === "oracle") {
+    const account = `"${user.trim().replace(/"/g, '""')}"`;
+    return `DROP USER ${account} CASCADE;`;
   }
   return `DROP USER '${escapeSqlString(user)}'@'${escapeSqlString(host)}';`;
 }

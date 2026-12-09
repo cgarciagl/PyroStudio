@@ -392,9 +392,12 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
   onDelete,
 }) => {
   const { t } = useTranslation("compare");
-  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres");
-  // PostgreSQL roles only have a connection limit.
-  const limitKeys = isPostgres ? (["max_user_connections"] as const) : LIMIT_KEYS;
+  const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine);
+  const isPostgres = engine === "postgres";
+  const isOracle = engine === "oracle";
+  const noHost = isPostgres || isOracle;
+  // PostgreSQL roles only have a connection limit; Oracle uses profiles.
+  const limitKeys = isOracle ? ([] as const) : isPostgres ? (["max_user_connections"] as const) : LIMIT_KEYS;
   const attrs = draft.attributes;
   const [roleInput, setRoleInput] = useState("");
   const expiry = attrs.password_expiry;
@@ -417,7 +420,9 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
             <p className={mutedText}>
               {isPostgres
                 ? t("users.pgRoleSummary")
-                : t("users.authSummary", { plugin: attrs.plugin || t("users.defaultPlugin") })}
+                : isOracle
+                  ? "Oracle"
+                  : t("users.authSummary", { plugin: attrs.plugin || t("users.defaultPlugin") })}
               {attrs.account_locked ? t("users.lockedSuffix") : ""}
               {attrs.password_expired ? t("users.expiredSuffix") : ""}
             </p>
@@ -439,7 +444,7 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
               <span className={fieldLabel}>{t("users.userLabel")}</span>
               <input className={inputClass} value={draft.user} onChange={(e) => update({ user: e.target.value })} autoFocus />
             </label>
-            {!isPostgres && (
+            {!noHost && (
               <label>
                 <span className={fieldLabel}>{t("users.hostLabel")}</span>
                 <input
@@ -460,7 +465,7 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
                 onChange={(e) => update({ create: { ...draft.create!, password: e.target.value } })}
               />
             </label>
-            {!isPostgres && (
+            {!noHost && (
               <label>
                 <span className={fieldLabel}>{t("users.pluginLabel")}</span>
                 <select
@@ -493,7 +498,7 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
       {/* Account policies */}
       <div className={`${cardClass} p-4 space-y-3`} data-section="policies">
         <h3 className={sectionLabel}>{t("users.policiesSection")}</h3>
-        {!isPostgres && (
+        {!noHost && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <label>
               <span className={fieldLabel}>{t("users.expiryLabel")}</span>

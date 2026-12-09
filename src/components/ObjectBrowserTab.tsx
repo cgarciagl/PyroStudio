@@ -48,8 +48,8 @@ interface ObjectBrowserTabProps {
   onOpenTable: (db: string, table: TableMetadata) => void;
   onCreateTable: (db: string) => void;
   onDropTable: (db: string, table: string) => Promise<void> | void;
-  onOpenRoutine: (db: string, name: string, type: "PROCEDURE" | "FUNCTION") => void;
-  onCreateRoutine: (db: string, type: "PROCEDURE" | "FUNCTION") => void;
+  onOpenRoutine: (db: string, name: string, type: "PROCEDURE" | "FUNCTION" | "PACKAGE") => void;
+  onCreateRoutine: (db: string, type: "PROCEDURE" | "FUNCTION" | "PACKAGE") => void;
   /** Extra actions of the table context menu (same menu as the explorer's). */
   tableMenu?: Omit<TableMenuActions, "onOpen" | "onDrop">;
 }
