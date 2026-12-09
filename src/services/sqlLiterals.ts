@@ -29,6 +29,8 @@ export interface SqlLiteralRules {
   singleRowStatement?: (head: string, target: string, filter: string) => string;
   /** The engine stores `''` as NULL (Oracle): editors say so. */
   emptyStringIsNull?: boolean;
+  /** Prefix inside `WHERE (c1, c2) IN (<prefix>(...), (...))` for composite-key batch deletes. */
+  tupleInPrefix?: string;
 }
 
 /** MariaDB/MySQL string escapes, including backslash sequences. */
@@ -52,6 +54,7 @@ export const SQL_LITERALS: Record<DbEngine, SqlLiteralRules> = {
     // SQLite has no backslash escapes: only quotes are doubled.
     stringLiteral: (text) => `'${text.replace(/'/g, "''")}'`,
     singleRowLimit: "",
+    tupleInPrefix: "VALUES ",
   },
   postgres: {
     quoteIdentifier: (name) => `"${name.replace(/"/g, '""')}"`,

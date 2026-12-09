@@ -144,6 +144,7 @@ export function useRecordActions({
         rowKey: rowKeyOf(currentRow, dataResult.columns, activePkColumns),
         originalRow: currentRow,
         primaryKeys,
+        hasPrimaryKey,
       });
     }
 
@@ -275,12 +276,13 @@ export function useRecordActions({
     try {
       // Inside the try (#48): a failure generating the SQL must not leave
       // isApplyingStaged stuck on true and the Apply button disabled forever.
+      const appliedCount = stagedChangeCount;
       const sqlStatements = generateSqlForTable(database, table, dialect);
       await dbService.executeConfirmedTransaction(database, sqlStatements);
       clearTableChanges(database, table);
       setSaveStatus({
         success: true,
-        message: `${sqlStatements.length} cambio(s) aplicados atómicamente a ${database}.${table}.`,
+        message: `${appliedCount} cambio(s) aplicados atómicamente a ${database}.${table}.`,
       });
       setTimeout(() => setSaveStatus(null), 4000);
       // Reload fresh data from table

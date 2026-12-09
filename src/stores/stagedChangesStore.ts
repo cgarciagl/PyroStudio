@@ -32,6 +32,8 @@ export interface StagedRowDelete {
   rowKey?: string;
   originalRow: any[];
   primaryKeys: PrimaryKeyCondition[];
+  /** True when `primaryKeys` comes from a real table primary key (safe to batch with `IN (...)`). */
+  hasPrimaryKey?: boolean;
 }
 
 export type StagedChange = StagedCellUpdate | StagedRowInsert | StagedRowDelete;
@@ -156,6 +158,54 @@ function mergeCellUpdate(
   ];
 }
 
+function mergeBatchCellUpdates(
+  currentList: StagedChange[],
+  batch: Omit<StagedCellUpdate, "type">[],
+): StagedChange[] {
+  const cellKey = (rk: string, col: string) => `${rk}\0${col}`;
+  const priorCellByKey = new Map<string, StagedCellUpdate>();
+  const priorPkByRowKey = new Map<string, PrimaryKeyCondition[]>();
+
+  for (const c of currentList) {
+    if (c.type === "cell_update" || c.type === "row_delete") {
+      const rk = stagedRowKey(c);
+      if (!priorPkByRowKey.has(rk)) {
+        priorPkByRowKey.set(rk, c.primaryKeys);
+      }
+      if (c.type === "cell_update") {
+        priorCellByKey.set(cellKey(rk, c.columnName), c);
+      }
+    }
+  }
+
+  const touchedKeys = new Set<string>();
+  const incomingByKey = new Map<string, StagedCellUpdate>();
+
+  for (const change of batch) {
+    const rk = stagedRowKey(change);
+    const ck = cellKey(rk, change.columnName);
+    touchedKeys.add(ck);
+
+    const priorCell = incomingByKey.get(ck) ?? priorCellByKey.get(ck);
+    const originalValue = priorCell ? priorCell.originalValue : change.originalValue;
+    const primaryKeys = priorPkByRowKey.get(rk) ?? priorCell?.primaryKeys ?? change.primaryKeys;
+    if (!priorPkByRowKey.has(rk)) {
+      priorPkByRowKey.set(rk, primaryKeys);
+    }
+
+    if (areValuesEqual(change.stagedValue, originalValue)) {
+      incomingByKey.delete(ck);
+    } else {
+      incomingByKey.set(ck, { ...change, originalValue, primaryKeys, type: "cell_update" });
+    }
+  }
+
+  const filtered = currentList.filter(
+    (c) => !(c.type === "cell_update" && touchedKeys.has(cellKey(stagedRowKey(c), c.columnName))),
+  );
+  return [...filtered, ...incomingByKey.values()];
+}
+
 function mergeRowDelete(
   currentList: StagedChange[],
   change: Omit<StagedRowDelete, "type">,
@@ -176,6 +226,114 @@ function mergeRowDelete(
   return [...filtered, { ...change, primaryKeys, type: "row_delete" }];
 }
 
+function mergeBatchRowDeletes(
+  currentList: StagedChange[],
+  batch: Omit<StagedRowDelete, "type">[],
+): StagedChange[] {
+  const priorPkByRowKey = new Map<string, PrimaryKeyCondition[]>();
+  for (const c of currentList) {
+    if (c.type === "cell_update" || c.type === "row_delete") {
+      const rk = stagedRowKey(c);
+      if (!priorPkByRowKey.has(rk)) {
+        priorPkByRowKey.set(rk, c.primaryKeys);
+      }
+    }
+  }
+
+  const incomingByRowKey = new Map<string, StagedRowDelete>();
+  for (const change of batch) {
+    const rk = stagedRowKey(change);
+    const existing = incomingByRowKey.get(rk);
+    const primaryKeys = priorPkByRowKey.get(rk) ?? existing?.primaryKeys ?? change.primaryKeys;
+    incomingByRowKey.set(rk, { ...change, primaryKeys, type: "row_delete" });
+  }
+
+  const filtered = currentList.filter(
+    (c) =>
+      !(
+        (c.type === "cell_update" || c.type === "row_delete") &&
+        incomingByRowKey.has(stagedRowKey(c))
+      ),
+  );
+  return [...filtered, ...incomingByRowKey.values()];
+}
+
+const SINGLE_PK_DELETE_BATCH_SIZE = 500;
+const COMPOSITE_PK_DELETE_BATCH_SIZE = 200;
+
+function canBatchPrimaryKeyDelete(del: StagedRowDelete, rules: SqlLiteralRules): boolean {
+  if (!del.hasPrimaryKey || del.primaryKeys.length === 0) return false;
+  for (const pk of del.primaryKeys) {
+    if (pk.value === null || pk.value === undefined) return false;
+    const quoted = rules.quoteIdentifier(pk.column);
+    if (keyColumn(rules, pk.column, pk.value) !== quoted) return false;
+    if (pk.columnType && rules.keyCondition) {
+      const literal = formatSqlValue(pk.value, rules);
+      if (rules.keyCondition(quoted, literal, pk.columnType) !== undefined) return false;
+    }
+  }
+  return true;
+}
+
+function buildDeleteStatements(
+  deletes: StagedRowDelete[],
+  target: string,
+  rules: SqlLiteralRules,
+): string[] {
+  const statements: string[] = [];
+  const batchGroups = new Map<string, StagedRowDelete[]>();
+  const singleRowDeletes: StagedRowDelete[] = [];
+
+  for (const del of deletes) {
+    const filter = primaryKeyFilter(del.primaryKeys, rules);
+    if (!filter) {
+      throw new Error(`Refusing to generate DELETE without WHERE clause for ${target}.`);
+    }
+    if (canBatchPrimaryKeyDelete(del, rules)) {
+      const sig = del.primaryKeys.map((pk) => pk.column).join("\0");
+      const group = batchGroups.get(sig);
+      if (group) group.push(del);
+      else batchGroups.set(sig, [del]);
+    } else {
+      singleRowDeletes.push(del);
+    }
+  }
+
+  for (const group of batchGroups.values()) {
+    if (group.length === 1) {
+      const filter = primaryKeyFilter(group[0].primaryKeys, rules);
+      statements.push(singleRow(rules, `DELETE FROM ${target}`, target, filter));
+      continue;
+    }
+
+    const pkColumns = group[0].primaryKeys.map((pk) => rules.quoteIdentifier(pk.column));
+    if (pkColumns.length === 1) {
+      for (let i = 0; i < group.length; i += SINGLE_PK_DELETE_BATCH_SIZE) {
+        const chunk = group.slice(i, i + SINGLE_PK_DELETE_BATCH_SIZE);
+        const literals = chunk.map((del) => formatSqlValue(del.primaryKeys[0].value, rules));
+        statements.push(`DELETE FROM ${target} WHERE ${pkColumns[0]} IN (${literals.join(", ")});`);
+      }
+    } else {
+      const prefix = rules.tupleInPrefix ?? "";
+      const colTuple = `(${pkColumns.join(", ")})`;
+      for (let i = 0; i < group.length; i += COMPOSITE_PK_DELETE_BATCH_SIZE) {
+        const chunk = group.slice(i, i + COMPOSITE_PK_DELETE_BATCH_SIZE);
+        const tuples = chunk.map(
+          (del) => `(${del.primaryKeys.map((pk) => formatSqlValue(pk.value, rules)).join(", ")})`,
+        );
+        statements.push(`DELETE FROM ${target} WHERE ${colTuple} IN (${prefix}${tuples.join(", ")});`);
+      }
+    }
+  }
+
+  for (const del of singleRowDeletes) {
+    const filter = primaryKeyFilter(del.primaryKeys, rules);
+    statements.push(singleRow(rules, `DELETE FROM ${target}`, target, filter));
+  }
+
+  return statements;
+}
+
 export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
   changesByTable: {},
 
@@ -193,10 +351,17 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
     if (changes.length === 0) return;
     set((state) => {
       const newChangesByTable = { ...state.changesByTable };
+      const byTable = new Map<string, Omit<StagedCellUpdate, "type">[]>();
 
       for (const change of changes) {
         const key = tableKey(change.database, change.table);
-        newChangesByTable[key] = mergeCellUpdate(newChangesByTable[key] || [], change);
+        const list = byTable.get(key);
+        if (list) list.push(change);
+        else byTable.set(key, [change]);
+      }
+
+      for (const [key, batch] of byTable) {
+        newChangesByTable[key] = mergeBatchCellUpdates(newChangesByTable[key] || [], batch);
       }
 
       return { changesByTable: newChangesByTable };
@@ -230,10 +395,17 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
     if (changes.length === 0) return;
     set((state) => {
       const newChangesByTable = { ...state.changesByTable };
+      const byTable = new Map<string, Omit<StagedRowDelete, "type">[]>();
 
       for (const change of changes) {
         const key = tableKey(change.database, change.table);
-        newChangesByTable[key] = mergeRowDelete(newChangesByTable[key] || [], change);
+        const list = byTable.get(key);
+        if (list) list.push(change);
+        else byTable.set(key, [change]);
+      }
+
+      for (const [key, batch] of byTable) {
+        newChangesByTable[key] = mergeBatchRowDeletes(newChangesByTable[key] || [], batch);
       }
 
       return { changesByTable: newChangesByTable };
@@ -354,13 +526,7 @@ export const useStagedChangesStore = create<StagedChangesState>((set, get) => ({
     }
 
     // 2. DELETE statements
-    for (const del of deletes) {
-      const filter = primaryKeyFilter(del.primaryKeys, rules);
-      if (!filter) {
-        throw new Error(`Refusing to generate DELETE without WHERE clause for ${target}.`);
-      }
-      sqlStatements.push(singleRow(rules, `DELETE FROM ${target}`, target, filter));
-    }
+    sqlStatements.push(...buildDeleteStatements(deletes, target, rules));
 
     // 3. INSERT statements
     for (const ins of inserts) {

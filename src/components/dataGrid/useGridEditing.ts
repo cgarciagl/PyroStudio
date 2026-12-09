@@ -599,6 +599,7 @@ export function useGridEditing({
             rowKey: rowKeyOf(rowData, dataResult.columns, activePkColumns),
             originalRow: rowData,
             primaryKeys,
+            hasPrimaryKey,
           });
         }
 

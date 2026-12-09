@@ -35,7 +35,7 @@ const CAP_STOP_ON_ERROR: &str = "stop-on-error";
 /// (`stream=1`), so the time limit applies per statement.
 const CAP_STREAM: &str = "stream";
 /// Mirrors PYRO_MAX_QUERIES_PER_BATCH in pyro_tunnel.php.
-const MAX_SCRIPT_STATEMENTS: usize = 100;
+pub(crate) const MAX_SCRIPT_STATEMENTS: usize = 100;
 const PLAINTEXT_DB_HOP_WARNING: &str = "La conexión entre el túnel y la base de datos no está cifrada. Configure PYRO_TUNNEL_DB_TLS=preferred o required en el servidor del túnel.";
 static REQUEST_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 

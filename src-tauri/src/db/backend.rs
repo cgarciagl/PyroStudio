@@ -633,26 +633,48 @@ impl DatabaseBackend for TunnelBackend {
                 return Ok(0);
             }
 
-            let mut queries: Vec<&str> = Vec::with_capacity(statements.len() + 2);
-            queries.push(self.engine().dialect().begin_transaction());
-            for stmt in statements {
-                let trimmed = stmt.trim().trim_end_matches(';');
-                if !trimmed.is_empty() {
-                    queries.push(trimmed);
-                }
+            let cleaned: Vec<&str> = statements
+                .iter()
+                .map(|stmt| stmt.trim().trim_end_matches(';'))
+                .filter(|trimmed| !trimmed.is_empty())
+                .collect();
+            if cleaned.is_empty() {
+                return Ok(0);
             }
-            queries.push("COMMIT");
 
-            let res = self.client.execute_queries(&queries, database).await;
-            match res {
-                Ok(_) => Ok(statements.len()),
-                Err(e) => {
-                    let _ = self.client.execute_query("ROLLBACK", database).await;
-                    Err(PyroError::Database(format!(
-                        "Error en transacción vía túnel: {e}. Transacción revertida (ROLLBACK)."
-                    )))
+            let chunks = chunk_tunnel_transaction_statements(&cleaned);
+            let total_chunks = chunks.len();
+            let begin_tx = self.engine().dialect().begin_transaction();
+            let mut applied: usize = 0;
+
+            for (idx, chunk) in chunks.into_iter().enumerate() {
+                let mut queries: Vec<&str> = Vec::with_capacity(chunk.len() + 2);
+                queries.push(begin_tx);
+                queries.extend_from_slice(&chunk);
+                queries.push("COMMIT");
+
+                match self.client.execute_queries(&queries, database).await {
+                    Ok(_) => {
+                        applied += chunk.len();
+                    }
+                    Err(e) => {
+                        let _ = self.client.execute_query("ROLLBACK", database).await;
+                        let msg = if total_chunks == 1 {
+                            format!(
+                                "Error en transacción vía túnel: {e}. Transacción revertida (ROLLBACK)."
+                            )
+                        } else {
+                            format!(
+                                "Error en transacción vía túnel (lote {}/{total_chunks}, {applied} sentencias ya aplicadas en lotes anteriores): {e}. Lote actual revertido (ROLLBACK).",
+                                idx + 1
+                            )
+                        };
+                        return Err(PyroError::Database(msg));
+                    }
                 }
             }
+
+            Ok(applied)
         }
         .boxed()
     }
@@ -660,6 +682,34 @@ impl DatabaseBackend for TunnelBackend {
     fn close<'a>(&'a self) -> BoxFuture<'a, ()> {
         async move {}.boxed()
     }
+}
+
+/// Reserve 2 slots per HTTP tunnel request for `BEGIN`/`START TRANSACTION` and `COMMIT`.
+const MAX_TUNNEL_TX_STATEMENTS: usize = super::tunnel::MAX_SCRIPT_STATEMENTS - 2;
+/// Conservative raw SQL budget per HTTP request so base64 + URL encoding stays well under 8 MiB.
+const MAX_TUNNEL_TX_RAW_BYTES: usize = 1_500_000;
+
+fn chunk_tunnel_transaction_statements<'a>(statements: &[&'a str]) -> Vec<Vec<&'a str>> {
+    let mut chunks: Vec<Vec<&'a str>> = Vec::new();
+    let mut current: Vec<&'a str> = Vec::new();
+    let mut current_bytes: usize = 0;
+
+    for &stmt in statements {
+        let exceeds_count = current.len() >= MAX_TUNNEL_TX_STATEMENTS;
+        let exceeds_bytes = current_bytes.saturating_add(stmt.len()) > MAX_TUNNEL_TX_RAW_BYTES;
+        if !current.is_empty() && (exceeds_count || exceeds_bytes) {
+            chunks.push(std::mem::take(&mut current));
+            current_bytes = 0;
+        }
+        current_bytes = current_bytes.saturating_add(stmt.len());
+        current.push(stmt);
+    }
+
+    if !current.is_empty() {
+        chunks.push(current);
+    }
+
+    chunks
 }
 
 #[cfg(test)]
@@ -758,5 +808,30 @@ mod tests {
 
         drop(guarded);
         assert_eq!(sem.available_permits(), 1);
+    }
+
+    #[test]
+    fn tunnel_transaction_chunks_large_batches_within_query_limit() {
+        let owned: Vec<String> = (1..=2298)
+            .map(|i| format!("DELETE FROM `app`.`t` WHERE `id` = {i} LIMIT 1"))
+            .collect();
+        let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let chunks = chunk_tunnel_transaction_statements(&refs);
+
+        assert_eq!(chunks.len(), 24);
+        assert!(chunks.iter().all(|c| c.len() <= MAX_TUNNEL_TX_STATEMENTS));
+        assert_eq!(chunks.iter().map(Vec::len).sum::<usize>(), 2298);
+        assert_eq!(chunks[0].len(), 98);
+        assert_eq!(chunks[23].len(), 44);
+    }
+
+    #[test]
+    fn tunnel_transaction_chunks_by_payload_byte_budget() {
+        let big_stmt = "X".repeat(900_000);
+        let refs = vec![big_stmt.as_str(), big_stmt.as_str(), big_stmt.as_str()];
+        let chunks = chunk_tunnel_transaction_statements(&refs);
+
+        assert_eq!(chunks.len(), 3);
+        assert!(chunks.iter().all(|c| c.len() == 1));
     }
 }

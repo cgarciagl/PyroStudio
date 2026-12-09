@@ -165,4 +165,88 @@ describe("staged changes regression", () => {
       `UPDATE "PYRO"."T" SET "NAME" = 'b' WHERE "NAME" = 'a' AND DBMS_LOB.COMPARE("NOTES", TO_CLOB('nota')) = 0 AND ROWNUM = 1;`,
     );
   });
+
+  it("batches multi-row single-PK deletes into IN (...) chunks of 500", () => {
+    state().clearAll();
+    const deletes = Array.from({ length: 2050 }, (_, i) => ({
+      database: "test_db",
+      table: "users",
+      rowIndex: i,
+      rowKey: `pk:[${i + 1}]`,
+      originalRow: [i + 1, `u${i + 1}`],
+      primaryKeys: [{ column: "id", value: i + 1 }],
+      hasPrimaryKey: true,
+    }));
+    state().stageBatchRowDeletes(deletes);
+
+    const sql = state().generateSqlForTable("test_db", "users");
+    expect(sql).toHaveLength(5);
+    expect(sql[0]).toMatch(/^DELETE FROM `test_db`\.`users` WHERE `id` IN \(1, 2, .*, 500\);$/);
+    expect(sql[4]).toMatch(/^DELETE FROM `test_db`\.`users` WHERE `id` IN \(2001, .*, 2050\);$/);
+  });
+
+  it("batches composite-PK deletes using tuple IN syntax per engine", () => {
+    state().clearAll();
+    state().stageBatchRowDeletes([
+      {
+        database: "test_db",
+        table: "memberships",
+        rowIndex: 0,
+        rowKey: "pk:[1,10]",
+        originalRow: [1, 10],
+        primaryKeys: [
+          { column: "org_id", value: 1 },
+          { column: "user_id", value: 10 },
+        ],
+        hasPrimaryKey: true,
+      },
+      {
+        database: "test_db",
+        table: "memberships",
+        rowIndex: 1,
+        rowKey: "pk:[1,20]",
+        originalRow: [1, 20],
+        primaryKeys: [
+          { column: "org_id", value: 1 },
+          { column: "user_id", value: 20 },
+        ],
+        hasPrimaryKey: true,
+      },
+    ]);
+
+    expect(state().generateSqlForTable("test_db", "memberships", SQL_LITERALS.mysql)).toEqual([
+      "DELETE FROM `test_db`.`memberships` WHERE (`org_id`, `user_id`) IN ((1, 10), (1, 20));",
+    ]);
+    expect(state().generateSqlForTable("main", "memberships", SQL_LITERALS.sqlite)).toEqual([]);
+    expect(state().generateSqlForTable("test_db", "memberships", SQL_LITERALS.sqlite)).toEqual([
+      `DELETE FROM "test_db"."memberships" WHERE ("org_id", "user_id") IN (VALUES (1, 10), (1, 20));`,
+    ]);
+  });
+
+  it("keeps per-row LIMIT 1 deletes when table has no primary key", () => {
+    state().clearAll();
+    state().stageBatchRowDeletes([
+      {
+        database: "test_db",
+        table: "logs",
+        rowIndex: 0,
+        originalRow: [1],
+        primaryKeys: [{ column: "code", value: 1 }],
+        hasPrimaryKey: false,
+      },
+      {
+        database: "test_db",
+        table: "logs",
+        rowIndex: 1,
+        originalRow: [2],
+        primaryKeys: [{ column: "code", value: 2 }],
+        hasPrimaryKey: false,
+      },
+    ]);
+
+    expect(state().generateSqlForTable("test_db", "logs", SQL_LITERALS.mysql)).toEqual([
+      "DELETE FROM `test_db`.`logs` WHERE `code` = 1 LIMIT 1;",
+      "DELETE FROM `test_db`.`logs` WHERE `code` = 2 LIMIT 1;",
+    ]);
+  });
 });
