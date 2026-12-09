@@ -1591,6 +1591,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
           <SqlCopilotDrawer
             isOpen={isCopilotOpen}
             onClose={() => setIsCopilotOpen(false)}
+            tabId={tabId}
             database={database}
             query={query}
             editorModified={query !== initialQuery}
@@ -1599,6 +1600,21 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
             onApplySql={(newSql) => {
               setQuery(newSql);
               onQueryChange?.(newSql);
+            }}
+            onAppendSql={(extraSql) => {
+              const base = query.trimEnd();
+              const combined = base ? `${base}\n\n${extraSql}` : extraSql;
+              setQuery(combined);
+              onQueryChange?.(combined);
+            }}
+            onOpenInNewTab={(newSql) => {
+              useUIStore.getState().openTab({
+                id: `query-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                type: "query",
+                title: `AI · ${database}`,
+                database,
+                queryContent: newSql,
+              });
             }}
             onRunSql={(newSql) => {
               setQuery(newSql);

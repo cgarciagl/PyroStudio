@@ -1,10 +1,19 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { buildGenerationPrompt } from "../SqlCopilotDrawer";
 import {
   PROMPT_HISTORY_KEY,
   PROMPT_HISTORY_MAX,
+  buildCreateViewDdl,
+  buildSelectViewSql,
+  clearToolCache,
+  computeSqlDiff,
+  filterPromptHistory,
+  formatDuration,
+  getCachedToolResult,
   loadPromptHistory,
   savePromptHistory,
+  setCachedToolResult,
+  togglePinPromptHistory,
   upsertPromptHistory,
   type PromptHistoryEntry,
 } from "../copilotHistory";
@@ -21,6 +30,11 @@ describe("buildGenerationPrompt", () => {
     expect(prompt).toContain("punto de partida");
     expect(prompt.endsWith("SELECT * FROM ventas;")).toBe(true);
   });
+
+  it("includes focused tables when provided", () => {
+    const prompt = buildGenerationPrompt("total por cliente", undefined, ["clientes", "facturas"]);
+    expect(prompt).toContain("clientes, facturas");
+  });
 });
 
 describe("copilotHistory", () => {
@@ -33,6 +47,10 @@ describe("copilotHistory", () => {
       },
     };
   };
+
+  beforeEach(() => {
+    clearToolCache();
+  });
 
   it("migrates legacy string[] prompt history without losing items", () => {
     const storage = makeStorage({
@@ -88,16 +106,103 @@ describe("copilotHistory", () => {
     expect(retried[0].result).toEqual(cached.result);
   });
 
-  it("caps stored entries at PROMPT_HISTORY_MAX", () => {
-    let list: PromptHistoryEntry[] = [];
+  it("caps stored entries at PROMPT_HISTORY_MAX while keeping pinned entries", () => {
+    let list: PromptHistoryEntry[] = [
+      { id: "pin-1", request: "consulta clave", database: "tienda", timestamp: 1, pinned: true },
+    ];
     for (let i = 0; i < PROMPT_HISTORY_MAX + 5; i++) {
       list = upsertPromptHistory(list, {
         id: `id-${i}`,
         request: `prompt ${i}`,
-        timestamp: i,
+        timestamp: i + 10,
       });
     }
     expect(list).toHaveLength(PROMPT_HISTORY_MAX);
-    expect(list[0].request).toBe(`prompt ${PROMPT_HISTORY_MAX + 4}`);
+    expect(list[0].id).toBe("pin-1");
+    expect(list[1].request).toBe(`prompt ${PROMPT_HISTORY_MAX + 4}`);
+  });
+
+  it("filters strictly to the active database by default and allows optional cross-DB search", () => {
+    const entries: PromptHistoryEntry[] = [
+      {
+        id: "1",
+        request: "ventas por mes",
+        database: "tienda",
+        timestamp: 1,
+        result: {
+          prompt: "ventas por mes",
+          generated_sql: "SELECT * FROM pedidos;",
+          explanation: "",
+          tables_used: ["pedidos"],
+        },
+      },
+      {
+        id: "2",
+        request: "usuarios activos",
+        database: "crm",
+        timestamp: 2,
+      },
+    ];
+
+    expect(filterPromptHistory(entries, { database: "tienda" }).map((e) => e.id)).toEqual(["1"]);
+    expect(filterPromptHistory(entries, { database: "tienda", query: "pedidos" }).map((e) => e.id)).toEqual(["1"]);
+    expect(filterPromptHistory(entries, { database: "tienda", query: "usuarios" })).toEqual([]);
+    expect(
+      filterPromptHistory(entries, { database: "tienda", includeOtherDatabases: true, query: "usuarios" }).map((e) => e.id),
+    ).toEqual(["2"]);
+  });
+
+  it("toggles pin state and moves pinned entries to the top", () => {
+    const entries: PromptHistoryEntry[] = [
+      { id: "a", request: "primera", timestamp: 1 },
+      { id: "b", request: "segunda", timestamp: 2 },
+    ];
+    const pinned = togglePinPromptHistory(entries, "b");
+    expect(pinned[0].id).toBe("b");
+    expect(pinned[0].pinned).toBe(true);
+    const unpinned = togglePinPromptHistory(pinned, "b");
+    expect(unpinned.find((e) => e.id === "b")?.pinned).toBeUndefined();
+  });
+
+  it("caches editor tool results by database, action, and SQL", () => {
+    const res = {
+      sql: "SELECT 1",
+      summary: "ok",
+      tables_involved: [],
+      potential_issues: [],
+      performance_notes: [],
+      full_markdown: "# ok",
+    };
+    expect(getCachedToolResult("tienda", "explain", "SELECT 1")).toBeNull();
+    setCachedToolResult("tienda", "explain", "SELECT 1", res);
+    expect(getCachedToolResult("tienda", "explain", "  SELECT 1  ")).toEqual(res);
+    expect(getCachedToolResult("otra", "explain", "SELECT 1")).toBeNull();
+  });
+
+  it("builds dialect-aware CREATE VIEW DDL and SELECT queries", () => {
+    expect(buildCreateViewDdl("mysql", "tienda", "v_ventas", "SELECT 1;", true)).toBe(
+      "CREATE OR REPLACE VIEW `tienda`.`v_ventas` AS\nSELECT 1;",
+    );
+    expect(buildCreateViewDdl("postgres", "public", "v_ventas", "SELECT 1;", true)).toBe(
+      'CREATE OR REPLACE VIEW "public"."v_ventas" AS\nSELECT 1;',
+    );
+    expect(buildCreateViewDdl("sqlite", "main", "v_ventas", "SELECT 1;", true)).toBe(
+      'DROP VIEW IF EXISTS "v_ventas";\nCREATE VIEW "v_ventas" AS\nSELECT 1;',
+    );
+    expect(buildSelectViewSql("oracle", "v_ventas")).toBe(
+      'SELECT * FROM "v_ventas" FETCH FIRST 100 ROWS ONLY;',
+    );
+    expect(buildSelectViewSql("mysql", "v_ventas")).toBe("SELECT * FROM `v_ventas` LIMIT 100;");
+  });
+
+  it("computes line-by-line SQL diffs and formats durations", () => {
+    const diff = computeSqlDiff("SELECT a\nFROM t;", "SELECT a, b\nFROM t;");
+    expect(diff).toEqual([
+      { kind: "removed", text: "SELECT a" },
+      { kind: "added", text: "SELECT a, b" },
+      { kind: "same", text: "FROM t;" },
+    ]);
+    expect(formatDuration(450)).toBe("450 ms");
+    expect(formatDuration(1450)).toBe("1.4 s");
   });
 });

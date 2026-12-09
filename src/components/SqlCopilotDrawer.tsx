@@ -23,21 +23,28 @@ import {
   Play,
   CornerDownLeft,
   History,
-  Trash2,
   Check,
+  Square,
+  Star,
+  GitCompare,
+  ListPlus,
+  ExternalLink,
+  RotateCcw,
 } from "lucide-react";
 import { aiReadiness } from "../services/aiReadiness";
 import { useAiStore } from "../stores/aiStore";
 import { useSchemaStore } from "../stores/schemaStore";
+import { useConnectionStore } from "../stores/connectionStore";
+import { useUIStore } from "../stores/uiStore";
 import { aiService } from "../services/aiService";
 import { dbService } from "../services/tauriDb";
-import type {
-  SqlExplanationResult,
-  SqlOptimizationResult,
-  SqlErrorFixResult,
-  SqlTestCasesResult,
-  SqlDocumentationResult,
-  SqlGenerationResult,
+import {
+  connectionEngine,
+  type SqlExplanationResult,
+  type SqlOptimizationResult,
+  type SqlErrorFixResult,
+  type SqlTestCasesResult,
+  type SqlDocumentationResult,
 } from "../types/database";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { Spinner } from "./ui/Modal";
@@ -57,11 +64,24 @@ import { errorText } from "../utils/errors";
 import { uid } from "../utils/uid";
 import i18n from "../i18n";
 import {
+  buildCreateViewDdl,
+  buildSelectViewSql,
+  formatDuration,
+  getCachedToolResult,
+  getTabCopilotThread,
   loadPromptHistory,
   savePromptHistory,
+  setCachedToolResult,
+  setTabCopilotThread,
+  togglePinPromptHistory,
   upsertPromptHistory,
+  type ContextSource,
+  type GenerationTurn,
   type PromptHistoryEntry,
 } from "./copilotHistory";
+import { CopilotHistoryPanel } from "./copilot/CopilotHistoryPanel";
+import { CopilotTablePicker } from "./copilot/CopilotTablePicker";
+import { SqlDiffPreview } from "./copilot/SqlDiffPreview";
 
 export type CopilotActionType =
   | "menu"
@@ -76,6 +96,7 @@ export type CopilotActionType =
 interface SqlCopilotDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  tabId?: string;
   database: string;
   query: string;
   /** El usuario cambió la consulta del editor respecto a la inicial de la pestaña. */
@@ -83,35 +104,36 @@ interface SqlCopilotDrawerProps {
   errorMessage?: string;
   initialAction?: CopilotActionType;
   onApplySql: (newSql: string) => void;
+  /** Añade el SQL al final del editor sin sobrescribir la consulta actual. */
+  onAppendSql?: (sql: string) => void;
+  /** Abre el SQL en una nueva pestaña de consulta. */
+  onOpenInNewTab?: (sql: string) => void;
   /** Inserta el SQL en el editor y lo ejecuta (pasando por Modo Seguro). */
   onRunSql?: (sql: string) => void;
   /** Acoplado al panel derecho del editor en lugar de abrirse como modal. */
   docked?: boolean;
 }
 
-/** One natural-language request and its answer, kept as a short thread. */
-interface GenerationTurn {
-  id: number;
-  request: string;
-  context: ContextSource;
-  result?: SqlGenerationResult;
-  error?: string;
-  restoredFromHistory?: boolean;
-}
-
-/** What the next natural-language request builds on. */
-type ContextSource = "none" | "editor" | "last";
-
 const STARTER_KEYS = ["s1", "s2", "s3", "s4"] as const;
 
 /**
  * Builds the request sent to the model. When the user refines a previous
  * answer or the editor's query, that SQL travels along as the starting point.
+ * When specific tables are focused, those tables are hinted to reduce noise and tokens.
  */
-export function buildGenerationPrompt(request: string, baseSql?: string): string {
-  const clean = request.trim();
-  if (!baseSql?.trim()) return clean;
-  return `${clean}\n\n${i18n.t("ai:copilot.refinePrefix")}\n${baseSql.trim()}`;
+export function buildGenerationPrompt(
+  request: string,
+  baseSql?: string,
+  focusedTables?: string[],
+): string {
+  const parts: string[] = [request.trim()];
+  if (focusedTables && focusedTables.length > 0) {
+    parts.push(`${i18n.t("ai:copilot.focusTablesPrefix")} ${focusedTables.join(", ")}`);
+  }
+  if (baseSql?.trim()) {
+    parts.push(`${i18n.t("ai:copilot.refinePrefix")}\n${baseSql.trim()}`);
+  }
+  return parts.join("\n\n");
 }
 
 /**
@@ -157,18 +179,24 @@ const ResultSection: React.FC<{
 export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
   isOpen,
   onClose,
+  tabId,
   database,
   query,
   editorModified = false,
   errorMessage,
   initialAction = "menu",
   onApplySql,
+  onAppendSql,
+  onOpenInNewTab,
   onRunSql,
   docked = false,
 }) => {
   const { t } = useTranslation("ai");
+  const engine = useConnectionStore((state) => connectionEngine(state.connectionStatus.config));
   const { config, openAiSettings } = useAiStore();
-  const { databases, loadSchemaObjects } = useSchemaStore();
+  const { databases, tables, loadSchemaObjects } = useSchemaStore();
+
+  const threadKey = `${tabId ?? "default"}:${database}`;
 
   const [activeAction, setActiveAction] = useState<CopilotActionType>(initialAction);
   const [workingSql, setWorkingSql] = useState<string>(query);
@@ -179,13 +207,23 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
   // Natural language composer
   const [prompt, setPrompt] = useState("");
   const [contextSource, setContextSource] = useState<ContextSource>("none");
-  const [turns, setTurns] = useState<GenerationTurn[]>([]);
+  const [focusedTables, setFocusedTables] = useState<string[]>([]);
+  const [turns, setTurns] = useState<GenerationTurn[]>(() => getTabCopilotThread(threadKey));
   const [isGenerating, setIsGenerating] = useState(false);
   const [promptHistory, setPromptHistory] = useState<PromptHistoryEntry[]>(loadPromptHistory);
   const [showHistory, setShowHistory] = useState(false);
+  const [openDiffKey, setOpenDiffKey] = useState<string | null>(null);
+  const [lastExecutedTurnId, setLastExecutedTurnId] = useState<number | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const threadEndRef = useRef<HTMLDivElement>(null);
-  const turnIdRef = useRef(0);
+  const turnIdRef = useRef(turns.reduce((max, item) => Math.max(max, item.id), 0));
+  const generationSeqRef = useRef(0);
+  const activeGenerationTurnRef = useRef<{ id: number; request: string } | null>(null);
+
+  const dbTableNames = useMemo(
+    () => (tables[database] ?? []).map((tbl) => tbl.name),
+    [tables, database],
+  );
 
   // Results state
   const [explanation, setExplanation] = useState<SqlExplanationResult | null>(null);
@@ -205,6 +243,37 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
     ddl: string;
   } | null>(null);
   const [createViewError, setCreateViewError] = useState<string | null>(null);
+
+  // Sync per-tab thread when tab or database changes
+  useEffect(() => {
+    const saved = getTabCopilotThread(threadKey);
+    setTurns(saved);
+    turnIdRef.current = saved.reduce((max, item) => Math.max(max, item.id), 0);
+    setFocusedTables([]);
+    setLastExecutedTurnId(null);
+  }, [threadKey]);
+
+  useEffect(() => {
+    setTabCopilotThread(threadKey, turns);
+  }, [threadKey, turns]);
+
+  // Hydrate cached tool results when query/database changes so checkmarks reflect cache
+  useEffect(() => {
+    const sql = query.trim();
+    if (!sql) {
+      setExplanation(null);
+      setOptimization(null);
+      setErrorFix(null);
+      setTestCases(null);
+      setDocumentation(null);
+      return;
+    }
+    setExplanation(getCachedToolResult(database, "explain", sql));
+    setOptimization(getCachedToolResult(database, "optimize", sql));
+    setErrorFix(getCachedToolResult(database, "fix", sql, errorMessage || ""));
+    setTestCases(getCachedToolResult(database, "tests", sql));
+    setDocumentation(getCachedToolResult(database, "docs", sql));
+  }, [database, query, errorMessage]);
 
   // Keep workingSql in sync when drawer opens with fresh query
   useEffect(() => {
@@ -255,13 +324,16 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
     return workingSql.trim().replace(/;+\s*$/, "");
   }, [workingSql]);
 
-  // Complete DDL statement for creating the view
+  // Complete multi-engine DDL statement for creating the view
   const generatedViewDdl = useMemo(() => {
-    const cleanName = viewName.trim() || "v_mi_vista";
-    const targetDb = viewTargetDb.trim() || database;
-    const replaceClause = viewOrReplace ? "CREATE OR REPLACE" : "CREATE";
-    return `${replaceClause} VIEW \`${targetDb}\`.\`${cleanName}\` AS\n${cleanViewSql};`;
-  }, [viewName, viewTargetDb, database, viewOrReplace, cleanViewSql]);
+    return buildCreateViewDdl(
+      engine,
+      viewTargetDb.trim() || database,
+      viewName,
+      cleanViewSql,
+      viewOrReplace,
+    );
+  }, [engine, viewName, viewTargetDb, database, viewOrReplace, cleanViewSql]);
 
   if (!isOpen) return null;
 
@@ -271,7 +343,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
     return r.ready ? null : `${r.title}. ${r.message}`;
   };
 
-  const runAction = async (action: CopilotActionType, sqlOverride?: string) => {
+  const runAction = async (action: CopilotActionType, sqlOverride?: string, forceRefresh = false) => {
     setActiveAction(action);
     setError(null);
 
@@ -280,25 +352,42 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
       return;
     }
 
+    const currentSql = sqlOverride ?? workingSql;
+    const fixExtra = action === "fix" ? (errorMessage || "") : "";
+    if (!forceRefresh && currentSql.trim()) {
+      const cached = getCachedToolResult(database, action, currentSql, fixExtra);
+      if (cached) {
+        if (action === "explain") setExplanation(cached as SqlExplanationResult);
+        else if (action === "optimize") setOptimization(cached as SqlOptimizationResult);
+        else if (action === "fix") setErrorFix(cached as SqlErrorFixResult);
+        else if (action === "tests") setTestCases(cached as SqlTestCasesResult);
+        else if (action === "docs") setDocumentation(cached as SqlDocumentationResult);
+        return;
+      }
+    }
+
     const blocked = aiBlockedReason();
     if (blocked) {
       setError(blocked);
       return;
     }
 
-    const currentSql = sqlOverride ?? workingSql;
     setIsLoading(true);
 
     try {
       switch (action) {
         case "explain": {
           if (!currentSql.trim()) throw new Error(t("copilot.errors.explainEmpty"));
-          setExplanation(await aiService.explainSqlAi(database, currentSql, config));
+          const res = await aiService.explainSqlAi(database, currentSql, config);
+          setCachedToolResult(database, "explain", currentSql, res);
+          setExplanation(res);
           break;
         }
         case "optimize": {
           if (!currentSql.trim()) throw new Error(t("copilot.errors.optimizeEmpty"));
-          setOptimization(await aiService.optimizeSqlAi(database, currentSql, config));
+          const res = await aiService.optimizeSqlAi(database, currentSql, config);
+          setCachedToolResult(database, "optimize", currentSql, res);
+          setOptimization(res);
           break;
         }
         case "fix": {
@@ -311,17 +400,22 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
             undefined,
             config,
           );
+          setCachedToolResult(database, "fix", currentSql, res, fixExtra);
           setErrorFix(res);
           break;
         }
         case "tests": {
           if (!currentSql.trim()) throw new Error(t("copilot.errors.testsEmpty"));
-          setTestCases(await aiService.generateSqlTestsAi(database, currentSql, config));
+          const res = await aiService.generateSqlTestsAi(database, currentSql, config);
+          setCachedToolResult(database, "tests", currentSql, res);
+          setTestCases(res);
           break;
         }
         case "docs": {
           if (!currentSql.trim()) throw new Error(t("copilot.errors.docsEmpty"));
-          setDocumentation(await aiService.generateDocumentationAi(database, "query", currentSql, config));
+          const res = await aiService.generateDocumentationAi(database, "query", currentSql, config);
+          setCachedToolResult(database, "docs", currentSql, res);
+          setDocumentation(res);
           break;
         }
       }
@@ -336,7 +430,20 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
   const lastGeneratedSql = [...turns].reverse().find((turn) => turn.result)?.result?.generated_sql;
   const hasSql = Boolean(workingSql.trim());
 
-  const handleGenerate = async (requestOverride?: string) => {
+  const handleCancelGenerate = () => {
+    if (!isGenerating) return;
+    generationSeqRef.current += 1;
+    const pending = activeGenerationTurnRef.current;
+    activeGenerationTurnRef.current = null;
+    setIsGenerating(false);
+    if (pending) {
+      setTurns((prev) => prev.filter((item) => item.id !== pending.id));
+      setPrompt(pending.request);
+      composerRef.current?.focus();
+    }
+  };
+
+  const handleGenerate = async (requestOverride?: string, baseSqlOverride?: string) => {
     const request = (requestOverride ?? prompt).trim();
     if (!request || isGenerating) return;
 
@@ -348,30 +455,49 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
     setError(null);
 
     const baseSql =
-      contextSource === "editor" ? workingSql : contextSource === "last" ? lastGeneratedSql : undefined;
-    const turn: GenerationTurn = { id: ++turnIdRef.current, request, context: baseSql ? contextSource : "none" };
+      baseSqlOverride ??
+      (contextSource === "editor" ? workingSql : contextSource === "last" ? lastGeneratedSql : undefined);
+    const activeFocus = focusedTables.length > 0 ? [...focusedTables] : undefined;
+    const turn: GenerationTurn = {
+      id: ++turnIdRef.current,
+      request,
+      context: baseSqlOverride ? "last" : baseSql ? contextSource : "none",
+      focusedTables: activeFocus,
+    };
     setTurns((prev) => [...prev, turn]);
     setPrompt("");
     setShowHistory(false);
 
     const entryId = uid();
     const startedAt = Date.now();
+    const t0 = performance.now();
     setPromptHistory((prev) => {
       const next = upsertPromptHistory(prev, { id: entryId, request, database, timestamp: startedAt });
       savePromptHistory(next);
       return next;
     });
 
+    const seq = ++generationSeqRef.current;
+    activeGenerationTurnRef.current = { id: turn.id, request };
     setIsGenerating(true);
     try {
-      const result = await aiService.generateSqlAi(database, buildGenerationPrompt(request, baseSql), config);
-      setTurns((prev) => prev.map((turnItem) => (turnItem.id === turn.id ? { ...turnItem, result } : turnItem)));
+      const result = await aiService.generateSqlAi(
+        database,
+        buildGenerationPrompt(request, baseSql, activeFocus),
+        config,
+      );
+      if (generationSeqRef.current !== seq) return;
+      const durationMs = Math.round(performance.now() - t0);
+      setTurns((prev) =>
+        prev.map((turnItem) => (turnItem.id === turn.id ? { ...turnItem, result, durationMs } : turnItem)),
+      );
       setPromptHistory((prev) => {
         const next = upsertPromptHistory(prev, {
           id: entryId,
           request,
           database,
           timestamp: Date.now(),
+          durationMs,
           result,
         });
         savePromptHistory(next);
@@ -380,11 +506,15 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
       // Follow-ups refine the answer just produced unless the user says otherwise.
       setContextSource("last");
     } catch (err: unknown) {
+      if (generationSeqRef.current !== seq) return;
       const msg = errorText(err, t("copilot.errors.generateFailed"));
       setTurns((prev) => prev.map((turnItem) => (turnItem.id === turn.id ? { ...turnItem, error: msg } : turnItem)));
     } finally {
-      setIsGenerating(false);
-      composerRef.current?.focus();
+      if (generationSeqRef.current === seq) {
+        activeGenerationTurnRef.current = null;
+        setIsGenerating(false);
+        composerRef.current?.focus();
+      }
     }
   };
 
@@ -396,6 +526,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
         request: entry.request,
         context: "none",
         result: entry.result,
+        durationMs: entry.durationMs,
         restoredFromHistory: true,
       };
       setTurns((prev) => [...prev, restoredTurn]);
@@ -404,6 +535,14 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
     }
     setPrompt(entry.request);
     composerRef.current?.focus();
+  };
+
+  const handleTogglePinHistoryEntry = (id: string) => {
+    setPromptHistory((prev) => {
+      const next = togglePinPromptHistory(prev, id);
+      savePromptHistory(next);
+      return next;
+    });
   };
 
   const handleRemoveHistoryEntry = (id: string) => {
@@ -415,13 +554,23 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
     });
   };
 
+  const handleClearUnpinnedHistory = () => {
+    setPromptHistory((prev) => {
+      const kept = prev.filter((item) => item.pinned);
+      savePromptHistory(kept);
+      if (kept.length === 0) setShowHistory(false);
+      return kept;
+    });
+  };
+
   const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       e.preventDefault();
       void handleGenerate();
     } else if (e.key === "ArrowUp" && !prompt && promptHistory.length > 0) {
       e.preventDefault();
-      setPrompt(promptHistory[0].request);
+      const firstForDb = promptHistory.find((entry) => !database || entry.database === database) ?? promptHistory[0];
+      setPrompt(firstForDb.request);
     }
   };
 
@@ -484,40 +633,99 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
   };
 
   /** Actions shared by every SQL the copilot proposes. */
-  const sqlActions = (sql: string, label: string, applyLabel = t("copilot.insert")) => (
-    <>
-      <button onClick={() => handleCopy(sql, label)} title={t("copilot.copySql")} className={iconBtn}>
-        <Copy className="w-3.5 h-3.5" />
-      </button>
-      <button onClick={() => openAsView(sql)} title={t("copilot.convertToView")} className={iconBtn}>
-        <Eye className="w-3.5 h-3.5" />
-      </button>
-      <button
-        onClick={() => {
-          onApplySql(sql);
-          onClose();
-        }}
-        title={t("copilot.replaceEditorTitle")}
-        className={ghostBtn}
-      >
-        <CornerDownLeft className="w-3.5 h-3.5" />
-        <span>{applyLabel}</span>
-      </button>
-      {onRunSql && (
+  const sqlActions = (
+    sql: string,
+    label: string,
+    options?: { applyLabel?: string; diffKey?: string; turnId?: number },
+  ) => {
+    const applyLabel = options?.applyLabel ?? t("copilot.insert");
+    const diffKey = options?.diffKey;
+    const canDiff = Boolean(diffKey && workingSql.trim() && workingSql.trim() !== sql.trim());
+    const isDiffOpen = Boolean(diffKey && openDiffKey === diffKey);
+
+    return (
+      <>
+        {canDiff && diffKey && (
+          <button
+            type="button"
+            onClick={() => setOpenDiffKey((prev) => (prev === diffKey ? null : diffKey))}
+            title={isDiffOpen ? t("copilot.hideDiffTitle") : t("copilot.showDiffTitle")}
+            className={`${iconBtn} ${isDiffOpen ? "bg-hover text-fg" : ""}`}
+            aria-pressed={isDiffOpen}
+          >
+            <GitCompare className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <button type="button" onClick={() => handleCopy(sql, label)} title={t("copilot.copySql")} className={iconBtn}>
+          <Copy className="w-3.5 h-3.5" />
+        </button>
         <button
+          type="button"
+          onClick={() => useUIStore.getState().openFavoritesModal(sql)}
+          title={t("copilot.saveFavoriteTitle")}
+          className={iconBtn}
+        >
+          <Star className="w-3.5 h-3.5" />
+        </button>
+        <button type="button" onClick={() => openAsView(sql)} title={t("copilot.convertToView")} className={iconBtn}>
+          <Eye className="w-3.5 h-3.5" />
+        </button>
+        {onOpenInNewTab && (
+          <button
+            type="button"
+            onClick={() => {
+              onOpenInNewTab(sql);
+              onClose();
+            }}
+            title={t("copilot.openInNewTabTitle")}
+            className={iconBtn}
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {onAppendSql && hasSql && (
+          <button
+            type="button"
+            onClick={() => {
+              onAppendSql(sql);
+              onClose();
+            }}
+            title={t("copilot.appendTitle")}
+            className={iconBtn}
+          >
+            <ListPlus className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <button
+          type="button"
           onClick={() => {
-            onRunSql(sql);
+            onApplySql(sql);
             onClose();
           }}
-          title={t("copilot.runInEditorTitle")}
+          title={t("copilot.replaceEditorTitle")}
           className={ghostBtn}
         >
-          <Play className="w-3.5 h-3.5" />
-          <span>{t("copilot.run")}</span>
+          <CornerDownLeft className="w-3.5 h-3.5" />
+          <span>{applyLabel}</span>
         </button>
-      )}
-    </>
-  );
+        {onRunSql && (
+          <button
+            type="button"
+            onClick={() => {
+              if (options?.turnId !== undefined) setLastExecutedTurnId(options.turnId);
+              onRunSql(sql);
+              if (!docked) onClose();
+            }}
+            title={t("copilot.runInEditorTitle")}
+            className={ghostBtn}
+          >
+            <Play className="w-3.5 h-3.5" />
+            <span>{t("copilot.run")}</span>
+          </button>
+        )}
+      </>
+    );
+  };
 
   const backButton = (
     <button onClick={() => setActiveAction("menu")} className={ghostBtn}>
@@ -562,6 +770,26 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
 
   const renderComposer = () => (
     <div className="rounded-lg border border-line bg-canvas focus-within:border-accent transition-colors">
+      {focusedTables.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 px-2.5 pt-2">
+          {focusedTables.map((tbl) => (
+            <span
+              key={tbl}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-line bg-raised font-mono text-[11px] text-fg"
+            >
+              <span>{tbl}</span>
+              <button
+                type="button"
+                onClick={() => setFocusedTables((prev) => prev.filter((item) => item !== tbl))}
+                aria-label={t("copilot.composer.removeFocusedTable", { table: tbl })}
+                className="text-fg-subtle hover:text-fg"
+              >
+                <X className="w-2.5 h-2.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <textarea
         ref={composerRef}
         value={prompt}
@@ -576,35 +804,56 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
         className="block w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-xs leading-relaxed text-fg placeholder:text-fg-subtle focus:outline-none select-text"
       />
       <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 pt-1">
-        <div className="flex flex-wrap items-center gap-0.5" role="radiogroup" aria-label={t("copilot.composer.startPointAria")}>
-          {contextOptions
-            .filter((o) => o.available)
-            .map((o) => (
-              <button
-                key={o.id}
-                role="radio"
-                aria-checked={contextSource === o.id}
-                onClick={() => setContextSource(o.id)}
-                title={o.title}
-                className={`px-2 py-0.5 rounded-md text-[11px] transition-colors ${
-                  contextSource === o.id ? "bg-hover text-fg font-medium" : "text-fg-muted hover:text-fg"
-                }`}
-              >
-                {o.label}
-              </button>
-            ))}
+        <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center gap-0.5" role="radiogroup" aria-label={t("copilot.composer.startPointAria")}>
+            {contextOptions
+              .filter((o) => o.available)
+              .map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={contextSource === o.id}
+                  onClick={() => setContextSource(o.id)}
+                  title={o.title}
+                  className={`px-2 py-0.5 rounded-md text-[11px] transition-colors ${
+                    contextSource === o.id ? "bg-hover text-fg font-medium" : "text-fg-muted hover:text-fg"
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+          </div>
+          <CopilotTablePicker
+            tables={dbTableNames}
+            selected={focusedTables}
+            onChange={setFocusedTables}
+          />
         </div>
         <div className="flex items-center gap-1.5 ml-auto">
           <span className="text-[11px] text-fg-subtle hidden @sm:inline">Ctrl+Enter</span>
-          <button
-            onClick={() => void handleGenerate()}
-            disabled={!prompt.trim() || isGenerating}
-            title={t("copilot.composer.generateTitle")}
-            className={`${primaryBtn} px-2`}
-            aria-label={t("copilot.composer.generateAria")}
-          >
-            {isGenerating ? <Spinner className="w-3.5 h-3.5" /> : <ArrowUp className="w-3.5 h-3.5" />}
-          </button>
+          {isGenerating ? (
+            <button
+              type="button"
+              onClick={handleCancelGenerate}
+              title={t("copilot.composer.stopTitle")}
+              aria-label={t("copilot.composer.stopAria")}
+              className={`${secondaryBtn} px-2`}
+            >
+              <Square className="w-3 h-3 text-danger fill-current" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleGenerate()}
+              disabled={!prompt.trim()}
+              title={t("copilot.composer.generateTitle")}
+              className={`${primaryBtn} px-2`}
+              aria-label={t("copilot.composer.generateAria")}
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -612,72 +861,116 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
 
   const renderThread = () => (
     <div className="space-y-5">
-      {turns.map((turn) => (
-        <div key={turn.id} className="space-y-2">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-xs text-fg whitespace-pre-wrap select-text flex-1">{turn.request}</p>
-            <button
-              onClick={() => {
-                setPrompt(turn.request);
-                composerRef.current?.focus();
-              }}
-              title={t("copilot.thread.editAndResend")}
-              className={iconBtn}
-            >
-              <RefreshCw className="w-3 h-3" />
-            </button>
-          </div>
-          {turn.context !== "none" && (
-            <p className="text-[11px] text-fg-subtle">
-              {t("copilot.thread.startingFrom", {
-                source: turn.context === "editor" ? t("copilot.thread.editorQuery") : t("copilot.thread.prevResult"),
-              })}
-            </p>
-          )}
-          {turn.restoredFromHistory && (
-            <p className="text-[11px] text-fg-subtle flex items-center gap-1">
-              <History className="w-3 h-3 shrink-0" />
-              <span>{t("copilot.thread.restoredFromHistory")}</span>
-            </p>
-          )}
-          {turn.error ? (
-            <p className="text-xs text-fg-muted flex items-start gap-1.5 select-text">
-              <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0 mt-0.5" />
-              <span className="whitespace-pre-wrap">{turn.error}</span>
-            </p>
-          ) : turn.result ? (
-            <div className="space-y-2">
-              <SqlBlock sql={turn.result.generated_sql} />
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                {turn.result.tables_used?.length > 0 ? (
-                  <span className="text-[11px] text-fg-subtle font-mono truncate" title={t("copilot.thread.tablesUsed")}>
-                    {turn.result.tables_used.join(", ")}
-                  </span>
-                ) : (
-                  <span />
+      {turns.map((turn) => {
+        const turnDiffKey = `turn-${turn.id}`;
+        const durationLabel = formatDuration(turn.durationMs);
+        const showInlineFix = Boolean(
+          errorMessage && turn.result && lastExecutedTurnId === turn.id,
+        );
+        return (
+          <div key={turn.id} className="space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs text-fg whitespace-pre-wrap select-text flex-1">{turn.request}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrompt(turn.request);
+                  composerRef.current?.focus();
+                }}
+                title={t("copilot.thread.editAndResend")}
+                className={iconBtn}
+              >
+                <RefreshCw className="w-3 h-3" />
+              </button>
+            </div>
+            {turn.context !== "none" && (
+              <p className="text-[11px] text-fg-subtle">
+                {t("copilot.thread.startingFrom", {
+                  source: turn.context === "editor" ? t("copilot.thread.editorQuery") : t("copilot.thread.prevResult"),
+                })}
+              </p>
+            )}
+            {turn.focusedTables && turn.focusedTables.length > 0 && (
+              <p className="text-[11px] text-fg-subtle font-mono">
+                {t("copilot.thread.focusedOn", { tables: turn.focusedTables.join(", ") })}
+              </p>
+            )}
+            {turn.restoredFromHistory && (
+              <p className="text-[11px] text-fg-subtle flex items-center gap-1">
+                <History className="w-3 h-3 shrink-0" />
+                <span>{t("copilot.thread.restoredFromHistory")}</span>
+              </p>
+            )}
+            {turn.error ? (
+              <p className="text-xs text-fg-muted flex items-start gap-1.5 select-text">
+                <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0 mt-0.5" />
+                <span className="whitespace-pre-wrap">{turn.error}</span>
+              </p>
+            ) : turn.result ? (
+              <div className="space-y-2">
+                <SqlBlock sql={turn.result.generated_sql} />
+                {openDiffKey === turnDiffKey && (
+                  <SqlDiffPreview currentSql={workingSql} proposedSql={turn.result.generated_sql} />
                 )}
-                <div className="flex items-center gap-0.5">{sqlActions(turn.result.generated_sql, "SQL")}</div>
-              </div>
-              {turn.result.explanation && (
-                <details className="group">
-                  <summary className="cursor-pointer text-[11px] text-fg-muted hover:text-fg select-none list-none flex items-center gap-1">
-                    <ChevronRight className="w-3 h-3 group-open:rotate-90 transition-transform" />
-                    {t("copilot.thread.howItWorks")}
-                  </summary>
-                  <div className="pt-1.5 pl-4">
-                    <MarkdownRenderer content={turn.result.explanation} />
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="text-[11px] text-fg-subtle font-mono truncate tabular-nums">
+                    {[
+                      turn.result.tables_used?.length ? turn.result.tables_used.join(", ") : "",
+                      durationLabel,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-0.5">
+                    {sqlActions(turn.result.generated_sql, "SQL", {
+                      diffKey: turnDiffKey,
+                      turnId: turn.id,
+                    })}
                   </div>
-                </details>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 text-[11px] text-fg-muted">
-              <Spinner className="w-3.5 h-3.5" />
-              <span>{t("copilot.thread.thinking")}</span>
-            </div>
-          )}
-        </div>
-      ))}
+                </div>
+                {showInlineFix && errorMessage && (
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-danger/40 bg-canvas px-2.5 py-1.5 text-[11px]">
+                    <span className="flex items-center gap-1.5 text-fg-muted truncate">
+                      <Bug className="w-3 h-3 text-danger shrink-0" />
+                      <span className="font-mono truncate">{errorMessage}</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isGenerating}
+                      onClick={() =>
+                        void handleGenerate(
+                          t("copilot.thread.fixThisErrorPrompt", { error: errorMessage }),
+                          turn.result?.generated_sql,
+                        )
+                      }
+                      className={`${ghostBtn} shrink-0`}
+                    >
+                      <Zap className="w-3 h-3 text-accent-text" />
+                      <span>{t("copilot.thread.fixThisError")}</span>
+                    </button>
+                  </div>
+                )}
+                {turn.result.explanation && (
+                  <details className="group">
+                    <summary className="cursor-pointer text-[11px] text-fg-muted hover:text-fg select-none list-none flex items-center gap-1">
+                      <ChevronRight className="w-3 h-3 group-open:rotate-90 transition-transform" />
+                      {t("copilot.thread.howItWorks")}
+                    </summary>
+                    <div className="pt-1.5 pl-4">
+                      <MarkdownRenderer content={turn.result.explanation} />
+                    </div>
+                  </details>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-[11px] text-fg-muted">
+                <Spinner className="w-3.5 h-3.5" />
+                <span>{t("copilot.thread.thinking")}</span>
+              </div>
+            )}
+          </div>
+        );
+      })}
       <div ref={threadEndRef} />
     </div>
   );
@@ -701,91 +994,56 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
 
       {/* Natural language: the main entry point */}
       <section className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-medium text-fg">{t("copilot.hub.whatData")}</h3>
-          {promptHistory.length > 0 && (
-            <button
-              onClick={() => setShowHistory((v) => !v)}
-              title={t("copilot.hub.recentTitle")}
-              className={`${ghostBtn} ${showHistory ? "text-fg bg-hover" : ""}`}
-            >
-              <History className="w-3.5 h-3.5" />
-              <span>{t("copilot.hub.recent")}</span>
-            </button>
-          )}
+          <div className="flex items-center gap-1">
+            {turns.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTurns([]);
+                  setLastExecutedTurnId(null);
+                  setOpenDiffKey(null);
+                  setContextSource(editorModified && query.trim() ? "editor" : "none");
+                }}
+                title={t("copilot.thread.newThreadTitle")}
+                className={ghostBtn}
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{t("copilot.thread.newThread")}</span>
+              </button>
+            )}
+            {promptHistory.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowHistory((v) => !v)}
+                title={t("copilot.hub.recentTitle")}
+                className={`${ghostBtn} ${showHistory ? "text-fg bg-hover" : ""}`}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>{t("copilot.hub.recent")}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {turns.length > 0 && renderThread()}
         {renderComposer()}
 
         {showHistory && promptHistory.length > 0 ? (
-          <div className="space-y-0.5" data-copilot-history>
-            {promptHistory.map((entry) => {
-              const hasAnswer = Boolean(entry.result);
-              return (
-                <div
-                  key={entry.id}
-                  className="group flex items-center gap-1 rounded-md hover:bg-hover transition-colors"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleRestoreHistoryEntry(entry)}
-                    className={`${menuItem} rounded-md flex-1 min-w-0 hover:bg-transparent`}
-                    title={hasAnswer ? t("copilot.hub.restoreAnswerTitle") : entry.request}
-                  >
-                    {hasAnswer ? (
-                      <Sparkles className={`${menuIcon} text-accent-text`} />
-                    ) : (
-                      <History className={menuIcon} />
-                    )}
-                    <span className="truncate flex-1 text-left">{entry.request}</span>
-                    {hasAnswer && (
-                      <span className="text-[11px] text-fg-subtle shrink-0">
-                        {entry.database && entry.database !== database
-                          ? `${entry.database} · ${t("copilot.hub.savedAnswer")}`
-                          : t("copilot.hub.savedAnswer")}
-                      </span>
-                    )}
-                  </button>
-                  {hasAnswer && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPrompt(entry.request);
-                        setShowHistory(false);
-                        composerRef.current?.focus();
-                      }}
-                      title={t("copilot.hub.reusePromptTitle")}
-                      aria-label={t("copilot.hub.reusePromptTitle")}
-                      className={`${iconBtn} opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0`}
-                    >
-                      <CornerDownLeft className="w-3 h-3" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveHistoryEntry(entry.id)}
-                    title={t("copilot.hub.removeRecentTitle")}
-                    aria-label={t("copilot.hub.removeRecentTitle")}
-                    className={`${iconBtn} opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0 mr-1`}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              );
-            })}
-            <button
-              onClick={() => {
-                setPromptHistory([]);
-                savePromptHistory([]);
-                setShowHistory(false);
-              }}
-              className={`${ghostBtn} mt-1`}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>{t("copilot.hub.clearRecent")}</span>
-            </button>
-          </div>
+          <CopilotHistoryPanel
+            entries={promptHistory}
+            database={database}
+            onRestore={handleRestoreHistoryEntry}
+            onReusePrompt={(text) => {
+              setPrompt(text);
+              setShowHistory(false);
+              composerRef.current?.focus();
+            }}
+            onTogglePin={handleTogglePinHistoryEntry}
+            onRemove={handleRemoveHistoryEntry}
+            onClearUnpinned={handleClearUnpinnedHistory}
+          />
         ) : (
           turns.length === 0 &&
           !prompt && (
@@ -859,7 +1117,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => {
-                onApplySql(`SELECT * FROM \`${createViewSuccess.viewName}\` LIMIT 100;`);
+                onApplySql(buildSelectViewSql(engine, createViewSuccess.viewName));
                 onClose();
               }}
               className={primaryBtn}
@@ -915,7 +1173,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
               className="rounded border-line bg-canvas cursor-pointer"
             />
             <span>
-              {t("copilot.view.replaceIfExists")} (<code className="font-mono">CREATE OR REPLACE</code>)
+              {t("copilot.view.replaceIfExists")} (<code className="font-mono">{engine === "sqlite" ? "DROP + CREATE" : "CREATE OR REPLACE"}</code>)
             </span>
           </label>
 
@@ -983,8 +1241,18 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
         return (
           optimization && (
             <div className="space-y-5">
-              <ResultSection icon={Zap} iconClass="text-warning" title={t("copilot.results.optimizedQuery")} actions={sqlActions(optimization.suggested_sql, t("copilot.results.optimizedSqlLabel"))}>
+              <ResultSection
+                icon={Zap}
+                iconClass="text-warning"
+                title={t("copilot.results.optimizedQuery")}
+                actions={sqlActions(optimization.suggested_sql, t("copilot.results.optimizedSqlLabel"), {
+                  diffKey: "optimize",
+                })}
+              >
                 <SqlBlock sql={optimization.suggested_sql} />
+                {openDiffKey === "optimize" && (
+                  <SqlDiffPreview currentSql={workingSql} proposedSql={optimization.suggested_sql} />
+                )}
               </ResultSection>
               {markdownResult(FileText, t("copilot.results.perfAnalysis"), optimization.full_markdown)}
             </div>
@@ -1003,9 +1271,15 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
                   icon={CheckCircle2}
                   iconClass="text-success"
                   title={t("copilot.results.correctedQuery")}
-                  actions={sqlActions(errorFix.corrected_sql, t("copilot.results.correctedSqlLabel"), t("copilot.apply"))}
+                  actions={sqlActions(errorFix.corrected_sql, t("copilot.results.correctedSqlLabel"), {
+                    applyLabel: t("copilot.apply"),
+                    diffKey: "fix",
+                  })}
                 >
                   <SqlBlock sql={errorFix.corrected_sql} />
+                  {openDiffKey === "fix" && (
+                    <SqlDiffPreview currentSql={workingSql} proposedSql={errorFix.corrected_sql} />
+                  )}
                 </ResultSection>
               )}
               {markdownResult(FileText, t("copilot.results.problemExplanation"), errorFix.full_markdown)}
@@ -1064,7 +1338,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
             </span>
             {activeAction !== "menu" && activeAction !== "create_view" && (
               <button
-                onClick={() => runAction(activeAction)}
+                onClick={() => runAction(activeAction, undefined, true)}
                 disabled={isLoading}
                 title={t("copilot.header.rerunTitle")}
                 className={iconBtn}
