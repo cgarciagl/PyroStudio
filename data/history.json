@@ -660,7 +660,7 @@
   },
   {
     "date": "2026-12-09",
-    "updatedAt": "2026-12-09T01:56:58.113Z",
+    "updatedAt": "2026-12-09T18:04:10.885Z",
     "total": 70,
     "platforms": {
       "windows": 34,
@@ -668,7 +668,7 @@
       "linux": 24,
       "other": 0
     },
-    "updaterChecks": 42,
+    "updaterChecks": 43,
     "stars": 0,
     "forks": 0,
     "openIssues": 0,
@@ -678,7 +678,7 @@
         "windows": 5,
         "macos": 1,
         "linux": 3,
-        "updater": 10
+        "updater": 11
       },
       "v1.5.0": {
         "total": 14,
@@ -719,8 +719,8 @@
     "traffic": {
       "views14d": 25,
       "uniqueVisitors14d": 3,
-      "clones14d": 1349,
-      "uniqueCloners14d": 288
+      "clones14d": 1428,
+      "uniqueCloners14d": 280
     }
   }
 ]
