@@ -101,15 +101,20 @@
       "prevResult": "el resultado anterior",
       "tablesUsed": "Tablas usadas",
       "howItWorks": "Cómo funciona",
-      "thinking": "Analizando el esquema y escribiendo el SQL…"
+      "thinking": "Analizando el esquema y escribiendo el SQL…",
+      "restoredFromHistory": "Recuperado del historial · sin consumo de tokens"
     },
     "hub": {
       "lastFailed": "La última ejecución falló",
       "fixWithAi": "Corregir con IA",
       "whatData": "¿Qué datos necesitas?",
-      "recentTitle": "Peticiones recientes (↑ en el cuadro vacío recupera la última)",
+      "recentTitle": "Peticiones recientes y respuestas guardadas (↑ en el cuadro vacío recupera la última)",
       "recent": "Recientes",
       "clearRecent": "Borrar recientes",
+      "savedAnswer": "Con respuesta",
+      "restoreAnswerTitle": "Ver respuesta guardada sin gastar tokens",
+      "reusePromptTitle": "Cargar solo el prompt en el cuadro",
+      "removeRecentTitle": "Quitar del historial",
       "withEditorQuery": "Con la consulta del editor",
       "editorEmpty": "El editor está vacío",
       "resultAvailable": "Resultado disponible"

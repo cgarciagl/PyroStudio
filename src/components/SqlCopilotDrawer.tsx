@@ -54,7 +54,14 @@ import {
   menuIcon,
 } from "./ui/styles";
 import { errorText } from "../utils/errors";
+import { uid } from "../utils/uid";
 import i18n from "../i18n";
+import {
+  loadPromptHistory,
+  savePromptHistory,
+  upsertPromptHistory,
+  type PromptHistoryEntry,
+} from "./copilotHistory";
 
 export type CopilotActionType =
   | "menu"
@@ -89,33 +96,13 @@ interface GenerationTurn {
   context: ContextSource;
   result?: SqlGenerationResult;
   error?: string;
+  restoredFromHistory?: boolean;
 }
 
 /** What the next natural-language request builds on. */
 type ContextSource = "none" | "editor" | "last";
 
-const PROMPT_HISTORY_KEY = "pyro.copilot.promptHistory";
-const PROMPT_HISTORY_MAX = 10;
-
 const STARTER_KEYS = ["s1", "s2", "s3", "s4"] as const;
-
-function loadPromptHistory(): string[] {
-  try {
-    const raw = localStorage.getItem(PROMPT_HISTORY_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((p) => typeof p === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function savePromptHistory(history: string[]) {
-  try {
-    localStorage.setItem(PROMPT_HISTORY_KEY, JSON.stringify(history));
-  } catch {
-    // History is a convenience; ignore quota or privacy-mode failures.
-  }
-}
 
 /**
  * Builds the request sent to the model. When the user refines a previous
@@ -194,7 +181,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
   const [contextSource, setContextSource] = useState<ContextSource>("none");
   const [turns, setTurns] = useState<GenerationTurn[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [promptHistory, setPromptHistory] = useState<string[]>(loadPromptHistory);
+  const [promptHistory, setPromptHistory] = useState<PromptHistoryEntry[]>(loadPromptHistory);
   const [showHistory, setShowHistory] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const threadEndRef = useRef<HTMLDivElement>(null);
@@ -367,14 +354,29 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
     setPrompt("");
     setShowHistory(false);
 
-    const nextHistory = [request, ...promptHistory.filter((p) => p !== request)].slice(0, PROMPT_HISTORY_MAX);
-    setPromptHistory(nextHistory);
-    savePromptHistory(nextHistory);
+    const entryId = uid();
+    const startedAt = Date.now();
+    setPromptHistory((prev) => {
+      const next = upsertPromptHistory(prev, { id: entryId, request, database, timestamp: startedAt });
+      savePromptHistory(next);
+      return next;
+    });
 
     setIsGenerating(true);
     try {
       const result = await aiService.generateSqlAi(database, buildGenerationPrompt(request, baseSql), config);
       setTurns((prev) => prev.map((turnItem) => (turnItem.id === turn.id ? { ...turnItem, result } : turnItem)));
+      setPromptHistory((prev) => {
+        const next = upsertPromptHistory(prev, {
+          id: entryId,
+          request,
+          database,
+          timestamp: Date.now(),
+          result,
+        });
+        savePromptHistory(next);
+        return next;
+      });
       // Follow-ups refine the answer just produced unless the user says otherwise.
       setContextSource("last");
     } catch (err: unknown) {
@@ -386,13 +388,40 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
     }
   };
 
+  const handleRestoreHistoryEntry = (entry: PromptHistoryEntry) => {
+    setShowHistory(false);
+    if (entry.result) {
+      const restoredTurn: GenerationTurn = {
+        id: ++turnIdRef.current,
+        request: entry.request,
+        context: "none",
+        result: entry.result,
+        restoredFromHistory: true,
+      };
+      setTurns((prev) => [...prev, restoredTurn]);
+      setContextSource("last");
+      return;
+    }
+    setPrompt(entry.request);
+    composerRef.current?.focus();
+  };
+
+  const handleRemoveHistoryEntry = (id: string) => {
+    setPromptHistory((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      savePromptHistory(next);
+      if (next.length === 0) setShowHistory(false);
+      return next;
+    });
+  };
+
   const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       e.preventDefault();
       void handleGenerate();
     } else if (e.key === "ArrowUp" && !prompt && promptHistory.length > 0) {
       e.preventDefault();
-      setPrompt(promptHistory[0]);
+      setPrompt(promptHistory[0].request);
     }
   };
 
@@ -605,6 +634,12 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
               })}
             </p>
           )}
+          {turn.restoredFromHistory && (
+            <p className="text-[11px] text-fg-subtle flex items-center gap-1">
+              <History className="w-3 h-3 shrink-0" />
+              <span>{t("copilot.thread.restoredFromHistory")}</span>
+            </p>
+          )}
           {turn.error ? (
             <p className="text-xs text-fg-muted flex items-start gap-1.5 select-text">
               <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0 mt-0.5" />
@@ -684,13 +719,61 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
         {renderComposer()}
 
         {showHistory && promptHistory.length > 0 ? (
-          <div className="space-y-0.5">
-            {promptHistory.map((p) => (
-              <button key={p} onClick={() => setPrompt(p)} className={`${menuItem} rounded-md`} title={p}>
-                <History className={menuIcon} />
-                <span className="truncate">{p}</span>
-              </button>
-            ))}
+          <div className="space-y-0.5" data-copilot-history>
+            {promptHistory.map((entry) => {
+              const hasAnswer = Boolean(entry.result);
+              return (
+                <div
+                  key={entry.id}
+                  className="group flex items-center gap-1 rounded-md hover:bg-hover transition-colors"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleRestoreHistoryEntry(entry)}
+                    className={`${menuItem} rounded-md flex-1 min-w-0 hover:bg-transparent`}
+                    title={hasAnswer ? t("copilot.hub.restoreAnswerTitle") : entry.request}
+                  >
+                    {hasAnswer ? (
+                      <Sparkles className={`${menuIcon} text-accent-text`} />
+                    ) : (
+                      <History className={menuIcon} />
+                    )}
+                    <span className="truncate flex-1 text-left">{entry.request}</span>
+                    {hasAnswer && (
+                      <span className="text-[11px] text-fg-subtle shrink-0">
+                        {entry.database && entry.database !== database
+                          ? `${entry.database} · ${t("copilot.hub.savedAnswer")}`
+                          : t("copilot.hub.savedAnswer")}
+                      </span>
+                    )}
+                  </button>
+                  {hasAnswer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrompt(entry.request);
+                        setShowHistory(false);
+                        composerRef.current?.focus();
+                      }}
+                      title={t("copilot.hub.reusePromptTitle")}
+                      aria-label={t("copilot.hub.reusePromptTitle")}
+                      className={`${iconBtn} opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0`}
+                    >
+                      <CornerDownLeft className="w-3 h-3" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveHistoryEntry(entry.id)}
+                    title={t("copilot.hub.removeRecentTitle")}
+                    aria-label={t("copilot.hub.removeRecentTitle")}
+                    className={`${iconBtn} opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0 mr-1`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
             <button
               onClick={() => {
                 setPromptHistory([]);

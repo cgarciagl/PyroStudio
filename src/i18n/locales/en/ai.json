@@ -101,15 +101,20 @@
       "prevResult": "the previous result",
       "tablesUsed": "Tables used",
       "howItWorks": "How it works",
-      "thinking": "Analyzing schema and writing SQL…"
+      "thinking": "Analyzing schema and writing SQL…",
+      "restoredFromHistory": "Restored from history · no tokens used"
     },
     "hub": {
       "lastFailed": "The last execution failed",
       "fixWithAi": "Fix with AI",
       "whatData": "What data do you need?",
-      "recentTitle": "Recent requests (↑ in empty box recalls the last one)",
+      "recentTitle": "Recent requests and saved answers (↑ in empty box recalls the last one)",
       "recent": "Recent",
       "clearRecent": "Clear recent",
+      "savedAnswer": "Saved answer",
+      "restoreAnswerTitle": "View saved answer without using tokens",
+      "reusePromptTitle": "Load prompt only into composer",
+      "removeRecentTitle": "Remove from history",
       "withEditorQuery": "With the editor query",
       "editorEmpty": "Editor is empty",
       "resultAvailable": "Result available"
