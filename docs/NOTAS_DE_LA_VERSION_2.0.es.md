@@ -83,22 +83,31 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   esquema.
 - Los tres scripts del túnel ahora son idénticos en `cgarciagl/Tunel-For-Python`.
 
-## Experimental: Oracle (beta)
+## Oracle
 
-- Conexión a Oracle 12.2 o superior (probado con 21c XE y 23ai Free), directa
-  o por SSH, sin Oracle Instant Client.
+- Conexión a Oracle 12.2 o superior (probado con 21c XE y 23ai Free), directa,
+  por SSH (sin Oracle Instant Client) o mediante el túnel HTTP
+  `pyro_tunnel_oci.php` (`oci8`).
 - Explorador, editor de SQL y PL/SQL (separadores `/`, `DBMS_OUTPUT`), edición
   en la rejilla (`ROWID` en tablas sin clave), diseñador de esquemas, índices,
-  `EXPLAIN PLAN`, diagrama ER, asistente de IA y datasets de Ragnos.
+  `EXPLAIN PLAN` jerárquico + `/*+ GATHER_PLAN_STATISTICS */` (con `ROLLBACK`),
+  comparación de esquemas, asesor de índices, datos de prueba, diagrama ER,
+  asistente de IA y datasets de Ragnos.
+- Herramientas de servidor con detección de permisos: dashboard y monitor de
+  salud (`V$SYSSTAT`, `V$SGA`, `DBA_TABLESPACE_USAGE_METRICS`), lista de
+  procesos (`V$SESSION` + `ALTER SYSTEM`), consultas lentas (`V$SQL`),
+  inspector de bloqueos (`V$LOCK` + `V$TRANSACTION`), rutinas y paquetes,
+  secuencias nativas, mantenimiento (`DBMS_STATS`, `REBUILD`, `SHRINK SPACE`),
+  particiones nativas y usuarios/roles.
 - Volcado `.sql` y restauración de un esquema (o de algunas tablas) sin el
   nombre del esquema, que también leen SQL*Plus y SQLcl; transferencias y
   comparación de datos con MariaDB/MySQL, PostgreSQL y SQLite (los nombres
   en MAYÚSCULAS de Oracle llegan en minúsculas, y al revés); importación de
   Excel/CSV a tablas nuevas de Oracle.
-- Todavía no: herramientas de servidor, TLS y el túnel HTTP.
+- Demo con Docker en `docs/demo/oracle/`.
 
 ## Planeado después de la 2.0
 
 - Particiones de PostgreSQL.
-- Oracle: herramientas de servidor y el túnel HTTP `pyro_tunnel_oci.php`.
+- Conexiones directas TLS (TCPS) para Oracle.
 - Respaldos por directorio, binlog y programados para PostgreSQL.

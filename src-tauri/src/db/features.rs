@@ -109,6 +109,9 @@ impl EngineFeature {
                 Sequences,
                 TableMaintenance,
                 Partitions,
+                IndexAdvisor,
+                SchemaDiff,
+                DatabaseReports,
             ],
         }
     }

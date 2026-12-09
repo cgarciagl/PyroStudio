@@ -22,7 +22,7 @@ flowchart LR
 
 | | |
 |---|---|
-| **Engines** | MariaDB/MySQL, PostgreSQL and Oracle (beta); SQLite works too. Oracle names and types are read as Ragnos reads them: `NUMBER(1)` is a switch, `NUMBER(p)` an integer, `CLOB` a textarea, and unquoted uppercase names become lowercase. Direct, SSH and HTTP tunnel connections (Oracle: direct and SSH). |
+| **Engines** | MariaDB/MySQL, PostgreSQL and Oracle; SQLite works too. Oracle names and types are read as Ragnos reads them: `NUMBER(1)` is a switch, `NUMBER(p)` an integer, `CLOB` a textarea, and unquoted uppercase names become lowercase. Direct, SSH and HTTP tunnel connections. |
 | **Format** | [Ragnos dataset spec v1](https://github.com/cgarciagl/Ragnos/blob/main/docs/spec/dataset-spec.md) ([JSON Schema](https://github.com/cgarciagl/Ragnos/blob/main/docs/spec/ragnos-dataset-spec-1.schema.json)) |
 | **Needs** | Ragnos 2.0 or later for `ragnos:make --from-spec` |
 | **Privacy** | The spec never contains connection data (host, user, password, tunnel) |

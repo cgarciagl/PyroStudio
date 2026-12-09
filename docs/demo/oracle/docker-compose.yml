@@ -1,0 +1,28 @@
+# Oracle 23ai Free demo for PyroStudio.
+#   docker compose up -d
+# Wait ~20s for the faststart database to open, then connect from PyroStudio:
+#   engine: Oracle, host: localhost, port: 1521,
+#   user: pyro, password: pyro, service: FREEPDB1.
+# For DBA / V$ server tools (Dashboard, Locks, Slow Queries, Users):
+#   user: system, password: pyroadmin, service: FREEPDB1.
+# Port 1521 taken? PYRO_DEMO_PORT=1522 docker compose up -d
+services:
+  oracle:
+    image: gvenzl/oracle-free:23-slim-faststart
+    environment:
+      ORACLE_PASSWORD: pyroadmin
+      APP_USER: pyro
+      APP_USER_PASSWORD: pyro
+    ports:
+      - "${PYRO_DEMO_PORT:-1521}:1521"
+    volumes:
+      - ./init.sql:/container-entrypoint-initdb.d/01_init.sql:ro
+      - pyrodemo_ora:/opt/oracle/oradata
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pyrodemo_ora:

@@ -654,10 +654,18 @@ async fn prepare_sources(
                 schema,
             } => {
                 let col = dialect.quote_identifier(column)?;
-                let sql = format!(
-                    "SELECT DISTINCT {col} FROM {} WHERE {col} IS NOT NULL LIMIT {FK_SAMPLE}",
-                    dialect.qualify_table(Some(schema.as_deref().unwrap_or(database)), table)?
-                );
+                let table_q =
+                    dialect.qualify_table(Some(schema.as_deref().unwrap_or(database)), table)?;
+                let sql = if backend.engine() == super::engine::DbEngine::Oracle {
+                    format!(
+                        "SELECT DISTINCT {col} FROM {table_q} WHERE {col} IS NOT NULL \
+                         FETCH FIRST {FK_SAMPLE} ROWS ONLY"
+                    )
+                } else {
+                    format!(
+                        "SELECT DISTINCT {col} FROM {table_q} WHERE {col} IS NOT NULL LIMIT {FK_SAMPLE}"
+                    )
+                };
                 source.fk_values = backend
                     .execute_query(&sql, Some(database))
                     .await?
@@ -723,6 +731,7 @@ pub async fn generate_test_data(
     let mut statements = Vec::with_capacity(STATEMENTS_PER_TRANSACTION);
     let mut row = 0u64;
     let mut inserted = 0u64;
+    let is_oracle = backend.engine() == super::engine::DbEngine::Oracle;
     while row < request.rows as u64 {
         let batch_end = (row + ROWS_PER_INSERT as u64).min(request.rows as u64);
         let tuples: Vec<String> = (row..batch_end)
@@ -734,10 +743,20 @@ pub async fn generate_test_data(
                 format!("({})", values.join(", "))
             })
             .collect();
-        statements.push(format!(
-            "INSERT INTO {table_ref} ({column_list}) VALUES {};",
-            tuples.join(", ")
-        ));
+        if is_oracle {
+            // Works on Oracle 12.2, 21c XE and 23ai, including tables with identity columns.
+            let body = tuples
+                .iter()
+                .map(|t| format!("INSERT INTO {table_ref} ({column_list}) VALUES {t};"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            statements.push(format!("BEGIN\n{body}\nEND;"));
+        } else {
+            statements.push(format!(
+                "INSERT INTO {table_ref} ({column_list}) VALUES {};",
+                tuples.join(", ")
+            ));
+        }
         row = batch_end;
         if statements.len() == STATEMENTS_PER_TRANSACTION || row == request.rows as u64 {
             backend

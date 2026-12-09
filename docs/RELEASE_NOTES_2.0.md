@@ -76,22 +76,30 @@ on CodeIgniter 4 by the same author.
   schema.
 - The three tunnel scripts are now identical in `cgarciagl/Tunel-For-Python`.
 
-## Experimental: Oracle (beta)
+## Oracle
 
-- Connect to Oracle 12.2 or newer (tested on 21c XE and 23ai Free), directly
-  or through SSH, without Oracle Instant Client.
+- Connect to Oracle 12.2 or newer (tested on 21c XE and 23ai Free), directly,
+  through SSH (without Oracle Instant Client), or via the `pyro_tunnel_oci.php`
+  HTTP tunnel (`oci8`).
 - Explorer, SQL and PL/SQL editor (`/` separators, `DBMS_OUTPUT`), grid
   editing (`ROWID` for tables without a key), schema designer, indexes,
-  `EXPLAIN PLAN`, ER diagram, AI assistant and Ragnos datasets.
+  hierarchical `EXPLAIN PLAN` + `/*+ GATHER_PLAN_STATISTICS */` (rolled back),
+  schema diff, index advisor, test data generation, ER diagram, AI assistant
+  and Ragnos datasets.
+- Privilege-aware server tools: dashboard and health monitor (`V$SYSSTAT`,
+  `V$SGA`, `DBA_TABLESPACE_USAGE_METRICS`), process list (`V$SESSION` +
+  `ALTER SYSTEM`), slow queries (`V$SQL`), lock inspector (`V$LOCK` +
+  `V$TRANSACTION`), routines and packages, native sequences, table maintenance
+  (`DBMS_STATS`, `REBUILD`, `SHRINK SPACE`), native partitions, and users/roles.
 - `.sql` dump and restore of a schema (or some tables) without the schema
   name, readable by SQL*Plus and SQLcl too; transfers and data comparison with
   MariaDB/MySQL, PostgreSQL and SQLite (UPPERCASE Oracle names arrive in
-  lowercase, and lowercase names arrive in Oracle in UPPERCASE); Excel/CSV import into new Oracle
-  tables.
-- Not yet: server tools, TLS and the HTTP tunnel.
+  lowercase, and lowercase names arrive in Oracle in UPPERCASE); Excel/CSV
+  import into new Oracle tables.
+- Docker demo in `docs/demo/oracle/`.
 
 ## Planned after 2.0
 
 - PostgreSQL partitions.
-- Oracle: server tools and the `pyro_tunnel_oci.php` HTTP tunnel.
+- Direct TLS (TCPS) connections for Oracle.
 - Directory, binlog and scheduled backups for PostgreSQL.

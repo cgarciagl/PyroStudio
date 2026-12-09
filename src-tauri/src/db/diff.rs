@@ -25,14 +25,19 @@ pub async fn fetch_schema_views(
     backend: &dyn DatabaseBackend,
     database: &str,
 ) -> Result<HashMap<String, String>, PyroError> {
-    let clean_db = sql_string_literal(backend.engine().dialect(), database);
-    let sql = format!(
-        r#"
-        SELECT TABLE_NAME, VIEW_DEFINITION
-        FROM information_schema.VIEWS
-        WHERE TABLE_SCHEMA = {clean_db}
-        "#
-    );
+    let sql = if backend.engine() == super::engine::DbEngine::Oracle {
+        let owner = super::oracle::introspector::owner_sql(database);
+        format!("SELECT view_name, text FROM all_views WHERE owner = {owner}")
+    } else {
+        let clean_db = sql_string_literal(backend.engine().dialect(), database);
+        format!(
+            r#"
+            SELECT TABLE_NAME, VIEW_DEFINITION
+            FROM information_schema.VIEWS
+            WHERE TABLE_SCHEMA = {clean_db}
+            "#
+        )
+    };
 
     let mut result = HashMap::new();
     if let Ok(res) = backend.execute_query(&sql, Some(database)).await {

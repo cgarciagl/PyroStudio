@@ -52,10 +52,22 @@ fn is_generated(col: &ColumnMetadata) -> bool {
     is_generated_extra(&col.extra)
 }
 
+fn fk_actions_sql(engine: DbEngine, delete_rule: &str, update_rule: &str) -> String {
+    if engine == DbEngine::Oracle {
+        return match delete_rule.trim().to_ascii_uppercase().as_str() {
+            "CASCADE" => " ON DELETE CASCADE".to_string(),
+            "SET NULL" => " ON DELETE SET NULL".to_string(),
+            _ => String::new(),
+        };
+    }
+    format!(" ON DELETE {delete_rule} ON UPDATE {update_rule}")
+}
+
 pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
     let engine = diff.engine;
     let is_mysql = engine == DbEngine::MySql;
     let quote_ident_mysql = |name: &str| qi(engine, name);
+    let add_column = engine.dialect().ddl().add_column;
     let drop_foreign_key = engine.dialect().ddl().drop_foreign_key;
     let mut statements = Vec::new();
     let mut warnings = Vec::new();
@@ -147,10 +159,17 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                     tbl.table_name
                 ));
                 statements.push(MigrationStatement {
-                    sql: format!(
-                        "DROP TABLE IF EXISTS {};",
-                        quote_ident_mysql(&tbl.table_name)
-                    ),
+                    sql: if engine == DbEngine::Oracle {
+                        format!(
+                            "DROP TABLE {} CASCADE CONSTRAINTS;",
+                            quote_ident_mysql(&tbl.table_name)
+                        )
+                    } else {
+                        format!(
+                            "DROP TABLE IF EXISTS {};",
+                            quote_ident_mysql(&tbl.table_name)
+                        )
+                    },
                     description: format!(
                         "Eliminar tabla obsoleta `{}` (¡PÉRDIDA DE DATOS!)",
                         tbl.table_name
@@ -176,7 +195,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                 let col_def = column_definition(engine, col);
                                 statements.push(MigrationStatement {
                                     sql: format!(
-                                        "ALTER TABLE {} ADD COLUMN {};",
+                                        "ALTER TABLE {} {add_column} {};",
                                         quote_ident_mysql(&tbl.table_name),
                                         col_def
                                     ),
@@ -393,14 +412,13 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                             if let Some(ref fk) = fk_diff.source_fk {
                                 statements.push(MigrationStatement {
                                     sql: format!(
-                                        "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {};",
+                                        "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}){};",
                                         quote_ident_mysql(&tbl.table_name),
                                         quote_ident_mysql(&fk.name),
                                         quote_ident_mysql(&fk.column_name),
                                         referenced_table_sql(engine, fk),
                                         quote_ident_mysql(&fk.referenced_column),
-                                        fk.delete_rule,
-                                        fk.update_rule
+                                        fk_actions_sql(engine, &fk.delete_rule, &fk.update_rule),
                                     ),
                                     description: format!("Agregar Foreign Key `{}` en `{}`", fk.name, tbl.table_name),
                                     is_destructive: false,
@@ -428,14 +446,13 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                 });
                                 statements.push(MigrationStatement {
                                     sql: format!(
-                                        "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {};",
+                                        "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}){};",
                                         quote_ident_mysql(&tbl.table_name),
                                         quote_ident_mysql(&fk.name),
                                         quote_ident_mysql(&fk.column_name),
                                         referenced_table_sql(engine, fk),
                                         quote_ident_mysql(&fk.referenced_column),
-                                        fk.delete_rule,
-                                        fk.update_rule
+                                        fk_actions_sql(engine, &fk.delete_rule, &fk.update_rule),
                                     ),
                                     description: format!(
                                         "Recrear Foreign Key modificada `{}` en `{}`",

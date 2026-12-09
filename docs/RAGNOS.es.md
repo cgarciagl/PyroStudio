@@ -22,7 +22,7 @@ flowchart LR
 
 | | |
 |---|---|
-| **Motores** | MariaDB/MySQL, PostgreSQL y Oracle (beta); también funciona con SQLite. Los nombres y tipos de Oracle se leen como los lee Ragnos: `NUMBER(1)` es un interruptor, `NUMBER(p)` un entero, `CLOB` un área de texto, y los nombres en mayúsculas sin comillas pasan a minúsculas. Conexión directa, SSH y túnel HTTP (Oracle: directa y SSH). |
+| **Motores** | MariaDB/MySQL, PostgreSQL y Oracle; también funciona con SQLite. Los nombres y tipos de Oracle se leen como los lee Ragnos: `NUMBER(1)` es un interruptor, `NUMBER(p)` un entero, `CLOB` un área de texto, y los nombres en mayúsculas sin comillas pasan a minúsculas. Conexión directa, SSH y túnel HTTP. |
 | **Formato** | [Spec de dataset de Ragnos v1](https://github.com/cgarciagl/Ragnos/blob/main/docs/spec/dataset-spec.md) ([JSON Schema](https://github.com/cgarciagl/Ragnos/blob/main/docs/spec/ragnos-dataset-spec-1.schema.json)) |
 | **Requiere** | Ragnos 2.0 o posterior para `ragnos:make --from-spec` |
 | **Privacidad** | La spec nunca lleva datos de conexión (host, usuario, contraseña, túnel) |

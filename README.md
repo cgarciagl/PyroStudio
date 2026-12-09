@@ -194,24 +194,24 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 - **Percona Server / AWS Aurora MySQL:** Fully compatible over the standard MySQL protocol.
 - **SQLite:** `.db`, `.sqlite`, `.sqlite3`, and `.db3` files (bundled SQLite 3, zero system dependencies), local or via the `tunnel/pyro_tunnel_sqlite.php` HTTP tunnel.
 - **PostgreSQL:** 13 or newer (tested on 16 and 17), directly, through SSH or via the `tunnel/pyro_tunnel_pgsql.php` HTTP tunnel.
-- **Oracle (experimental beta):** 12.2 or newer (tested on 21c XE and 23ai Free), directly or through SSH. No Oracle Instant Client needed.
+- **Oracle:** 12.2 or newer (tested on 21c XE and 23ai Free), directly, through SSH or via the `tunnel/pyro_tunnel_oci.php` HTTP tunnel. No Oracle Instant Client needed for direct/SSH connections.
 
 #### Engine Feature Matrix
 
-| Feature | MariaDB / MySQL | PostgreSQL | Oracle *(beta)* | SQLite |
+| Feature | MariaDB / MySQL | PostgreSQL | Oracle | SQLite |
 | :--- | :---: | :---: | :---: | :---: |
 | Direct TCP / local file | ✅ | ✅ | ✅ | ✅ |
 | SSH tunnel | ✅ | ✅ | ✅ | — |
-| HTTP tunnel (PHP) | ✅ | ✅ | — | ✅ |
-| TLS / SSL | ✅ | ✅ | — | — |
+| HTTP tunnel (PHP) | ✅ | ✅ | ✅ *(`oci8`)* | ✅ |
+| TLS / SSL | ✅ | ✅ | — *(SSH / TCPS via tunnel)* | — |
 | Data grid & inline editing | ✅ | ✅ | ✅ | ✅ |
 | Schema designer & indexes | ✅ | ✅ | ✅ | ✅ |
-| EXPLAIN plan | ✅ | ✅ *(+ ANALYZE)* | ✅ | ✅ |
+| EXPLAIN plan | ✅ | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ |
 | Backup & restore | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* |
 | Cross-engine transfer & data compare | ✅ | ✅ | ✅ | ✅ |
-| Schema diff | ✅ | ✅ | — | — |
+| Schema diff | ✅ | ✅ | ✅ | — |
 | Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ |
-| Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | — | — |
+| Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(V$ privileges)* | — |
 | ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ |
 
 ### PostgreSQL Support & Features
@@ -250,17 +250,28 @@ Then connect with host `localhost`, port `5432`, user `pyro`, password `pyro` an
 - Not yet available: partitions, events (pg_cron), directory/binlog/scheduled backups.
 - Over the HTTP tunnel each request opens its own connection, so session state (temporary tables, `SET`) does not persist between requests.
 
-### Oracle (experimental beta)
+### Oracle Support & Features
 - **Schemas as databases:** the connection profile picks the service name (or holds a full connect descriptor) and the explorer lists the schemas; synonyms are included in autocompletion.
-- **Editor:** SQL and PL/SQL with SQL*Plus-style `/` separators, `DBMS_OUTPUT`, compile errors of procedures, cancel (needs `ALTER SYSTEM`), and `EXPLAIN PLAN` shown with `DBMS_XPLAN`.
+- **Editor & EXPLAIN:** SQL and PL/SQL with SQL*Plus-style `/` separators, `DBMS_OUTPUT`, compile errors of procedures, cancel (needs `ALTER SYSTEM`), hierarchical visual `EXPLAIN PLAN` from `PLAN_TABLE` + `DBMS_XPLAN`, and live `/*+ GATHER_PLAN_STATISTICS */` execution telemetry (`DBMS_XPLAN.DISPLAY_CURSOR`) always rolled back.
 - **Grid:** exact `NUMBER`s, `DATE` with time, `TIMESTAMP WITH TIME ZONE` with its offset, `RAW` as hex, `CLOB` editing; `XMLType`, `LONG` and `SDO_GEOMETRY` are read-only. Tables without a primary key are narrowed to one row with `ROWID`. Oracle stores an empty string as NULL, and the editors say so.
-- **Schema designer:** `MODIFY (...)`, identity columns, `COMMENT ON`, foreign keys with `ON DELETE CASCADE`/`SET NULL`, `BITMAP` and function-based indexes. Oracle DDL is not transactional: if a step fails, PyroStudio says how many statements were already applied.
+- **Schema designer, diff & index advisor:** `MODIFY (...)`, identity columns, `COMMENT ON`, foreign keys with `ON DELETE CASCADE`/`SET NULL`, `BITMAP` and function-based indexes, schema diff with Oracle DDL, index advisor, and test data generation. Oracle DDL is not transactional: if a step fails, PyroStudio says how many statements were already applied.
+- **Server tools (privilege-aware):** privileges on `V$` views and `SESSION_PRIVS` are probed on connect to show only the tools the user can access — dashboard and health monitor (`V$SYSSTAT`, `V$SGA`, `DBA_TABLESPACE_USAGE_METRICS`), process list (`V$SESSION` + `ALTER SYSTEM`), slow queries (`V$SQL`), lock inspector (`V$LOCK` + `V$TRANSACTION`), routines including **packages**, native sequences (excluding identity sequences), table maintenance (`DBMS_STATS`, `ALTER INDEX REBUILD`, `SHRINK SPACE`, `VALIDATE STRUCTURE`), native partitions, and users/roles/grants.
 - **Ragnos datasets, ER diagram and AI assistant** with Oracle's types, names and dialect.
-- **Backup and restore:** `.sql` dump of a schema or of some tables, read in one `READ ONLY` transaction: sequences, tables (`DBMS_METADATA` without storage clauses), data as `INSERT ALL` batches (long `BLOB`s through PL/SQL blocks), types, functions, packages, indexes, foreign keys, comments, views, materialized views and triggers. Names carry no schema, so the file restores into any schema with PyroStudio, SQL*Plus or SQLcl.
-- **Transfers and data comparison** between Oracle, MariaDB/MySQL, PostgreSQL and SQLite; identity columns continue after the copied keys, and names take the target's case (`CLIENTES` from Oracle arrives as `clientes`, and `clientes` arrives in Oracle as `CLIENTES`; mixed-case names stay as they are). Excel/CSV import creates tables with Oracle types.
+- **Backup, restore & transfers:** `.sql` dump read in one `READ ONLY` transaction (sequences, `DBMS_METADATA` tables, `INSERT ALL` / PL/SQL `BLOB` data, routines, packages, indexes, FKs, comments, views, materialized views, triggers), cross-engine transfers with target case adaptation, data comparison, and Excel/CSV import.
+- **HTTP tunnel:** `pyro_tunnel_oci.php` uses PHP's `oci8` extension (requires Oracle Instant Client on the web server) with the same security model as `pyro_tunnel.php` and default port `1521`.
+
+#### Try Oracle with Docker
+`docs/demo/oracle/` includes a `docker-compose.yml` using `gvenzl/oracle-free:23-slim-faststart` with a sample store schema (tables, identity PKs, partitions, sequence, view, function, package and trigger):
+
+```bash
+cd docs/demo/oracle
+docker compose up -d   # or PYRO_DEMO_PORT=1522 docker compose up -d if 1521 is taken
+```
+
+Connect with host `localhost`, port `1521`, user `pyro`, password `pyro` and service `FREEPDB1` (or user `system`, password `pyroadmin` to try DBA/`V$` server tools).
 
 ### Oracle Limitations
-- Not yet available: server tools (dashboard, sessions, slow queries), users, sequences and routines management, TLS (TCPS) connections, and the HTTP tunnel.
+- Direct TLS (TCPS) connections are not yet available (use SSH tunnel or TCPS via `pyro_tunnel_oci.php`).
 - Dumps leave out `LONG`, `BFILE` and object-type columns (with a warning), and restoring never creates the schema: Oracle schemas are users.
 - An existing column cannot be turned into an identity column (Oracle does not allow it): add a new one.
 

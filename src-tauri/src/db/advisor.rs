@@ -22,7 +22,7 @@ impl Proposals<'_> {
     }
 
     fn qualified(&self, name: &str) -> String {
-        if self.engine == DbEngine::Postgres && !self.schema.is_empty() {
+        if matches!(self.engine, DbEngine::Postgres | DbEngine::Oracle) && !self.schema.is_empty() {
             format!("{}.{}", self.quote(self.schema), self.quote(name))
         } else {
             self.quote(name)

@@ -7,7 +7,7 @@ export const ENGINE_OPTIONS: { id: DbEngine; label: string; Icon: typeof Server 
   { id: "mysql", label: "MariaDB / MySQL", Icon: Server },
   { id: "sqlite", label: "SQLite", Icon: FileText },
   { id: "postgres", label: "PostgreSQL", Icon: Database },
-  { id: "oracle", label: "Oracle (beta)", Icon: HardDrive },
+  { id: "oracle", label: "Oracle", Icon: HardDrive },
 ];
 
 export const DEFAULT_TUNNEL_URL: Record<DbEngine, string> = {

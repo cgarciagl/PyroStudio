@@ -38,6 +38,9 @@ const ORACLE_FEATURES: EngineFeature[] = [
   "sequences",
   "tableMaintenance",
   "partitions",
+  "indexAdvisor",
+  "schemaDiff",
+  "databaseReports",
 ];
 
 interface CapabilitiesState {

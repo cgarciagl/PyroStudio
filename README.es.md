@@ -194,24 +194,24 @@ Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o po
 - **Percona Server / AWS Aurora MySQL:** Totalmente compatibles en capas de protocolo estándar.
 - **SQLite:** archivos `.db`, `.sqlite`, `.sqlite3` y `.db3` (SQLite 3 empaquetado, sin dependencias del sistema), en local o mediante el túnel `tunnel/pyro_tunnel_sqlite.php`.
 - **PostgreSQL:** 13 o superior (probado con 16 y 17), en conexión directa, por SSH o mediante el túnel HTTP `tunnel/pyro_tunnel_pgsql.php`.
-- **Oracle (beta experimental):** 12.2 o superior (probado con 21c XE y 23ai Free), en conexión directa o por SSH. No necesita Oracle Instant Client.
+- **Oracle:** 12.2 o superior (probado con 21c XE y 23ai Free), en conexión directa, por SSH o mediante el túnel HTTP `tunnel/pyro_tunnel_oci.php`. No necesita Oracle Instant Client en conexiones directas o SSH.
 
 #### Matriz comparativa de motores
 
-| Característica | MariaDB / MySQL | PostgreSQL | Oracle *(beta)* | SQLite |
+| Característica | MariaDB / MySQL | PostgreSQL | Oracle | SQLite |
 | :--- | :---: | :---: | :---: | :---: |
 | Conexión TCP directa / archivo local | ✅ | ✅ | ✅ | ✅ |
 | Reenvío SSH | ✅ | ✅ | ✅ | — |
-| Túnel HTTP (PHP) | ✅ | ✅ | — | ✅ |
-| TLS / SSL | ✅ | ✅ | — | — |
+| Túnel HTTP (PHP) | ✅ | ✅ | ✅ *(`oci8`)* | ✅ |
+| TLS / SSL | ✅ | ✅ | — *(SSH / TCPS vía túnel)* | — |
 | Cuadrícula y edición inline | ✅ | ✅ | ✅ | ✅ |
 | Diseñador de esquemas e índices | ✅ | ✅ | ✅ | ✅ |
-| Plan EXPLAIN | ✅ | ✅ *(+ ANALYZE)* | ✅ | ✅ |
+| Plan EXPLAIN | ✅ | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ |
 | Respaldo y restauración | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* |
 | Transferencia entre motores y comparación de datos | ✅ | ✅ | ✅ | ✅ |
-| Comparación de esquemas | ✅ | ✅ | — | — |
+| Comparación de esquemas | ✅ | ✅ | ✅ | — |
 | Importación y exportación Excel (`.xlsx`) / CSV | ✅ | ✅ | ✅ | ✅ |
-| Herramientas de servidor *(panel, bloqueos, procesos, lentas)* | ✅ | ✅ | — | — |
+| Herramientas de servidor *(panel, bloqueos, procesos, lentas)* | ✅ | ✅ | ✅ *(permisos V$)* | — |
 | Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ✅ | ✅ |
 
 ### Soporte y Características de PostgreSQL
@@ -250,17 +250,28 @@ Después conéctate con host `localhost`, puerto `5432`, usuario `pyro`, contras
 - Aún no disponibles: particiones, eventos (pg_cron) y respaldos por directorio, binlog o programados.
 - Por el túnel HTTP cada petición abre su propia conexión, así que el estado de sesión (tablas temporales, `SET`) no se conserva entre peticiones.
 
-### Oracle (beta experimental)
+### Soporte y Características de Oracle
 - **Esquemas como bases de datos:** el perfil de conexión elige el nombre del servicio (o lleva un descriptor de conexión completo) y el explorador muestra los esquemas; el autocompletado incluye los sinónimos.
-- **Editor:** SQL y PL/SQL con separadores `/` al estilo SQL*Plus, `DBMS_OUTPUT`, errores de compilación de procedimientos, cancelar (requiere `ALTER SYSTEM`) y `EXPLAIN PLAN` mostrado con `DBMS_XPLAN`.
+- **Editor y EXPLAIN:** SQL y PL/SQL con separadores `/` al estilo SQL*Plus, `DBMS_OUTPUT`, errores de compilación de procedimientos, cancelar (requiere `ALTER SYSTEM`), árbol visual jerárquico de `EXPLAIN PLAN` desde `PLAN_TABLE` + `DBMS_XPLAN`, y telemetría de ejecución real (`/*+ GATHER_PLAN_STATISTICS */` + `DBMS_XPLAN.DISPLAY_CURSOR`) siempre con `ROLLBACK`.
 - **Rejilla:** `NUMBER` exactos, `DATE` con hora, `TIMESTAMP WITH TIME ZONE` con su desfase, `RAW` en hexadecimal y edición de `CLOB`; `XMLType`, `LONG` y `SDO_GEOMETRY` son de solo lectura. Las tablas sin clave primaria se acotan a una fila con `ROWID`. Oracle guarda la cadena vacía como NULL, y los editores lo avisan.
-- **Diseñador de esquemas:** `MODIFY (...)`, columnas identity, `COMMENT ON`, llaves foráneas con `ON DELETE CASCADE`/`SET NULL`, índices `BITMAP` y por función. El DDL de Oracle no es transaccional: si un paso falla, PyroStudio dice cuántas sentencias ya se aplicaron.
+- **Diseñador de esquemas, comparación y asesor de índices:** `MODIFY (...)`, columnas identity, `COMMENT ON`, llaves foráneas con `ON DELETE CASCADE`/`SET NULL`, índices `BITMAP` y por función, comparación de esquemas con DDL Oracle, asesor de índices y generador de datos de prueba. El DDL de Oracle no es transaccional: si un paso falla, PyroStudio dice cuántas sentencias ya se aplicaron.
+- **Herramientas de servidor (con detección de permisos):** al conectar comprueba los privilegios en vistas `V$` y `SESSION_PRIVS` para habilitar solo las pantallas disponibles — dashboard y monitor de salud (`V$SYSSTAT`, `V$SGA`, `DBA_TABLESPACE_USAGE_METRICS`), lista de procesos (`V$SESSION` + `ALTER SYSTEM`), consultas lentas (`V$SQL`), inspector de bloqueos (`V$LOCK` + `V$TRANSACTION`), rutinas incluyendo **paquetes**, secuencias nativas (sin las de identity), mantenimiento (`DBMS_STATS`, `ALTER INDEX REBUILD`, `SHRINK SPACE`, `VALIDATE STRUCTURE`), particionado nativo, y usuarios/roles/privilegios.
 - **Datasets de Ragnos, diagrama ER y asistente de IA** con los tipos, nombres y dialecto de Oracle.
-- **Respaldo y restauración:** volcado `.sql` de un esquema o de algunas tablas, leído en una sola transacción `READ ONLY`: secuencias, tablas (`DBMS_METADATA` sin cláusulas de almacenamiento), datos en lotes `INSERT ALL` (los `BLOB` largos con bloques PL/SQL), tipos, funciones, paquetes, índices, llaves foráneas, comentarios, vistas, vistas materializadas y triggers. Los nombres no llevan esquema, así que el archivo se restaura en cualquier esquema con PyroStudio, SQL*Plus o SQLcl.
-- **Transferencias y comparación de datos** entre Oracle, MariaDB/MySQL, PostgreSQL y SQLite; las columnas identity siguen después de las llaves copiadas, y los nombres toman el caso del destino (`CLIENTES` de Oracle llega como `clientes`, y `clientes` llega a Oracle como `CLIENTES`; los nombres con mayúsculas y minúsculas mezcladas no cambian). La importación de Excel/CSV crea tablas con tipos de Oracle.
+- **Respaldo, restauración y transferencias:** volcado `.sql` en una sola transacción `READ ONLY` (secuencias, tablas `DBMS_METADATA`, datos `INSERT ALL` / bloques PL/SQL para `BLOB`, rutinas, paquetes, índices, FKs, comentarios, vistas, vistas materializadas y triggers), transferencias entre motores con adaptación de mayúsculas/minúsculas, comparación de datos e importación Excel/CSV.
+- **Túnel HTTP:** `pyro_tunnel_oci.php` usa la extensión `oci8` de PHP (requiere Oracle Instant Client en el servidor web) con el mismo modelo de seguridad que `pyro_tunnel.php` y puerto `1521` por defecto.
+
+#### Pruébalo con Docker
+`docs/demo/oracle/` incluye un `docker-compose.yml` con `gvenzl/oracle-free:23-slim-faststart` y un esquema de tienda de ejemplo (tablas, PKs identity, particiones, secuencia, vista, función, paquete y trigger):
+
+```bash
+cd docs/demo/oracle
+docker compose up -d   # o PYRO_DEMO_PORT=1522 docker compose up -d si el 1521 está ocupado
+```
+
+Conéctate con host `localhost`, puerto `1521`, usuario `pyro`, contraseña `pyro` y servicio `FREEPDB1` (o usuario `system`, contraseña `pyroadmin` para probar las herramientas DBA/`V$`).
 
 ### Limitaciones de Oracle
-- Aún no disponibles: herramientas de servidor (dashboard, sesiones, consultas lentas), administración de usuarios, secuencias y rutinas, conexiones TLS (TCPS) y el túnel HTTP.
+- Conexiones directas TLS (TCPS) aún no disponibles (usa túnel SSH o TCPS vía `pyro_tunnel_oci.php`).
 - Los volcados omiten columnas `LONG`, `BFILE` y de tipos objeto (con un aviso), y la restauración nunca crea el esquema: en Oracle los esquemas son usuarios.
 - Una columna existente no se puede convertir en identity (Oracle no lo permite): agrega una nueva.
 
