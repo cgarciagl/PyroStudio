@@ -624,7 +624,12 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         )}
 
         {errorMessage && (
-          <div role="alert" className="flex items-start gap-2.5 px-3 py-2 rounded-lg border border-line bg-surface text-xs">
+          <div
+            role="alert"
+            aria-live="assertive"
+            data-home-error
+            className="sticky top-3 z-20 flex items-start gap-2.5 px-3 py-2.5 rounded-lg border border-danger/40 bg-surface shadow-pop text-xs"
+          >
             <AlertCircle className="w-4 h-4 mt-px text-danger shrink-0" />
             <p className="flex-1 min-w-0 font-mono text-[11px] leading-relaxed text-fg break-words select-text">
               {errorMessage}

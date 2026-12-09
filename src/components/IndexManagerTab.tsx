@@ -339,17 +339,22 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
             </div>
           )}
 
-          {/* Error */}
-          {error && (
-            <div className="flex items-start space-x-2 px-3 py-2.5 rounded-lg border border-line text-danger text-xs">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
         </div>
 
+        {/* Error (pinned above footer) */}
+        {error && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="mx-6 my-2.5 flex items-start space-x-2 px-3 py-2.5 rounded-lg border border-danger/40 bg-canvas text-danger text-xs shrink-0 max-h-28 overflow-y-auto"
+          >
+            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span className="select-text break-words">{error}</span>
+          </div>
+        )}
+
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-line flex items-center justify-end space-x-3">
+        <div className="px-6 py-4 border-t border-line flex items-center justify-end space-x-3 shrink-0">
           <button
             onClick={handleClose}
             className={secondaryBtn}

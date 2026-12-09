@@ -660,17 +660,22 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
               </pre>
             </div>
 
-            {/* Error message */}
-            {error && (
-              <div className="p-3 rounded-lg border border-line text-danger text-xs flex items-start space-x-2">
-                <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
-                <span>{error}</span>
-              </div>
-            )}
           </div>
 
+          {/* Error message (pinned above footer) */}
+          {error && (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="mx-6 my-2.5 p-3 rounded-lg border border-danger/40 bg-canvas text-danger text-xs flex items-start space-x-2 shrink-0 max-h-28 overflow-y-auto"
+            >
+              <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
+              <span className="select-text break-words">{error}</span>
+            </div>
+          )}
+
           {/* Modal Footer */}
-          <div className="px-6 py-3 bg-raised border-t border-line flex items-center justify-end space-x-2">
+          <div className="px-6 py-3 bg-raised border-t border-line flex items-center justify-end space-x-2 shrink-0">
             <button
               type="button"
               onClick={onClose}

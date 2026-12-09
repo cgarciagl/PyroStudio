@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   X,
   AlertCircle,
+  CheckCircle2,
   Loader2,
   Zap,
   Trash2,
@@ -123,11 +124,66 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
               <ServerSection isEditingExisting={form.isEditingExisting} host={form.host} setHost={form.setHost} port={form.port} setPort={form.setPort} user={form.user} setUser={form.setUser} password={form.password} setPassword={form.setPassword} database={form.database} setDatabase={form.setDatabase} showPassword={form.showPassword} setShowPassword={form.setShowPassword} hasSavedPassword={form.hasSavedPassword} workspaceActive={form.workspaceActive} isSqlite={form.isSqlite} transport={form.transport} engine={form.engine} pgDatabases={form.pgDatabases} isLoadingPgDatabases={form.isLoadingPgDatabases} pgDatabasesError={form.pgDatabasesError} handleFetchPgDatabases={form.handleFetchPgDatabases} />
 
               {/* TLS */}
-              <TlsSection tlsConfigured={form.tlsConfigured} setTlsConfigured={form.setTlsConfigured} tlsEnabled={form.tlsEnabled} setTlsEnabled={form.setTlsEnabled} tlsCaCertPath={form.tlsCaCertPath} setTlsCaCertPath={form.setTlsCaCertPath} tlsVerifyCertificate={form.tlsVerifyCertificate} setTlsVerifyCertificate={form.setTlsVerifyCertificate} advancedSections={form.advancedSections} toggleSection={form.toggleSection} saveSuccessMsg={form.saveSuccessMsg} testResult={form.testResult} isSqlite={form.isSqlite} transport={form.transport} />
+              <TlsSection tlsConfigured={form.tlsConfigured} setTlsConfigured={form.setTlsConfigured} tlsEnabled={form.tlsEnabled} setTlsEnabled={form.setTlsEnabled} tlsCaCertPath={form.tlsCaCertPath} setTlsCaCertPath={form.setTlsCaCertPath} tlsVerifyCertificate={form.tlsVerifyCertificate} setTlsVerifyCertificate={form.setTlsVerifyCertificate} advancedSections={form.advancedSections} toggleSection={form.toggleSection} isSqlite={form.isSqlite} transport={form.transport} />
             </div>
 
+            {/* Pinned feedback strip (always visible above footer regardless of form scroll) */}
+            {(form.saveSuccessMsg || form.testResult) && (
+              <div
+                data-connection-feedback
+                className="shrink-0 border-t border-line bg-canvas px-5 py-2.5 space-y-2 max-h-36 overflow-y-auto"
+              >
+                {form.saveSuccessMsg && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex items-center gap-2 text-xs text-fg animate-in fade-in"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+                    <span className="flex-1 min-w-0">{form.saveSuccessMsg}</span>
+                  </div>
+                )}
+
+                {form.testResult && (
+                  <div
+                    role={form.testResult.success ? "status" : "alert"}
+                    aria-live={form.testResult.success ? "polite" : "assertive"}
+                    className="flex items-start gap-2 text-xs text-fg animate-in fade-in"
+                  >
+                    {form.testResult.success ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-success mt-0.5 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-3.5 h-3.5 text-danger mt-0.5 shrink-0" />
+                    )}
+                    <div className="flex-1 min-w-0 select-text">
+                      <p className="break-words">{form.testResult.message}</p>
+                      {form.testResult.serverInfo && (
+                        <p className="mt-0.5 text-[11px] text-fg-muted font-mono tabular-nums">
+                          {form.testResult.serverInfo.ping_ms} ms · {form.testResult.serverInfo.current_user}
+                        </p>
+                      )}
+                      {form.testResult.serverInfo?.warnings?.map((warning) => (
+                        <p key={warning} className="mt-1 flex items-start gap-1 text-[11px] text-fg-muted">
+                          <AlertCircle className="w-3 h-3 mt-0.5 shrink-0 text-warning" />
+                          <span>{warning}</span>
+                        </p>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => form.setTestResult(null)}
+                      className={`${iconBtn} shrink-0`}
+                      aria-label={t("close")}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Footer */}
-            <div className="px-5 py-3 flex items-center justify-between border-t border-line">
+            <div className="shrink-0 px-5 py-3 flex items-center justify-between border-t border-line">
               <div className="flex items-center gap-1">
                 <button type="button" onClick={handleTest} disabled={isTesting || isConnecting} className={ghostBtn}>
                   {isTesting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}

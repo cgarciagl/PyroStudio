@@ -27,9 +27,13 @@ export const BackupResults: React.FC<{ state: BackupRestoreState }> = ({ state }
     <>
       {/* Backup Error */}
       {backupError && (
-        <div className="p-3.5 rounded-lg border border-line text-danger text-xs flex items-start space-x-2.5">
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="sticky top-0 z-10 p-3.5 rounded-lg border border-danger/40 bg-surface shadow-pop text-danger text-xs flex items-start space-x-2.5"
+        >
           <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
-          <div className="flex-1">
+          <div className="flex-1 min-w-0 select-text">
             <span className="font-semibold block mb-0.5">{t("backupResults.errorHeader")}</span>
             <span className="font-mono text-[11px] break-all">{backupError}</span>
           </div>

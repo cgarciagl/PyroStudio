@@ -146,6 +146,7 @@ export const TestDataModal: React.FC<TestDataModalProps> = ({ isOpen, onClose, d
       subtitle={`${database}.${table}`}
       icon={<FlaskConical className="w-4 h-4 text-fg-muted" />}
       size="lg"
+      bodyClassName="flex flex-col overflow-hidden"
       footer={
         <>
           <button className={secondaryBtn} onClick={onClose}>
@@ -162,6 +163,7 @@ export const TestDataModal: React.FC<TestDataModalProps> = ({ isOpen, onClose, d
         </>
       }
     >
+      <div className="p-5 overflow-y-auto flex-1">
       {blockedReason ? (
         <p className="text-xs text-warning">{blockedReason}</p>
       ) : isLoading && !plan ? (
@@ -305,8 +307,17 @@ export const TestDataModal: React.FC<TestDataModalProps> = ({ isOpen, onClose, d
               </div>
             </div>
           )}
-
-          {error && <p className="text-xs text-danger">{error}</p>}
+        </div>
+      )}
+      </div>
+      {error && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          data-testdata-error
+          className="shrink-0 border-t border-line bg-canvas px-5 py-2.5 text-xs text-danger max-h-28 overflow-y-auto select-text break-words"
+        >
+          {error}
         </div>
       )}
     </Modal>

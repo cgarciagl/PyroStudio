@@ -214,17 +214,22 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
       size="md"
       bodyClassName="pyro-operation-modal flex flex-col overflow-hidden"
     >
+      {/* Error Message (pinned above scrollable body) */}
+      {error && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="shrink-0 mx-6 mt-4 p-3 rounded-lg border border-danger/40 bg-canvas text-danger text-xs flex items-start space-x-2.5 max-h-28 overflow-y-auto"
+        >
+          <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0 select-text">
+            <span className="font-semibold block mb-0.5">{t("sqlExport.errorHeader")}</span>
+            <span className="font-mono text-[11px] break-all">{error}</span>
+          </div>
+        </div>
+      )}
+
       <div className="p-6 space-y-5 max-h-[calc(85vh-130px)] overflow-y-auto">
-          {/* Error Message */}
-          {error && (
-            <div className="p-3.5 rounded-lg border border-line text-danger text-xs flex items-start space-x-2.5">
-              <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <span className="font-semibold block mb-0.5">{t("sqlExport.errorHeader")}</span>
-                <span className="font-mono text-[11px] break-all">{error}</span>
-              </div>
-            </div>
-          )}
 
           {/* Success Summary */}
           {summary && (

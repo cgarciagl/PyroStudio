@@ -12,6 +12,7 @@ import {
   Cpu,
   Lock,
   RefreshCw,
+  X,
 } from "lucide-react";
 import { useAiStore, DEFAULT_PROVIDER_CONFIGS } from "../stores/aiStore";
 import { useUIStore } from "../stores/uiStore";
@@ -575,13 +576,20 @@ export const AiSettingsForm: React.FC<AiSettingsFormProps> = ({
             </div>
           )}
 
-          {/* Test connection alert */}
+      </div>
+
+      {/* Pinned test/save feedback above footer */}
+      {(testResult || saveFeedback) && (
+        <div
+          data-ai-feedback
+          className="shrink-0 border-t border-line bg-canvas px-6 py-2.5 space-y-2 max-h-36 overflow-y-auto text-xs"
+        >
           {testResult && (
             <div
-              className={`p-3.5 rounded-lg border font-mono text-xs flex items-start space-x-2.5 ${
-                testResult.success
-                  ? "border-line text-success"
-                  : "border-line text-danger"
+              role={testResult.success ? "status" : "alert"}
+              aria-live={testResult.success ? "polite" : "assertive"}
+              className={`font-mono flex items-start space-x-2.5 ${
+                testResult.success ? "text-success" : "text-danger"
               }`}
             >
               {testResult.success ? (
@@ -589,23 +597,32 @@ export const AiSettingsForm: React.FC<AiSettingsFormProps> = ({
               ) : (
                 <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
               )}
-              <div className="flex-1">
-                <div className="font-bold">{testResult.message}</div>
+              <div className="flex-1 min-w-0 select-text">
+                <div className="font-bold break-words">{testResult.message}</div>
                 {testResult.latencyMs !== undefined && (
-                  <div className="text-[11px] text-success/80 mt-0.5">
+                  <div className="text-[11px] text-success/80 mt-0.5 tabular-nums">
                     {t("aiSettings.responseLatency", { ms: testResult.latencyMs })}
                   </div>
                 )}
               </div>
+              <button
+                type="button"
+                onClick={() => setTestResult(null)}
+                className="p-0.5 rounded text-fg-muted hover:text-fg hover:bg-hover shrink-0"
+                aria-label={t("closeLabel")}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 
           {saveFeedback && (
-            <div className="p-3 rounded-lg border border-line text-success font-mono text-center">
+            <div role="status" aria-live="polite" className="text-success font-mono">
               {saveFeedback}
             </div>
           )}
-      </div>
+        </div>
+      )}
 
       {/* Footer */}
       <div className="px-6 py-3 bg-raised border-t border-line flex items-center justify-between shrink-0">

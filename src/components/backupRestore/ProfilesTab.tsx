@@ -58,9 +58,13 @@ export const ProfilesTab: React.FC<{ state: BackupRestoreState }> = ({ state }) 
     <>
       <div className="space-y-4">
         {profileActionError && (
-          <div className="p-3 rounded-lg border border-line text-danger text-xs flex items-start space-x-2.5 bg-canvas">
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="sticky top-0 z-10 p-3 rounded-lg border border-danger/40 text-danger text-xs flex items-start space-x-2.5 bg-surface shadow-pop"
+          >
             <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
-            <div className="flex-1">
+            <div className="flex-1 min-w-0 select-text">
               <span className="font-semibold block mb-0.5">{t("profilesTab.errorHeader")}</span>
               <span className="font-mono text-[11px] break-all">{profileActionError}</span>
             </div>
@@ -68,9 +72,13 @@ export const ProfilesTab: React.FC<{ state: BackupRestoreState }> = ({ state }) 
         )}
 
         {profileActionSuccess && (
-          <div className="p-3 rounded-lg border border-line text-success text-xs flex items-start space-x-2.5 bg-canvas">
+          <div
+            role="status"
+            aria-live="polite"
+            className="sticky top-0 z-10 p-3 rounded-lg border border-line text-success text-xs flex items-start space-x-2.5 bg-surface shadow-pop"
+          >
             <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <span className="font-semibold block mb-0.5">{t("profilesTab.successHeader")}</span>
               <span className="text-[11px]">{profileActionSuccess}</span>
             </div>
