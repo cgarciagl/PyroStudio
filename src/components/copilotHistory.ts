@@ -251,6 +251,29 @@ export function clearToolCache(): void {
 }
 
 // ---------------------------------------------------------------------------
+// Per-tab last tool results (survives editor edits & drawer close/reopen)
+// ---------------------------------------------------------------------------
+
+type PartialToolResults = Partial<ToolResultMap>;
+const tabToolResults = new Map<string, PartialToolResults>();
+
+export function getTabCopilotToolResult<A extends CacheableToolAction>(
+  tabKey: string,
+  action: A,
+): ToolResultMap[A] | null {
+  return (tabToolResults.get(tabKey)?.[action] as ToolResultMap[A] | undefined) ?? null;
+}
+
+export function setTabCopilotToolResult<A extends CacheableToolAction>(
+  tabKey: string,
+  action: A,
+  value: ToolResultMap[A],
+): void {
+  const existing = tabToolResults.get(tabKey) ?? {};
+  tabToolResults.set(tabKey, { ...existing, [action]: value });
+}
+
+// ---------------------------------------------------------------------------
 // Multi-engine CREATE VIEW DDL & SELECT helpers
 // ---------------------------------------------------------------------------
 

@@ -66,6 +66,9 @@
       "viewCreateFailed": "Error creating view in the database."
     },
     "copied": "{{label}} copied",
+    "insertedInEditor": "Inserted into editor",
+    "appendedToEditor": "Appended to editor",
+    "executedInEditor": "Executed in editor",
     "insert": "Insert",
     "apply": "Apply",
     "append": "Append",
@@ -84,6 +87,10 @@
     "focusTablesPrefix": "Limit the query to these schema tables:",
     "diff": {
       "title": "Changes vs current editor"
+    },
+    "tabTitle": {
+      "optimized": "Optimized",
+      "fixed": "Fixed"
     },
     "tools": {
       "explain": { "label": "Explain", "hint": "Logic, filters, and joins in plain language" },

@@ -1605,6 +1605,7 @@ export interface SqlGenerationResult {
   generated_sql: string;
   explanation: string;
   tables_used: string[];
+  suggested_title?: string;
 }
 
 export interface SqlOptimizationResult {

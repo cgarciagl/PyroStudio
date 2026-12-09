@@ -10,9 +10,11 @@ import {
   filterPromptHistory,
   formatDuration,
   getCachedToolResult,
+  getTabCopilotToolResult,
   loadPromptHistory,
   savePromptHistory,
   setCachedToolResult,
+  setTabCopilotToolResult,
   togglePinPromptHistory,
   upsertPromptHistory,
   type PromptHistoryEntry,
@@ -177,6 +179,22 @@ describe("copilotHistory", () => {
     setCachedToolResult("tienda", "explain", "SELECT 1", res);
     expect(getCachedToolResult("tienda", "explain", "  SELECT 1  ")).toEqual(res);
     expect(getCachedToolResult("otra", "explain", "SELECT 1")).toBeNull();
+  });
+
+  it("persists last tool results per tab independently of SQL edits", () => {
+    const opt = {
+      original_sql: "SELECT * FROM orders",
+      suggested_sql: "SELECT id FROM orders",
+      why: "Avoid SELECT *",
+      expected_improvement: "Less I/O",
+      risks: "None",
+      suggested_indexes: [],
+      full_markdown: "## Opt",
+    };
+    expect(getTabCopilotToolResult("tab-1:tienda", "optimize")).toBeNull();
+    setTabCopilotToolResult("tab-1:tienda", "optimize", opt);
+    expect(getTabCopilotToolResult("tab-1:tienda", "optimize")).toEqual(opt);
+    expect(getTabCopilotToolResult("tab-2:tienda", "optimize")).toBeNull();
   });
 
   it("builds dialect-aware CREATE VIEW DDL and SELECT queries", () => {

@@ -66,6 +66,9 @@
       "viewCreateFailed": "Error al crear la vista en la base de datos."
     },
     "copied": "{{label}} copiado",
+    "insertedInEditor": "Insertado en el editor",
+    "appendedToEditor": "Añadido al final del editor",
+    "executedInEditor": "Ejecutado en el editor",
     "insert": "Insertar",
     "apply": "Aplicar",
     "append": "Al final",
@@ -84,6 +87,10 @@
     "focusTablesPrefix": "Limita la consulta a estas tablas del esquema:",
     "diff": {
       "title": "Cambios respecto al editor actual"
+    },
+    "tabTitle": {
+      "optimized": "Optimizada",
+      "fixed": "Corregida"
     },
     "tools": {
       "explain": { "label": "Explicar", "hint": "Lógica, filtros y uniones en lenguaje claro" },

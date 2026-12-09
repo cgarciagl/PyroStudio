@@ -69,10 +69,12 @@ import {
   formatDuration,
   getCachedToolResult,
   getTabCopilotThread,
+  getTabCopilotToolResult,
   loadPromptHistory,
   savePromptHistory,
   setCachedToolResult,
   setTabCopilotThread,
+  setTabCopilotToolResult,
   togglePinPromptHistory,
   upsertPromptHistory,
   type ContextSource,
@@ -82,6 +84,7 @@ import {
 import { CopilotHistoryPanel } from "./copilot/CopilotHistoryPanel";
 import { CopilotTablePicker } from "./copilot/CopilotTablePicker";
 import { SqlDiffPreview } from "./copilot/SqlDiffPreview";
+import { suggestCopilotTabTitle } from "../utils/copilotTitle";
 
 export type CopilotActionType =
   | "menu"
@@ -106,8 +109,8 @@ interface SqlCopilotDrawerProps {
   onApplySql: (newSql: string) => void;
   /** Añade el SQL al final del editor sin sobrescribir la consulta actual. */
   onAppendSql?: (sql: string) => void;
-  /** Abre el SQL en una nueva pestaña de consulta. */
-  onOpenInNewTab?: (sql: string) => void;
+  /** Abre el SQL en una nueva pestaña de consulta con un título descriptivo opcional. */
+  onOpenInNewTab?: (sql: string, title?: string) => void;
   /** Inserta el SQL en el editor y lo ejecuta (pasando por Modo Seguro). */
   onRunSql?: (sql: string) => void;
   /** Acoplado al panel derecho del editor en lugar de abrirse como modal. */
@@ -203,6 +206,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
 
   // Natural language composer
   const [prompt, setPrompt] = useState("");
@@ -215,10 +219,25 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
   const [openDiffKey, setOpenDiffKey] = useState<string | null>(null);
   const [lastExecutedTurnId, setLastExecutedTurnId] = useState<number | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const threadEndRef = useRef<HTMLDivElement>(null);
+  const latestTurnRef = useRef<HTMLDivElement>(null);
   const turnIdRef = useRef(turns.reduce((max, item) => Math.max(max, item.id), 0));
   const generationSeqRef = useRef(0);
   const activeGenerationTurnRef = useRef<{ id: number; request: string } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
+
+  const showFeedback = (message: string) => {
+    setCopyFeedback(message);
+    if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setCopyFeedback(null);
+      feedbackTimerRef.current = null;
+    }, 2000);
+  };
 
   const dbTableNames = useMemo(
     () => (tables[database] ?? []).map((tbl) => tbl.name),
@@ -257,25 +276,44 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
     setTabCopilotThread(threadKey, turns);
   }, [threadKey, turns]);
 
-  // Hydrate cached tool results when query/database changes so checkmarks reflect cache
+  // Hydrate cached or per-tab tool results so responses survive query edits and drawer close/reopen.
+  // Keep the active tool result visible while the user is reading it even if they insert/run SQL.
   useEffect(() => {
     const sql = query.trim();
-    if (!sql) {
-      setExplanation(null);
-      setOptimization(null);
-      setErrorFix(null);
-      setTestCases(null);
-      setDocumentation(null);
-      return;
+    if (activeAction !== "explain") {
+      setExplanation(
+        (sql ? getCachedToolResult(database, "explain", sql) : null) ??
+          getTabCopilotToolResult(threadKey, "explain"),
+      );
     }
-    setExplanation(getCachedToolResult(database, "explain", sql));
-    setOptimization(getCachedToolResult(database, "optimize", sql));
-    setErrorFix(getCachedToolResult(database, "fix", sql, errorMessage || ""));
-    setTestCases(getCachedToolResult(database, "tests", sql));
-    setDocumentation(getCachedToolResult(database, "docs", sql));
-  }, [database, query, errorMessage]);
+    if (activeAction !== "optimize") {
+      setOptimization(
+        (sql ? getCachedToolResult(database, "optimize", sql) : null) ??
+          getTabCopilotToolResult(threadKey, "optimize"),
+      );
+    }
+    if (activeAction !== "fix") {
+      setErrorFix(
+        (sql ? getCachedToolResult(database, "fix", sql, errorMessage || "") : null) ??
+          getTabCopilotToolResult(threadKey, "fix"),
+      );
+    }
+    if (activeAction !== "tests") {
+      setTestCases(
+        (sql ? getCachedToolResult(database, "tests", sql) : null) ??
+          getTabCopilotToolResult(threadKey, "tests"),
+      );
+    }
+    if (activeAction !== "docs") {
+      setDocumentation(
+        (sql ? getCachedToolResult(database, "docs", sql) : null) ??
+          getTabCopilotToolResult(threadKey, "docs"),
+      );
+    }
+  }, [threadKey, database, query, errorMessage, activeAction]);
 
-  // Keep workingSql in sync when drawer opens with fresh query
+  // Initialize state when drawer opens or switches initialAction/database,
+  // without resetting the active view when the editor query changes while open.
   useEffect(() => {
     if (isOpen) {
       const action = initialAction === "generate" ? "menu" : initialAction;
@@ -293,7 +331,15 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
         runAction(action, query);
       }
     }
-  }, [isOpen, initialAction, query, database, errorMessage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialAction, database]);
+
+  // Keep workingSql synced with the editor while on the main hub.
+  useEffect(() => {
+    if (isOpen && activeAction === "menu") {
+      setWorkingSql(query);
+    }
+  }, [isOpen, activeAction, query]);
 
   // Default starting point: the editor's query when the user has changed it.
   // Only on open, so a choice made inside the drawer is not overridden.
@@ -316,7 +362,9 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
   }, [prompt, activeAction]);
 
   useEffect(() => {
-    threadEndRef.current?.scrollIntoView({ block: "nearest" });
+    if (turns.length > 0) {
+      latestTurnRef.current?.scrollIntoView({ block: "start" });
+    }
   }, [turns.length, isGenerating]);
 
   // Clean SQL definition for the view (removes trailing semicolon)
@@ -353,15 +401,29 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
     }
 
     const currentSql = sqlOverride ?? workingSql;
+    if (sqlOverride !== undefined) {
+      setWorkingSql(sqlOverride);
+    }
     const fixExtra = action === "fix" ? (errorMessage || "") : "";
     if (!forceRefresh && currentSql.trim()) {
       const cached = getCachedToolResult(database, action, currentSql, fixExtra);
       if (cached) {
-        if (action === "explain") setExplanation(cached as SqlExplanationResult);
-        else if (action === "optimize") setOptimization(cached as SqlOptimizationResult);
-        else if (action === "fix") setErrorFix(cached as SqlErrorFixResult);
-        else if (action === "tests") setTestCases(cached as SqlTestCasesResult);
-        else if (action === "docs") setDocumentation(cached as SqlDocumentationResult);
+        if (action === "explain") {
+          setTabCopilotToolResult(threadKey, "explain", cached as SqlExplanationResult);
+          setExplanation(cached as SqlExplanationResult);
+        } else if (action === "optimize") {
+          setTabCopilotToolResult(threadKey, "optimize", cached as SqlOptimizationResult);
+          setOptimization(cached as SqlOptimizationResult);
+        } else if (action === "fix") {
+          setTabCopilotToolResult(threadKey, "fix", cached as SqlErrorFixResult);
+          setErrorFix(cached as SqlErrorFixResult);
+        } else if (action === "tests") {
+          setTabCopilotToolResult(threadKey, "tests", cached as SqlTestCasesResult);
+          setTestCases(cached as SqlTestCasesResult);
+        } else if (action === "docs") {
+          setTabCopilotToolResult(threadKey, "docs", cached as SqlDocumentationResult);
+          setDocumentation(cached as SqlDocumentationResult);
+        }
         return;
       }
     }
@@ -380,6 +442,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
           if (!currentSql.trim()) throw new Error(t("copilot.errors.explainEmpty"));
           const res = await aiService.explainSqlAi(database, currentSql, config);
           setCachedToolResult(database, "explain", currentSql, res);
+          setTabCopilotToolResult(threadKey, "explain", res);
           setExplanation(res);
           break;
         }
@@ -387,6 +450,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
           if (!currentSql.trim()) throw new Error(t("copilot.errors.optimizeEmpty"));
           const res = await aiService.optimizeSqlAi(database, currentSql, config);
           setCachedToolResult(database, "optimize", currentSql, res);
+          setTabCopilotToolResult(threadKey, "optimize", res);
           setOptimization(res);
           break;
         }
@@ -401,6 +465,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
             config,
           );
           setCachedToolResult(database, "fix", currentSql, res, fixExtra);
+          setTabCopilotToolResult(threadKey, "fix", res);
           setErrorFix(res);
           break;
         }
@@ -408,6 +473,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
           if (!currentSql.trim()) throw new Error(t("copilot.errors.testsEmpty"));
           const res = await aiService.generateSqlTestsAi(database, currentSql, config);
           setCachedToolResult(database, "tests", currentSql, res);
+          setTabCopilotToolResult(threadKey, "tests", res);
           setTestCases(res);
           break;
         }
@@ -415,6 +481,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
           if (!currentSql.trim()) throw new Error(t("copilot.errors.docsEmpty"));
           const res = await aiService.generateDocumentationAi(database, "query", currentSql, config);
           setCachedToolResult(database, "docs", currentSql, res);
+          setTabCopilotToolResult(threadKey, "docs", res);
           setDocumentation(res);
           break;
         }
@@ -621,8 +688,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
     } else {
       fallback();
     }
-    setCopyFeedback(t("copilot.copied", { label }));
-    setTimeout(() => setCopyFeedback(null), 2000);
+    showFeedback(t("copilot.copied", { label }));
   };
 
   const openAsView = (sql: string) => {
@@ -636,7 +702,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
   const sqlActions = (
     sql: string,
     label: string,
-    options?: { applyLabel?: string; diffKey?: string; turnId?: number },
+    options?: { applyLabel?: string; diffKey?: string; turnId?: number; title?: string },
   ) => {
     const applyLabel = options?.applyLabel ?? t("copilot.insert");
     const diffKey = options?.diffKey;
@@ -674,8 +740,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
           <button
             type="button"
             onClick={() => {
-              onOpenInNewTab(sql);
-              onClose();
+              onOpenInNewTab(sql, options?.title);
             }}
             title={t("copilot.openInNewTabTitle")}
             className={iconBtn}
@@ -688,7 +753,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
             type="button"
             onClick={() => {
               onAppendSql(sql);
-              onClose();
+              showFeedback(t("copilot.appendedToEditor"));
             }}
             title={t("copilot.appendTitle")}
             className={iconBtn}
@@ -700,7 +765,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
           type="button"
           onClick={() => {
             onApplySql(sql);
-            onClose();
+            showFeedback(t("copilot.insertedInEditor"));
           }}
           title={t("copilot.replaceEditorTitle")}
           className={ghostBtn}
@@ -714,7 +779,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
             onClick={() => {
               if (options?.turnId !== undefined) setLastExecutedTurnId(options.turnId);
               onRunSql(sql);
-              if (!docked) onClose();
+              showFeedback(t("copilot.executedInEditor"));
             }}
             title={t("copilot.runInEditorTitle")}
             className={ghostBtn}
@@ -861,14 +926,19 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
 
   const renderThread = () => (
     <div className="space-y-5">
-      {turns.map((turn) => {
+      {turns.map((turn, index) => {
+        const isLatestTurn = index === turns.length - 1;
         const turnDiffKey = `turn-${turn.id}`;
         const durationLabel = formatDuration(turn.durationMs);
         const showInlineFix = Boolean(
           errorMessage && turn.result && lastExecutedTurnId === turn.id,
         );
         return (
-          <div key={turn.id} className="space-y-2">
+          <div
+            key={turn.id}
+            ref={isLatestTurn ? latestTurnRef : undefined}
+            className="space-y-2 scroll-mt-2"
+          >
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs text-fg whitespace-pre-wrap select-text flex-1">{turn.request}</p>
               <button
@@ -925,6 +995,13 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
                     {sqlActions(turn.result.generated_sql, "SQL", {
                       diffKey: turnDiffKey,
                       turnId: turn.id,
+                      title: suggestCopilotTabTitle({
+                        suggestedTitle: turn.result.suggested_title,
+                        request: turn.request,
+                        sql: turn.result.generated_sql,
+                        kind: "generate",
+                        database,
+                      }),
                     })}
                   </div>
                 </div>
@@ -951,7 +1028,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
                   </div>
                 )}
                 {turn.result.explanation && (
-                  <details className="group">
+                  <details open className="group">
                     <summary className="cursor-pointer text-[11px] text-fg-muted hover:text-fg select-none list-none flex items-center gap-1">
                       <ChevronRight className="w-3 h-3 group-open:rotate-90 transition-transform" />
                       {t("copilot.thread.howItWorks")}
@@ -971,7 +1048,6 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
           </div>
         );
       })}
-      <div ref={threadEndRef} />
     </div>
   );
 
@@ -1118,7 +1194,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
             <button
               onClick={() => {
                 onApplySql(buildSelectViewSql(engine, createViewSuccess.viewName));
-                onClose();
+                showFeedback(t("copilot.insertedInEditor"));
               }}
               className={primaryBtn}
             >
@@ -1193,7 +1269,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
             <button
               onClick={() => {
                 onApplySql(generatedViewDdl);
-                onClose();
+                showFeedback(t("copilot.insertedInEditor"));
               }}
               className={secondaryBtn}
             >
@@ -1247,6 +1323,12 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
                 title={t("copilot.results.optimizedQuery")}
                 actions={sqlActions(optimization.suggested_sql, t("copilot.results.optimizedSqlLabel"), {
                   diffKey: "optimize",
+                  title: suggestCopilotTabTitle({
+                    sql: optimization.suggested_sql,
+                    kind: "optimize",
+                    database,
+                    labels: { optimized: t("copilot.tabTitle.optimized") },
+                  }),
                 })}
               >
                 <SqlBlock sql={optimization.suggested_sql} />
@@ -1274,6 +1356,12 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
                   actions={sqlActions(errorFix.corrected_sql, t("copilot.results.correctedSqlLabel"), {
                     applyLabel: t("copilot.apply"),
                     diffKey: "fix",
+                    title: suggestCopilotTabTitle({
+                      sql: errorFix.corrected_sql,
+                      kind: "fix",
+                      database,
+                      labels: { fixed: t("copilot.tabTitle.fixed") },
+                    }),
                   })}
                 >
                   <SqlBlock sql={errorFix.corrected_sql} />
@@ -1338,7 +1426,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
             </span>
             {activeAction !== "menu" && activeAction !== "create_view" && (
               <button
-                onClick={() => runAction(activeAction, undefined, true)}
+                onClick={() => runAction(activeAction, query, true)}
                 disabled={isLoading}
                 title={t("copilot.header.rerunTitle")}
                 className={iconBtn}

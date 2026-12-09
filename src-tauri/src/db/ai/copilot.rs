@@ -25,6 +25,8 @@ pub struct SqlGenerationResult {
     pub generated_sql: String,
     pub explanation: String,
     pub tables_used: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_title: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -78,6 +80,54 @@ fn extract_sql_code_block(text: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Extracts an optional leading `TITLE: ...` (or `TÍTULO: ...`) line from an LLM response
+/// and returns `(suggested_title, remaining_content)`.
+fn extract_suggested_title(text: &str) -> (Option<String>, String) {
+    let lines: Vec<&str> = text.lines().collect();
+    for (idx, raw_line) in lines.iter().enumerate() {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.starts_with("```") {
+            break;
+        }
+        let cleaned_prefix = trimmed
+            .trim_start_matches('#')
+            .trim()
+            .trim_start_matches("**")
+            .trim_start_matches("__")
+            .trim();
+
+        if let Some((label, raw_title)) = cleaned_prefix.split_once(':') {
+            let label_lower = label
+                .trim()
+                .trim_matches('*')
+                .trim_matches('_')
+                .to_lowercase();
+            if matches!(label_lower.as_str(), "title" | "título" | "titulo") {
+                let trim_wrapper = |c: char| {
+                    c.is_whitespace() || matches!(c, '*' | '_' | '`' | '"' | '\'' | '«' | '»')
+                };
+                let title = raw_title
+                    .trim_matches(trim_wrapper)
+                    .trim_end_matches('.')
+                    .trim_matches(trim_wrapper)
+                    .to_string();
+
+                if !title.is_empty() {
+                    let mut remaining = Vec::with_capacity(lines.len().saturating_sub(1));
+                    remaining.extend_from_slice(&lines[..idx]);
+                    remaining.extend_from_slice(&lines[idx + 1..]);
+                    return (Some(title), remaining.join("\n").trim_start().to_string());
+                }
+            }
+        }
+        break;
+    }
+    (None, text.to_string())
 }
 
 /// Explains a SQL query by fusing real EXPLAIN plan with AI reasoning.
@@ -184,10 +234,11 @@ pub async fn generate_sql(
              User Request: \"{}\"\n\n\
              {}\n\n\
              INSTRUCTIONS:\n\
-             1. Return the generated SQL query inside a ```sql ... ``` code block.\n\
-             2. Follow with a concise explanation in English of how the query works.\n\
-             3. Ensure appropriate LIMITs, correct JOIN keys, and proper table aliases.\n\
-             4. ALL EXPLANATIONS AND COMMENTS MUST BE IN ENGLISH.",
+             1. Start with a single short title line (3-6 words, no quotes) describing what the query does, formatted as: TITLE: <short title>\n\
+             2. Return the generated SQL query inside a ```sql ... ``` code block.\n\
+             3. Follow with a concise explanation in English of how the query works.\n\
+             4. Ensure appropriate LIMITs, correct JOIN keys, and proper table aliases.\n\
+             5. ALL TITLES, EXPLANATIONS, AND COMMENTS MUST BE IN ENGLISH.",
             redact_sensitive_text(user_prompt),
             format_isolated_context("database_context", &context_text)
         )
@@ -197,10 +248,11 @@ pub async fn generate_sql(
              User Request: \"{}\"\n\n\
              {}\n\n\
              INSTRUCTIONS:\n\
-             1. Return the generated SQL query inside a ```sql ... ``` code block.\n\
-             2. Follow with a concise explanation in Spanish (Español) of how the query works.\n\
-             3. Ensure appropriate LIMITs, correct JOIN keys, and proper table aliases.\n\
-             4. ALL EXPLANATIONS AND COMMENTS MUST BE IN SPANISH.",
+             1. Start with a single short title line in Spanish (3-6 words, no quotes) describing what the query does, formatted as: TITLE: <título corto>\n\
+             2. Return the generated SQL query inside a ```sql ... ``` code block.\n\
+             3. Follow with a concise explanation in Spanish (Español) of how the query works.\n\
+             4. Ensure appropriate LIMITs, correct JOIN keys, and proper table aliases.\n\
+             5. ALL TITLES, EXPLANATIONS, AND COMMENTS MUST BE IN SPANISH.",
             redact_sensitive_text(user_prompt),
             format_isolated_context("database_context", &context_text)
         )
@@ -215,7 +267,7 @@ pub async fn generate_sql(
     };
 
     let resp = provider.complete(&req).await?;
-    let content = resp.content;
+    let (suggested_title, content) = extract_suggested_title(&resp.content);
 
     let generated_sql =
         extract_sql_code_block(&content).unwrap_or_else(|| content.trim().to_string());
@@ -225,6 +277,7 @@ pub async fn generate_sql(
         generated_sql,
         explanation: content,
         tables_used: Vec::new(),
+        suggested_title,
     })
 }
 
@@ -531,4 +584,33 @@ pub async fn generate_documentation(
         html_doc: format!("<div class=\"db-doc\">{content}</div>"),
         sql_comments,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_suggested_title;
+
+    #[test]
+    fn extracts_plain_title_line_and_strips_it() {
+        let raw = "TITLE: Ventas mensuales por cliente\n\n```sql\nSELECT 1;\n```\nExplicación.";
+        let (title, rest) = extract_suggested_title(raw);
+        assert_eq!(title.as_deref(), Some("Ventas mensuales por cliente"));
+        assert!(rest.starts_with("```sql"));
+    }
+
+    #[test]
+    fn extracts_markdown_and_spanish_title_variants() {
+        let raw = "**TÍTULO:** \"Top 10 productos.\"\n```sql\nSELECT * FROM products;\n```";
+        let (title, rest) = extract_suggested_title(raw);
+        assert_eq!(title.as_deref(), Some("Top 10 productos"));
+        assert!(rest.starts_with("```sql"));
+    }
+
+    #[test]
+    fn returns_none_when_response_starts_with_sql_block() {
+        let raw = "```sql\nSELECT * FROM users;\n```";
+        let (title, rest) = extract_suggested_title(raw);
+        assert_eq!(title, None);
+        assert_eq!(rest, raw);
+    }
 }

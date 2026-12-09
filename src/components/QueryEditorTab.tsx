@@ -1607,11 +1607,11 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
               setQuery(combined);
               onQueryChange?.(combined);
             }}
-            onOpenInNewTab={(newSql) => {
+            onOpenInNewTab={(newSql, suggestedTitle) => {
               useUIStore.getState().openTab({
                 id: `query-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                 type: "query",
-                title: `AI · ${database}`,
+                title: suggestedTitle?.trim() || `AI · ${database}`,
                 database,
                 queryContent: newSql,
               });
