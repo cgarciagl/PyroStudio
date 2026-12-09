@@ -4,6 +4,7 @@
     "emptySqlError": "El código SQL no puede estar vacío.",
     "procedureLabel": "Procedimiento",
     "functionLabel": "Función",
+    "packageLabel": "Paquete",
     "procedureLower": "el procedimiento",
     "functionLower": "la función",
     "saveSuccess": "¡{{type}} guardado(a) correctamente en {{database}}!",

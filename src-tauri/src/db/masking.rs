@@ -842,17 +842,29 @@ impl<'a> DigitStream<'a> {
     }
 }
 
-/// Character limit declared by a `char(n)` / `varchar(n)` column type.
+/// Character limit declared by a `char(n)` / `varchar(n)` / `varchar2(n CHAR)` column type.
 fn char_limit(column_type: &str) -> Option<usize> {
     let t = column_type.trim().to_lowercase();
     let (base, rest) = t.split_once('(')?;
     if !matches!(
         base.trim(),
-        "char" | "varchar" | "nchar" | "nvarchar" | "character" | "character varying"
+        "char"
+            | "varchar"
+            | "varchar2"
+            | "nchar"
+            | "nvarchar"
+            | "nvarchar2"
+            | "character"
+            | "character varying"
     ) {
         return None;
     }
-    rest.split(')').next()?.trim().parse().ok()
+    rest.split(')')
+        .next()?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
 }
 
 /// Moves the leading `YYYY-MM-DD` by a deterministic offset in `[-days, +days]`
@@ -1164,6 +1176,9 @@ mod tests {
         assert!(name.chars().count() <= 5);
         assert_eq!(char_limit("text"), None);
         assert_eq!(char_limit("int(11)"), None);
+        assert_eq!(char_limit("VARCHAR2(10)"), Some(10));
+        assert_eq!(char_limit("VARCHAR2(15 CHAR)"), Some(15));
+        assert_eq!(char_limit("NVARCHAR2(8)"), Some(8));
 
         let shift = resolved(MaskingStrategy::DateShift);
         assert_eq!(m.mask_text("t", "f", shift, "15/06/1990"), None);

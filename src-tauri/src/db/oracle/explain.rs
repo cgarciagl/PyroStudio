@@ -76,15 +76,45 @@ fn validate_single_analyzable(trimmed: &str) -> Result<String, PyroError> {
 }
 
 /// Injects `/*+ GATHER_PLAN_STATISTICS */` right after the leading keyword
-/// (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`). Returns `None` for `WITH`
+/// (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`), skipping any leading
+/// whitespace or SQL comments (`--` and `/* ... */`). Returns `None` for `WITH`
 /// (which uses `ALTER SESSION SET statistics_level = ALL` instead).
 fn inject_gather_plan_statistics(trimmed: &str, lead: &str) -> Option<String> {
     if lead == "WITH" {
         return None;
     }
-    let upper = trimmed.to_ascii_uppercase();
-    let pos = upper.find(lead)?;
-    let after = pos + lead.len();
+    let bytes = trimmed.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'-' {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            if i + 1 < bytes.len() {
+                i += 2;
+            } else {
+                return None;
+            }
+            continue;
+        }
+        break;
+    }
+    let rest = trimmed.get(i..)?;
+    if rest.len() < lead.len() || !rest[..lead.len()].eq_ignore_ascii_case(lead) {
+        return None;
+    }
+    let after = i + lead.len();
     Some(format!(
         "{} /*+ GATHER_PLAN_STATISTICS */{}",
         &trimmed[..after],
@@ -624,6 +654,16 @@ mod tests {
             "WITH"
         )
         .is_none());
+        assert_eq!(
+            inject_gather_plan_statistics("-- select users\nSELECT * FROM users", "SELECT")
+                .as_deref(),
+            Some("-- select users\nSELECT /*+ GATHER_PLAN_STATISTICS */ * FROM users")
+        );
+        assert_eq!(
+            inject_gather_plan_statistics("/* select all */\n  select id from t", "SELECT")
+                .as_deref(),
+            Some("/* select all */\n  select /*+ GATHER_PLAN_STATISTICS */ id from t")
+        );
     }
 
     #[test]

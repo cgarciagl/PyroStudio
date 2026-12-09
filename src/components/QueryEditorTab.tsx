@@ -155,11 +155,13 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
   const [explainAnalysis, setExplainAnalysis] = useState<SlowQueryAnalysis | null>(null);
   const [analyzeResult, setAnalyzeResult] = useState<AnalyzeExecutionResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  // MariaDB needs ANALYZE FORMAT=JSON (10.1+); PostgreSQL always has it.
+  // MariaDB needs ANALYZE FORMAT=JSON (10.1+); PostgreSQL and Oracle always support it.
   const canAnalyze = useCapabilitiesStore(
     (state) =>
       state.supportsFeature("analyzeExecution") &&
-      (state.capabilities?.engine === "postgres" || state.isAvailable("analyze_format_json"))
+      (state.capabilities?.engine === "postgres" ||
+        state.capabilities?.engine === "oracle" ||
+        state.isAvailable("analyze_format_json"))
   );
   const [saveStatus, setSaveStatus] = useState<{
     success?: boolean;

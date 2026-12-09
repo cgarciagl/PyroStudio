@@ -40,6 +40,10 @@ async fn drop_trigger_sql(
 ) -> Result<String, PyroError> {
     let db_arg = target_database(database);
     let dialect = backend.engine().dialect();
+    if backend.engine() == DbEngine::Oracle {
+        let trigger_ref = dialect.qualify_table(db_arg, name)?;
+        return Ok(format!("DROP TRIGGER {trigger_ref}"));
+    }
     if backend.engine() != DbEngine::Postgres {
         let trigger_ref = dialect.qualify_table(db_arg, name)?;
         return Ok(format!("DROP TRIGGER IF EXISTS {trigger_ref}"));
@@ -85,8 +89,16 @@ pub async fn drop_trigger(
 ) -> Result<(), PyroError> {
     let db_arg = target_database(database);
     let sql = drop_trigger_sql(backend, database, name, table).await?;
-    backend.execute_query(&sql, db_arg).await?;
-    Ok(())
+    match backend.execute_query(&sql, db_arg).await {
+        Ok(_) => Ok(()),
+        // ORA-04080: trigger does not exist (Oracle < 23ai has no DROP TRIGGER IF EXISTS).
+        Err(err)
+            if backend.engine() == DbEngine::Oracle && err.to_string().contains("ORA-04080") =>
+        {
+            Ok(())
+        }
+        Err(err) => Err(err),
+    }
 }
 
 /// Saves a trigger, replacing any previous version if renamed. `old_table`
@@ -99,6 +111,24 @@ pub async fn save_trigger(
     ddl: &str,
 ) -> Result<(), PyroError> {
     let db_arg = target_database(database);
+
+    if backend.engine() == DbEngine::Oracle {
+        let statements = super::oracle::sql::split_script(ddl);
+        if statements.is_empty() {
+            return Err(PyroError::InvalidOperation(
+                "La definición del trigger está vacía.".into(),
+            ));
+        }
+        for stmt in &statements {
+            backend.execute_query(stmt, db_arg).await?;
+        }
+        if let Some(old) = old_name.map(str::trim).filter(|n| !n.is_empty()) {
+            if !ddl.to_ascii_uppercase().contains(&old.to_ascii_uppercase()) {
+                let _ = drop_trigger(backend, database, old, old_table).await;
+            }
+        }
+        return Ok(());
+    }
 
     let mut backup: Option<String> = None;
     if let Some(name) = old_name.map(str::trim).filter(|n| !n.is_empty()) {

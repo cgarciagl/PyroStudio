@@ -4,6 +4,7 @@
     "emptySqlError": "SQL code cannot be empty.",
     "procedureLabel": "Procedure",
     "functionLabel": "Function",
+    "packageLabel": "Package",
     "procedureLower": "the procedure",
     "functionLower": "the function",
     "saveSuccess": "{{type}} saved successfully in {{database}}!",

@@ -82,6 +82,15 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
         );
         return;
       }
+      if (engine === "oracle") {
+        const dbQ = `"${database.replace(/"/g, '""')}"`;
+        const nameQ = `"${name.replace(/"/g, '""')}"`;
+        const tableQ = `"${tableName.replace(/"/g, '""')}"`;
+        setCode(
+          `CREATE OR REPLACE TRIGGER ${dbQ}.${nameQ}\n${timing} ${event} ON ${dbQ}.${tableQ}\nFOR EACH ROW\nBEGIN\n  -- Ejemplo de lógica con triggers\n  -- IF :NEW.fecha_creacion IS NULL THEN\n  --   :NEW.fecha_creacion := SYSTIMESTAMP;\n  -- END IF;\n  NULL;\nEND;`
+        );
+        return;
+      }
       setCode(
         `CREATE TRIGGER \`${database}\`.\`${name}\`\n${timing} ${event} ON \`${database}\`.\`${tableName}\`\nFOR EACH ROW\nBEGIN\n -- Ejemplo de lógica con triggers\n -- IF NEW.fecha_creacion IS NULL THEN\n -- SET NEW.fecha_creacion = NOW();\n -- END IF;\nEND`
       );

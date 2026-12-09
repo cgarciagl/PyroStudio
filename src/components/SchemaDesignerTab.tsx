@@ -637,7 +637,14 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
     if (!schema) return;
     const name = uniqueColumnName("nueva_tabla", schema.tables.map((t) => t.name));
     const pk = PRIMARY_KEY_PRESETS[0].createColumn(engine);
-    const colType = engine === "sqlite" ? "INTEGER" : engine === "postgres" ? "bigint" : "bigint(20)";
+    const colType =
+      engine === "sqlite"
+        ? "INTEGER"
+        : engine === "postgres"
+          ? "bigint"
+          : engine === "oracle"
+            ? "NUMBER(19)"
+            : "bigint(20)";
     const next: DesignTable = {
       name,
       columns: [

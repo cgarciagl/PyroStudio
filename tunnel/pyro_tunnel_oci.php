@@ -1545,6 +1545,23 @@ if (!$isPostRequest || !$hasTunnelParams) {
         $manualTx = pyro_oci_batch_has_tx_control($queries);
         $execMode = $manualTx ? OCI_NO_AUTO_COMMIT : OCI_COMMIT_ON_SUCCESS;
         $queryCount = count($queries);
+        $readOnlyArmed = false;
+
+        if ($readOnly) {
+            [$roStmt, $roOk, $roErr] = pyro_oci_run($conn, 'SET TRANSACTION READ ONLY', OCI_NO_AUTO_COMMIT);
+            if ($roStmt !== false) {
+                @oci_free_statement($roStmt);
+            }
+            if (!$roOk) {
+                pyro_emit_result_header(1, 0, 0, 0, 0);
+                echo pyro_pack_block('Could not enable read-only transaction: ' . $roErr);
+                echo "\x00";
+                pyro_finish_response($conn);
+            }
+            $readOnlyArmed = true;
+            // Keep read-only transaction active across statements in the batch.
+            $execMode = OCI_NO_AUTO_COMMIT;
+        }
 
         for ($idx = 0; $idx < $queryCount; $idx++) {
             $sql = $queries[$idx];
@@ -1556,14 +1573,24 @@ if (!$isPostRequest || !$hasTunnelParams) {
             }
 
             $lead = pyro_oci_leading_keyword($sql);
-            if ($readOnly && $lead !== 'SELECT' && $lead !== 'WITH' && $lead !== 'EXPLAIN') {
-                [$roStmt, $roOk] = pyro_oci_run($conn, 'SET TRANSACTION READ ONLY', OCI_NO_AUTO_COMMIT);
+            if ($readOnly && !$readOnlyArmed) {
+                [$roStmt, $roOk, $roErr] = pyro_oci_run($conn, 'SET TRANSACTION READ ONLY', OCI_NO_AUTO_COMMIT);
                 if ($roStmt !== false) {
                     @oci_free_statement($roStmt);
                 }
+                if (!$roOk) {
+                    pyro_emit_result_header(1, 0, 0, 0, 0);
+                    echo pyro_pack_block('Could not enable read-only transaction: ' . $roErr);
+                    echo "\x00";
+                    break;
+                }
+                $readOnlyArmed = true;
             }
 
             [$stmt, $ok, $errMsg] = pyro_oci_run($conn, $sql, $execMode);
+            if ($readOnly && ($lead === 'COMMIT' || $lead === 'ROLLBACK')) {
+                $readOnlyArmed = false;
+            }
             $errno = $ok ? 0 : 1;
             $affectedRows = 0;
             $fields = [];
@@ -1849,7 +1876,7 @@ header('Content-Type: text/html; charset=UTF-8');
             <div class="grid-half">
                 <div>
                     <label>Usuario</label>
-                    <input type="text" id="login" placeholder="FREEPDB1" required>
+                    <input type="text" id="login" placeholder="SYSTEM" required>
                 </div>
                 <div>
                     <label>Contraseña</label>

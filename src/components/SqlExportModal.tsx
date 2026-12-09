@@ -44,9 +44,9 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
 }) => {
   const { t } = useTranslation("transfer");
   const { tables, loadSchemaObjects } = useSchemaStore();
-  // PostgreSQL has no binlog coordinates; its dump always disables nothing and
-  // adds foreign keys after the data, so those MySQL switches are hidden.
-  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres");
+  // PostgreSQL and Oracle have no binlog coordinates and add foreign keys after
+  // the data instead of disabling FK checks, so those MySQL switches are hidden.
+  const isPostgres = useCapabilitiesStore((state) => state.engine === "postgres" || state.engine === "oracle");
 
   // Target Configuration
   const [targetScope, setTargetScope] = useState<"database" | "table">(

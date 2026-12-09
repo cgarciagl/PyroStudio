@@ -155,7 +155,7 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [database, routineName, currentType, isNew, isPostgres, name, t]);
+  }, [database, routineName, currentType, isNew, isPostgres, isOracle, name, t]);
 
   useEffect(() => {
     loadRoutine();
@@ -175,7 +175,12 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
       setFeedback({
         success: true,
         message: t("routineEditor.saveSuccess", {
-          type: currentType === "PROCEDURE" ? t("routineEditor.procedureLabel") : t("routineEditor.functionLabel"),
+          type:
+            currentType === "PROCEDURE"
+              ? t("routineEditor.procedureLabel")
+              : currentType === "PACKAGE"
+                ? t("routineEditor.packageLabel")
+                : t("routineEditor.functionLabel"),
           database,
         }),
       });
@@ -230,7 +235,15 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
     const argsArray = inParams.map((p) => {
       const rawVal = testParamValues[p.name];
       if (rawVal === undefined || rawVal === "") return null;
-      if (p.data_type.toUpperCase().includes("INT") || p.data_type.toUpperCase().includes("DECIMAL") || p.data_type.toUpperCase().includes("FLOAT")) {
+      const upperType = p.data_type.toUpperCase();
+      if (
+        upperType.includes("INT") ||
+        upperType.includes("DECIMAL") ||
+        upperType.includes("NUMERIC") ||
+        upperType.includes("NUMBER") ||
+        upperType.includes("FLOAT") ||
+        upperType.includes("DOUBLE")
+      ) {
         const n = Number(rawVal);
         return isNaN(n) ? rawVal : n;
       }
@@ -295,14 +308,16 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
 
         {/* Buttons */}
         <div className="flex items-center space-x-2">
-          <button
-            type="button"
-            onClick={handleOpenTestModal}
-            className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold hover:bg-hover border border-line text-success rounded transition-all shadow-xs"
-          >
-            <Play className="w-3.5 h-3.5 fill-emerald-400" />
-            <span>{t("routineEditor.testRunBtn")}</span>
-          </button>
+          {currentType !== "PACKAGE" && (
+            <button
+              type="button"
+              onClick={handleOpenTestModal}
+              className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold hover:bg-hover border border-line text-success rounded transition-all shadow-xs"
+            >
+              <Play className="w-3.5 h-3.5 fill-emerald-400" />
+              <span>{t("routineEditor.testRunBtn")}</span>
+            </button>
+          )}
 
           <button
             type="button"

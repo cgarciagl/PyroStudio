@@ -569,23 +569,25 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
             </label>
           )}
         </div>
-        <div>
-          <span className={fieldLabel}>{t("users.resourceLimits")}</span>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {limitKeys.map((key) => (
-              <label key={key}>
-                <span className="block text-[11px] text-fg-subtle mb-1">{t(`users.limits.${key}` as any)}</span>
-                <input
-                  type="number"
-                  min={0}
-                  className={inputClass}
-                  value={attrs[key]}
-                  onChange={(e) => updateAttrs({ [key]: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
-                />
-              </label>
-            ))}
+        {limitKeys.length > 0 && (
+          <div>
+            <span className={fieldLabel}>{t("users.resourceLimits")}</span>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {limitKeys.map((key) => (
+                <label key={key}>
+                  <span className="block text-[11px] text-fg-subtle mb-1">{t(`users.limits.${key}` as any)}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    className={inputClass}
+                    value={attrs[key]}
+                    onChange={(e) => updateAttrs({ [key]: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+                  />
+                </label>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Roles */}

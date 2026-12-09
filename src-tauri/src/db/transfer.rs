@@ -1716,6 +1716,11 @@ async fn run_transfer_inner(
                                         &detail.table_name
                                     )?
                                 )
+                            } else if target_engine == DbEngine::Oracle {
+                                format!(
+                                    "DROP TRIGGER {}",
+                                    qualify(target_engine, &request.target_database, trig_name)?
+                                )
                             } else {
                                 format!(
                                     "DROP TRIGGER IF EXISTS {}",

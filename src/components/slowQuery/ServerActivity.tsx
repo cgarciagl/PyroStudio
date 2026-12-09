@@ -263,14 +263,14 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
                   <th className={`${th} text-right`}>{t("slowQuery.server.digest.colTotal")}</th>
                   <th className={`${th} text-right`}>{t("slowQuery.server.digest.colAvg")}</th>
                   <th className={`${th} text-right`}>{t("slowQuery.server.digest.colMax")}</th>
-                  <th className={`${th} text-right`}>{t(isPostgres ? "slowQuery.server.digest.colRows" : "slowQuery.server.digest.colRowsExamined")}</th>
-                  {!isPostgres && <th className={`${th} text-right`}>{t("slowQuery.server.digest.colNoIndex")}</th>}
+                  <th className={`${th} text-right`}>{t(isPostgres || isOracle ? "slowQuery.server.digest.colRows" : "slowQuery.server.digest.colRowsExamined")}</th>
+                  {!isPostgres && !isOracle && <th className={`${th} text-right`}>{t("slowQuery.server.digest.colNoIndex")}</th>}
                   <th className={th} />
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {digest.length === 0
-                  ? emptyRow(isPostgres ? 7 : 8, t(isPostgres ? "slowQuery.server.digest.emptyPg" : "slowQuery.server.digest.empty"))
+                  ? emptyRow(isPostgres || isOracle ? 7 : 8, t(isPostgres ? "slowQuery.server.digest.emptyPg" : "slowQuery.server.digest.empty"))
                   : digest.map((e, i) => (
                       <tr key={i} className="hover:bg-hover">
                         <td className={`${td} max-w-md`}>
@@ -284,7 +284,7 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
                         <td className={`${td} ${num} ${slow(e.avg_timer_wait_sec)}`}>{formatSeconds(e.avg_timer_wait_sec)}</td>
                         <td className={`${td} ${num} ${slow(e.max_timer_wait_sec)}`}>{formatSeconds(e.max_timer_wait_sec)}</td>
                         <td className={`${td} ${num} text-fg-muted`}>{e.sum_rows_examined.toLocaleString()}</td>
-                        {!isPostgres && (
+                        {!isPostgres && !isOracle && (
                           <td className={`${td} ${num} ${e.sum_no_index_used > 0 ? "text-warning" : "text-fg-subtle"}`}>
                             {e.sum_no_index_used.toLocaleString()}
                           </td>

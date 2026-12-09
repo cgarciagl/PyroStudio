@@ -389,6 +389,19 @@ fn int_range(data_type: &str, column_type: &str) -> (i64, i64) {
     }
 }
 
+fn is_oracle_integer_number(data_type: &str, column_type: &str) -> bool {
+    if data_type != "number" {
+        return false;
+    }
+    match type_args(column_type) {
+        None => true, // Unbounded NUMBER defaults to integer unless scale > 0
+        Some(args) => match args.split(',').nth(1) {
+            None => true,
+            Some(scale) => scale.trim().parse::<i32>().ok() == Some(0),
+        },
+    }
+}
+
 pub fn infer_generator(
     column: &ColumnMetadata,
     fk: Option<(&str, &str)>,
@@ -402,7 +415,7 @@ pub fn infer_generator(
     let is_text = ["char", "text", "clob"]
         .iter()
         .any(|t| data_type.contains(t));
-    let is_int = data_type.contains("int");
+    let is_int = data_type.contains("int") || is_oracle_integer_number(&data_type, &column_type);
 
     if column.extra.to_lowercase().contains("auto_increment")
         || column.extra.to_lowercase().contains("generated")
@@ -426,7 +439,8 @@ pub fn infer_generator(
     }
     if is_text {
         let max_len = type_args(&column_type)
-            .and_then(|a| a.trim().parse::<u32>().ok())
+            .and_then(|a| a.split_whitespace().next())
+            .and_then(|n| n.parse::<u32>().ok())
             .unwrap_or(255);
         if has(&["uuid", "guid"]) || (is_pk && max_len >= 36) {
             return Generator::Uuid;
@@ -471,7 +485,7 @@ pub fn infer_generator(
         let (min, max) = int_range(&data_type, &column_type);
         return Generator::Integer { min, max };
     }
-    if ["decimal", "numeric", "float", "double", "real"]
+    if ["decimal", "numeric", "number", "float", "double", "real"]
         .iter()
         .any(|t| data_type.contains(t))
     {
@@ -576,9 +590,11 @@ pub async fn plan_test_data(
     let mut plans = Vec::with_capacity(columns.len());
     for column in &columns {
         let fk = fk_by_column.get(&column.name.to_lowercase());
+        let dt_low = column.data_type.to_lowercase();
+        let ct_low = column.column_type.to_lowercase();
         let needs_key = fk.is_none()
             && column.column_key.eq_ignore_ascii_case("PRI")
-            && column.data_type.to_lowercase().contains("int");
+            && (dt_low.contains("int") || is_oracle_integer_number(&dt_low, &ct_low));
         let next_key = if needs_key {
             next_key_value(backend, database, &table_ref, &column.name).await?
         } else {
@@ -687,7 +703,7 @@ async fn prepare_sources(
     Ok(sources)
 }
 
-fn literal(engine: super::engine::DbEngine, value: &Value) -> String {
+fn literal(engine: super::engine::DbEngine, generator: &Generator, value: &Value) -> String {
     let dialect = engine.dialect();
     match value {
         Value::Null => "NULL".into(),
@@ -697,6 +713,11 @@ fn literal(engine: super::engine::DbEngine, value: &Value) -> String {
         }
         Value::Bool(flag) => if *flag { "1" } else { "0" }.into(),
         Value::Number(n) => n.to_string(),
+        Value::String(s) if engine == super::engine::DbEngine::Oracle => match generator {
+            Generator::Date => format!("DATE {}", dialect.string_literal(s)),
+            Generator::DateTime => format!("TIMESTAMP {}", dialect.string_literal(s)),
+            _ => dialect.string_literal(s),
+        },
         Value::String(s) => dialect.string_literal(s),
         other => dialect.string_literal(&other.to_string()),
     }
@@ -738,7 +759,10 @@ pub async fn generate_test_data(
             .map(|r| {
                 let values: Vec<String> = active
                     .iter()
-                    .map(|&i| literal(backend.engine(), &sources[i].value(&mut rng, r)))
+                    .map(|&i| {
+                        let val = sources[i].value(&mut rng, r);
+                        literal(backend.engine(), &sources[i].generator, &val)
+                    })
                     .collect();
                 format!("({})", values.join(", "))
             })
@@ -845,6 +869,41 @@ mod tests {
                 column: "id".into(),
                 schema: None,
             }
+        );
+        // Oracle NUMBER (integer vs decimal), VARCHAR2(n CHAR), and ANSI date literals
+        let mut ora_pk = column("ID", "NUMBER", "NUMBER(10)");
+        ora_pk.column_key = "PRI".into();
+        assert_eq!(
+            infer_generator(&ora_pk, None, 5),
+            Generator::Sequence { start: 5 }
+        );
+        assert_eq!(
+            infer(column("PRECIO", "NUMBER", "NUMBER(12,2)")),
+            Generator::Decimal {
+                min: 0.0,
+                max: 5_000.0,
+                scale: 2
+            }
+        );
+        assert_eq!(
+            infer(column("CODIGO", "VARCHAR2", "VARCHAR2(12 CHAR)")),
+            Generator::Text { max_len: 12 }
+        );
+        assert_eq!(
+            literal(
+                crate::db::engine::DbEngine::Oracle,
+                &Generator::Date,
+                &Value::String("2025-05-01".into())
+            ),
+            "DATE '2025-05-01'"
+        );
+        assert_eq!(
+            literal(
+                crate::db::engine::DbEngine::Oracle,
+                &Generator::DateTime,
+                &Value::String("2025-05-01 09:30:00".into())
+            ),
+            "TIMESTAMP '2025-05-01 09:30:00'"
         );
     }
 

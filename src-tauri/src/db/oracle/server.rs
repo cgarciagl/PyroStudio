@@ -60,7 +60,7 @@ pub async fn table_operation(
             let idx_rows = fetch_rows(
                 backend,
                 &format!(
-                    "SELECT owner, index_name FROM all_indexes \
+                    "SELECT owner, index_name, partitioned FROM all_indexes \
                      WHERE table_owner = {owner_expr} AND table_name = {tab_lit} \
                        AND index_type NOT IN ('LOB', 'IOT - TOP') \
                      ORDER BY index_name"
@@ -74,13 +74,41 @@ pub async fn table_operation(
                 for row in &idx_rows {
                     let idx_owner = text(row, 0);
                     let idx_name = text(row, 1);
+                    let is_partitioned = text(row, 2).eq_ignore_ascii_case("YES");
                     if idx_name.is_empty() {
                         continue;
                     }
                     let idx_ref = ORACLE_DIALECT.qualify_table(Some(&idx_owner), &idx_name)?;
-                    backend
-                        .execute_query(&format!("ALTER INDEX {idx_ref} REBUILD"), db)
+                    if is_partitioned {
+                        let part_rows = fetch_rows(
+                            backend,
+                            &format!(
+                                "SELECT partition_name FROM all_ind_partitions \
+                                 WHERE index_owner = {} AND index_name = {} \
+                                 ORDER BY partition_position",
+                                literal(&idx_owner),
+                                literal(&idx_name)
+                            ),
+                        )
                         .await?;
+                        for p in &part_rows {
+                            let part_name = text(p, 0);
+                            if part_name.is_empty() {
+                                continue;
+                            }
+                            let part_ref = ORACLE_DIALECT.quote_identifier(&part_name)?;
+                            backend
+                                .execute_query(
+                                    &format!("ALTER INDEX {idx_ref} REBUILD PARTITION {part_ref}"),
+                                    db,
+                                )
+                                .await?;
+                        }
+                    } else {
+                        backend
+                            .execute_query(&format!("ALTER INDEX {idx_ref} REBUILD"), db)
+                            .await?;
+                    }
                     rebuilt += 1;
                 }
                 format!("Se reconstruyeron {rebuilt} índice(s).")

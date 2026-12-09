@@ -210,7 +210,8 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="font-medium text-fg truncate max-w-[180px]">
             {connectionStatus.config?.savedConnectionName || sessionEndpoint}
           </span>
-          {connectionEngine(connectionStatus.config) === "postgres" && (
+          {(connectionEngine(connectionStatus.config) === "postgres" ||
+            (connectionEngine(connectionStatus.config) === "oracle" && !!connectionStatus.config?.database?.trim())) && (
             <span
               className="font-mono text-[11px] text-fg-subtle truncate max-w-[120px]"
               title={connectionStatus.config?.database?.trim() || "postgres"}
