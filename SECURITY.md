@@ -6,37 +6,39 @@ En **PyroStudio**, la seguridad y la protección de datos e integridad de las ba
 
 ## 🔒 Versiones Soportadas
 
-Actualmente, las actualizaciones de seguridad se aplican sobre la rama principal y la versión menor más reciente:
+Las correcciones de seguridad se aplican sobre la rama principal (`main`) y la **última versión estable publicada**. No se realiza backport a líneas menores anteriores; se recomienda actualizar siempre a la versión más reciente.
 
 | Versión | Soportada |
 | :--- | :--- |
-| `0.1.x` | ✅ Sí |
-| `< 0.1.0` | ❌ No |
+| `1.6.x` (última estable) | ✅ Sí |
+| `< 1.6.0` | ❌ No |
 
 ---
 
 ## 🚨 Cómo Reportar una Vulnerabilidad
 
-Si descubres una vulnerabilidad de seguridad en PyroStudio (incluyendo la bóveda de credenciales, análisis de Safe Mode, comunicaciones TLS/SSH o el script PHP de túnel HTTP):
+Si descubres una vulnerabilidad de seguridad en PyroStudio (incluyendo la bóveda de credenciales, análisis de Safe Mode, comunicaciones TLS/SSH, Workspaces o los scripts PHP de túnel HTTP):
 
 1. **NO** abras un Issue público en GitHub describiendo la vulnerabilidad o proporcionando código de explotación (PoC).
 2. Envía un reporte detallado a través de **GitHub Security Advisories** (en la pestaña *Security* > *Advisories* > *Report a vulnerability* del repositorio) o por correo electrónico a:
-   - **Email de Seguridad:** `security@pyrostudio.dev` (o canal privado habilitado por los mantenedores).
+   - **Email de Seguridad:** `security@pyrostudio.dev` (canal privado de los mantenedores).
 3. **Incluye en tu reporte:**
    - Descripción clara de la vulnerabilidad y vector de ataque.
    - Pasos detallados para reproducir el fallo.
    - Versión de PyroStudio y sistema operativo (Windows, macOS o Linux).
-   - Motor de base de datos afectado (versión de MariaDB o MySQL) y tipo de conexión (TCP directo, TLS, SSH o túnel HTTP).
+   - Motor de base de datos afectado (MariaDB, MySQL, PostgreSQL, Oracle o SQLite) y tipo de conexión (TCP directo, TLS, SSH, archivo local o túnel HTTP).
    - Impacto estimado sobre la confidencialidad, integridad o disponibilidad de los datos.
 
 ---
 
 ## ⏱️ Proceso de Respuesta
 
-- **Acuse de recibo:** Responderemos a tu reporte en un plazo máximo de **48 horas**.
-- **Evaluación y parche:** El equipo analizará la gravedad y preparará una solución en una rama privada.
-- **Divulgación coordinada:** Acordaremos una ventana de divulgación pública (generalmente hasta 30 días después del reporte o tras la publicación de la actualización correctiva).
-- **Agradecimiento:** Si lo deseas, reconoceremos tu contribución en las notas de la versión (*Release Notes*).
+Los plazos siguientes son objetivos de mejor esfuerzo del equipo mantenedor:
+
+- **Acuse de recibo:** objetivo de respuesta inicial en un plazo de **48 horas**.
+- **Evaluación y parche:** análisis de severidad y preparación de una corrección en una rama privada.
+- **Divulgación coordinada:** ventana acordada con el investigador (generalmente tras la publicación de la versión correctiva o hasta 30 días después del reporte).
+- **Agradecimiento:** reconocimiento opcional en las notas de la versión (*Release Notes*).
 
 ---
 

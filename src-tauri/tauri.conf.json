@@ -42,7 +42,7 @@
       "icons/icon.png"
     ],
     "category": "DeveloperTool",
-    "shortDescription": "Modern, ultra-fast MariaDB and MySQL client",
+    "shortDescription": "Modern, ultra-fast client for MariaDB, MySQL, PostgreSQL, Oracle, and SQLite",
     "macOS": {
       "frameworks": [],
       "minimumSystemVersion": null

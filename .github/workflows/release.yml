@@ -76,12 +76,21 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           cat release-body.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Validar clave de firma del updater (obligatoria en releases oficiales)
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::Falta el secreto TAURI_SIGNING_PRIVATE_KEY. Las releases oficiales requieren firma obligatoria de artefactos del updater (ver CONTRIBUTING.md)."
+            exit 1
+          fi
+          echo "Clave de firma del updater configurada."
+
   build-and-release:
     name: Build & Package (${{ matrix.platform }})
     needs: validate-version
     runs-on: ${{ matrix.os }}
-    env:
-      HAS_TAURI_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -144,15 +153,18 @@ jobs:
       - name: Synchronize Rust manifests from the canonical version
         run: pnpm run version:sync
 
-      # Firma de artefactos del updater de Tauri: solo se activa si el secreto existe
-      # (ver CONTRIBUTING.md, «Firma de releases»). Sin secreto, el build sigue sin firmar.
-      - name: Configure Tauri signing key (if configured)
-        if: ${{ env.HAS_TAURI_SIGNING_KEY == 'true' }}
+      # Firma de artefactos del updater de Tauri: obligatoria en releases oficiales
+      # (ver CONTRIBUTING.md, «Firma de releases»).
+      - name: Configure Tauri signing key
         shell: bash
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Falta el secreto TAURI_SIGNING_PRIVATE_KEY. No se permite publicar una release oficial sin firma."
+            exit 1
+          fi
           {
             echo "TAURI_SIGNING_PRIVATE_KEY<<PYRO_EOF"
             echo "$KEY"

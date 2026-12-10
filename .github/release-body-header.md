@@ -1,3 +1,3 @@
 ## 🚀 Pyro Studio {{VERSION}}
 
-Native, ultralight, high-performance client for MariaDB/MySQL, PostgreSQL and SQLite.
+Native, ultralight, high-performance client for MariaDB/MySQL, PostgreSQL, Oracle and SQLite.

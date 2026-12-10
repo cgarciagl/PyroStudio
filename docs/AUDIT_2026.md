@@ -395,12 +395,12 @@ El siguiente plan prioriza reducción de riesgo y calidad demostrable. Las estim
 
 Tareas:
 
-- [ ] Corregir el umbral de versión de Oracle para 12.2.
-- [ ] Actualizar `SECURITY.md` y definir la política real de soporte.
-- [ ] Actualizar descripciones de Cargo y Tauri.
-- [ ] Marcar los planes de PostgreSQL y Oracle como históricos o actualizarlos.
-- [ ] Exigir firma en releases oficiales.
-- [ ] Revisar las notas de versión y documentación de instalación.
+- [x] Corregir el umbral de versión de Oracle para 12.2.
+- [x] Actualizar `SECURITY.md` y definir la política real de soporte.
+- [x] Actualizar descripciones de Cargo y Tauri.
+- [x] Marcar los planes de PostgreSQL y Oracle como históricos o actualizarlos.
+- [x] Exigir firma en releases oficiales.
+- [x] Revisar las notas de versión y documentación de instalación.
 
 **Criterios de salida:**
 

@@ -14,8 +14,10 @@ pub const DEFAULT_PORT: u16 = 1521;
 /// Oracle Database Free and of the official container images.
 pub const DEFAULT_SERVICE: &str = "FREEPDB1";
 
-/// Oldest release the catalog queries and `FETCH FIRST` paging support.
+/// Oldest release the catalog queries and `FETCH FIRST` paging support (12.2).
 pub const MINIMUM_MAJOR_VERSION: u32 = 12;
+pub const MINIMUM_MINOR_VERSION: u32 = 2;
+pub const MINIMUM_VERSION: (u32, u32) = (MINIMUM_MAJOR_VERSION, MINIMUM_MINOR_VERSION);
 
 pub fn service_name(config: &ConnectionConfig) -> &str {
     config
@@ -93,20 +95,46 @@ async fn open_with(
     Ok((backend, info))
 }
 
+/// Major and minor release of a version string such as `23.4.0.24.5` or `12.1.0.2`.
+/// If only a major release is present (e.g. `19`), the minor release defaults to `0`.
+pub fn major_minor_version(version: &str) -> Option<(u32, u32)> {
+    let mut parts = version
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|part| !part.is_empty());
+    let major = parts.next()?.parse().ok()?;
+    let minor = match parts.next() {
+        Some(part) => part.parse().ok()?,
+        None => 0,
+    };
+    Some((major, minor))
+}
+
 /// Major release of a version string such as `23.4.0.24.5`.
 pub fn major_version(version: &str) -> Option<u32> {
-    version
-        .split(|c: char| !c.is_ascii_digit())
-        .find(|part| !part.is_empty())
-        .and_then(|part| part.parse().ok())
+    major_minor_version(version).map(|(major, _)| major)
 }
 
 pub fn version_warnings(version: &str) -> Vec<String> {
-    match major_version(version) {
-        Some(major) if major < MINIMUM_MAJOR_VERSION => vec![format!(
-            "Oracle {version} es anterior a 12.2; algunas funciones pueden fallar."
+    match major_minor_version(version) {
+        Some(parsed) if parsed < MINIMUM_VERSION => vec![format!(
+            "Oracle {version} es anterior a {}.{}: algunas funciones pueden fallar.",
+            MINIMUM_MAJOR_VERSION, MINIMUM_MINOR_VERSION
         )],
-        _ => Vec::new(),
+        Some(_) => Vec::new(),
+        None => {
+            let trimmed = version.trim();
+            if trimmed.is_empty() {
+                vec![format!(
+                    "No se pudo determinar la versión de Oracle; se recomienda {}.{} o superior.",
+                    MINIMUM_MAJOR_VERSION, MINIMUM_MINOR_VERSION
+                )]
+            } else {
+                vec![format!(
+                    "No se pudo determinar la versión de Oracle («{trimmed}»); se recomienda {}.{} o superior.",
+                    MINIMUM_MAJOR_VERSION, MINIMUM_MINOR_VERSION
+                )]
+            }
+        }
     }
 }
 
@@ -169,9 +197,34 @@ mod tests {
     }
 
     #[test]
-    fn warns_about_old_releases() {
+    fn parses_major_and_minor_versions() {
+        assert_eq!(major_minor_version("11.2.0.4"), Some((11, 2)));
+        assert_eq!(major_minor_version("12.1.0.2"), Some((12, 1)));
+        assert_eq!(major_minor_version("12.2.0.1"), Some((12, 2)));
+        assert_eq!(major_minor_version("19.3.0.0"), Some((19, 3)));
+        assert_eq!(major_minor_version("21.3.0.0"), Some((21, 3)));
+        assert_eq!(major_minor_version("23.4.0.24.5"), Some((23, 4)));
+        assert_eq!(major_minor_version("19"), Some((19, 0)));
+        assert_eq!(major_minor_version("unknown"), None);
+        assert_eq!(major_minor_version(""), None);
         assert_eq!(major_version("23.4.0.24.5"), Some(23));
-        assert!(version_warnings("11.2.0.4").len() == 1);
+    }
+
+    #[test]
+    fn warns_about_old_and_unknown_releases() {
+        // 11g and 12.1 are below 12.2 -> must warn
+        assert_eq!(version_warnings("11.2.0.4").len(), 1);
+        assert_eq!(version_warnings("12.1.0.2").len(), 1);
+        assert_eq!(version_warnings("12").len(), 1);
+
+        // 12.2, 19c, 21c, 23ai are supported -> no warnings
+        assert!(version_warnings("12.2.0.1").is_empty());
         assert!(version_warnings("19.3.0.0").is_empty());
+        assert!(version_warnings("21.3.0.0").is_empty());
+        assert!(version_warnings("23.4.0.24.5").is_empty());
+
+        // Unknown / unparseable versions must warn explicitly
+        assert_eq!(version_warnings("").len(), 1);
+        assert_eq!(version_warnings("unknown").len(), 1);
     }
 }

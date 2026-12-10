@@ -1,7 +1,7 @@
 [package]
 name = "pyro-studio"
 version = "1.6.0"
-description = "Modern, ultra-fast MariaDB client built with Tauri v2 and React"
+description = "Modern, ultra-fast desktop client for MariaDB, MySQL, PostgreSQL, Oracle, and SQLite built with Tauri v2 and React"
 authors = ["Pyro Studio Team"]
 edition = "2021"
 

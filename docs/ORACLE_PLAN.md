@@ -1,6 +1,8 @@
 # Plan: soporte de Oracle en PyroStudio
 
-*Plan por fases (diciembre 2026), basado en `main` al commit `615b254`. Todavía no hay código de Oracle. Marca cada casilla al terminar y agrega una nota «Hecho» con el commit, como en `POSTGRESQL_PLAN.md`.*
+> **Documento histórico de planificación.** El soporte de Oracle descrito en este plan (fases 0 a 8, incluyendo backend puro en Rust con `oracledb`, túnel `pyro_tunnel_oci.php`, herramientas de servidor con detección dinámica de privilegios, transferencias/volcado y demo Docker en `docs/demo/oracle/`) **ya está implementado en `main`**. Las secciones y diagramas siguientes conservan la redacción original de diseño como referencia; cada fase incluye su nota «Hecho». Pendientes registrados: pruebas E2E con el binario Tauri (`tauri-driver` + `Xvfb`), capturas visuales de escritorio, TLS directo (TCPS) y sincronizar `pyro_tunnel_oci.php` en el repositorio externo `cgarciagl/Tunel-For-Python`.
+
+*Plan original por fases (diciembre 2026), basado en `main` al commit `615b254`.*
 
 ## 1. Resumen
 

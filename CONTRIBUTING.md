@@ -1,6 +1,6 @@
 # Guía de Contribución a PyroStudio
 
-¡Gracias por tu interés en contribuir a **PyroStudio**! Este proyecto es un cliente moderno, ultra rápido y ligero para MariaDB y MySQL, construido sobre **Tauri v2 (Rust)** y **React 19 (TypeScript + Tailwind CSS)**.
+¡Gracias por tu interés en contribuir a **PyroStudio**! Este proyecto es un cliente moderno, ultra rápido y ligero para **MariaDB, MySQL, PostgreSQL, Oracle y SQLite**, construido sobre **Tauri v2 (Rust)** y **React 19 (TypeScript + Tailwind CSS)**.
 
 Para mantener la calidad, seguridad y velocidad del producto, todas las contribuciones deben seguir las siguientes directrices.
 
@@ -86,7 +86,7 @@ pnpm run build
 
 ## 🔏 Firma de releases (`TAURI_SIGNING_PRIVATE_KEY`)
 
-El workflow `.github/workflows/release.yml` firma los artefactos del updater de Tauri **solo si** existe el secreto `TAURI_SIGNING_PRIVATE_KEY`; sin él, el build continúa sin firmar.
+El workflow `.github/workflows/release.yml` exige de forma **obligatoria** el secreto `TAURI_SIGNING_PRIVATE_KEY` antes de compilar: si no está configurado, el pipeline falla en `validate-version` y nunca publica artefactos oficiales sin firma. Los builds de prueba locales sin firma no deben anunciarse ni subirse como actualizaciones oficiales.
 
 1. Genera el par de claves (una sola vez, en una máquina de confianza):
    ```bash
@@ -96,7 +96,7 @@ El workflow `.github/workflows/release.yml` firma los artefactos del updater de 
 2. En GitHub: *Settings → Secrets and variables → Actions → New repository secret*:
    - `TAURI_SIGNING_PRIVATE_KEY`: contenido completo de `pyrostudio.key`.
    - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: la contraseña elegida.
-3. Cuando se active el updater (`plugins.updater` y `bundle.createUpdaterArtifacts` en `tauri.conf.json`), copia el contenido de `pyrostudio.key.pub` en `plugins.updater.pubkey`. Hasta entonces la clave no tiene efecto en los binarios.
+3. La clave pública (`pyrostudio.key.pub`) se configura en `plugins.updater.pubkey` dentro de `src-tauri/tauri.conf.json` (con `bundle.createUpdaterArtifacts: true`).
 4. Guarda la clave privada fuera del repositorio (gestor de contraseñas o bóveda). Si se pierde, los clientes instalados no podrán validar actualizaciones firmadas con una clave nueva; si se filtra, rótala y publica una versión con la nueva clave pública.
 
 > Esta firma valida las actualizaciones de Tauri; **no** sustituye a la firma de código del sistema operativo (Authenticode en Windows, notarización en macOS).
@@ -114,6 +114,6 @@ Cada versión lleva sus notas en `docs/RELEASE_NOTES_X.Y.Z.md` (o `docs/RELEASE_
 ## 📝 Formato de Commits y Pull Requests
 
 - **Commits claros y atómicos:** Usa mensajes concisos, preferiblemente siguiendo Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `perf:`).
-- **Describe tus pruebas:** Explica qué escenarios probaste, en qué sistema operativo y contra qué motor (MariaDB o MySQL).
+- **Describe tus pruebas:** Explica qué escenarios probaste, en qué sistema operativo y contra qué motor (MariaDB, MySQL, PostgreSQL, Oracle o SQLite).
 - **Vincula el Issue:** Si tu PR resuelve un problema existente, vincúlalo usando `Fixes #123`.
 
