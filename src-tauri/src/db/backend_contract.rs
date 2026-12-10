@@ -420,10 +420,22 @@ impl Drop for PhpServer {
     }
 }
 
+fn php_has_sqlite3() -> bool {
+    std::process::Command::new("php")
+        .args(["-r", "exit(class_exists('SQLite3') ? 0 : 1);"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 async fn start_sqlite_php_tunnel(
     db_dir: &std::path::Path,
     token: &str,
 ) -> Option<(PhpServer, String)> {
+    if !php_has_sqlite3() {
+        return None;
+    }
     let listener = std::net::TcpListener::bind("127.0.0.1:0").ok()?;
     let port = listener.local_addr().ok()?.port();
     drop(listener);
@@ -724,7 +736,7 @@ async fn oracle_direct_backend_satisfies_contract() {
         ),
         supports_transactions: true,
         supports_pinned_session: true,
-        supports_snapshot_session: false,
+        supports_snapshot_session: true,
         supports_dedicated_session: true,
         slow_query_sql: None,
     };

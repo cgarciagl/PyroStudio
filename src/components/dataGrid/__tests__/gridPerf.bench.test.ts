@@ -38,8 +38,8 @@ describe("DataGrid performance & memory baseline", () => {
     );
 
     expect(sql).toHaveLength(ROWS);
-    expect(stageMs).toBeLessThan(2_000);
-    expect(genMs).toBeLessThan(2_000);
+    expect(stageMs).toBeLessThan(500);
+    expect(genMs).toBeLessThan(500);
 
     useStagedChangesStore.getState().clearAll();
   });

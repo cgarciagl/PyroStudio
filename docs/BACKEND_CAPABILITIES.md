@@ -15,7 +15,7 @@ Este documento registra las capacidades compartidas y las **diferencias delibera
 | `supports_transactions` (`begin_transaction` + `execute_params`) | Sí | Sí | Sí | Sí | **No** (devuelve `Err` explícito) |
 | `cancel_query` (cancelación fuera de banda) | Sí (`KILL QUERY`) | Sí (`pg_cancel_backend`) | Sí (`OCI break` / `ALTER SYSTEM CANCEL SQL`) | Sí (`progress_handler`) | Sí (MySQL/PG/Oracle); **No** en SQLite (`Ok(false)`) |
 | `open_pinned_session` (modo transacción manual `autocommit = 0`) | Sí | Sí | Sí | **No** (`Err(InvalidOperation)`) | **No** (`Err(InvalidOperation)`) |
-| `open_snapshot_session` (volcado consistente `REPEATABLE READ`) | Sí | Sí | **No** (`Err(InvalidOperation)`) | **No** (`Err(InvalidOperation)`) | **No** (`Err(InvalidOperation)`) |
+| `open_snapshot_session` (volcado consistente `REPEATABLE READ` / `READ ONLY`) | Sí | Sí | Sí | **No** (`Err(InvalidOperation)`) | **No** (`Err(InvalidOperation)`) |
 | `open_dedicated_session` (restauración/transferencia con estado de sesión) | Sí | Sí | Sí | Sí | **No** (`Err(InvalidOperation)`) |
 | `read_only` impuesto por el servidor | Sesión / guard | `default_transaction_read_only` | `SET TRANSACTION READ ONLY` | `read_only(true)` en SQLite | Flag `readOnly=1` en el script PHP |
 

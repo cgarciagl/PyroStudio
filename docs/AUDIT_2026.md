@@ -459,9 +459,9 @@ Tareas:
 
 Tareas:
 
-- [x] Automatizar conexión, consulta, edición y desconexión.
+- [ ] Automatizar conexión, consulta, edición y desconexión *(flujos de lógica cubiertos en `desktopFlows.e2e.test.tsx` con jsdom/mocks y flujo inicial en `scripts/e2e/desktop-e2e.mjs` + `run-tauri-driver.sh`; falta ejecutar el recorrido completo sobre el binario Tauri real en CI)*.
 - [x] Automatizar descarte y aplicación de cambios en el grid.
-- [x] Automatizar un flujo de transferencia representativo.
+- [ ] Automatizar un flujo de transferencia representativo *(cubierto a nivel backend en `transfer_integrity_tests.rs` y lógica frontend en `desktopFlows.e2e.test.tsx`; pendiente sobre binario Tauri real)*.
 - [x] Probar estados de error y recuperación.
 - [x] Añadir pruebas de teclado y foco.
 - [x] Revisar contraste y escalado.
@@ -484,7 +484,7 @@ Tareas:
 - [x] Medir uso de memoria y latencia del grid.
 - [x] Medir streaming y exportación de archivos grandes.
 - [x] Medir transferencias directas y por túnel.
-- [x] Registrar resultados por motor y sistema operativo *(línea base inicial Linux x86_64 en `docs/BENCHMARKS.md`)*.
+- [ ] Registrar resultados por motor y sistema operativo *(línea base Linux x86_64/SQLite/túnel PHP registrada en `docs/BENCHMARKS.md`; escenarios de MySQL/PG/Oracle listos, falta registrar corridas de Windows, macOS y motores de servidor)*.
 - [x] Identificar regresiones con umbrales razonables.
 
 **Criterios de salida:**

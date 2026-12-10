@@ -31,20 +31,5 @@ for _ in $(seq 1 30); do
   sleep 0.5
 done
 
-echo "Creating WebDriver session for $BIN..."
-SESSION_JSON=$(curl -fsS -X POST "http://127.0.0.1:${PORT}/session" \
-  -H 'Content-Type: application/json' \
-  -d "{\"capabilities\":{\"alwaysMatch\":{\"tauri:options\":{\"application\":\"$(realpath "$BIN")\"}}}}")
-SESSION_ID=$(node -e "const d = JSON.parse(process.argv[1]); console.log(d.value?.sessionId || '');" "$SESSION_JSON")
-
-if [ -z "$SESSION_ID" ]; then
-  echo "Failed to open WebDriver session: $SESSION_JSON" >&2
-  exit 1
-fi
-
-echo "Session opened: $SESSION_ID"
-TITLE_JSON=$(curl -fsS "http://127.0.0.1:${PORT}/session/${SESSION_ID}/title")
-echo "Window title: $TITLE_JSON"
-
-curl -fsS -X DELETE "http://127.0.0.1:${PORT}/session/${SESSION_ID}" >/dev/null
-echo "Desktop E2E smoke passed."
+echo "Running desktop E2E flow against $BIN..."
+TAURI_DRIVER_URL="http://127.0.0.1:${PORT}" PYRO_E2E_BINARY="$BIN" node scripts/e2e/desktop-e2e.mjs
