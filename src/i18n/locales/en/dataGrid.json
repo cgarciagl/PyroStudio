@@ -16,6 +16,23 @@
     "filteredBatch": "· filtered batch",
     "activeFilterBadge": "· active filter"
   },
+  "footer": {
+    "toolbarLabel": "Grid actions",
+    "addRecord": "Add record",
+    "deleteRecord": "Mark for deletion ({{count}} row)",
+    "deleteRecord_other": "Mark for deletion ({{count}} rows)",
+    "deleteRecordNoSelection": "Select one or more rows to delete",
+    "editingUnavailable": "Editing is unavailable in this view",
+    "applyChanges": "Apply {{count}} pending change (Ctrl+S)",
+    "applyChanges_other": "Apply {{count}} pending changes (Ctrl+S)",
+    "applyChangesNone": "Apply changes (no pending changes)",
+    "discardChanges": "Discard pending changes (Esc)",
+    "discardChangesNone": "Discard changes (no pending changes)",
+    "refresh": "Reload data",
+    "stop": "Stop loading",
+    "selectedRows": "{{count}} row selected",
+    "selectedRows_other": "{{count}} rows selected"
+  },
   "pagination": {
     "loadedExternal": "{{count}} row(s) loaded",
     "loadedInfinite": "Loaded {{loaded}} of {{total}} rows",

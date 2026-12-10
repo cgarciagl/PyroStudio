@@ -30,6 +30,7 @@ import { buildGridTheme } from "./dataGrid/gridTheme";
 import { useHeaderActions } from "./dataGrid/useHeaderActions";
 import { NoPrimaryKeyNotice } from "./dataGrid/NoPrimaryKeyNotice";
 import { GridToolbarActions } from "./dataGrid/GridToolbarActions";
+import { GridFooterBar } from "./dataGrid/GridFooterBar";
 import { GridOverlays } from "./dataGrid/GridOverlays";
 import { GridViewport } from "./dataGrid/GridViewport";
 import { ExactCountControl } from "./dataGrid/ExactCountControl";
@@ -70,6 +71,10 @@ export interface DataGridCanvasProps {
   // External data mode (e.g. for QueryEditorTab)
   externalData?: TableDataResult | QueryExecutionResult | null;
   onRefresh?: () => void;
+  /** Optional loading indicator for external data mode (e.g. query running). */
+  isExternalLoading?: boolean;
+  /** Optional cancel callback for external data mode (e.g. KILL QUERY). */
+  onCancel?: () => void;
   /** Optional callback triggered alongside toolbar refresh (e.g. refresh table metadata/stats). */
   onAfterRefresh?: () => void;
   isReadonly?: boolean;
@@ -85,6 +90,8 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
   primaryKeyColumn,
   externalData,
   onRefresh,
+  isExternalLoading = false,
+  onCancel,
   onAfterRefresh,
   isReadonly = false,
   extraToolbarActions,
@@ -126,6 +133,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     isLoadingMore,
     countExactRows,
     loadData,
+    cancelLoad,
     handleVisibleRegionChanged,
   } = useTableDataLoader({
     database,
@@ -608,6 +616,30 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
   const handleSwitchToPages = () => setInfiniteScroll(false);
   const handleSwitchToInfinite = () => setInfiniteScroll(true);
 
+  const activeSelectionRows = useMemo(() => getSelectedRowIndices(null), [getSelectedRowIndices]);
+  const selectedRowCount =
+    activeSelectionRows.length > 0 ? activeSelectionRows.length : getSelectedRowIndices().length;
+  const isBusy = isLoading || isLoadingMore || Boolean(isExternalLoading);
+  const canRefresh = externalData ? Boolean(onRefresh) : Boolean(table);
+  const canStop = externalData ? Boolean(isExternalLoading && onCancel) : isLoading || isLoadingMore;
+
+  const handleFooterDelete = useCallback(() => {
+    handleStageDeleteRow(activeSelectionRows.length > 0 ? null : undefined);
+  }, [handleStageDeleteRow, activeSelectionRows.length]);
+
+  const handleFooterRefresh = useCallback(() => {
+    loadData(pageOffset, pageSize);
+    onAfterRefresh?.();
+  }, [loadData, pageOffset, pageSize, onAfterRefresh]);
+
+  const handleFooterStop = useCallback(() => {
+    if (externalData) {
+      onCancel?.();
+    } else {
+      cancelLoad();
+    }
+  }, [externalData, onCancel, cancelLoad]);
+
   const activeInspectorValue = useMemo(() => {
     if (!selectedCell || !dataResult || !displayRows[selectedCell.row]) return null;
     const rawColIdx = getRawColIndex(selectedCell.col);
@@ -792,6 +824,23 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
         handleApplyStagedChanges={handleApplyStagedChanges}
         handleDiscardStagedChanges={handleDiscardStagedChanges}
         isApplyingStaged={isApplyingStaged}
+      />
+
+      <GridFooterBar
+        isEditingAllowed={isEditingAllowed}
+        selectedRowCount={selectedRowCount}
+        stagedChangeCount={stagedChangeCount}
+        isApplyingStaged={isApplyingStaged}
+        isBusy={isBusy}
+        canRefresh={canRefresh}
+        canStop={canStop}
+        onAddRecord={() => setIsNewRecordModalOpen(true)}
+        onDeleteSelected={handleFooterDelete}
+        onApplyChanges={handleApplyStagedChanges}
+        onDiscardChanges={handleDiscardStagedChanges}
+        onPreviewSql={() => setIsPreviewSqlOpen(true)}
+        onRefresh={handleFooterRefresh}
+        onStop={handleFooterStop}
       />
 
       <GridOverlays

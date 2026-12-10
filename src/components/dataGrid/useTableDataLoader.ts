@@ -287,6 +287,14 @@ export function useTableDataLoader({
     ],
   );
 
+  const cancelLoad = useCallback(() => {
+    activeFetchIdRef.current++;
+    isLoadingMoreRef.current = false;
+    setIsLoading(false);
+    setIsLoadingMore(false);
+    setIsCountingRows(false);
+  }, []);
+
   return {
     dataResult,
     setDataResult,
@@ -296,6 +304,7 @@ export function useTableDataLoader({
     isLoadingMore,
     countExactRows,
     loadData,
+    cancelLoad,
     handleVisibleRegionChanged,
   };
 }

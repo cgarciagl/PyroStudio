@@ -117,4 +117,32 @@ describe("useTableDataLoader (paged mode)", () => {
     expect(latest!.dataResult?.total_rows_estimated).toBe(false);
     expect(latest!.hasMore).toBe(true);
   });
+
+  it("cancels an in-flight load and ignores its late response", async () => {
+    let resolveQuery!: (page: TableDataResult) => void;
+    vi.mocked(dbService.queryTableData).mockImplementationOnce(
+      () => new Promise<TableDataResult>((resolve) => { resolveQuery = resolve; }),
+    );
+
+    act(() => {
+      root!.render(<Harness infiniteScroll={false} />);
+    });
+
+    let loadPromise!: Promise<void>;
+    act(() => {
+      loadPromise = latest!.loadData(0, 2, null, null, null, true);
+    });
+    expect(latest!.isLoading).toBe(true);
+
+    act(() => {
+      latest!.cancelLoad();
+    });
+    expect(latest!.isLoading).toBe(false);
+
+    await act(async () => {
+      resolveQuery(makePage({ rows: [[99]] }));
+      await loadPromise;
+    });
+    expect(latest!.dataResult).toBeNull();
+  });
 });

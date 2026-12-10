@@ -1468,6 +1468,8 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
                   primaryKeyColumns={activePkColumns}
                   externalData={result}
                   isReadonly={!canEditResult}
+                  isExternalLoading={executionState === "executing"}
+                  onCancel={handleCancelQuery}
                   onRefresh={() => {
                     if (resultSql) void handleRunQuery(undefined, resultSql);
                   }}

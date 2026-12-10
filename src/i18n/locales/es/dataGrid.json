@@ -16,6 +16,23 @@
     "filteredBatch": "· lote filtrado",
     "activeFilterBadge": "· filtro activo"
   },
+  "footer": {
+    "toolbarLabel": "Acciones del grid",
+    "addRecord": "Agregar registro",
+    "deleteRecord": "Marcar para borrar ({{count}} fila)",
+    "deleteRecord_other": "Marcar para borrar ({{count}} filas)",
+    "deleteRecordNoSelection": "Selecciona una o más filas para borrar",
+    "editingUnavailable": "Edición no disponible en esta vista",
+    "applyChanges": "Aplicar {{count}} cambio pendiente (Ctrl+S)",
+    "applyChanges_other": "Aplicar {{count}} cambios pendientes (Ctrl+S)",
+    "applyChangesNone": "Aplicar cambios (sin cambios pendientes)",
+    "discardChanges": "Descartar cambios pendientes (Esc)",
+    "discardChangesNone": "Descartar cambios (sin cambios pendientes)",
+    "refresh": "Recargar datos",
+    "stop": "Detener carga",
+    "selectedRows": "{{count}} fila seleccionada",
+    "selectedRows_other": "{{count}} filas seleccionadas"
+  },
   "pagination": {
     "loadedExternal": "{{count}} fila(s) cargada(s)",
     "loadedInfinite": "Cargadas {{loaded}} de {{total}} filas",
