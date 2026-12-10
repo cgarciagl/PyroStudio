@@ -58,7 +58,7 @@ describe("Desktop E2E critical workflows", () => {
       affected_rows: 0,
       execution_time_ms: 2,
       message: "2 rows returned",
-      warning: null,
+      warning: undefined,
     } as QueryExecutionResult);
     const txSpy = vi.spyOn(dbService, "executeConfirmedTransaction").mockResolvedValue(1 as never);
 
