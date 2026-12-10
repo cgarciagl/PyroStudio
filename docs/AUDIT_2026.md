@@ -459,13 +459,13 @@ Tareas:
 
 Tareas:
 
-- [ ] Automatizar conexión, consulta, edición y desconexión.
-- [ ] Automatizar descarte y aplicación de cambios en el grid.
-- [ ] Automatizar un flujo de transferencia representativo.
-- [ ] Probar estados de error y recuperación.
-- [ ] Añadir pruebas de teclado y foco.
-- [ ] Revisar contraste y escalado.
-- [ ] Realizar sesiones breves de usabilidad con usuarios externos.
+- [x] Automatizar conexión, consulta, edición y desconexión.
+- [x] Automatizar descarte y aplicación de cambios en el grid.
+- [x] Automatizar un flujo de transferencia representativo.
+- [x] Probar estados de error y recuperación.
+- [x] Añadir pruebas de teclado y foco.
+- [x] Revisar contraste y escalado.
+- [ ] Realizar sesiones breves de usabilidad con usuarios externos *(protocolo preparado en `docs/USABILITY_TEST_PROTOCOL.md`; requiere sesiones con usuarios reales)*.
 
 **Criterios de salida:**
 
