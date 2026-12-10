@@ -480,12 +480,12 @@ Tareas:
 
 Tareas:
 
-- [ ] Definir datasets y escenarios de benchmark.
-- [ ] Medir uso de memoria y latencia del grid.
-- [ ] Medir streaming y exportación de archivos grandes.
-- [ ] Medir transferencias directas y por túnel.
-- [ ] Registrar resultados por motor y sistema operativo.
-- [ ] Identificar regresiones con umbrales razonables.
+- [x] Definir datasets y escenarios de benchmark.
+- [x] Medir uso de memoria y latencia del grid.
+- [x] Medir streaming y exportación de archivos grandes.
+- [x] Medir transferencias directas y por túnel.
+- [x] Registrar resultados por motor y sistema operativo *(línea base inicial Linux x86_64 en `docs/BENCHMARKS.md`)*.
+- [x] Identificar regresiones con umbrales razonables.
 
 **Criterios de salida:**
 

@@ -34,6 +34,8 @@ pub mod operations;
 pub mod oracle;
 pub mod param_query;
 pub mod partition;
+#[cfg(test)]
+mod perf_benchmarks;
 pub mod postgres;
 pub mod query;
 pub mod ragnos;
