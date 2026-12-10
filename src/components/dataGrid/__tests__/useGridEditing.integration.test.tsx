@@ -237,4 +237,43 @@ describe("useGridEditing + useRecordActions integration", () => {
       execSpy.mockRestore();
     }
   });
+
+  it("preserves staged edits and deletions if apply fails, and clears all on discard", async () => {
+    const execSpy = vi
+      .spyOn(dbService, "executeConfirmedTransaction")
+      .mockRejectedValue(new Error("connection lost"));
+
+    try {
+      const params = makeBaseParams({ dialect: SQL_LITERALS.postgres });
+      const { result } = renderHook((p) => useGridEditing(p), { initialProps: params });
+
+      act(() => {
+        result.current.onCellEdited([1, 0], {
+          kind: GridCellKind.Text,
+          data: "Ana Maria",
+          displayData: "Ana Maria",
+        } as EditableGridCell);
+        result.current.handleStageDeleteRow(1);
+      });
+
+      const stagedBefore = useStagedChangesStore.getState().generateSqlForTable("app_db", "users");
+      expect(stagedBefore.length).toBe(2);
+
+      await act(async () => {
+        await result.current.handleApplyStagedChanges();
+      });
+
+      // Failed transaction must NOT discard the user's staged changes
+      const stagedAfterFailure = useStagedChangesStore.getState().generateSqlForTable("app_db", "users");
+      expect(stagedAfterFailure).toEqual(stagedBefore);
+
+      // Explicit discard clears all staged updates and deletions
+      act(() => {
+        result.current.handleDiscardStagedChanges();
+      });
+      expect(useStagedChangesStore.getState().generateSqlForTable("app_db", "users")).toEqual([]);
+    } finally {
+      execSpy.mockRestore();
+    }
+  });
 });

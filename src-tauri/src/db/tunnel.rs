@@ -492,6 +492,9 @@ fn script_result(
 
 impl TunnelClient {
     pub async fn cancel_query(&self, query_id: &str) -> Result<bool, PyroError> {
+        if self.config.engine == DbEngine::Sqlite {
+            return Ok(false);
+        }
         let mut form = vec![
             ("actn".to_string(), "K".to_string()),
             ("host".to_string(), self.config.host.clone()),

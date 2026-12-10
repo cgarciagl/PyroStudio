@@ -99,6 +99,9 @@ jobs:
       - name: Lint PostgreSQL tunnel script
         run: php -l tunnel/pyro_tunnel_pgsql.php
 
+      - name: Lint Oracle tunnel script
+        run: php -l tunnel/pyro_tunnel_oci.php
+
       - name: Run tunnel security tests
         run: php tunnel/tests/tunnel_test.php
 
@@ -110,6 +113,9 @@ jobs:
 
       - name: Check PostgreSQL tunnel shares the security code
         run: php tunnel/tests/tunnel_pgsql_test.php
+
+      - name: Check Oracle tunnel shares the security code and protocol
+        run: php tunnel/tests/tunnel_oci_test.php
 
   postgres-integration:
     name: PostgreSQL integration (${{ matrix.postgres }})
@@ -166,6 +172,9 @@ jobs:
       - name: Run PostgreSQL tests
         run: cargo test --manifest-path src-tauri/Cargo.toml db::postgres
 
+      - name: Run PostgreSQL DatabaseBackend contract suite
+        run: cargo test --manifest-path src-tauri/Cargo.toml db::backend_contract::postgres_direct_backend_satisfies_contract
+
       - name: Run Ragnos spec tests
         run: cargo test --manifest-path src-tauri/Cargo.toml db::ragnos
 
@@ -221,6 +230,9 @@ jobs:
       - name: Run Oracle tests
         run: cargo test --manifest-path src-tauri/Cargo.toml db::oracle
 
+      - name: Run Oracle DatabaseBackend contract suite
+        run: cargo test --manifest-path src-tauri/Cargo.toml db::backend_contract::oracle_direct_backend_satisfies_contract
+
   mysql-integration:
     name: MariaDB/MySQL integration (${{ matrix.image }})
     runs-on: ubuntu-latest
@@ -270,3 +282,6 @@ jobs:
 
       - name: Run MariaDB/MySQL tests
         run: cargo test --manifest-path src-tauri/Cargo.toml db::mysql
+
+      - name: Run MariaDB/MySQL DatabaseBackend contract suite
+        run: cargo test --manifest-path src-tauri/Cargo.toml db::backend_contract::mysql_direct_backend_satisfies_contract

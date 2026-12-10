@@ -3,6 +3,8 @@ pub mod ai;
 pub mod assistant;
 pub mod audit;
 pub mod backend;
+#[cfg(test)]
+mod backend_contract;
 pub mod backup;
 pub mod capabilities;
 pub mod column_change;

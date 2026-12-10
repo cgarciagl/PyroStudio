@@ -416,12 +416,12 @@ Tareas:
 
 Tareas:
 
-- [ ] Definir una suite de contratos para `DatabaseBackend`.
-- [ ] Ejecutar los contratos contra MariaDB/MySQL, PostgreSQL, Oracle y SQLite.
-- [ ] Verificar cancelación, transacciones, streaming y errores no soportados.
-- [ ] Cubrir operaciones de edición y descarte del grid.
-- [ ] Añadir casos de regresión para túneles HTTP.
-- [ ] Documentar las capacidades que son deliberadamente distintas.
+- [x] Definir una suite de contratos para `DatabaseBackend`.
+- [x] Ejecutar los contratos contra MariaDB/MySQL, PostgreSQL, Oracle y SQLite.
+- [x] Verificar cancelación, transacciones, streaming y errores no soportados.
+- [x] Cubrir operaciones de edición y descarte del grid.
+- [x] Añadir casos de regresión para túneles HTTP.
+- [x] Documentar las capacidades que son deliberadamente distintas.
 
 **Criterios de salida:**
 
