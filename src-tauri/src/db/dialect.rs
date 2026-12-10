@@ -483,6 +483,11 @@ impl Dialect for SqliteDialect {
         }
     }
 
+    /// SQLite's `HEX(NULL)` returns `''` instead of `NULL`, so guard NULL explicitly.
+    fn hex_expression(&self, quoted_column: &str) -> String {
+        format!("CASE WHEN {quoted_column} IS NULL THEN NULL ELSE HEX({quoted_column}) END")
+    }
+
     fn begin_transaction(&self) -> &'static str {
         "BEGIN"
     }

@@ -1381,9 +1381,68 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
                   <span className="text-warning">{t("dataTransfer.warningsCount", { count: result.warnings })}</span>
                   <span className="text-danger">{t("dataTransfer.errorsCount", { count: result.failed })}</span>
                   <span className="text-fg-muted">{t("dataTransfer.totalRowsCount", { count: result.total_rows_transferred.toLocaleString() })}</span>
+                  <span
+                    className={
+                      result.verification_status === "verified"
+                        ? "text-success font-medium"
+                        : result.verification_status === "discrepancy"
+                          ? "text-danger font-medium"
+                          : "text-fg-subtle"
+                    }
+                  >
+                    {result.verification_status === "verified"
+                      ? t("dataTransfer.verificationVerified")
+                      : result.verification_status === "discrepancy"
+                        ? t("dataTransfer.verificationDiscrepancy")
+                        : t("dataTransfer.verificationSkipped")}
+                  </span>
                 </div>
               )}
             </div>
+
+            {result && result.verifications && result.verifications.length > 0 && (
+              <div className={`${cardClass} overflow-hidden`}>
+                <div className="px-4 py-2.5 border-b border-line bg-raised flex items-center justify-between">
+                  <span className={sectionLabel}>{t("dataTransfer.verificationTitle")}</span>
+                </div>
+                <div className="max-h-56 overflow-auto divide-y divide-line text-xs">
+                  {result.verifications.map((v, idx) => (
+                    <div key={idx} className="px-4 py-2 space-y-1">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {v.verified ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+                          ) : (
+                            <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0" />
+                          )}
+                          <span className="font-mono truncate">{v.table}</span>
+                        </div>
+                        <span className="text-[11px] text-fg-muted tabular-nums shrink-0">
+                          {t("dataTransfer.verificationRowCounts", {
+                            source: v.source_rows.toLocaleString(),
+                            target: v.target_rows.toLocaleString(),
+                          })}
+                        </span>
+                      </div>
+                      {v.column_discrepancies.length > 0 && (
+                        <div className="pl-5 space-y-0.5 text-[11px] text-danger font-mono">
+                          {v.column_discrepancies.map((d, dIdx) => (
+                            <div key={dIdx} className="truncate">
+                              {t("dataTransfer.verificationColumnDiff", {
+                                row: d.row_index + 1,
+                                column: d.column,
+                                source: d.source_value,
+                                target: d.target_value,
+                              })}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {executionError && (
               <div className="p-3 rounded-lg border border-line bg-surface text-xs text-danger">

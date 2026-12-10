@@ -293,7 +293,13 @@
     "detailByObject": "Detalle por objeto",
     "liveLog": "Registro en tiempo real",
     "backToOptions": "Volver a opciones",
-    "newMigration": "Nueva migración"
+    "newMigration": "Nueva migración",
+    "verificationVerified": "Integridad verificada",
+    "verificationDiscrepancy": "Discrepancias detectadas",
+    "verificationSkipped": "Verificación omitida",
+    "verificationTitle": "Verificación posterior por tabla y columna",
+    "verificationRowCounts": "Origen: {{source}} · Destino: {{target}}",
+    "verificationColumnDiff": "Fila {{row}} · columna {{column}}: origen {{source}} ≠ destino {{target}}"
   },
   "dataMasking": {
     "profileNameRequired": "Escribe un nombre para guardar el perfil.",

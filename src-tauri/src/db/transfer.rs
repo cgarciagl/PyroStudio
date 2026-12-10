@@ -105,6 +105,10 @@ pub struct RoutineTransferItem {
     pub routine_type: String,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct TransferOptions {
@@ -114,6 +118,8 @@ pub struct TransferOptions {
     pub disable_foreign_keys: bool,
     pub continue_on_error: bool,
     pub batch_size: usize,
+    #[serde(default = "default_true")]
+    pub verify_after_transfer: bool,
 }
 
 impl Default for TransferOptions {
@@ -125,6 +131,7 @@ impl Default for TransferOptions {
             disable_foreign_keys: true,
             continue_on_error: true,
             batch_size: DEFAULT_BATCH_SIZE,
+            verify_after_transfer: true,
         }
     }
 }
@@ -170,6 +177,25 @@ pub struct TransferItemResult {
     pub message: String,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ColumnDiscrepancy {
+    pub column: String,
+    pub row_index: usize,
+    pub source_value: String,
+    pub target_value: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TableVerificationResult {
+    pub table: String,
+    pub verified: bool,
+    pub source_rows: u64,
+    pub target_rows: u64,
+    pub sampled_rows: usize,
+    pub column_discrepancies: Vec<ColumnDiscrepancy>,
+    pub message: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct TransferResult {
     pub source_engine: DbEngine,
@@ -181,6 +207,9 @@ pub struct TransferResult {
     pub total_rows_transferred: u64,
     pub elapsed_ms: u64,
     pub items: Vec<TransferItemResult>,
+    /// `"verified"`, `"discrepancy"`, or `"skipped"`.
+    pub verification_status: String,
+    pub verifications: Vec<TableVerificationResult>,
 }
 
 struct OpenedEndpoints {
@@ -1827,6 +1856,55 @@ async fn run_transfer_inner(
         });
     }
 
+    let mut verifications: Vec<TableVerificationResult> = Vec::new();
+    let mut verification_status = "skipped".to_string();
+
+    if request.options.verify_after_transfer {
+        let data_tables: Vec<&TableTransferItem> = request
+            .tables
+            .iter()
+            .filter(|t| t.mode != TableTransferMode::StructureOnly)
+            .collect();
+
+        if !data_tables.is_empty() {
+            emit_progress(TransferProgressEvent {
+                transfer_id: request.transfer_id.clone(),
+                phase: "verifying".into(),
+                current_object: String::new(),
+                completed_objects,
+                total_objects,
+                current_rows: 0,
+                total_rows_transferred,
+                status: "running".into(),
+                message: "Verificando integridad de datos en destino...".into(),
+            });
+
+            for tbl in data_tables {
+                let cols = src_schema
+                    .table_columns(source, &request.source_database, &tbl.name)
+                    .await
+                    .unwrap_or_default();
+                let check = verify_transferred_table(
+                    source,
+                    target,
+                    &request.source_database,
+                    &request.target_database,
+                    &tbl.name,
+                    &cols,
+                )
+                .await;
+                verifications.push(check);
+            }
+
+            let all_ok = verifications.iter().all(|v| v.verified);
+            verification_status = if all_ok {
+                "verified".into()
+            } else {
+                "discrepancy".into()
+            };
+        }
+    }
+
     let succeeded = items.iter().filter(|i| i.status == "success").count();
     let warnings = items
         .iter()
@@ -1834,6 +1912,7 @@ async fn run_transfer_inner(
         .count();
     let failed = items.iter().filter(|i| i.status == "error").count();
     let elapsed_ms = started.elapsed().as_millis() as u64;
+    let has_discrepancies = verification_status == "discrepancy";
 
     emit_progress(TransferProgressEvent {
         transfer_id: request.transfer_id.clone(),
@@ -1843,9 +1922,14 @@ async fn run_transfer_inner(
         total_objects,
         current_rows: 0,
         total_rows_transferred,
-        status: if failed > 0 { "warning" } else { "success" }.into(),
+        status: if failed > 0 || has_discrepancies {
+            "warning"
+        } else {
+            "success"
+        }
+        .into(),
         message: format!(
-            "Migración finalizada en {elapsed_ms} ms ({succeeded} exitosos, {warnings} advertencias, {failed} errores)."
+            "Migración finalizada en {elapsed_ms} ms ({succeeded} exitosos, {warnings} advertencias, {failed} errores, verificación: {verification_status})."
         ),
     });
 
@@ -1859,7 +1943,349 @@ async fn run_transfer_inner(
         total_rows_transferred,
         elapsed_ms,
         items,
+        verification_status,
+        verifications,
     })
+}
+
+const VERIFY_SAMPLE_ROWS: usize = 100;
+const MAX_DISCREPANCIES_PER_TABLE: usize = 20;
+
+fn json_to_u64(val: &Value) -> Option<u64> {
+    match val {
+        Value::Number(n) => n.as_u64().or_else(|| n.as_i64().map(|v| v.max(0) as u64)),
+        Value::String(s) => s.trim().parse::<u64>().ok(),
+        _ => None,
+    }
+}
+
+fn format_cell_for_report(val: &Value) -> String {
+    match val {
+        Value::Null => "NULL".into(),
+        Value::String(s) if s.is_empty() => "\"\"".into(),
+        Value::String(s) => {
+            if s.len() > 80 {
+                format!("{}… ({} bytes)", &s[..80], s.len())
+            } else {
+                s.clone()
+            }
+        }
+        other => other.to_string(),
+    }
+}
+
+fn normalize_decimal_str(raw: &str) -> Option<String> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let (neg, rest) = if let Some(r) = s.strip_prefix('-') {
+        (true, r)
+    } else if let Some(r) = s.strip_prefix('+') {
+        (false, r)
+    } else {
+        (false, s)
+    };
+    if !rest.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        || rest.matches('.').count() > 1
+        || rest == "."
+    {
+        return None;
+    }
+    let (int_part, frac_part) = rest.split_once('.').unwrap_or((rest, ""));
+    let int_trimmed = int_part.trim_start_matches('0');
+    let int_norm = if int_trimmed.is_empty() {
+        "0"
+    } else {
+        int_trimmed
+    };
+    let frac_norm = frac_part.trim_end_matches('0');
+    if int_norm == "0" && frac_norm.is_empty() {
+        return Some("0".into());
+    }
+    let sign = if neg { "-" } else { "" };
+    if frac_norm.is_empty() {
+        Some(format!("{sign}{int_norm}"))
+    } else {
+        Some(format!("{sign}{int_norm}.{frac_norm}"))
+    }
+}
+
+/// Strict cell comparison that never confuses `NULL`, `""`, and `0`,
+/// while tolerating cross-engine JSON representations of identical numbers/booleans.
+pub(crate) fn transfer_values_equivalent(src: &Value, tgt: &Value) -> bool {
+    match (src, tgt) {
+        (Value::Null, Value::Null) => true,
+        (Value::Null, _) | (_, Value::Null) => false,
+        (Value::Bool(a), Value::Bool(b)) => a == b,
+        (Value::Bool(b), Value::Number(n)) | (Value::Number(n), Value::Bool(b)) => n
+            .as_i64()
+            .is_some_and(|v| (v != 0) == *b && (v == 0 || v == 1)),
+        (Value::Number(a), Value::Number(b)) => {
+            if let (Some(x), Some(y)) = (a.as_i64(), b.as_i64()) {
+                x == y
+            } else if let (Some(x), Some(y)) = (a.as_u64(), b.as_u64()) {
+                x == y
+            } else if let (Some(x), Some(y)) = (a.as_f64(), b.as_f64()) {
+                (x - y).abs() <= 1e-9
+            } else {
+                a == b
+            }
+        }
+        (Value::String(a), Value::String(b)) => {
+            if a == b {
+                return true;
+            }
+            if let (Some(na), Some(nb)) = (normalize_decimal_str(a), normalize_decimal_str(b)) {
+                return na == nb;
+            }
+            false
+        }
+        (Value::Number(n), Value::String(s)) | (Value::String(s), Value::Number(n)) => {
+            if s.is_empty() {
+                return false;
+            }
+            match (
+                normalize_decimal_str(&n.to_string()),
+                normalize_decimal_str(s),
+            ) {
+                (Some(na), Some(nb)) => na == nb,
+                _ => false,
+            }
+        }
+        _ => src == tgt,
+    }
+}
+
+fn verify_rename(source_engine: DbEngine, target_engine: DbEngine, name: &str) -> String {
+    if source_engine == target_engine {
+        return name.to_string();
+    }
+    if target_engine == DbEngine::Oracle && name.chars().all(|c| !c.is_ascii_uppercase()) {
+        name.to_ascii_uppercase()
+    } else if source_engine == DbEngine::Oracle && name.chars().all(|c| !c.is_ascii_lowercase()) {
+        name.to_ascii_lowercase()
+    } else {
+        name.to_string()
+    }
+}
+
+fn limit_clause(engine: DbEngine, limit: usize) -> String {
+    if engine == DbEngine::Oracle {
+        format!(" FETCH FIRST {limit} ROWS ONLY")
+    } else {
+        format!(" LIMIT {limit}")
+    }
+}
+
+/// Compares row counts and a deterministic sample of rows between source and target
+/// after a transfer, reporting exact discrepancies by table and column.
+pub(crate) async fn verify_transferred_table(
+    source: &dyn DatabaseBackend,
+    target: &dyn DatabaseBackend,
+    source_db: &str,
+    target_db: &str,
+    table_name: &str,
+    columns: &[ColumnMetadata],
+) -> TableVerificationResult {
+    let src_engine = source.engine();
+    let tgt_engine = target.engine();
+    let tgt_table_name = verify_rename(src_engine, tgt_engine, table_name);
+
+    let (src_ref, tgt_ref) = match (
+        qualify(src_engine, source_db, table_name),
+        qualify(tgt_engine, target_db, &tgt_table_name),
+    ) {
+        (Ok(s), Ok(t)) => (s, t),
+        (Err(e), _) | (_, Err(e)) => {
+            return TableVerificationResult {
+                table: table_name.to_string(),
+                verified: false,
+                source_rows: 0,
+                target_rows: 0,
+                sampled_rows: 0,
+                column_discrepancies: vec![],
+                message: format!("No se pudo calificar la tabla para verificación: {e}"),
+            };
+        }
+    };
+
+    let src_db_arg = target_database(source_db);
+    let tgt_db_arg = target_database(target_db);
+
+    let src_count_res = source
+        .execute_query(&format!("SELECT COUNT(*) FROM {src_ref}"), src_db_arg)
+        .await;
+    let tgt_count_res = target
+        .execute_query(&format!("SELECT COUNT(*) FROM {tgt_ref}"), tgt_db_arg)
+        .await;
+
+    let (source_rows, target_rows) = match (src_count_res, tgt_count_res) {
+        (Ok(sr), Ok(tr)) => (
+            sr.rows
+                .first()
+                .and_then(|r| r.first())
+                .and_then(json_to_u64)
+                .unwrap_or(0),
+            tr.rows
+                .first()
+                .and_then(|r| r.first())
+                .and_then(json_to_u64)
+                .unwrap_or(0),
+        ),
+        (Err(e), _) => {
+            return TableVerificationResult {
+                table: table_name.to_string(),
+                verified: false,
+                source_rows: 0,
+                target_rows: 0,
+                sampled_rows: 0,
+                column_discrepancies: vec![],
+                message: format!("Error contando filas en origen: {e}"),
+            };
+        }
+        (_, Err(e)) => {
+            return TableVerificationResult {
+                table: table_name.to_string(),
+                verified: false,
+                source_rows: 0,
+                target_rows: 0,
+                sampled_rows: 0,
+                column_discrepancies: vec![],
+                message: format!("Error contando filas en destino: {e}"),
+            };
+        }
+    };
+
+    let active_cols: Vec<&ColumnMetadata> = columns
+        .iter()
+        .filter(|c| !is_generated_extra(&c.extra))
+        .collect();
+
+    if active_cols.is_empty() || (source_rows == 0 && target_rows == 0) {
+        let verified = source_rows == target_rows;
+        return TableVerificationResult {
+            table: table_name.to_string(),
+            verified,
+            source_rows,
+            target_rows,
+            sampled_rows: 0,
+            column_discrepancies: vec![],
+            message: if verified {
+                format!("Verificada: {source_rows} filas coinciden en origen y destino.")
+            } else {
+                format!(
+                    "Discrepancia de conteo: origen tiene {source_rows} filas y destino tiene {target_rows}."
+                )
+            },
+        };
+    }
+
+    let pk_cols: Vec<&ColumnMetadata> = active_cols
+        .iter()
+        .copied()
+        .filter(|c| c.column_key.eq_ignore_ascii_case("pri"))
+        .collect();
+    let order_cols: &[&ColumnMetadata] = if pk_cols.is_empty() {
+        &active_cols
+    } else {
+        &pk_cols
+    };
+
+    let src_select = active_cols
+        .iter()
+        .filter_map(|c| qi(src_engine, &c.name).ok())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let tgt_select = active_cols
+        .iter()
+        .filter_map(|c| qi(tgt_engine, &verify_rename(src_engine, tgt_engine, &c.name)).ok())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let src_order = order_cols
+        .iter()
+        .filter_map(|c| qi(src_engine, &c.name).ok())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let tgt_order = order_cols
+        .iter()
+        .filter_map(|c| qi(tgt_engine, &verify_rename(src_engine, tgt_engine, &c.name)).ok())
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    let src_sql = format!(
+        "SELECT {src_select} FROM {src_ref} ORDER BY {src_order}{}",
+        limit_clause(src_engine, VERIFY_SAMPLE_ROWS)
+    );
+    let tgt_sql = format!(
+        "SELECT {tgt_select} FROM {tgt_ref} ORDER BY {tgt_order}{}",
+        limit_clause(tgt_engine, VERIFY_SAMPLE_ROWS)
+    );
+
+    let (src_sample, tgt_sample) = match (
+        source.execute_query(&src_sql, src_db_arg).await,
+        target.execute_query(&tgt_sql, tgt_db_arg).await,
+    ) {
+        (Ok(s), Ok(t)) => (s.rows, t.rows),
+        (Err(e), _) | (_, Err(e)) => {
+            return TableVerificationResult {
+                table: table_name.to_string(),
+                verified: false,
+                source_rows,
+                target_rows,
+                sampled_rows: 0,
+                column_discrepancies: vec![],
+                message: format!("Error leyendo muestra para verificación: {e}"),
+            };
+        }
+    };
+
+    let sampled_rows = src_sample.len().min(tgt_sample.len());
+    let mut discrepancies: Vec<ColumnDiscrepancy> = Vec::new();
+
+    'outer: for row_idx in 0..sampled_rows {
+        let srow = &src_sample[row_idx];
+        let trow = &tgt_sample[row_idx];
+        for (col_idx, col) in active_cols.iter().enumerate() {
+            let sv = srow.get(col_idx).unwrap_or(&Value::Null);
+            let tv = trow.get(col_idx).unwrap_or(&Value::Null);
+            if !transfer_values_equivalent(sv, tv) {
+                discrepancies.push(ColumnDiscrepancy {
+                    column: col.name.clone(),
+                    row_index: row_idx,
+                    source_value: format_cell_for_report(sv),
+                    target_value: format_cell_for_report(tv),
+                });
+                if discrepancies.len() >= MAX_DISCREPANCIES_PER_TABLE {
+                    break 'outer;
+                }
+            }
+        }
+    }
+
+    let verified = source_rows == target_rows && discrepancies.is_empty();
+    let message = if verified {
+        format!(
+            "Verificada: {source_rows} filas y muestra de {sampled_rows} filas coinciden por columna."
+        )
+    } else if source_rows != target_rows && discrepancies.is_empty() {
+        format!("Discrepancia de conteo: origen={source_rows}, destino={target_rows}.")
+    } else {
+        format!(
+            "Discrepancias detectadas: origen={source_rows}, destino={target_rows}, {} diferencias en columnas (muestra de {sampled_rows} filas).",
+            discrepancies.len()
+        )
+    };
+
+    TableVerificationResult {
+        table: table_name.to_string(),
+        verified,
+        source_rows,
+        target_rows,
+        sampled_rows,
+        column_discrepancies: discrepancies,
+        message,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

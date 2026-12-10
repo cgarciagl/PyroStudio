@@ -293,7 +293,13 @@
     "detailByObject": "Details by object",
     "liveLog": "Live log",
     "backToOptions": "Back to options",
-    "newMigration": "New migration"
+    "newMigration": "New migration",
+    "verificationVerified": "Integrity verified",
+    "verificationDiscrepancy": "Discrepancies found",
+    "verificationSkipped": "Verification skipped",
+    "verificationTitle": "Post-transfer verification by table and column",
+    "verificationRowCounts": "Source: {{source}} · Target: {{target}}",
+    "verificationColumnDiff": "Row {{row}} · column {{column}}: source {{source}} ≠ target {{target}}"
   },
   "dataMasking": {
     "profileNameRequired": "Enter a name to save the profile.",

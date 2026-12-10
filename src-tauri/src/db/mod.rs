@@ -60,6 +60,8 @@ pub mod table_options;
 pub mod temporal;
 pub mod test_data;
 pub mod transfer;
+#[cfg(test)]
+mod transfer_integrity_tests;
 pub mod trigger;
 pub mod tunnel;
 pub mod tunnel_script;

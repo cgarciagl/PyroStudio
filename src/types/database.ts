@@ -2217,6 +2217,7 @@ export interface TransferOptions {
   disable_foreign_keys: boolean;
   continue_on_error: boolean;
   batch_size: number;
+  verify_after_transfer?: boolean;
 }
 
 export interface TransferRequest {
@@ -2261,6 +2262,23 @@ export interface TransferItemResult {
   message: string;
 }
 
+export interface ColumnDiscrepancy {
+  column: string;
+  row_index: number;
+  source_value: string;
+  target_value: string;
+}
+
+export interface TableVerificationResult {
+  table: string;
+  verified: boolean;
+  source_rows: number;
+  target_rows: number;
+  sampled_rows: number;
+  column_discrepancies: ColumnDiscrepancy[];
+  message: string;
+}
+
 export interface TransferResult {
   source_engine: DbEngine;
   target_engine: DbEngine;
@@ -2271,6 +2289,8 @@ export interface TransferResult {
   total_rows_transferred: number;
   elapsed_ms: number;
   items: TransferItemResult[];
+  verification_status: "verified" | "discrepancy" | "skipped" | string;
+  verifications: TableVerificationResult[];
 }
 
 /** Views of any kind: `VIEW`, PostgreSQL's `MATERIALIZED VIEW`, `SYSTEM VIEW`. */

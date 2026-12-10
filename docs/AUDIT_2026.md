@@ -436,14 +436,14 @@ Tareas:
 
 Tareas:
 
-- [ ] Crear datasets de prueba adversariales.
-- [ ] Añadir pruebas de precisión numérica y enteros grandes.
-- [ ] Cubrir BLOB/CLOB, nulos, defaults, secuencias e identidades.
-- [ ] Probar FK compuestas, circulares y dependencias.
-- [ ] Simular cortes de conexión y reintentos.
-- [ ] Añadir validación posterior a la transferencia.
-- [ ] Mostrar discrepancias por tabla y columna.
-- [ ] Definir claramente qué operaciones son atómicas y cuáles pueden quedar parcialmente aplicadas.
+- [x] Crear datasets de prueba adversariales.
+- [x] Añadir pruebas de precisión numérica y enteros grandes.
+- [x] Cubrir BLOB/CLOB, nulos, defaults, secuencias e identidades.
+- [x] Probar FK compuestas, circulares y dependencias.
+- [x] Simular cortes de conexión y reintentos.
+- [x] Añadir validación posterior a la transferencia.
+- [x] Mostrar discrepancias por tabla y columna.
+- [x] Definir claramente qué operaciones son atómicas y cuáles pueden quedar parcialmente aplicadas.
 
 **Criterios de salida:**
 
