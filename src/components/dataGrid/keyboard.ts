@@ -8,10 +8,13 @@ export function isEditableTarget(target: HTMLElement | null): boolean {
     target &&
       (target.tagName === "INPUT" ||
         target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
         target.isContentEditable ||
         Boolean(target.closest("input")) ||
         Boolean(target.closest("textarea")) ||
+        Boolean(target.closest("select")) ||
         Boolean(target.closest(".gdg-overlay-editor")) ||
+        Boolean(target.closest(".gdg-clip-region")) ||
         Boolean(target.closest("[role='dialog']"))),
   );
 }

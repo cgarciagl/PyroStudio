@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act } from "react";
-import { GridCellKind, type EditableGridCell } from "@glideapps/glide-data-grid";
+import {
+  CompactSelection,
+  GridCellKind,
+  type EditableGridCell,
+  type GridSelection,
+} from "@glideapps/glide-data-grid";
 import { renderHook } from "../../../test/renderHook";
 import { useGridEditing } from "../useGridEditing";
 import { useStagedChangesStore } from "../../../stores/stagedChangesStore";
+import { dbService } from "../../../services/tauriDb";
 import { SQL_LITERALS } from "../../../services/sqlLiterals";
 import type { TableDataResult } from "../../../types/database";
 
@@ -142,5 +148,93 @@ describe("useGridEditing + useRecordActions integration", () => {
     const matrix = result.current.getSelectedDataMatrix();
     expect(matrix.columns).toEqual(["name"]);
     expect(matrix.rows).toEqual([["Ana-Edited"]]);
+  });
+
+  it("clears gridSelection, selectedRowIndex, and selectedCell after staging row deletes via handleStageDeleteRow", () => {
+    const rowSelection: GridSelection = {
+      columns: CompactSelection.empty(),
+      rows: CompactSelection.fromSingleSelection([0, 2]),
+      current: undefined,
+    };
+    const params = makeBaseParams({ gridSelection: rowSelection });
+    const { result } = renderHook((p) => useGridEditing(p), { initialProps: params });
+
+    act(() => {
+      result.current.handleStageDeleteRow(null);
+    });
+
+    expect(params.setSelectedRowIndex).toHaveBeenCalledWith(null);
+    expect(params.setSelectedCell).toHaveBeenCalledWith(null);
+    expect(params.setGridSelection).toHaveBeenCalledTimes(1);
+    const cleared = (params.setGridSelection as ReturnType<typeof vi.fn>).mock.calls[0][0] as GridSelection;
+    expect(cleared).toBeDefined();
+    expect(cleared.rows.length).toBe(0);
+    expect(cleared.columns.length).toBe(0);
+    expect(cleared.current).toBeUndefined();
+  });
+
+  it("clears selection when deleting selected rows via keyboard handleDelete", () => {
+    const rowSelection: GridSelection = {
+      columns: CompactSelection.empty(),
+      rows: CompactSelection.fromSingleSelection([0, 2]),
+      current: undefined,
+    };
+    const params = makeBaseParams({ gridSelection: rowSelection });
+    const { result } = renderHook((p) => useGridEditing(p), { initialProps: params });
+
+    act(() => {
+      result.current.handleDelete(rowSelection);
+    });
+
+    expect(params.setSelectedRowIndex).toHaveBeenCalledWith(null);
+    expect(params.setSelectedCell).toHaveBeenCalledWith(null);
+    const cleared = (params.setGridSelection as ReturnType<typeof vi.fn>).mock.calls[0][0] as GridSelection;
+    expect(cleared.rows.length).toBe(0);
+    expect(cleared.columns.length).toBe(0);
+    expect(cleared.current).toBeUndefined();
+  });
+
+  it("clears selection when applying or discarding staged changes", async () => {
+    const execSpy = vi
+      .spyOn(dbService, "executeConfirmedTransaction")
+      .mockResolvedValue(undefined as never);
+
+    try {
+      const rowSelection: GridSelection = {
+        columns: CompactSelection.empty(),
+        rows: CompactSelection.fromSingleSelection(0),
+        current: undefined,
+      };
+      const params = makeBaseParams({ gridSelection: rowSelection, stagedChangeCount: 1 });
+      const { result } = renderHook((p) => useGridEditing(p), { initialProps: params });
+
+      act(() => {
+        result.current.handleStageDeleteRow(0);
+      });
+      (params.setGridSelection as ReturnType<typeof vi.fn>).mockClear();
+      (params.setSelectedRowIndex as ReturnType<typeof vi.fn>).mockClear();
+      (params.setSelectedCell as ReturnType<typeof vi.fn>).mockClear();
+
+      await act(async () => {
+        await result.current.handleApplyStagedChanges();
+      });
+
+      expect(execSpy).toHaveBeenCalledTimes(1);
+      expect(params.setSelectedRowIndex).toHaveBeenCalledWith(null);
+      expect(params.setSelectedCell).toHaveBeenCalledWith(null);
+      const clearedAfterApply = (params.setGridSelection as ReturnType<typeof vi.fn>).mock.calls[0][0] as GridSelection;
+      expect(clearedAfterApply.rows.length).toBe(0);
+      expect(clearedAfterApply.current).toBeUndefined();
+
+      (params.setGridSelection as ReturnType<typeof vi.fn>).mockClear();
+      act(() => {
+        result.current.handleDiscardStagedChanges();
+      });
+      const clearedAfterDiscard = (params.setGridSelection as ReturnType<typeof vi.fn>).mock.calls[0][0] as GridSelection;
+      expect(clearedAfterDiscard.rows.length).toBe(0);
+      expect(clearedAfterDiscard.current).toBeUndefined();
+    } finally {
+      execSpy.mockRestore();
+    }
   });
 });

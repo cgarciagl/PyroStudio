@@ -1,10 +1,19 @@
-import type { GridSelection, Item } from "@glideapps/glide-data-grid";
+import { CompactSelection, type GridSelection, type Item } from "@glideapps/glide-data-grid";
 
 /**
  * Pure selection helpers for the data grid. They translate a glide
  * `GridSelection` (plus the fallback single-cell / single-row state) into
  * cell lists, row indices and data matrices without touching React state.
  */
+
+/** Empty controlled Glide selection (avoids passing `undefined`, which falls back to internal state). */
+export function emptyGridSelection(): GridSelection {
+  return {
+    columns: CompactSelection.empty(),
+    rows: CompactSelection.empty(),
+    current: undefined,
+  };
+}
 
 export interface SelectedCellRef {
   col: number;

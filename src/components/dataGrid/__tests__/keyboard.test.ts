@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { resolveGridShortcut, dispatchGridKeyDown } from "../keyboard";
+import { resolveGridShortcut, dispatchGridKeyDown, isEditableTarget } from "../keyboard";
 
 const key = (k: string, mods: Partial<Record<"ctrlKey" | "metaKey" | "shiftKey" | "altKey", boolean>> = {}) => ({
   key: k,
@@ -45,5 +45,25 @@ describe("dispatchGridKeyDown propagation (#28)", () => {
     expect(apply).toHaveBeenCalled();
     expect(preventDefault).toHaveBeenCalled();
     expect(stopPropagation).toHaveBeenCalled();
+  });
+});
+
+describe("isEditableTarget", () => {
+  const makeTarget = (tagName: string, matchingSelectors: string[] = []) =>
+    ({
+      tagName,
+      isContentEditable: false,
+      closest: (sel: string) => (matchingSelectors.includes(sel) ? {} : null),
+    }) as unknown as HTMLElement;
+
+  it("treats canvas as non-editable so Escape can discard staged changes", () => {
+    expect(isEditableTarget(makeTarget("CANVAS"))).toBe(false);
+  });
+
+  it("treats inputs, selects, Glide overlay editors (.gdg-clip-region), and dialogs as editable", () => {
+    expect(isEditableTarget(makeTarget("INPUT"))).toBe(true);
+    expect(isEditableTarget(makeTarget("SELECT"))).toBe(true);
+    expect(isEditableTarget(makeTarget("DIV", [".gdg-clip-region"]))).toBe(true);
+    expect(isEditableTarget(makeTarget("DIV", ["[role='dialog']"]))).toBe(true);
   });
 });

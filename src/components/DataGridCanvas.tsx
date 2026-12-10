@@ -23,6 +23,7 @@ import { copySelectionToClipboard, type SmartCopyFormat } from "./dataGrid/copyF
 import { useTableKeys } from "./dataGrid/useTableKeys";
 import { useColumnLayout } from "./dataGrid/useColumnLayout";
 import { useGridEditing } from "./dataGrid/useGridEditing";
+import { emptyGridSelection } from "./dataGrid/selection";
 import { useCellContent } from "./dataGrid/useCellContent";
 import { useForeignKeyNavigation } from "./dataGrid/useForeignKeyNavigation";
 import { dispatchGridKeyDown, isEditableTarget } from "./dataGrid/keyboard";
@@ -180,7 +181,12 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
   }, [isFilterBuilderOpen, filterRules.length, dataResult?.columns]);
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
   const [selectedCell, setSelectedCell] = useState<{ col: number; row: number } | null>(null);
-  const [gridSelection, setGridSelection] = useState<GridSelection | undefined>(undefined);
+  const [gridSelection, setGridSelection] = useState<GridSelection | undefined>(emptyGridSelection);
+  const clearSelection = useCallback(() => {
+    setSelectedRowIndex(null);
+    setSelectedCell(null);
+    setGridSelection(emptyGridSelection());
+  }, []);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isNewRecordModalOpen, setIsNewRecordModalOpen] = useState(false);
   const [isPreviewSqlOpen, setIsPreviewSqlOpen] = useState(false);
@@ -218,10 +224,9 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     if (externalData) {
       setDataResult(normalizeExternalData(externalData));
       setPageOffset(0);
-      setSelectedRowIndex(null);
-      setSelectedCell(null);
+      clearSelection();
     }
-  }, [externalData]);
+  }, [externalData, clearSelection]);
 
   // Close context menus on outside click or scroll
   const closeMenus = useCallback(() => {
@@ -261,8 +266,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     if (prev.pageSize === pageSize && prev.infiniteScroll === infiniteScroll) return;
     if (externalData || !table) return;
     setPageOffset(0);
-    setSelectedRowIndex(null);
-    setSelectedCell(null);
+    clearSelection();
     loadData(
       0,
       infiniteScroll ? 500 : pageSize,
@@ -299,8 +303,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     setSortRules([]);
     setClientSortRules([]);
     setPageOffset(0);
-    setSelectedRowIndex(null);
-    setSelectedCell(null);
+    clearSelection();
     // A sort that came from the builder goes away with it; a header sort stays.
     const fromBuilder = sortColumn !== null && sortColumn === builderSortRef.current;
     builderSortRef.current = null;
@@ -373,8 +376,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     const nextFilter = isSameInitialTable ? (initialServerFilter ?? "") : "";
     const hasFilter = nextFilter.trim().length > 0;
     setPageOffset(0);
-    setSelectedRowIndex(null);
-    setSelectedCell(null);
+    clearSelection();
     setSortColumn(null);
     setSortDirection(null);
     builderSortRef.current = null;
@@ -440,10 +442,8 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
       firstOrderRender.current = false;
       return;
     }
-    setSelectedRowIndex(null);
-    setSelectedCell(null);
-    setGridSelection(undefined);
-  }, [searchTerm, sortColumn, sortDirection]);
+    clearSelection();
+  }, [searchTerm, sortColumn, sortDirection, clearSelection]);
 
   const isLight =
     theme === "light" ||
@@ -565,6 +565,47 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     );
   };
 
+  const gridContainerRef = useRef<HTMLDivElement | null>(null);
+  const hasBlockingOverlay = Boolean(
+    isPreviewSqlOpen ||
+    isEditModalOpen ||
+    isNewRecordModalOpen ||
+    isFillModalOpen ||
+    pendingPasteValidation ||
+    cellContextMenu ||
+    headerMenu ||
+    isCopyMenuOpen,
+  );
+
+  // Intercept Escape in capture phase before Glide Data Grid's canvas handles
+  // `keys.clear` (which calls stopPropagation and swallows Escape).
+  const handleContainerKeyDownCapture = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    if (stagedChangeCount === 0 || isApplyingStaged || hasBlockingOverlay) return;
+    if (isEditableTarget(e.target as HTMLElement | null)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    handleDiscardStagedChanges();
+  };
+
+  // Fallback when StagedChangesActionBar is visible and focus is on document.body.
+  useEffect(() => {
+    if (stagedChangeCount === 0 || isApplyingStaged || hasBlockingOverlay) return;
+    const onWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const el = gridContainerRef.current;
+      if (!el || el.offsetParent === null) return;
+      const target = e.target as HTMLElement | null;
+      if (isEditableTarget(target)) return;
+      if (target && target !== document.body && !el.contains(target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      handleDiscardStagedChanges();
+    };
+    window.addEventListener("keydown", onWindowKeyDown);
+    return () => window.removeEventListener("keydown", onWindowKeyDown);
+  }, [stagedChangeCount, isApplyingStaged, hasBlockingOverlay, handleDiscardStagedChanges]);
+
   const handleContainerKeyDown = (e: React.KeyboardEvent) => {
     // Ctrl/Cmd + / - / 0: grid font zoom (remembered), outside cell editing.
     const zoom = fontZoomStep(e);
@@ -575,7 +616,11 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
     }
     dispatchGridKeyDown(
       e,
-      { stagedChangeCount, hasSelectedCell: Boolean(selectedCell), gridSelection },
+      {
+        stagedChangeCount: isApplyingStaged || hasBlockingOverlay ? 0 : stagedChangeCount,
+        hasSelectedCell: Boolean(selectedCell),
+        gridSelection,
+      },
       {
         apply: handleApplyStagedChanges,
         discard: handleDiscardStagedChanges,
@@ -608,7 +653,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
   const activeFilterSql = isServerFilterActive ? serverFilter : null;
   const handleGoToOffset = (offset: number) => {
     setPageOffset(offset);
-    setSelectedRowIndex(null);
+    clearSelection();
     loadData(offset, pageSize, sortColumn, sortDirection, activeFilterSql, false);
   };
   // The reload happens in the page-size / scroll-mode effect.
@@ -677,8 +722,10 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
 
   return (
     <div
+      ref={gridContainerRef}
       className="pyro-data-grid flex flex-col h-full w-full bg-surface relative select-none"
       style={isDockOpen ? { paddingRight: inspectorWidth } : undefined}
+      onKeyDownCapture={handleContainerKeyDownCapture}
       onKeyDown={handleContainerKeyDown}
       tabIndex={0}
     >
@@ -756,8 +803,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
             setServerFilter(whereSql);
             setIsServerFilterActive(Boolean(whereSql));
             setPageOffset(0);
-            setSelectedRowIndex(null);
-            setSelectedCell(null);
+            clearSelection();
             if (externalData) {
               const activeSorts = sortRules.filter((rule) => rule.column.trim());
               setClientSortRules(activeSorts);

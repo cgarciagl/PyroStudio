@@ -54,6 +54,7 @@ export type RecordActionsParams = Pick<
   | "stagedChangeCount"
   | "table"
 > & {
+  clearSelection: () => void;
   getSelectedRowIndices: (contextRow?: number | null) => number[];
   onCellEdited: (cell: Item, newValue: EditableGridCell) => Promise<void>;
 };
@@ -64,6 +65,7 @@ export type RecordActionsParams = Pick<
  */
 export function useRecordActions({
   activePkColumns,
+  clearSelection,
   clearTableChanges,
   dataResult,
   database,
@@ -150,6 +152,7 @@ export function useRecordActions({
 
     if (changesToStage.length > 0) {
       stageBatchRowDeletes(changesToStage);
+      clearSelection();
 
       setSaveStatus({
         success: true,
@@ -280,6 +283,7 @@ export function useRecordActions({
       const sqlStatements = generateSqlForTable(database, table, dialect);
       await dbService.executeConfirmedTransaction(database, sqlStatements);
       clearTableChanges(database, table);
+      clearSelection();
       setSaveStatus({
         success: true,
         message: `${appliedCount} cambio(s) aplicados atómicamente a ${database}.${table}.`,
@@ -302,6 +306,7 @@ export function useRecordActions({
   // Discard local staged changes and reload table
   const handleDiscardStagedChanges = () => {
     clearTableChanges(database, table);
+    clearSelection();
     setSaveStatus({
       success: true,
       message: "Cambios pendientes descartados.",

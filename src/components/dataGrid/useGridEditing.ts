@@ -24,6 +24,7 @@ import {
 import {
   buildSelectedDataMatrix,
   collectSelectedCells,
+  emptyGridSelection,
   isSelectionRange,
   resolveSelectedRowIndices,
 } from "./selection";
@@ -125,6 +126,12 @@ export function useGridEditing({
   clearTableChanges,
   generateSqlForTable,
 }: GridEditingParams) {
+  const clearSelection = useCallback(() => {
+    setSelectedRowIndex(null);
+    setSelectedCell(null);
+    setGridSelection(emptyGridSelection());
+  }, [setSelectedRowIndex, setSelectedCell, setGridSelection]);
+
   // In-place real-time cell editing feeding the Staged Changes Store
   const onCellEdited = useCallback(
     async ([col, row]: Item, newValue: EditableGridCell) => {
@@ -605,6 +612,7 @@ export function useGridEditing({
 
         if (changesToStage.length > 0) {
           stageBatchRowDeletes(changesToStage);
+          clearSelection();
           setSaveStatus({
             success: true,
             message: `${changesToStage.length} fila(s) marcadas para borrado en cola.`,
@@ -631,6 +639,7 @@ export function useGridEditing({
       database,
       table,
       stageBatchRowDeletes,
+      clearSelection,
       getSelectedCells,
       handleApplyValueToSelection,
     ],
@@ -703,6 +712,7 @@ export function useGridEditing({
     handleDiscardStagedChanges,
   } = useRecordActions({
     activePkColumns,
+    clearSelection,
     clearTableChanges,
     dataResult,
     database,
