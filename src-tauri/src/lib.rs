@@ -8,6 +8,28 @@ pub mod workspace;
 
 use db::DbState;
 use tauri::Manager;
+use tauri_plugin_window_state::{StateFlags, WindowExt};
+
+/// Shows the main window once the frontend has painted its first frame (or after
+/// the fallback timeout). Restoring `MAXIMIZED` happens *after* `show()` so that
+/// Windows (`tao`) does not transition from `hidden + maximized` to `visible`,
+/// which strips `WS_VISIBLE` and calls `ShowWindow` twice (visible flicker).
+fn reveal_main_window(window: &tauri::WebviewWindow) {
+    if window.is_visible().unwrap_or(false) {
+        return;
+    }
+    let win = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let _ = win.show();
+        let _ = win.restore_state(StateFlags::MAXIMIZED);
+        let _ = win.set_focus();
+    });
+}
+
+#[tauri::command]
+fn show_main_window(window: tauri::WebviewWindow) {
+    reveal_main_window(&window);
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -17,10 +39,30 @@ pub fn run() {
     let scheduler_state = db_state.clone();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                reveal_main_window(&w);
+                let _ = w.set_focus();
+            }
+        }))
+        // Remembers size, position and maximized state between launches. The plugin
+        // ignores a saved position that no longer lies on any monitor, so the window
+        // never opens off-screen after a display change. Initial restore for "main"
+        // is split between `setup` (position/size while hidden) and `reveal_main_window`
+        // (maximized after show) to avoid a Windows double-show flicker.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .skip_initial_state("main")
+                .build(),
+        )
         .setup(move |app| {
             db::script_progress::init(app.handle().clone());
             db::transfer::init_progress(app.handle().clone());
             db::backup::start_scheduler_task(scheduler_state, Some(app.handle().clone()));
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.restore_state(StateFlags::POSITION | StateFlags::SIZE);
+            }
             // The window starts hidden and the frontend shows it after its first paint
             // (no white/unstyled flash on launch). Safety net: never leave it hidden if
             // the frontend fails to load.
@@ -28,31 +70,11 @@ pub fn run() {
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(3));
                 if let Some(window) = handle.get_webview_window("main") {
-                    if !window.is_visible().unwrap_or(true) {
-                        let _ = window.show();
-                    }
+                    reveal_main_window(&window);
                 }
             });
             Ok(())
         })
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
-        }))
-        // Remembers size, position and maximized state between launches. The plugin
-        // ignores a saved position that no longer lies on any monitor, so the window
-        // never opens off-screen after a display change.
-        .plugin(
-            tauri_plugin_window_state::Builder::default()
-                .with_state_flags(
-                    tauri_plugin_window_state::StateFlags::SIZE
-                        | tauri_plugin_window_state::StateFlags::POSITION
-                        | tauri_plugin_window_state::StateFlags::MAXIMIZED,
-                )
-                .build(),
-        )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -61,6 +83,7 @@ pub fn run() {
             workspace::service::WorkspaceManager::new(workspace::service::default_config_path()),
         ))
         .invoke_handler(tauri::generate_handler![
+            show_main_window,
             db::save_credential,
             db::get_credential,
             db::has_credential,

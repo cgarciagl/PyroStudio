@@ -9,7 +9,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 // Initialize saved theme and language immediately to prevent FOUC
 initPreferencesTheme();
 initPreferencesLanguage();
-initPreferencesUiScale();
+const uiScaleReady = initPreferencesUiScale();
 
 if (!document.getElementById("portal")) {
   const portalDiv = document.createElement("div");
@@ -19,19 +19,21 @@ if (!document.getElementById("portal")) {
 }
 
 /**
- * The Tauri window is created hidden (`visible: false`): show it once the first frame
- * with content has been painted, so launching never flashes an empty window.
+ * The Tauri window is created hidden (`visible: false`): wait for the saved webview
+ * zoom and the first painted frame, then reveal it through Rust so maximized windows
+ * on Windows do not hit tao's hidden-to-visible double-show flicker.
  */
 function showWindowAfterFirstPaint() {
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      import("@tauri-apps/api/window")
-        .then(({ getCurrentWindow }) => getCurrentWindow().show())
-        .catch(() => {
-          /* not running inside Tauri (tests / browser preview) */
-        });
-    }),
+  const nextPaint = new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   );
+  void Promise.all([uiScaleReady, nextPaint]).then(() => {
+    import("@tauri-apps/api/core")
+      .then(({ invoke }) => invoke("show_main_window"))
+      .catch(() => {
+        /* not running inside Tauri (tests / browser preview) */
+      });
+  });
 }
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

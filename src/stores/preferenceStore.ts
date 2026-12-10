@@ -50,16 +50,19 @@ export const clampUiScale = (scale: number) =>
   Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, Math.round(scale)));
 
 /** Applies the interface scale to the Tauri webview (no-op outside Tauri, e.g. tests). */
-export const applyUiScale = (scale: number) => {
-  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+export const applyUiScale = (scale: number): Promise<void> => {
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+    return Promise.resolve();
+  }
   try {
-    void getCurrentWebview()
+    return getCurrentWebview()
       .setZoom(clampUiScale(scale) / 100)
       .catch(() => {
         /* zoom not permitted/supported: keep 100% */
       });
   } catch {
     /* no webview */
+    return Promise.resolve();
   }
 };
 
@@ -273,9 +276,12 @@ export const initPreferencesTheme = () => {
   }
 };
 
-export const initPreferencesUiScale = () => {
+export const initPreferencesUiScale = (): Promise<void> => {
   const saved = getSavedPreferences().uiScale;
-  if (typeof saved === "number" && clampUiScale(saved) !== DEFAULT_UI_SCALE) applyUiScale(saved);
+  if (typeof saved === "number" && clampUiScale(saved) !== DEFAULT_UI_SCALE) {
+    return applyUiScale(saved);
+  }
+  return Promise.resolve();
 };
 
 export const initPreferencesLanguage = () => {

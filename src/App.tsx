@@ -357,7 +357,7 @@ export const App: React.FC = () => {
         useUIStore.getState().openOnboarding();
       }
     });
-    let lastReload = 0;
+    let lastReload = Date.now();
     const onFocus = () => {
       if (!useWorkspaceStore.getState().isFolderMode() || Date.now() - lastReload < 3000) return;
       lastReload = Date.now();
