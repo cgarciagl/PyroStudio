@@ -14,15 +14,15 @@ function normalize(type: string | undefined | null): string {
   return (type ?? "").trim().toUpperCase();
 }
 
-/** PostgreSQL arrays: `INT4[]` as reported by the driver, `_int4` in catalogs. */
+/** PostgreSQL arrays (`INT4[]`, `_int4`) and Firebird arrays (`INTEGER ARRAY`). */
 export function isArrayColumnType(type: string | undefined | null): boolean {
   const t = normalize(type);
-  return t.endsWith("[]") || /^_[A-Z0-9]/.test(t);
+  return t.endsWith("[]") || t.endsWith(" ARRAY") || t === "ARRAY" || /^_[A-Z0-9]/.test(t);
 }
 
 /** Whole words only, so `POINT`, `INTERVAL` or an enum named `hint` do not count. */
-const INTEGER_TYPE = /(^|[^A-Z])(TINY|SMALL|MEDIUM|BIG)?INT(EGER|[248])?($|[^A-Z])/;
-const FRACTIONAL_TYPE = /(^|[^A-Z])(DECIMAL|DEC|NUMERIC|NUMBER|FLOAT[48]?|DOUBLE|REAL)($|[^A-Z])/;
+const INTEGER_TYPE = /(^|[^A-Z])(TINY|SMALL|MEDIUM|BIG)?INT(EGER|128|[248])?($|[^A-Z])/;
+const FRACTIONAL_TYPE = /(^|[^A-Z])(DECIMAL|DECFLOAT|DEC|NUMERIC|NUMBER|FLOAT[48]?|DOUBLE|REAL)($|[^A-Z])/;
 /** Ranges such as `INT4RANGE` would pass the integer pattern. */
 const NOT_A_NUMBER = /RANGE/;
 
@@ -46,13 +46,14 @@ export function isNumericColumnType(type: string | undefined | null): boolean {
 
 /**
  * Types the grid shows but cannot write back: Oracle `XMLTYPE` (read through
- * `XMLSERIALIZE`), `LONG`/`LONG RAW`, `BFILE` (a file on the server) and
- * spatial or object values (`SDO_GEOMETRY`, `ANYDATA`).
+ * `XMLSERIALIZE`), `LONG`/`LONG RAW`, `BFILE` (a file on the server),
+ * spatial or object values (`SDO_GEOMETRY`, `ANYDATA`), and Firebird `ARRAY`.
  */
-const READ_ONLY_TYPES = /^(XMLTYPE|LONG|LONG RAW|BFILE|SDO_GEOMETRY|ANYDATA|UROWID|ROWID)$/;
+const READ_ONLY_TYPES = /^(XMLTYPE|LONG|LONG RAW|BFILE|SDO_GEOMETRY|ANYDATA|UROWID|ROWID|ARRAY)$/;
 
 export function isReadOnlyColumnType(type: string | undefined | null): boolean {
-  return READ_ONLY_TYPES.test(normalize(type));
+  const t = normalize(type);
+  return READ_ONLY_TYPES.test(t) || t.endsWith(" ARRAY");
 }
 
 export function isBooleanColumnType(type: string | undefined | null): boolean {

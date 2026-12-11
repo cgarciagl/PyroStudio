@@ -376,6 +376,55 @@ impl FirebirdBackend {
         }
     }
 
+    async fn filter_comparable_keys(
+        &self,
+        table: &str,
+        conditions: Vec<crate::db::models::PrimaryKeyCondition>,
+    ) -> Result<Vec<crate::db::models::PrimaryKeyCondition>, PyroError> {
+        let sql = format!(
+            "SELECT TRIM(rf.RDB$FIELD_NAME), f.RDB$FIELD_TYPE, COALESCE(f.RDB$DIMENSIONS, 0), \
+                    CASE WHEN f.RDB$COMPUTED_SOURCE IS NOT NULL THEN 1 ELSE 0 END \
+             FROM RDB$RELATION_FIELDS rf \
+             JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = rf.RDB$FIELD_SOURCE \
+             WHERE TRIM(rf.RDB$RELATION_NAME) = {}",
+            FIREBIRD_DIALECT.string_literal(table)
+        );
+        let rows = self.execute_query(&sql, None).await?.rows;
+        let mut skip = std::collections::HashSet::new();
+        for r in rows {
+            let name = r
+                .first()
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default();
+            let ftype = r
+                .get(1)
+                .and_then(crate::db::query::value_to_i64)
+                .unwrap_or(0);
+            let dims = r
+                .get(2)
+                .and_then(crate::db::query::value_to_i64)
+                .unwrap_or(0);
+            let is_comp = r
+                .get(3)
+                .and_then(crate::db::query::value_to_i64)
+                .unwrap_or(0);
+            // Skip BLOB (261), ARRAY (dims > 0), and COMPUTED BY columns in full-row filters.
+            if ftype == 261 || dims > 0 || is_comp != 0 {
+                skip.insert(name);
+            }
+        }
+        let kept: Vec<_> = conditions
+            .into_iter()
+            .filter(|c| !skip.contains(&c.column))
+            .collect();
+        if kept.is_empty() {
+            Err(PyroError::NoPrimaryKey)
+        } else {
+            Ok(kept)
+        }
+    }
+
     async fn edit_single_row(&self, query: ParamQuery) -> Result<(), PyroError> {
         let mut lease = self.acquire().await?;
         blocking(move || {
@@ -754,7 +803,11 @@ impl DatabaseBackend for FirebirdBackend {
         req: &'a CellUpdateRequest,
     ) -> BoxFuture<'a, Result<(), PyroError>> {
         async move {
-            let query = cell_update_query_with(&FIREBIRD_DIALECT, req, &[], false)?;
+            let mut req = req.clone();
+            req.primary_keys = self
+                .filter_comparable_keys(&req.table, req.primary_keys)
+                .await?;
+            let query = cell_update_query_with(&FIREBIRD_DIALECT, &req, &[], false)?;
             self.edit_single_row(query)
                 .await
                 .map_err(|error| prefix_error("Error actualizando celda", error))
@@ -764,7 +817,11 @@ impl DatabaseBackend for FirebirdBackend {
 
     fn delete_row<'a>(&'a self, req: &'a DeleteRowRequest) -> BoxFuture<'a, Result<(), PyroError>> {
         async move {
-            let query = row_delete_query_with(&FIREBIRD_DIALECT, req, &[], false)?;
+            let mut req = req.clone();
+            req.primary_keys = self
+                .filter_comparable_keys(&req.table, req.primary_keys)
+                .await?;
+            let query = row_delete_query_with(&FIREBIRD_DIALECT, &req, &[], false)?;
             self.edit_single_row(query)
                 .await
                 .map_err(|error| prefix_error("Error eliminando fila", error))
