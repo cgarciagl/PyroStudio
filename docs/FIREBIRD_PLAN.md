@@ -189,15 +189,17 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 
 ### Fase 1. Conexión y editor de consultas · riesgo medio
 
-- [ ] `DbEngine::Firebird`, `FirebirdDialect`, `firebird/{mod,connect,backend,row,sql,introspector}.rs`. SSH igual que los demás (es TCP).
-- [ ] Pool propio como el de Oracle (descartar la conexión tras un error de E/S o de decodificación), cada llamada en `spawn_blocking`.
-- [ ] `ConnectionModal` / `useConnectionForm.ts`: motor Firebird, puerto 3050, base = ruta o alias, rol opcional y charset de datos heredados (D5).
-- [ ] `capabilities.rs`: versión con `rdb$get_context`, rechazo de < 4.0 y de dialecto 1 (D3).
-- [ ] Ejecución, scripts, streaming, autocommit emulado (D6) y cancelación con `statement_cancel_handle`.
-- [ ] Paginación de la rejilla con `OFFSET n ROWS FETCH NEXT m ROWS ONLY` (`Dialect::page_clause`).
-- [ ] Editor: palabras clave de Firebird en CodeMirror, formateador `sql`, consulta inicial sobre `RDB$RELATIONS`. `RDB$DATABASE` hace de `dual`.
-- [ ] **Separador de sentencias** (`firebird/sql.rs` y `src/services/firebirdStatements.ts`): `SET TERM ^ ;` cambia el terminador (comando de isql, no llega al servidor); `CREATE PROCEDURE/FUNCTION/TRIGGER/PACKAGE` y `EXECUTE BLOCK` llevan `;` dentro. Más comentarios, cadenas `'…'`, `q'{…}'` y comillas dobles. Las mismas pruebas en Rust y TS.
-- [ ] `safe_mode.rs` / `read_only.rs`: reconocer `EXECUTE BLOCK`, `EXECUTE PROCEDURE`, `UPDATE OR INSERT`, `MERGE`, `RECREATE`, `CREATE OR ALTER`, `ALTER SEQUENCE`, `SET GENERATOR`. Solo lectura con `SET TRANSACTION READ ONLY` (D6).
+- [x] `DbEngine::Firebird`, `FirebirdDialect`, `firebird/{mod,connect,backend,row,sql,introspector}.rs`. SSH igual que los demás (es TCP).
+- [x] Pool propio como el de Oracle (descartar la conexión tras un error de E/S o de decodificación), cada llamada en `spawn_blocking`.
+- [x] `ConnectionModal` / `useConnectionForm.ts`: motor Firebird, puerto 3050, base = ruta o alias, rol opcional y charset de datos heredados (D5).
+- [x] `capabilities.rs`: versión con `rdb$get_context`, rechazo de < 4.0 y de dialecto 1 (D3).
+- [x] Ejecución, scripts, streaming, autocommit emulado (D6) y cancelación con `statement_cancel_handle`.
+- [x] Paginación de la rejilla con `OFFSET n ROWS FETCH NEXT m ROWS ONLY` (`Dialect::page_clause`).
+- [x] Editor: palabras clave de Firebird en CodeMirror, formateador `sql`, consulta inicial sobre `RDB$RELATIONS`. `RDB$DATABASE` hace de `dual`.
+- [x] **Separador de sentencias** (`firebird/sql.rs` y `src/services/firebirdStatements.ts`): `SET TERM ^ ;` cambia el terminador (comando de isql, no llega al servidor); `CREATE PROCEDURE/FUNCTION/TRIGGER/PACKAGE` y `EXECUTE BLOCK` llevan `;` dentro. Más comentarios, cadenas `'…'`, `q'{…}'` y comillas dobles. Las mismas pruebas en Rust y TS.
+- [x] `safe_mode.rs` / `read_only.rs`: reconocer `EXECUTE BLOCK`, `EXECUTE PROCEDURE`, `UPDATE OR INSERT`, `MERGE`, `RECREATE`, `CREATE OR ALTER`, `ALTER SEQUENCE`, `SET GENERATOR`. Solo lectura con `SET TRANSACTION READ ONLY` (D6).
+
+> **Hecho (fase 1, commit `34befd3`).** Probado contra Firebird 5.0 y 4.0 en Docker (12/12 pruebas `db::firebird`, 645/645 unitarias Rust, `pnpm test` y `pnpm run build` en verde). Pool propio con `clear_statement_cache()` al devolver conexiones al pool y antes de DDL para evitar bloqueos de metadatos. Pendientes: introspección completa `RDB$` y tipos en rejilla (fase 2).
 
 ### Fase 2. Explorador, rejilla y tipos · riesgo medio
 
