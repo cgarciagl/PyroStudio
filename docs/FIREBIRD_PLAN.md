@@ -241,6 +241,8 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 - [x] Gestor de índices: `ASC`/`DESC`, `UNIQUE`, por expresión (`COMPUTED BY`) y parciales (`WHERE`, Firebird 5).
 - [ ] Renombrar tablas: Firebird no tiene `RENAME TABLE`; se ofrece solo si la tabla no tiene dependencias, creando la nueva y copiando, o se deshabilita con explicación. Borrar con `DROP TABLE`.
 
+> **Hecho parcial (fase 3, commit `c8fcc30`).** Diseñador (`schema_design.rs`: `ALTER COLUMN … TO`, `TYPE` sin `USING`, `DROP IDENTITY`, PK `PK_<tabla>`, rechazo de identity en columna existente, nombres en MAYÚSCULAS), presets, gestor de índices (`DESC`, `UNIQUE DESC`, `COMPUTED BY`, comentario) y duplicar tabla; 16/16 pruebas `db::firebird` en FB 5 y FB 4, 650 pruebas Rust, 729 Vitest. **Pendientes:** `RETURNING` en edición, autoincremento heredado por trigger en el diseñador, dominios en el diseñador, aviso de `ALTER TYPE` incompatible, índices parciales (FB 5), renombrar tabla (sin `RENAME TABLE`), `ALTER COLUMN POSITION`.
+
 ### Fase 4. Diagrama ER, IA y EXPLAIN · riesgo medio → **Firebird beta**
 
 - [ ] Diagrama ER: funciona con el introspector.
