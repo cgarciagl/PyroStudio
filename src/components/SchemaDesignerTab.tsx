@@ -116,6 +116,27 @@ const TYPE_SUGGESTIONS_BY_ENGINE: Record<DbEngine, string[]> = {
   sqlite: [],
   postgres: POSTGRES_TYPE_SUGGESTIONS,
   oracle: ORACLE_DATA_TYPES,
+  firebird: [
+    "INTEGER",
+    "BIGINT",
+    "SMALLINT",
+    "INT128",
+    "NUMERIC(18,2)",
+    "DECIMAL(18,2)",
+    "DECFLOAT(16)",
+    "DECFLOAT(34)",
+    "FLOAT",
+    "DOUBLE PRECISION",
+    "VARCHAR(255)",
+    "CHAR(10)",
+    "BOOLEAN",
+    "DATE",
+    "TIME",
+    "TIMESTAMP",
+    "TIMESTAMP WITH TIME ZONE",
+    "BLOB SUB_TYPE TEXT",
+    "BLOB SUB_TYPE BINARY",
+  ],
 };
 
 const SQLITE_TYPE_SUGGESTIONS = [

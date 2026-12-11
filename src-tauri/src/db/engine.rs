@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use super::dialect::{Dialect, MYSQL_DIALECT, ORACLE_DIALECT, POSTGRES_DIALECT, SQLITE_DIALECT};
+use super::dialect::{
+    Dialect, FIREBIRD_DIALECT, MYSQL_DIALECT, ORACLE_DIALECT, POSTGRES_DIALECT, SQLITE_DIALECT,
+};
+use super::firebird::introspector::FIREBIRD_INTROSPECTOR;
 use super::introspect::SchemaIntrospector;
 use super::mysql::introspector::MYSQL_INTROSPECTOR;
 use super::oracle::introspector::ORACLE_INTROSPECTOR;
@@ -19,8 +22,10 @@ pub enum DbEngine {
     MySql,
     Sqlite,
     Postgres,
-    /// Oracle Database 12.2 or later (beta, see docs/ORACLE_PLAN.md).
+    /// Oracle Database 12.2 or later.
     Oracle,
+    /// Firebird 4.0 or later, SQL dialect 3 (see docs/FIREBIRD_PLAN.md).
+    Firebird,
 }
 
 impl DbEngine {
@@ -30,6 +35,7 @@ impl DbEngine {
             Self::Sqlite => &SQLITE_DIALECT,
             Self::Postgres => &POSTGRES_DIALECT,
             Self::Oracle => &ORACLE_DIALECT,
+            Self::Firebird => &FIREBIRD_DIALECT,
         }
     }
 
@@ -39,6 +45,7 @@ impl DbEngine {
             Self::Sqlite => &SQLITE_INTROSPECTOR,
             Self::Postgres => &POSTGRES_INTROSPECTOR,
             Self::Oracle => &ORACLE_INTROSPECTOR,
+            Self::Firebird => &FIREBIRD_INTROSPECTOR,
         }
     }
 
@@ -49,6 +56,7 @@ impl DbEngine {
             Self::Sqlite => "SELECT 'SQLite ' || sqlite_version();",
             Self::Postgres => "SELECT version();",
             Self::Oracle => "SELECT banner FROM v$version WHERE ROWNUM = 1",
+            Self::Firebird => "SELECT rdb$get_context('SYSTEM','ENGINE_VERSION') FROM RDB$DATABASE",
         }
     }
 
@@ -58,6 +66,7 @@ impl DbEngine {
             Self::Sqlite => "SQLite",
             Self::Postgres => "PostgreSQL",
             Self::Oracle => "Oracle",
+            Self::Firebird => "Firebird",
         }
     }
 }
@@ -87,6 +96,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&DbEngine::Oracle).unwrap(),
             "\"oracle\""
+        );
+        assert_eq!(
+            serde_json::to_string(&DbEngine::Firebird).unwrap(),
+            "\"firebird\""
+        );
+        assert_eq!(
+            serde_json::from_str::<DbEngine>("\"firebird\"").unwrap(),
+            DbEngine::Firebird
         );
     }
 }

@@ -28,6 +28,10 @@ export function ServerSection({
   setPassword,
   database,
   setDatabase,
+  role,
+  setRole,
+  legacyCharset,
+  setLegacyCharset,
   showPassword,
   setShowPassword,
   hasSavedPassword,
@@ -52,6 +56,10 @@ export function ServerSection({
   | "setPassword"
   | "database"
   | "setDatabase"
+  | "role"
+  | "setRole"
+  | "legacyCharset"
+  | "setLegacyCharset"
   | "showPassword"
   | "setShowPassword"
   | "hasSavedPassword"
@@ -68,6 +76,8 @@ export function ServerSection({
   const isPostgres = engine === "postgres";
   // Oracle connects to one service; its schemas are listed in the tree.
   const isOracle = engine === "oracle";
+  // Firebird connects to one database file path or alias (D2).
+  const isFirebird = engine === "firebird";
   const { t } = useTranslation("connection");
   const [isPgListOpen, setIsPgListOpen] = useState(false);
   const pgPickerRef = useRef<HTMLDivElement>(null);
@@ -190,8 +200,14 @@ export function ServerSection({
 
       <div className="space-y-1">
         <label className={labelCls}>
-          {isPostgres ? t("server.postgresDatabase") : isOracle ? t("server.oracleService") : t("server.initialDatabase")}{" "}
-          <span className="font-normal">{t("server.optional")}</span>
+          {isPostgres
+            ? t("server.postgresDatabase")
+            : isOracle
+              ? t("server.oracleService")
+              : isFirebird
+                ? t("server.firebirdDatabase")
+                : t("server.initialDatabase")}{" "}
+          {!isFirebird && <span className="font-normal">{t("server.optional")}</span>}
         </label>
         {isPostgres ? (
           <div ref={pgPickerRef} className="space-y-1.5">
@@ -286,13 +302,53 @@ export function ServerSection({
         ) : (
           <input
             type="text"
+            required={isFirebird}
             value={database}
             onChange={(e) => setDatabase(e.target.value)}
-            placeholder={isOracle ? "FREEPDB1" : t("server.initialDatabasePlaceholder")}
+            placeholder={
+              isOracle
+                ? "FREEPDB1"
+                : isFirebird
+                  ? t("server.firebirdDatabasePlaceholder")
+                  : t("server.initialDatabasePlaceholder")
+            }
             className={monoInput}
           />
         )}
       </div>
+
+      {isFirebird && (
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className={labelCls}>
+              {t("server.firebirdRole")}{" "}
+              <span className="font-normal">{t("server.optional")}</span>
+            </label>
+            <input
+              type="text"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              placeholder="RDB$ADMIN"
+              className={monoInput}
+            />
+          </div>
+          <div className="space-y-1">
+            <label className={labelCls}>{t("server.firebirdLegacyCharset")}</label>
+            <select
+              value={legacyCharset}
+              onChange={(e) => setLegacyCharset(e.target.value)}
+              className={monoInput}
+            >
+              <option value="WIN1252">WIN1252 (Latin-1 / Windows)</option>
+              <option value="ISO8859_1">ISO8859_1 (Latin-1)</option>
+              <option value="WIN1250">WIN1250 (Central Europe)</option>
+              <option value="WIN1251">WIN1251 (Cyrillic)</option>
+              <option value="ISO8859_15">ISO8859_15 (Latin-9)</option>
+              <option value="UTF8">UTF8</option>
+            </select>
+          </div>
+        </div>
+      )}
     </section>
     )}
     </>

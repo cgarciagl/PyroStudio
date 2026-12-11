@@ -20,6 +20,7 @@ pub mod error;
 pub mod event;
 pub mod explain;
 pub mod features;
+pub mod firebird;
 pub mod health;
 pub mod index;
 pub mod inspector;

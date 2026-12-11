@@ -84,6 +84,12 @@ pub async fn test_connection(mut config: ConnectionConfig) -> Result<ServerInfo,
             drop(ssh_tunnel);
             server_info
         }
+        DbEngine::Firebird => {
+            let ssh_tunnel = open_ssh_if_configured(&mut config).await?;
+            let server_info = super::firebird::connect::probe_server(&config).await;
+            drop(ssh_tunnel);
+            server_info
+        }
         DbEngine::Sqlite => sqlite::connect::probe_file(sqlite_file(&config)?).await,
         DbEngine::MySql => {
             let ssh_tunnel = open_ssh_if_configured(&mut config).await?;
@@ -268,6 +274,21 @@ pub async fn create_standalone_session(
         });
     }
 
+    if config.engine == DbEngine::Firebird {
+        let saved_config = config.clone();
+        let tunnel = open_ssh_if_configured(&mut config).await?;
+        let (backend, server_info) = super::firebird::connect::open_backend(&config).await?;
+        return Ok(ActiveSession {
+            backend: SessionBackend::new(
+                SessionTransport::Firebird { backend, tunnel },
+                saved_config.read_only,
+                audit_label(&saved_config),
+            ),
+            config: saved_config,
+            server_info,
+        });
+    }
+
     if config.engine == DbEngine::Postgres {
         let saved_config = config.clone();
         let tunnel = open_ssh_if_configured(&mut config).await?;
@@ -411,6 +432,8 @@ pub async fn get_connection_status(state: &DbState) -> Result<ConnectionStatus, 
                 saved_connection_id: session.config.saved_connection_id.clone(),
                 environment: session.config.environment.clone(),
                 read_only: session.config.read_only,
+                role: session.config.role.clone(),
+                legacy_charset: session.config.legacy_charset.clone(),
                 tunnel: session.config.tunnel.clone(),
                 tls: session.config.tls.clone(),
                 ssh_tunnel: session.config.ssh_tunnel.clone(),
@@ -473,6 +496,8 @@ mod tests {
             saved_connection_name: None,
             environment: None,
             read_only: false,
+            role: None,
+            legacy_charset: None,
         }
     }
 

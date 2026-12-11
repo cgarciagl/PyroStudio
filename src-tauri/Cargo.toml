@@ -39,6 +39,8 @@ reqwest = { version = "0.12", features = ["default-tls", "gzip", "json"] }
 base64 = "0.22"
 futures-util = "0.3"
 oracledb = "=26.0.0-beta.6"
+rsfbclient = { version = "=0.30.0", default-features = false, features = ["pure_rust"] }
+encoding_rs = "0.8"
 aes-gcm = "0.11.1"
 getrandom = "0.4.3"
 regex = "1.11"
@@ -52,6 +54,14 @@ tauri-plugin-window-state = "2"
 
 [dev-dependencies]
 tempfile = "3"
+
+# rsfbclient patched fork (docs/FIREBIRD_PLAN.md, D1): ChaCha wire crypt,
+# statement_plan, and connection survival after decode error.
+[patch.crates-io]
+rsfbclient = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
+rsfbclient-core = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
+rsfbclient-rust = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
+rsfbclient-derive = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

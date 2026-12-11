@@ -230,6 +230,8 @@ async fn bench_direct_vs_tunnel_transfer() {
                     saved_connection_name: None,
                     environment: None,
                     read_only: false,
+                    role: None,
+                    legacy_charset: None,
                 };
                 let tunnel_cfg = HttpTunnelConfig {
                     enabled: true,
@@ -470,6 +472,8 @@ async fn bench_oracle_streaming_2k() {
         saved_connection_name: None,
         environment: None,
         read_only: false,
+        role: None,
+        legacy_charset: None,
     };
     let (backend, info) = super::oracle::connect::open_backend(&config)
         .await

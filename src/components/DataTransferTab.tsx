@@ -69,6 +69,7 @@ const ENGINE_LABEL: Record<DbEngine, string> = {
   sqlite: "SQLite",
   postgres: "PostgreSQL",
   oracle: "Oracle",
+  firebird: "Firebird",
 };
 
 function profileToConfig(profile: SavedConnection, database: string): ConnectionConfig {
@@ -78,6 +79,8 @@ function profileToConfig(profile: SavedConnection, database: string): Connection
     host: profile.host,
     port: profile.port,
     user: profile.user,
+    role: profile.role,
+    legacy_charset: profile.legacyCharset,
     credential_id: databaseCredentialId(profile),
     database,
     environment: profile.environment,

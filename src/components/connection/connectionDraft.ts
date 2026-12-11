@@ -27,6 +27,8 @@ export interface ConnectionDraft {
   password: string;
   hasSavedPassword: boolean;
   database: string;
+  role?: string;
+  legacyCharset?: string;
   environment: EnvironmentTag;
   readOnly: boolean;
   folder: string;
@@ -85,6 +87,7 @@ function storedTunnel(d: ConnectionDraft): HttpTunnelConfig | undefined {
 /** Saved profile for the connection list (no passwords). */
 export function buildProfile(d: ConnectionDraft, defaultName: string, now = Date.now()): SavedConnection {
   const isSqlite = d.engine === "sqlite";
+  const isFirebird = d.engine === "firebird";
   return {
     id: d.id,
     name: d.name.trim() || defaultName,
@@ -95,6 +98,8 @@ export function buildProfile(d: ConnectionDraft, defaultName: string, now = Date
     user: d.user,
     credentialId: d.ids.database,
     database: d.database.trim() || undefined,
+    role: isFirebird ? d.role?.trim() || undefined : undefined,
+    legacyCharset: isFirebird ? d.legacyCharset?.trim() || undefined : undefined,
     environment: d.environment,
     readOnly: d.readOnly || undefined,
     folder: normalizeFolder(d.folder) ?? undefined,
@@ -112,6 +117,7 @@ export function buildProfile(d: ConnectionDraft, defaultName: string, now = Date
  */
 export function buildConnectConfig(d: ConnectionDraft, purpose: "connect" | "test"): ConnectionConfig {
   const isSqlite = d.engine === "sqlite";
+  const isFirebird = d.engine === "firebird";
   const tunnelActive = purpose === "test" ? d.useTunnel : (d.useTunnel || d.hadTunnelConfig) && !!d.tunnelUrl.trim();
   return {
     engine: d.engine,
@@ -122,6 +128,8 @@ export function buildConnectConfig(d: ConnectionDraft, purpose: "connect" | "tes
     password: d.password || undefined,
     credential_id: !d.password ? d.ids.database : undefined,
     database: d.database.trim() || undefined,
+    role: isFirebird ? d.role?.trim() || undefined : undefined,
+    legacy_charset: isFirebird ? d.legacyCharset?.trim() || undefined : undefined,
     environment: d.environment,
     read_only: d.readOnly || undefined,
     tunnel: tunnelActive

@@ -20,7 +20,8 @@
     "defaultSqliteName": "SQLite Database",
     "defaultPostgresName": "PostgreSQL Server",
     "thisProfileFallback": "this profile",
-    "defaultOracleName": "Oracle Server"
+    "defaultOracleName": "Oracle Server",
+    "defaultFirebirdName": "Firebird Server"
   },
   "deleteModal": {
     "title": "Delete Connection Profile",
@@ -85,7 +86,11 @@
     "databasesFound_one": "{{count}} database available on this server.",
     "databasesFound_other": "{{count}} databases available on this server.",
     "listDatabasesError": "Could not list databases from the server",
-    "oracleService": "Service name (its schemas are shown in the tree)"
+    "oracleService": "Service name (its schemas are shown in the tree)",
+    "firebirdDatabase": "Database file path or alias",
+    "firebirdDatabasePlaceholder": "/var/lib/firebird/data/app.fdb or alias",
+    "firebirdRole": "Role",
+    "firebirdLegacyCharset": "Legacy charset for NONE columns"
   },
   "sqlite": {
     "titleLocal": "Database file",
@@ -110,7 +115,9 @@
       "sshLabel": "SSH tunnel",
       "sshHint": "Port forwarding via the system OpenSSH.",
       "oracleDirectHint": "Direct TCP to the Oracle listener (no Instant Client needed).",
-      "oracleHttpHint": "Through the pyro_tunnel_oci.php script hosted on the web server (requires PHP's oci8 extension and Instant Client on the server)."
+      "oracleHttpHint": "Through the pyro_tunnel_oci.php script hosted on the web server (requires PHP's oci8 extension and Instant Client on the server).",
+      "firebirdDirectHint": "Direct TCP to Firebird 4+ server (no fbclient needed, WireCrypt/ChaCha supported).",
+      "firebirdHttpHint": "Through the pyro_tunnel_fb.php script hosted on the web server (requires pdo_firebird and fbclient on the server)."
     },
     "meta": {
       "directLabel": "Direct",

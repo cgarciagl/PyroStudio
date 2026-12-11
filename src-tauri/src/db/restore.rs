@@ -52,7 +52,7 @@ fn is_pure_comment(s: &str, engine: DbEngine) -> bool {
                 }
                 return false;
             }
-            DbEngine::Sqlite | DbEngine::Postgres | DbEngine::Oracle => {
+            DbEngine::Sqlite | DbEngine::Postgres | DbEngine::Oracle | DbEngine::Firebird => {
                 if t.starts_with("--") {
                     continue;
                 }
@@ -105,6 +105,9 @@ pub fn split_sql_statements(sql: &str) -> Vec<String> {
 pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<String> {
     if engine == DbEngine::Oracle {
         return super::oracle::sql::split_script(sql);
+    }
+    if engine == DbEngine::Firebird {
+        return super::firebird::sql::split_script(sql);
     }
     let mut statements = Vec::new();
     let mut active_delimiter = ";".to_string();
@@ -196,9 +199,10 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
                                     .get(i + 2)
                                     .is_none_or(|c| c.is_whitespace() || c.is_control()))
                     }
-                    DbEngine::Sqlite | DbEngine::Postgres | DbEngine::Oracle => {
-                        ch == '-' && next_ch == Some('-')
-                    }
+                    DbEngine::Sqlite
+                    | DbEngine::Postgres
+                    | DbEngine::Oracle
+                    | DbEngine::Firebird => ch == '-' && next_ch == Some('-'),
                 };
 
                 if is_comment {

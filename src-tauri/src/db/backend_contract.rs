@@ -497,6 +497,8 @@ fn sqlite_tunnel_backend(db_path: &str, url: &str, token: &str) -> TunnelBackend
         saved_connection_name: None,
         environment: None,
         read_only: false,
+        role: None,
+        legacy_charset: None,
     };
     let tunnel = HttpTunnelConfig {
         enabled: true,
@@ -714,6 +716,8 @@ async fn oracle_direct_backend_satisfies_contract() {
         saved_connection_name: None,
         environment: None,
         read_only: false,
+        role: None,
+        legacy_charset: None,
     };
     let (backend, info) = super::oracle::connect::open_backend(&config)
         .await
@@ -833,6 +837,8 @@ async fn oracle_tunnel_backend_satisfies_contract() {
         saved_connection_name: None,
         environment: None,
         read_only: false,
+        role: None,
+        legacy_charset: None,
     };
     let tunnel = HttpTunnelConfig {
         enabled: true,

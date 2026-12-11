@@ -91,6 +91,29 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
     }
     match engine {
         DbEngine::Oracle => parse_oracle_type(&lower, base, raw_type),
+        DbEngine::Firebird => {
+            if matches!(base, "boolean" | "bool") {
+                LogicalType::Boolean
+            } else if matches!(base, "smallint" | "integer" | "int" | "bigint" | "int128") {
+                LogicalType::Integer
+            } else if matches!(base, "float" | "double" | "real") {
+                LogicalType::Float
+            } else if matches!(base, "numeric" | "decimal" | "decfloat") {
+                LogicalType::Decimal(declared_precision(&lower))
+            } else if base == "blob" {
+                if lower.contains("sub_type text") || lower.contains("sub_type 1") {
+                    LogicalType::Text
+                } else {
+                    LogicalType::Binary
+                }
+            } else if lower.contains("octets") {
+                LogicalType::Binary
+            } else if base.contains("char") {
+                sized_char()
+            } else {
+                LogicalType::Text
+            }
+        }
         DbEngine::MySql => {
             if lower.starts_with("tinyint(1)")
                 || matches!(base, "bool" | "boolean")
@@ -316,6 +339,26 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Json => "JSON".into(),
             LogicalType::Uuid => "CHAR(36)".into(),
         },
+        DbEngine::Firebird => match logical {
+            LogicalType::Boolean => "BOOLEAN".into(),
+            LogicalType::Integer => "BIGINT".into(),
+            LogicalType::Float => "DOUBLE PRECISION".into(),
+            LogicalType::Decimal(Some(precision)) => format!("NUMERIC{precision}"),
+            LogicalType::Decimal(None) => "NUMERIC(18,4)".into(),
+            LogicalType::Binary => "BLOB SUB_TYPE BINARY".into(),
+            LogicalType::Char(Some(declared)) => char_type_for(declared),
+            LogicalType::Char(None) | LogicalType::Text if is_indexed_or_pk => {
+                "VARCHAR(255)".into()
+            }
+            LogicalType::Char(None) | LogicalType::Text | LogicalType::Json => {
+                "BLOB SUB_TYPE TEXT".into()
+            }
+            LogicalType::Date => "DATE".into(),
+            LogicalType::Time => "TIME".into(),
+            LogicalType::DateTime => "TIMESTAMP".into(),
+            LogicalType::TimestampTz => "TIMESTAMP WITH TIME ZONE".into(),
+            LogicalType::Uuid => "CHAR(36)".into(),
+        },
         DbEngine::Postgres => match logical {
             LogicalType::Boolean => "BOOLEAN".into(),
             LogicalType::Integer => "BIGINT".into(),
@@ -407,6 +450,35 @@ pub fn parse_default(engine: DbEngine, value: String, is_expression: bool) -> Lo
                 }
             }
         }
+        DbEngine::Firebird => {
+            let trimmed = value.trim();
+            let stripped = trimmed
+                .strip_prefix("DEFAULT ")
+                .or_else(|| trimmed.strip_prefix("default "))
+                .unwrap_or(trimmed)
+                .trim();
+            let stripped_lower = stripped.to_ascii_lowercase();
+            if matches!(
+                stripped_lower.as_str(),
+                "current_timestamp" | "localtimestamp" | "'now'"
+            ) {
+                LogicalDefault::CurrentTimestamp
+            } else if matches!(stripped_lower.as_str(), "current_date" | "'today'") {
+                LogicalDefault::CurrentDate
+            } else if stripped_lower == "true" {
+                LogicalDefault::Bit(true)
+            } else if stripped_lower == "false" {
+                LogicalDefault::Bit(false)
+            } else if stripped.len() >= 2 && stripped.starts_with('\'') && stripped.ends_with('\'')
+            {
+                LogicalDefault::Literal(stripped[1..stripped.len() - 1].replace("''", "'"))
+            } else {
+                LogicalDefault::Raw {
+                    value: stripped.to_string(),
+                    is_expression,
+                }
+            }
+        }
         DbEngine::Sqlite => {
             let trimmed = value.trim();
             if lower.contains("datetime('now')") || lower.contains("current_timestamp") {
@@ -447,6 +519,13 @@ pub fn render_default(engine: DbEngine, logical: LogicalDefault) -> (String, boo
         (DbEngine::Oracle, LogicalDefault::CurrentTimestamp) => ("CURRENT_TIMESTAMP".into(), true),
         (DbEngine::Oracle, LogicalDefault::CurrentDate) => ("TRUNC(SYSDATE)".into(), true),
         (DbEngine::Oracle, LogicalDefault::Bit(on)) => (if on { "1" } else { "0" }.into(), true),
+        (DbEngine::Firebird, LogicalDefault::CurrentTimestamp) => {
+            ("CURRENT_TIMESTAMP".into(), true)
+        }
+        (DbEngine::Firebird, LogicalDefault::CurrentDate) => ("CURRENT_DATE".into(), true),
+        (DbEngine::Firebird, LogicalDefault::Bit(on)) => {
+            (if on { "TRUE" } else { "FALSE" }.into(), true)
+        }
         (DbEngine::Sqlite, LogicalDefault::Bit(on)) => (if on { "1" } else { "0" }.into(), false),
         (_, LogicalDefault::Literal(text)) => (text, false),
         (

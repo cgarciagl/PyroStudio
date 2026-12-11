@@ -1,8 +1,15 @@
-import { MySQL, PLSQL, PostgreSQL, SQLite, type SQLDialect } from "@codemirror/lang-sql";
+import { MySQL, PLSQL, PostgreSQL, SQLDialect, SQLite, StandardSQL } from "@codemirror/lang-sql";
 import { useConnectionStore } from "../stores/connectionStore";
 import { connectionEngine, type DbEngine } from "../types/database";
 import type { SqlFormatLanguage } from "./sqlFormat";
 import { SQL_LITERALS, type SqlLiteralRules } from "./sqlLiterals";
+
+const FirebirdSQL: SQLDialect = SQLDialect.define({
+  ...StandardSQL.spec,
+  keywords: `${StandardSQL.spec.keywords ?? ""} first skip rows fetch next offset only returning suspend execute block recreate generator gen_id computed sub_type octets int128 decfloat matching term position segment domain exception package body active inactive ascending descending starting containing similar rdb$database rdb$db_key rdb$get_context current_connection current_transaction`,
+  doubleDollarQuotedStrings: false,
+  charSetCasts: true,
+});
 
 /** SQL syntax details of each engine, kept in one place for the editor. */
 export interface EngineSqlDialect extends SqlLiteralRules {
@@ -52,11 +59,21 @@ export const SQL_DIALECTS: Record<DbEngine, EngineSqlDialect> = {
     sessionInfoQuery:
       "SELECT banner_full, SYS_CONTEXT('USERENV', 'SERVICE_NAME'), SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA'), USER FROM v$version;",
   },
+  firebird: {
+    ...SQL_LITERALS.firebird,
+    engine: "firebird",
+    codeMirror: FirebirdSQL,
+    formatterLanguage: "sql",
+    starterQuery:
+      "SELECT TRIM(RDB$RELATION_NAME) AS TABLE_NAME, CASE WHEN RDB$VIEW_BLR IS NOT NULL THEN 'VIEW' ELSE 'TABLE' END AS OBJECT_TYPE FROM RDB$RELATIONS WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 ORDER BY RDB$RELATION_NAME FETCH FIRST 100 ROWS ONLY;",
+    sessionInfoQuery:
+      "SELECT rdb$get_context('SYSTEM','ENGINE_VERSION') AS VERSION, CURRENT_USER, (SELECT TRIM(MON$DATABASE_NAME) FROM MON$DATABASE) AS DB_NAME FROM RDB$DATABASE;",
+  },
 };
 
-/** First rows of a table: Oracle has no LIMIT, it uses FETCH FIRST. */
+/** First rows of a table: Oracle and Firebird have no LIMIT, they use FETCH FIRST. */
 export function previewSelectSql(dialect: EngineSqlDialect, tableRef: string, rows = 100): string {
-  return dialect.engine === "oracle"
+  return dialect.engine === "oracle" || dialect.engine === "firebird"
     ? `SELECT * FROM ${tableRef} FETCH FIRST ${rows} ROWS ONLY;`
     : `SELECT * FROM ${tableRef} LIMIT ${rows};`;
 }
@@ -67,6 +84,8 @@ export function sampleAnalyzeSql(engine: DbEngine, database: string): string {
   switch (engine) {
     case "oracle":
       return `SELECT * FROM all_tables WHERE owner = '${db}' ORDER BY num_rows DESC NULLS LAST FETCH FIRST 50 ROWS ONLY;`;
+    case "firebird":
+      return "SELECT TRIM(RDB$RELATION_NAME) AS TABLE_NAME FROM RDB$RELATIONS WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 ORDER BY RDB$RELATION_NAME FETCH FIRST 50 ROWS ONLY;";
     case "postgres":
       return `SELECT * FROM information_schema.tables WHERE table_schema = '${db}' ORDER BY table_name LIMIT 50;`;
     case "sqlite":

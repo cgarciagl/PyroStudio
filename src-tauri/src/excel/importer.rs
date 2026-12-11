@@ -2711,6 +2711,8 @@ fn max_bound_parameters(engine: crate::db::engine::DbEngine) -> usize {
         crate::db::engine::DbEngine::Postgres => 10_000,
         // Oracle allows 65,535 binds per statement.
         crate::db::engine::DbEngine::Oracle => 30_000,
+        // Firebird inserts one row per statement (no multi-row VALUES).
+        crate::db::engine::DbEngine::Firebird => 1_000,
     }
 }
 

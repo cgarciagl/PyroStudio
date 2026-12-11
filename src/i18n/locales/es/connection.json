@@ -20,7 +20,8 @@
     "defaultSqliteName": "Base SQLite",
     "defaultPostgresName": "Servidor PostgreSQL",
     "thisProfileFallback": "este perfil",
-    "defaultOracleName": "Servidor Oracle"
+    "defaultOracleName": "Servidor Oracle",
+    "defaultFirebirdName": "Servidor Firebird"
   },
   "deleteModal": {
     "title": "Eliminar Perfil de Conexión",
@@ -85,7 +86,11 @@
     "databasesFound_one": "{{count}} base de datos disponible en el servidor.",
     "databasesFound_other": "{{count}} bases de datos disponibles en el servidor.",
     "listDatabasesError": "No se pudieron listar las bases de datos del servidor",
-    "oracleService": "Servicio (sus esquemas se muestran en el árbol)"
+    "oracleService": "Servicio (sus esquemas se muestran en el árbol)",
+    "firebirdDatabase": "Ruta o alias de la base de datos",
+    "firebirdDatabasePlaceholder": "/var/lib/firebird/data/app.fdb o alias",
+    "firebirdRole": "Rol",
+    "firebirdLegacyCharset": "Charset para datos heredados (NONE)"
   },
   "sqlite": {
     "titleLocal": "Archivo de base de datos",
@@ -110,7 +115,9 @@
       "sshLabel": "Túnel SSH",
       "sshHint": "Reenvío mediante OpenSSH del sistema.",
       "oracleDirectHint": "TCP directo al listener de Oracle (sin Instant Client).",
-      "oracleHttpHint": "A través del script pyro_tunnel_oci.php alojado en el servidor web (requiere la extensión oci8 de PHP e Instant Client en el servidor)."
+      "oracleHttpHint": "A través del script pyro_tunnel_oci.php alojado en el servidor web (requiere la extensión oci8 de PHP e Instant Client en el servidor).",
+      "firebirdDirectHint": "TCP directo al servidor Firebird 4+ (sin fbclient, con WireCrypt/ChaCha).",
+      "firebirdHttpHint": "A través del script pyro_tunnel_fb.php alojado en el servidor web (requiere pdo_firebird y fbclient en el servidor)."
     },
     "meta": {
       "directLabel": "Directa",

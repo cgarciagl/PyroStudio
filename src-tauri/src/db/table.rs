@@ -52,7 +52,7 @@ pub async fn get_column_enum_values(
                 parse_mysql_enum(&column.column_type).map(|values| (column.name, values))
             })
             .collect()),
-        DbEngine::Sqlite | DbEngine::Oracle => Ok(HashMap::new()),
+        DbEngine::Sqlite | DbEngine::Oracle | DbEngine::Firebird => Ok(HashMap::new()),
     }
 }
 
@@ -337,7 +337,7 @@ async fn estimate_table_rows(
             super::oracle::introspector::owner_sql(target_database(database).unwrap_or("")),
             sql_string_literal(dialect, table)
         ),
-        DbEngine::Sqlite => return None,
+        DbEngine::Sqlite | DbEngine::Firebird => return None,
     };
     let result = backend.execute_query(&sql, None).await.ok()?;
     result.rows.first()?.first().and_then(value_to_i64)
@@ -410,6 +410,11 @@ pub async fn duplicate_table(
         DbEngine::Postgres => format!("CREATE TABLE {target} (LIKE {source} INCLUDING ALL);"),
         // Columns and NOT NULL only; keys and indexes are not copied.
         DbEngine::Oracle => format!("CREATE TABLE {target} AS SELECT * FROM {source} WHERE 1 = 0"),
+        DbEngine::Firebird => {
+            return Err(PyroError::InvalidOperation(
+                "Duplicar tablas en Firebird aún no está disponible.".into(),
+            ));
+        }
         DbEngine::Sqlite => {
             let schema = database.unwrap_or("main");
             let catalog = dialect.qualify_table(Some(schema), "sqlite_master")?;

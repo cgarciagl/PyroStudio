@@ -125,6 +125,8 @@ fn config_from_env(read_only: bool) -> Option<ConnectionConfig> {
         saved_connection_name: None,
         environment: None,
         read_only,
+        role: None,
+        legacy_charset: None,
     })
 }
 
@@ -2024,6 +2026,8 @@ async fn http_tunnel_gives_the_same_answers_as_a_direct_connection() {
     let read_only = tunnel_backend(
         &ConnectionConfig {
             read_only: true,
+            role: None,
+            legacy_charset: None,
             ..config.clone()
         },
         &url,

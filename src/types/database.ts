@@ -1,7 +1,7 @@
 export type EnvironmentTag = "local" | "development" | "staging" | "production";
 
 /** Database engine. Profiles saved before SQLite support have none: MariaDB/MySQL. */
-export type DbEngine = "mysql" | "sqlite" | "postgres" | "oracle";
+export type DbEngine = "mysql" | "sqlite" | "postgres" | "oracle" | "firebird";
 
 export const DEFAULT_ENGINE: DbEngine = "mysql";
 
@@ -19,8 +19,11 @@ export function initialTreeDatabase(
   serverInfo?: { current_database?: string },
 ): string | undefined {
   // Oracle too: the profile names the service and the tree lists its schemas.
+  // Firebird: the tree shows one node named after the server's display db name.
   const engine = connectionEngine(config);
-  if (engine === "postgres" || engine === "oracle") return serverInfo?.current_database?.trim() || undefined;
+  if (engine === "postgres" || engine === "oracle" || engine === "firebird") {
+    return serverInfo?.current_database?.trim() || undefined;
+  }
   return config?.database?.trim() || undefined;
 }
 
@@ -75,6 +78,10 @@ export interface SavedConnection {
   credentialId?: string;
   tunnelCredentialId?: string;
   database?: string;
+  /** Optional Firebird SQL role. */
+  role?: string;
+  /** Legacy charset for Firebird CHARACTER SET NONE columns (default WIN1252). */
+  legacyCharset?: string;
   environment?: EnvironmentTag;
   /** Blocks every data write; enforced by the backend. */
   readOnly?: boolean;
@@ -99,6 +106,8 @@ export interface ConnectionConfig {
   password?: string;
   credential_id?: string;
   database?: string;
+  role?: string;
+  legacy_charset?: string;
   environment?: EnvironmentTag;
   read_only?: boolean;
   tunnel?: HttpTunnelConfig;
@@ -116,6 +125,8 @@ export interface ConnectionInfo {
   username: string;
   user?: string;
   database?: string;
+  role?: string;
+  legacy_charset?: string;
   environment?: EnvironmentTag;
   read_only?: boolean;
   tunnel_enabled: boolean;

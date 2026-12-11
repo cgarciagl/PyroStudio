@@ -1219,7 +1219,7 @@ pub fn parse_query_outcomes(
                         row.push(match engine {
                             DbEngine::MySql => decode_mysql_cell(ftype, flags, cell_bytes),
                             DbEngine::Sqlite => decode_sqlite_cell(ftype, cell_bytes),
-                            DbEngine::Oracle => {
+                            DbEngine::Oracle | DbEngine::Firebird => {
                                 let text = String::from_utf8_lossy(cell_bytes).into_owned();
                                 if ftype == 2 {
                                     // Safe JS integers as Number; large integers and decimals stay String for exact precision.
@@ -1743,6 +1743,8 @@ mod tests {
                 saved_connection_name: None,
                 environment: None,
                 read_only: false,
+                role: None,
+                legacy_charset: None,
             },
             HttpTunnelConfig {
                 enabled: true,

@@ -22,6 +22,7 @@ use std::time::Instant;
 pub(crate) fn is_write(sql: &str) -> bool {
     read_only::ensure_read_only_sql(sql).is_err()
 }
+use super::firebird::backend::FirebirdBackend;
 use super::oracle::OracleBackend;
 use super::postgres::PostgresBackend;
 use super::sqlite::SqliteBackend;
@@ -46,6 +47,11 @@ pub enum SessionTransport {
         backend: OracleBackend,
         tunnel: Option<SshTunnel>,
     },
+    /// Firebird connections, optionally behind an SSH tunnel kept alive with them.
+    Firebird {
+        backend: FirebirdBackend,
+        tunnel: Option<SshTunnel>,
+    },
 }
 
 impl SessionTransport {
@@ -58,6 +64,7 @@ impl SessionTransport {
             Self::Sqlite(backend) => backend,
             Self::Postgres { backend, .. } => backend,
             Self::Oracle { backend, .. } => backend,
+            Self::Firebird { backend, .. } => backend,
         }
     }
 }

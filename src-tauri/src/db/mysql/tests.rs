@@ -26,6 +26,8 @@ fn config_from_env() -> Option<ConnectionConfig> {
         saved_connection_name: None,
         environment: None,
         read_only: false,
+        role: None,
+        legacy_charset: None,
     })
 }
 

@@ -61,6 +61,8 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
   const [user, setUser] = useState("root");
   const [password, setPassword] = useState("");
   const [database, setDatabase] = useState("");
+  const [role, setRole] = useState("");
+  const [legacyCharset, setLegacyCharset] = useState("WIN1252");
 
   // HTTP Tunnel state (PyroTunnel v1 PHP)
   const [useTunnel, setUseTunnel] = useState(false);
@@ -197,6 +199,8 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setUser(profile.user);
     setPassword("");
     setDatabase(profile.database || "");
+    setRole(profile.role || "");
+    setLegacyCharset(profile.legacyCharset || "WIN1252");
     setTlsConfigured(profile.tls !== undefined);
     setTlsEnabled(profile.tls?.enabled ?? false);
     setTlsCaCertPath(profile.tls?.ca_cert_path || "");
@@ -297,6 +301,8 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setPassword("");
     setHasSavedPassword(false);
     setDatabase("");
+    setRole("");
+    setLegacyCharset("WIN1252");
     setUseTunnel(false);
     setHadTunnelConfig(false);
     setTunnelUrl("http://localhost/tunnel/pyro_tunnel.php");
@@ -367,6 +373,8 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
       password,
       hasSavedPassword,
       database,
+      role,
+      legacyCharset,
       environment,
       readOnly,
       folder,
@@ -605,11 +613,13 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setEngine(next);
     if (next === "sqlite") setUseSshTunnel(false);
     // Default ports follow the engine while the user has not typed another one.
-    const defaultPort = (e: DbEngine) => (e === "postgres" ? 5432 : e === "oracle" ? 1521 : 3306);
+    const defaultPort = (e: DbEngine) =>
+      e === "postgres" ? 5432 : e === "oracle" ? 1521 : e === "firebird" ? 3050 : 3306;
     if (port === defaultPort(engine)) setPort(defaultPort(next));
     if (sshRemotePort === defaultPort(engine)) setSshRemotePort(defaultPort(next));
     // Same for the administrator account each server ships with.
-    const defaultUser = (e: DbEngine) => (e === "postgres" ? "postgres" : e === "oracle" ? "system" : "root");
+    const defaultUser = (e: DbEngine) =>
+      e === "postgres" ? "postgres" : e === "oracle" ? "system" : e === "firebird" ? "SYSDBA" : "root";
     if (next !== "sqlite" && user === defaultUser(engine)) setUser(defaultUser(next));
     // Ajusta el nombre sugerido mientras el usuario no lo haya personalizado.
     const defaultNames: Record<DbEngine, string> = {
@@ -617,6 +627,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
       sqlite: i18n.t("connection:form.defaultSqliteName"),
       postgres: i18n.t("connection:form.defaultPostgresName"),
       oracle: i18n.t("connection:form.defaultOracleName"),
+      firebird: i18n.t("connection:form.defaultFirebirdName"),
     };
     const isDefaultName =
       Object.values(defaultNames).includes(profileName) || profileName === "Servidor MariaDB" || profileName === "Base SQLite";
@@ -677,6 +688,10 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setPassword,
     database,
     setDatabase,
+    role,
+    setRole,
+    legacyCharset,
+    setLegacyCharset,
     useTunnel,
     setUseTunnel,
     hadTunnelConfig,

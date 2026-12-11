@@ -557,6 +557,7 @@ pub async fn detect_server_capabilities(
         DbEngine::Sqlite => detect_sqlite_capabilities(backend).await,
         DbEngine::Postgres => detect_postgres_capabilities(backend).await,
         DbEngine::Oracle => detect_oracle_capabilities(backend).await,
+        DbEngine::Firebird => detect_firebird_capabilities(backend).await,
     }
 }
 
@@ -663,6 +664,44 @@ async fn detect_oracle_capabilities(
             _ => {}
         }
     }
+    Ok(capabilities)
+}
+
+async fn detect_firebird_capabilities(
+    backend: &dyn DatabaseBackend,
+) -> Result<ServerCapabilities, PyroError> {
+    let result = backend
+        .execute_query(
+            "SELECT rdb$get_context('SYSTEM','ENGINE_VERSION'), \
+             CURRENT_USER, \
+             (SELECT TRIM(MON$DATABASE_NAME) FROM MON$DATABASE), \
+             (SELECT MON$SQL_DIALECT FROM MON$DATABASE) \
+             FROM RDB$DATABASE",
+            None,
+        )
+        .await?;
+    let row = result.rows.first();
+    let text = |index: usize| {
+        row.and_then(|row| row.get(index))
+            .and_then(|value| value.as_str())
+            .map(|s| s.trim().to_string())
+    };
+    let version = text(0).unwrap_or_default();
+    let user = text(1).unwrap_or_default();
+    let db_name = text(2).unwrap_or_default();
+    let dialect = row
+        .and_then(|r| r.get(3))
+        .and_then(crate::db::query::value_to_i64)
+        .unwrap_or(3);
+    super::firebird::connect::validate_server_compatibility(&version, dialect)?;
+
+    let display_db = super::firebird::connect::display_database_name(&db_name);
+    let capabilities = ServerCapabilities::without_mariadb_features(
+        DbEngine::Firebird,
+        ServerVersionInfo::parse(&format!("Firebird {version}")),
+        user,
+        Some(display_db),
+    );
     Ok(capabilities)
 }
 

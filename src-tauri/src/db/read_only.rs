@@ -18,7 +18,7 @@ const READ_LEADS: &[&str] = &[
 const WRITE_WORDS: &[&str] = &[
     "INSERT", "UPDATE", "DELETE", "REPLACE", "DROP", "TRUNCATE", "ALTER", "CREATE", "RENAME",
     "GRANT", "REVOKE", "CALL", "LOAD", "OUTFILE", "DUMPFILE", "LOCK", "HANDLER", "DO", "SET",
-    "ATTACH", "DETACH",
+    "ATTACH", "DETACH", "EXECUTE", "MERGE", "RECREATE",
 ];
 
 /// Read-only SQLite PRAGMAs that are safe to query without arguments (`PRAGMA name`).

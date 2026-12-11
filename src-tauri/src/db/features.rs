@@ -113,6 +113,8 @@ impl EngineFeature {
                 SchemaDiff,
                 DatabaseReports,
             ],
+            // Grows phase by phase (docs/FIREBIRD_PLAN.md).
+            DbEngine::Firebird => vec![],
         }
     }
 }
@@ -140,6 +142,7 @@ mod tests {
             DbEngine::Sqlite,
             DbEngine::Postgres,
             DbEngine::Oracle,
+            DbEngine::Firebird,
         ] {
             let features = EngineFeature::supported_by(engine);
             let unique: std::collections::HashSet<_> = features.iter().collect();

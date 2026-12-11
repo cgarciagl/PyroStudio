@@ -855,6 +855,10 @@ fn adapt_cross_engine_default(target_engine: DbEngine, dc: &mut DesignColumn) ->
                 dc.default_value = Some("SYS_GUID()".into());
                 return None;
             }
+            DbEngine::Firebird => {
+                dc.default_value = Some("UUID_TO_CHAR(GEN_UUID())".into());
+                return None;
+            }
             DbEngine::Sqlite => {}
         }
     }
@@ -1149,6 +1153,27 @@ async fn fetch_views_for_engine(
             .collect::<HashMap<_, _>>()
     };
     match backend.engine() {
+        DbEngine::Firebird => {
+            let sql = "SELECT TRIM(RDB$RELATION_NAME), RDB$VIEW_SOURCE \
+                 FROM RDB$RELATIONS \
+                 WHERE RDB$VIEW_BLR IS NOT NULL AND COALESCE(RDB$SYSTEM_FLAG, 0) = 0";
+            let res = backend.execute_query(sql, None).await?;
+            let mut map = HashMap::new();
+            for row in res.rows {
+                if let (Some(name), Some(src)) = (
+                    row.first().and_then(|v| v.as_str()),
+                    row.get(1).and_then(|v| v.as_str()),
+                ) {
+                    let name = name.trim();
+                    let q_name = crate::db::dialect::FIREBIRD_DIALECT.quote_name(name);
+                    map.insert(
+                        name.to_string(),
+                        format!("CREATE OR ALTER VIEW {q_name} AS\n{};", src.trim()),
+                    );
+                }
+            }
+            Ok(plain(map))
+        }
         DbEngine::Sqlite => {
             let schema = target_database(database).unwrap_or("main");
             let q_schema = SQLITE_DIALECT.quote_identifier(schema)?;

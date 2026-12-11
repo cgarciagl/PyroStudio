@@ -108,6 +108,13 @@ pub struct ConnectionConfig {
     /// Blocks every data write in the backend (`read_only` module).
     #[serde(alias = "readOnly", default)]
     pub read_only: bool,
+    /// Optional SQL role (Firebird `ROLE`).
+    #[serde(default)]
+    pub role: Option<String>,
+    /// Legacy single-byte charset used to decode `CHARACTER SET NONE` columns
+    /// in Firebird (defaults to `WIN1252`).
+    #[serde(alias = "legacyCharset", default)]
+    pub legacy_charset: Option<String>,
 }
 
 /// Sanitized connection information safe to send to React.
@@ -134,6 +141,10 @@ pub struct ConnectionInfo {
     pub environment: Option<String>,
     #[serde(default)]
     pub read_only: bool,
+    #[serde(default)]
+    pub role: Option<String>,
+    #[serde(default)]
+    pub legacy_charset: Option<String>,
     /// Transport settings of the session, so the UI can reconnect or switch
     /// between tunnel and direct after a restart. Secrets are never serialized.
     #[serde(default)]

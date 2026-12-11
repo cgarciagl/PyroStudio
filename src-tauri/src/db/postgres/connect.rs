@@ -209,6 +209,8 @@ mod tests {
             saved_connection_name: None,
             environment: None,
             read_only: false,
+            role: None,
+            legacy_charset: None,
         }
     }
 

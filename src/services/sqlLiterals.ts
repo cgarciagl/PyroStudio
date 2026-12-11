@@ -87,6 +87,12 @@ export const SQL_LITERALS: Record<DbEngine, SqlLiteralRules> = {
       return undefined;
     },
   },
+  firebird: {
+    quoteIdentifier: (name) => `"${name.replace(/"/g, '""')}"`,
+    stringLiteral: (text) => `'${text.replace(/\0/g, "").replace(/'/g, "''")}'`,
+    singleRowLimit: " ROWS 1",
+    booleanLiteral: (value) => (value ? "TRUE" : "FALSE"),
+  },
 };
 
 /** `schema.table`, or just `table` without a schema. */

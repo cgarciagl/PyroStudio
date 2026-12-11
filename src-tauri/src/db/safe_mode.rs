@@ -125,7 +125,7 @@ pub fn tokenize_sql_for_engine(sql: &str, engine: crate::db::engine::DbEngine) -
         DbEngine::MySql => tokenize_sql_with_options(sql, true),
         DbEngine::Sqlite => tokenize_sql_with_options(sql, false),
         DbEngine::Postgres => tokenize_sql_impl(sql, false, true),
-        DbEngine::Oracle => tokenize_sql_impl(sql, false, false),
+        DbEngine::Oracle | DbEngine::Firebird => tokenize_sql_impl(sql, false, false),
     }
 }
 
@@ -902,6 +902,26 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
         }
 
         "UPDATE" => {
+            // Firebird `UPDATE OR INSERT INTO ...` is an upsert, not an unfiltered UPDATE.
+            let is_update_or_insert = words
+                .get(1)
+                .is_some_and(|w| w == "OR")
+                && words.get(2).is_some_and(|w| w == "INSERT");
+            if is_update_or_insert {
+                return SqlSafetyAnalysis {
+                    is_destructive: false,
+                    danger_level: DangerLevel::Safe,
+                    operation: "UPDATE OR INSERT".to_string(),
+                    message: "La sentencia 'UPDATE OR INSERT' insertará o actualizará registros por clave.".to_string(),
+                    requires_explicit_confirmation: false,
+                    is_uncertain: false,
+                    affected_scope: Some("Filas Filtradas".to_string()),
+                    message_key: Some("updateWithWhere".to_string()),
+                    scope_key: Some("filteredRows".to_string()),
+                    operation_key: None,
+                    i18n_params: BTreeMap::new(),
+                };
+            }
             let has_where = check_has_top_level_where(tokens);
 
             if !has_where {
@@ -932,6 +952,90 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     operation_key: None,
                     i18n_params: BTreeMap::new(),
                 }
+            }
+        }
+
+        "RECREATE" => {
+            let target = words.get(1).map(String::as_str).unwrap_or("OBJECT");
+            let entity = format!("RECREATE {target}");
+            SqlSafetyAnalysis {
+                is_destructive: true,
+                danger_level: DangerLevel::Critical,
+                operation: entity.clone(),
+                message: format!(
+                    "La sentencia '{entity}' eliminará el objeto existente y lo volverá a crear."
+                ),
+                requires_explicit_confirmation: true,
+                is_uncertain: false,
+                affected_scope: Some("DDL Permanente".to_string()),
+                message_key: Some("drop".to_string()),
+                scope_key: Some("permanentDdl".to_string()),
+                operation_key: None,
+                i18n_params: i18n_params(&[("entity", entity)]),
+            }
+        }
+
+        "MERGE" => SqlSafetyAnalysis {
+            is_destructive: true,
+            danger_level: DangerLevel::Medium,
+            operation: "MERGE".to_string(),
+            message: "La sentencia 'MERGE' insertará, actualizará o eliminará registros según la condición ON.".to_string(),
+            requires_explicit_confirmation: false,
+            is_uncertain: false,
+            affected_scope: Some("Filas Filtradas".to_string()),
+            message_key: Some("updateWithWhere".to_string()),
+            scope_key: Some("filteredRows".to_string()),
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
+        },
+
+        "EXECUTE" if words.get(1).is_some_and(|w| matches!(w.as_str(), "BLOCK" | "PROCEDURE")) => {
+            let op = format!("EXECUTE {}", words[1]);
+            SqlSafetyAnalysis {
+                is_destructive: true,
+                danger_level: DangerLevel::Medium,
+                operation: op.clone(),
+                message: format!("La sentencia '{op}' ejecuta código PSQL que puede modificar datos o estructura."),
+                requires_explicit_confirmation: false,
+                is_uncertain: true,
+                affected_scope: Some("Estructura DDL".to_string()),
+                message_key: Some("alter".to_string()),
+                scope_key: Some("ddlStructure".to_string()),
+                operation_key: None,
+                i18n_params: BTreeMap::new(),
+            }
+        }
+
+        "SET" if words.get(1).is_some_and(|w| w == "GENERATOR") => SqlSafetyAnalysis {
+            is_destructive: true,
+            danger_level: DangerLevel::Medium,
+            operation: "SET GENERATOR".to_string(),
+            message: "La sentencia 'SET GENERATOR' modifica el valor actual de una secuencia/generador.".to_string(),
+            requires_explicit_confirmation: false,
+            is_uncertain: false,
+            affected_scope: Some("Estructura DDL".to_string()),
+            message_key: Some("alter".to_string()),
+            scope_key: Some("ddlStructure".to_string()),
+            operation_key: None,
+            i18n_params: BTreeMap::new(),
+        },
+
+        "CREATE"
+            if words.get(1).is_some_and(|w| w == "OR")
+                && words.get(2).is_some_and(|w| w == "ALTER") =>
+        {
+            SqlSafetyAnalysis {
+                is_destructive: true,
+                danger_level: DangerLevel::Medium,
+                operation: "CREATE OR ALTER".to_string(),
+                message: "La sentencia 'CREATE OR ALTER' creará o reemplazará la definición del objeto.".to_string(),
+                requires_explicit_confirmation: false,
+                is_uncertain: false,
+                affected_scope: Some("Estructura DDL".to_string()),
+                message_key: Some("alter".to_string()),
+                scope_key: Some("ddlStructure".to_string()),
+                operation_key: None,
+                i18n_params: BTreeMap::new(),
             }
         }
 

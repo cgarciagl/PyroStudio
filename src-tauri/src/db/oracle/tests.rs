@@ -41,6 +41,8 @@ fn config_from_url(url: &str, read_only: bool) -> Option<ConnectionConfig> {
         saved_connection_name: None,
         environment: None,
         read_only,
+        role: None,
+        legacy_charset: None,
     })
 }
 
