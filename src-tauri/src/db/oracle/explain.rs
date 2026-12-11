@@ -401,6 +401,54 @@ async fn explain_on(
     })
 }
 
+/// Actual row statistics of one cursor from `V$SQL_PLAN_STATISTICS_ALL`.
+async fn plan_statistics(
+    session: &mut dyn PinnedSession,
+    sql_id: &str,
+    child_number: i64,
+) -> Result<Vec<Vec<Value>>, PyroError> {
+    let sql_id_lit = ORACLE_DIALECT.string_literal(sql_id);
+    Ok(session
+        .query(
+            &format!(
+                "SELECT id, parent_id, operation, options, object_name, \
+                        cardinality, last_starts, last_output_rows, last_elapsed_time, cost \
+                 FROM v$sql_plan_statistics_all \
+                 WHERE sql_id = {sql_id_lit} AND child_number = {child_number} \
+                 ORDER BY id"
+            ),
+            None,
+        )
+        .await
+        .map_err(|err| {
+            PyroError::Database(format!(
+                "No se pudo leer V$SQL_PLAN_STATISTICS_ALL \
+                 (requiere SELECT_CATALOG_ROLE o SELECT ON V$SQL_PLAN_STATISTICS_ALL): {err}"
+            ))
+        })?
+        .rows)
+}
+
+/// SQL_ID of `sql` (computed by `DBMS_SQL_TRANSLATOR.SQL_ID`) and its most
+/// recently used child cursor.
+async fn cursor_for_text(session: &mut dyn PinnedSession, sql: &str) -> Option<(String, i64)> {
+    let text_lit = ORACLE_DIALECT.string_literal(sql);
+    let rows = session
+        .query(
+            &format!(
+                "SELECT s.sql_id, s.child_number FROM v$sql s \
+                 WHERE s.sql_id = DBMS_SQL_TRANSLATOR.SQL_ID({text_lit}) \
+                 ORDER BY s.last_active_time DESC FETCH FIRST 1 ROWS ONLY"
+            ),
+            None,
+        )
+        .await
+        .ok()?
+        .rows;
+    let row = rows.first()?;
+    Some((text(row, 0)?, number(row, 1)))
+}
+
 async fn analyze_execution_on(
     session: &mut dyn PinnedSession,
     database: Option<&str>,
@@ -455,7 +503,7 @@ async fn analyze_execution_on(
             .await;
     }
 
-    let (sql_id, child_number) = cursor_rows
+    let (mut sql_id, mut child_number) = cursor_rows
         .first()
         .and_then(|row| Some((text(row, 0)?, number(row, 1))))
         .ok_or_else(|| {
@@ -464,26 +512,17 @@ async fn analyze_execution_on(
             )
         })?;
 
+    let mut stat_rows = plan_statistics(session, &sql_id, child_number).await?;
+    if stat_rows.is_empty() {
+        // PREV_SQL_ID can point to a recursive statement instead of ours.
+        // Fall back to the SQL_ID computed from the text, newest child first.
+        if let Some((id, child)) = cursor_for_text(session, exec_sql).await {
+            stat_rows = plan_statistics(session, &id, child).await?;
+            sql_id = id;
+            child_number = child;
+        }
+    }
     let sql_id_lit = ORACLE_DIALECT.string_literal(&sql_id);
-    let stat_rows = session
-        .query(
-            &format!(
-                "SELECT id, parent_id, operation, options, object_name, \
-                        cardinality, last_starts, last_output_rows, last_elapsed_time, cost \
-                 FROM v$sql_plan_statistics_all \
-                 WHERE sql_id = {sql_id_lit} AND child_number = {child_number} \
-                 ORDER BY id"
-            ),
-            None,
-        )
-        .await
-        .map_err(|err| {
-            PyroError::Database(format!(
-                "No se pudo leer V$SQL_PLAN_STATISTICS_ALL \
-                 (requiere SELECT_CATALOG_ROLE o SELECT ON V$SQL_PLAN_STATISTICS_ALL): {err}"
-            ))
-        })?
-        .rows;
 
     let display_cursor = session
         .query(
