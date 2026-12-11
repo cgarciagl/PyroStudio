@@ -181,6 +181,11 @@
     "removeScope": "Remove scope",
     "hasAllPrivileges": "This scope has ALL PRIVILEGES.",
     "privilegesGroupAria": "Privileges on {{scope}}",
-    "otherCategory": "Other"
+    "otherCategory": "Other",
+    "privilegeCategory": {
+      "dml": "Data (DML)",
+      "ddl": "Structure (DDL)",
+      "admin": "Administrative"
+    }
   }
 }

@@ -166,10 +166,11 @@ pub fn build_kill_sql(
         });
     }
     if engine == DbEngine::Oracle {
+        // The serial# is read from V$SESSION when the command runs.
         return Ok(match mode {
-            KillThreadMode::Query => format!("ALTER SYSTEM CANCEL SQL '{thread_id}'"),
+            KillThreadMode::Query => format!("ALTER SYSTEM CANCEL SQL '{thread_id},serial#'"),
             KillThreadMode::Connection => {
-                format!("ALTER SYSTEM KILL SESSION '{thread_id}' IMMEDIATE")
+                format!("ALTER SYSTEM KILL SESSION '{thread_id},serial#' IMMEDIATE")
             }
         });
     }
@@ -1063,6 +1064,10 @@ mod tests {
         assert_eq!(
             build_kill_sql(DbEngine::Postgres, 42, KillThreadMode::Connection).unwrap(),
             "SELECT pg_terminate_backend(42)"
+        );
+        assert_eq!(
+            build_kill_sql(DbEngine::Oracle, 42, KillThreadMode::Connection).unwrap(),
+            "ALTER SYSTEM KILL SESSION '42,serial#' IMMEDIATE"
         );
     }
 }

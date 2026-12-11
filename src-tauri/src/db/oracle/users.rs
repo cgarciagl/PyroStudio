@@ -396,14 +396,20 @@ pub fn build_plan(
     check_privileges(&PrivilegeScope::Global, &want_sys)?;
     let (have_sys, have_admin) = scope_privileges(&current_state.grants, &PrivilegeScope::Global);
 
-    let revoke_sys: Vec<&str> = have_sys.difference(&want_sys).map(String::as_str).collect();
+    // Oracle cannot drop only the ADMIN/GRANT OPTION: revoke the privilege and
+    // grant it again without the option.
+    let revoke_sys: Vec<&str> = if have_admin && !want_admin {
+        have_sys.iter().map(String::as_str).collect()
+    } else {
+        have_sys.difference(&want_sys).map(String::as_str).collect()
+    };
     if !revoke_sys.is_empty() {
         plan.push(plain(format!(
             "REVOKE {} FROM {user_q}",
             revoke_sys.join(", ")
         )));
     }
-    let add_sys: Vec<&str> = if want_admin != have_admin && want_admin {
+    let add_sys: Vec<&str> = if want_admin != have_admin {
         want_sys.iter().map(String::as_str).collect()
     } else {
         want_sys.difference(&have_sys).map(String::as_str).collect()
@@ -432,14 +438,18 @@ pub fn build_plan(
             continue;
         };
         let target = ORACLE_DIALECT.qualify_table(Some(database), table)?;
-        let revoke: Vec<&str> = have.difference(&want).map(String::as_str).collect();
+        let revoke: Vec<&str> = if have_opt && !want_opt {
+            have.iter().map(String::as_str).collect()
+        } else {
+            have.difference(&want).map(String::as_str).collect()
+        };
         if !revoke.is_empty() {
             plan.push(plain(format!(
                 "REVOKE {} ON {target} FROM {user_q}",
                 revoke.join(", ")
             )));
         }
-        let add: Vec<&str> = if want_opt != have_opt && want_opt {
+        let add: Vec<&str> = if want_opt != have_opt {
             want.iter().map(String::as_str).collect()
         } else {
             want.difference(&have).map(String::as_str).collect()
@@ -536,6 +546,68 @@ mod tests {
             "GRANT SELECT ON \"HR\".\"EMPLOYEES\" TO \"APP_USER\""
         );
         assert_eq!(plan[3].sql, "GRANT \"CONNECT\" TO \"APP_USER\"");
+    }
+
+    #[test]
+    fn drops_admin_and_grant_option_by_revoking_and_granting_again() {
+        let table = PrivilegeScope::Table {
+            database: "HR".into(),
+            table: "EMPLOYEES".into(),
+        };
+        let current = UserPermissions {
+            user: "APP_USER".into(),
+            host: String::new(),
+            attributes: AccountAttributes::default(),
+            grants: vec![
+                ScopeGrant {
+                    scope: PrivilegeScope::Global,
+                    privileges: vec!["CREATE SESSION".into(), "CREATE TABLE".into()],
+                    with_grant_option: true,
+                },
+                ScopeGrant {
+                    scope: table.clone(),
+                    privileges: vec!["SELECT".into()],
+                    with_grant_option: true,
+                },
+            ],
+            roles: Vec::new(),
+            raw_grants: Vec::new(),
+            unmanaged_grants: Vec::new(),
+        };
+        let req = UserChangeRequest {
+            user: "APP_USER".into(),
+            host: String::new(),
+            create: None,
+            new_password: None,
+            attributes: AccountAttributes::default(),
+            grants: vec![
+                ScopeGrant {
+                    scope: PrivilegeScope::Global,
+                    privileges: vec!["CREATE SESSION".into()],
+                    with_grant_option: false,
+                },
+                ScopeGrant {
+                    scope: table,
+                    privileges: vec!["SELECT".into()],
+                    with_grant_option: false,
+                },
+            ],
+            roles: Vec::new(),
+        };
+        let sql: Vec<String> = build_plan(Some(&current), &req)
+            .unwrap()
+            .into_iter()
+            .map(|step| step.sql)
+            .collect();
+        assert_eq!(
+            sql,
+            vec![
+                "REVOKE CREATE SESSION, CREATE TABLE FROM \"APP_USER\"",
+                "GRANT CREATE SESSION TO \"APP_USER\"",
+                "REVOKE SELECT ON \"HR\".\"EMPLOYEES\" FROM \"APP_USER\"",
+                "GRANT SELECT ON \"HR\".\"EMPLOYEES\" TO \"APP_USER\"",
+            ]
+        );
     }
 
     #[test]

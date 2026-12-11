@@ -789,7 +789,7 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
           if (items.length === 0) return null;
           return (
             <fieldset key={cat.id} data-category={cat.id}>
-              <legend className={`${sectionLabel} mb-1.5`}>{cat.label}</legend>
+              <legend className={`${sectionLabel} mb-1.5`}>{t(`users.privilegeCategory.${cat.id}`)}</legend>
               <div className="space-y-1">
                 {items.map((p) => (
                   <label key={p.name} className="flex items-center gap-2 font-mono text-[11px]">

@@ -181,6 +181,11 @@
     "removeScope": "Quitar ámbito",
     "hasAllPrivileges": "Este ámbito tiene ALL PRIVILEGES.",
     "privilegesGroupAria": "Privilegios en {{scope}}",
-    "otherCategory": "Otros"
+    "otherCategory": "Otros",
+    "privilegeCategory": {
+      "dml": "Datos (DML)",
+      "ddl": "Estructura (DDL)",
+      "admin": "Administrativos"
+    }
   }
 }
