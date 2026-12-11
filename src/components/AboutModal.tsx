@@ -29,7 +29,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
   const [version, setVersion] = useState(__APP_VERSION__);
 
   const stack: [string, string][] = [
-    [t("aboutModal.stack.nativeEngine"), "Tauri v2 + Rust + SQLx"],
+    [t("aboutModal.stack.nativeEngine"), "Tauri v2 + Rust + SQLx + oracledb"],
     [t("aboutModal.stack.ui"), "React 19 + TypeScript + Tailwind CSS"],
     [t("aboutModal.stack.grid"), "Glide Data Grid"],
     [t("aboutModal.stack.sqlEditor"), "CodeMirror 6"],

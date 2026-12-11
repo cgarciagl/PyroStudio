@@ -182,7 +182,7 @@
     },
     "emptyTreeTitle": "Sin bloqueos activos",
     "emptyTreeWithTrx": "Hay {{count}} transacción(es) en curso, pero ninguna está bloqueando a otra.",
-    "emptyTreeClean": "No hay contención ni esperas de bloqueo InnoDB en este momento.",
+    "emptyTreeClean": "No hay contención ni esperas de bloqueo en este momento.",
     "viewActiveTrx": "Ver transacciones activas",
     "searchPlaceholder": "Filtrar por hilo, usuario, tabla o SQL...",
     "filteredCount": "{{filtered}} de {{total}}",

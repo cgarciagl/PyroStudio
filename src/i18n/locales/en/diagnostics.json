@@ -182,7 +182,7 @@
     },
     "emptyTreeTitle": "No active locks",
     "emptyTreeWithTrx": "There are {{count}} running transaction(s), but none are blocking others.",
-    "emptyTreeClean": "No InnoDB lock contention or waits at this moment.",
+    "emptyTreeClean": "No lock contention or waits at this moment.",
     "viewActiveTrx": "View active transactions",
     "searchPlaceholder": "Filter by thread, user, table, or SQL...",
     "filteredCount": "{{filtered}} of {{total}}",

@@ -5,6 +5,7 @@ import { tabClass } from "./ui/styles";
 import { ExplainAnalyzer } from "./slowQuery/ExplainAnalyzer";
 import { ServerActivity } from "./slowQuery/ServerActivity";
 import { useExplainAnalysis } from "./slowQuery/useExplainAnalysis";
+import { sampleAnalyzeSql, useSqlDialect } from "../services/sqlDialect";
 
 interface SlowQueryAnalyzerTabProps {
   database: string;
@@ -17,11 +18,12 @@ interface SlowQueryAnalyzerTabProps {
 export const SlowQueryAnalyzerTab: React.FC<SlowQueryAnalyzerTabProps> = ({ database, initialQuery, initialSql, initialView }) => {
   const { t } = useTranslation("diagnostics");
   const [view, setView] = useState<"custom" | "server_log">(initialView || "custom");
+  const { engine } = useSqlDialect();
   const explain = useExplainAnalysis(
     database,
     initialSql ||
       initialQuery ||
-      `SELECT * FROM information_schema.TABLES WHERE TABLE_SCHEMA = '${(database || "test").replace(/'/g, "''")}' ORDER BY DATA_LENGTH DESC LIMIT 50;`,
+      sampleAnalyzeSql(engine, database),
   );
 
   // A statement picked from the server activity opens in the analyzer, already analyzed.

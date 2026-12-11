@@ -808,7 +808,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             label: t("sidebar.packages"),
                             count: filteredPackages.length,
                             dbName: db.name,
-                            browse: "procedures",
+                            // No object browser lists packages: the header only expands the folder.
                             onCreate: onOpenCreateRoutine ? () => onOpenCreateRoutine(db.name, "PACKAGE") : undefined,
                             createTitle: t("sidebar.newPackage"),
                           })}

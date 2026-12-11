@@ -594,7 +594,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           />
           <div className="min-w-0">
             <h1 className="text-sm font-semibold text-fg leading-tight">Pyro Studio</h1>
-            <p className="text-[11px] text-fg-subtle">MariaDB · MySQL · PostgreSQL · SQLite · v{__APP_VERSION__}</p>
+            <p className="text-[11px] text-fg-subtle">MariaDB · MySQL · PostgreSQL · SQLite · Oracle · v{__APP_VERSION__}</p>
           </div>
           {workspaceAvailable && (
             <button
@@ -687,7 +687,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               <div className="min-w-0">
                 <h1>Pyro Studio</h1>
                 <p>
-                  MariaDB · MySQL · PostgreSQL · SQLite <span aria-hidden>·</span> v{__APP_VERSION__}
+                  MariaDB · MySQL · PostgreSQL · SQLite · Oracle <span aria-hidden>·</span> v{__APP_VERSION__}
                 </p>
               </div>
               <div className="pyro-home-header-actions">

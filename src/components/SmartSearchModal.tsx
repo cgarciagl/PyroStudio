@@ -13,7 +13,7 @@ import { AiNotice } from "./ai/AiNotice";
 import { aiService } from "../services/aiService";
 import type { SmartSearchResult } from "../types/database";
 import { errorText } from "../utils/errors";
-import { activeSqlDialect } from "../services/sqlDialect";
+import { activeSqlDialect, previewSelectSql } from "../services/sqlDialect";
 import { qualifiedTable } from "../services/sqlLiterals";
 import { formatGeneratedSql } from "../services/generatedSql";
 import { ObjectIcon } from "./objectIcons";
@@ -191,7 +191,7 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({
                         const targetTbl = item.table_name || item.name;
                         onOpenQuery(
                           formatGeneratedSql(
-                            `SELECT * FROM ${qualifiedTable(activeSqlDialect(), database, targetTbl)} LIMIT 100;`,
+                            previewSelectSql(activeSqlDialect(), qualifiedTable(activeSqlDialect(), database, targetTbl)),
                           ),
                         );
                         onClose();

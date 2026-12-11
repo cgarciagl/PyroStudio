@@ -260,6 +260,19 @@ Después conéctate con host `localhost`, puerto `5432`, usuario `pyro`, contras
 - **Respaldo, restauración y transferencias:** volcado `.sql` en una sola transacción `READ ONLY` (secuencias, tablas `DBMS_METADATA`, datos `INSERT ALL` / bloques PL/SQL para `BLOB`, rutinas, paquetes, índices, FKs, comentarios, vistas, vistas materializadas y triggers), transferencias entre motores con adaptación de mayúsculas/minúsculas, comparación de datos e importación Excel/CSV.
 - **Túnel HTTP:** `pyro_tunnel_oci.php` usa la extensión `oci8` de PHP (requiere Oracle Instant Client en el servidor web) con el mismo modelo de seguridad que `pyro_tunnel.php` y puerto `1521` por defecto.
 
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/oracle-paquete.png" alt="Especificación y cuerpo de un paquete de Oracle en el editor de rutinas" /></td>
+    <td width="33%"><img src="docs/screenshots/oracle-panel-control.png" alt="Panel de control de Oracle con métricas de V$SYSSTAT" /></td>
+    <td width="33%"><img src="docs/screenshots/oracle-diagrama-er.png" alt="Diagrama ER del esquema de demostración de Oracle" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Paquetes, especificación y cuerpo</sub></td>
+    <td align="center"><sub>Panel de control con vistas V$</sub></td>
+    <td align="center"><sub>Diagrama ER de la tienda de demostración</sub></td>
+  </tr>
+</table>
+
 #### Pruébalo con Docker
 `docs/demo/oracle/` incluye un `docker-compose.yml` con `gvenzl/oracle-free:23-slim-faststart` y un esquema de tienda de ejemplo (tablas, PKs identity, particiones, secuencia, vista, función, paquete y trigger):
 

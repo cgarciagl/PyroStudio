@@ -284,11 +284,13 @@ Muchas vistas `V$` piden `SELECT_CATALOG_ROLE` o `SELECT ANY DICTIONARY`. Hoy `E
 ### Fase 8. Pulido y fin de la beta · riesgo bajo
 
 - [x] `advisor.rs`, `masking.rs`, `test_data.rs`, `diff.rs` (SchemaDiff con sintaxis Oracle).
-- [x] Demo con Docker en `docs/demo/oracle/` (`gvenzl/oracle-free` con un esquema de ejemplo) y capturas de la app real *(demo Docker listo; capturas pendientes de sesión gráfica)*.
-- [ ] Pruebas E2E con el binario Tauri (tauri-driver + Xvfb), como se hizo con PG.
+- [x] Demo con Docker en `docs/demo/oracle/` (`gvenzl/oracle-free` con un esquema de ejemplo) y capturas de la app real *(capturas en es/en en `docs/screenshots/oracle-*.png`, tomadas por la prueba E2E sobre el demo)*.
+- [x] Pruebas E2E con el binario Tauri (tauri-driver + Xvfb), como se hizo con PG. *(`scripts/e2e/oracle-e2e.mjs`, 11 pasos sobre el demo.)*
 - [x] Quitar «beta» del README y las notas.
 
-> **Hecho (fase 8, 2026-12-09).** `advisor.rs` califica esquemas Oracle, `diff.rs` lee vistas desde `ALL_VIEWS`, `migration.rs` genera sintaxis Oracle (`ADD`, `MODIFY`, `DROP TABLE ... CASCADE CONSTRAINTS`, FKs sin `ON UPDATE`), `test_data.rs` muestrea FKs con `FETCH FIRST` e inserta en bloques PL/SQL `BEGIN INSERT ... END;`, y se activaron `IndexAdvisor`, `SchemaDiff` y `DatabaseReports` en `features.rs` / `capabilitiesStore.ts`. Añadido demo Docker en `docs/demo/oracle/` (`docker-compose.yml` + `init.sql`) y retirada la etiqueta «beta» de `formConstants.ts`, `README.md`, `README.es.md`, `RAGNOS.md`, `RAGNOS.es.md` y las notas de la 2.0. Quedan pendientes únicamente las capturas visuales de escritorio y las pruebas E2E con el binario Tauri (`tauri-driver` + `Xvfb`).
+> **Hecho (fase 8, 2026-12-09).** `advisor.rs` califica esquemas Oracle, `diff.rs` lee vistas desde `ALL_VIEWS`, `migration.rs` genera sintaxis Oracle (`ADD`, `MODIFY`, `DROP TABLE ... CASCADE CONSTRAINTS`, FKs sin `ON UPDATE`), `test_data.rs` muestrea FKs con `FETCH FIRST` e inserta en bloques PL/SQL `BEGIN INSERT ... END;`, y se activaron `IndexAdvisor`, `SchemaDiff` y `DatabaseReports` en `features.rs` / `capabilitiesStore.ts`. Añadido demo Docker en `docs/demo/oracle/` (`docker-compose.yml` + `init.sql`) y retirada la etiqueta «beta» de `formConstants.ts`, `README.md`, `README.es.md`, `RAGNOS.md`, `RAGNOS.es.md` y las notas de la 2.0.
+
+> **Revisión y E2E (2026-12-11).** `scripts/e2e/oracle-e2e.mjs` maneja el binario real con `tauri-driver` + `Xvfb` contra el demo: conecta por el formulario, explora el esquema, abre la rejilla, ejecuta una consulta, abre un paquete y recorre panel, bloqueos, consultas lentas, usuarios y diagrama ER, guardando una captura por paso (`PYRO_E2E_LANG=es|en`). Arregló: consulta nueva con `LIMIT` (ahora `FETCH FIRST`), la carpeta Paquetes abría el explorador de procedimientos, ejemplo de consultas lentas con SQL de MySQL, textos de MariaDB/InnoDB en rutinas, triggers y bloqueos, y la portada sin Oracle. También: contrato y túnel `oci8` con pruebas reales, EXPLAIN ANALYZE con `DBMS_SQL_TRANSLATOR.SQL_ID` y `WITH ADMIN/GRANT OPTION` en usuarios.
 
 ## 5. Riesgos principales
 

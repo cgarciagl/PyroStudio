@@ -69,7 +69,7 @@ import { useEnvVariablesStore } from "./stores/envVariablesStore";
 import { activeSavedConnectionId, initialTreeDatabase } from "./types/database";
 import { useAiStore } from "./stores/aiStore";
 import { useFeatureGate } from "./stores/capabilitiesStore";
-import { activeSqlDialect } from "./services/sqlDialect";
+import { activeSqlDialect, previewSelectSql } from "./services/sqlDialect";
 import { dropDatabaseSql } from "./utils/databaseDdl";
 import { qualifiedTable } from "./services/sqlLiterals";
 import { usePreferenceStore } from "./stores/preferenceStore";
@@ -841,7 +841,7 @@ export const App: React.FC = () => {
       initialSql ||
       formatGeneratedSql(
         initialTbl
-          ? `SELECT * FROM ${qualifiedTable(dialect, currentDb, initialTbl)} LIMIT 100;`
+          ? previewSelectSql(dialect, qualifiedTable(dialect, currentDb, initialTbl))
           : dialect.sessionInfoQuery,
       );
 

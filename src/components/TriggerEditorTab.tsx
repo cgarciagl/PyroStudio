@@ -24,6 +24,7 @@ import { primaryBtn } from "./ui/styles";
 import { errorText } from "../utils/errors";
 import { useConnectionStore } from "../stores/connectionStore";
 import { connectionEngine } from "../types/database";
+import { ENGINE_OPTIONS } from "./connection/formConstants";
 
 interface TriggerEditorTabProps {
   database: string;
@@ -256,7 +257,7 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
               <Code2 className="w-3.5 h-3.5 text-fg-muted" />
               <span>{t("triggerEditor.ddlHeader")}</span>
             </span>
-            <span className="font-mono text-fg-subtle">{t("triggerEditor.syntaxLabel")}</span>
+            <span className="font-mono text-fg-subtle">{t("triggerEditor.syntaxLabel", { engine: engine === "oracle" ? "Oracle" : (ENGINE_OPTIONS.find((o) => o.id === engine)?.label ?? "SQL") })}</span>
           </div>
 
           <div className="flex-1 overflow-auto bg-canvas">

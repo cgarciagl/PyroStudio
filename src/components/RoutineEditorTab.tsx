@@ -26,6 +26,7 @@ import { primaryBtn } from "./ui/styles";
 import { Modal } from "./ui/Modal";
 import { errorText } from "../utils/errors";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
+import { ENGINE_OPTIONS } from "./connection/formConstants";
 
 interface RoutineEditorTabProps {
   database: string;
@@ -45,6 +46,7 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
   const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine);
   const isPostgres = engine === "postgres";
   const isOracle = engine === "oracle";
+  const engineLabel = engine === "oracle" ? "Oracle" : (ENGINE_OPTIONS.find((o) => o.id === engine)?.label ?? "SQL");
   const isLight = useIsLightTheme();
   const isNew =
     !routineName ||
@@ -373,7 +375,7 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
               <Code2 className="w-3.5 h-3.5 text-fg-muted" />
               <span>{t("routineEditor.ddlHeader", { type: currentType })}</span>
             </span>
-            <span className="font-mono text-fg-subtle">{t("routineEditor.syntaxLabel")}</span>
+            <span className="font-mono text-fg-subtle">{t("routineEditor.syntaxLabel", { engine: engineLabel })}</span>
           </div>
 
           <div className="flex-1 overflow-auto bg-canvas">
@@ -456,10 +458,16 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
           )}
 
           <div className="pt-2 border-t border-line text-[11px] text-fg-muted space-y-1">
-            <div className="font-semibold text-fg">{t("routineEditor.tipsTitle")}</div>
+            <div className="font-semibold text-fg">{t("routineEditor.tipsTitle", { engine: engineLabel })}</div>
             <ul className="list-disc list-inside space-y-1 text-fg-muted text-[11px]">
-              <li>{t("routineEditor.tipCall")} <code className="text-accent-text font-mono">CALL {name}()</code>.</li>
-              <li>{t("routineEditor.tipSelect")} <code className="text-accent-text font-mono">SELECT {name}()</code>.</li>
+              {currentType === "PACKAGE" ? (
+                <li>{t("routineEditor.tipPackage")} <code className="text-accent-text font-mono">{name}.member(...)</code>.</li>
+              ) : (
+                <>
+                  <li>{t("routineEditor.tipCall")} <code className="text-accent-text font-mono">{isOracle ? `BEGIN ${name}; END;` : `CALL ${name}()`}</code>.</li>
+                  <li>{t("routineEditor.tipSelect")} <code className="text-accent-text font-mono">{isOracle ? `SELECT ${name} FROM dual` : `SELECT ${name}()`}</code>.</li>
+                </>
+              )}
               <li>{t("routineEditor.tipTunnel")}</li>
             </ul>
           </div>

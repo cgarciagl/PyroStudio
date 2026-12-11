@@ -35,7 +35,7 @@
     "title": "About Pyro Studio",
     "close": "Close",
     "version": "Version {{version}}",
-    "tagline": "Fast, native client for MariaDB and MySQL",
+    "tagline": "Fast, native client for MariaDB, MySQL, PostgreSQL, SQLite and Oracle",
     "creditsTitle": "Credits",
     "authorLabel": "Author",
     "licenseLabel": "License",

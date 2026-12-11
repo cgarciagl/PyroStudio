@@ -260,6 +260,19 @@ Then connect with host `localhost`, port `5432`, user `pyro`, password `pyro` an
 - **Backup, restore & transfers:** `.sql` dump read in one `READ ONLY` transaction (sequences, `DBMS_METADATA` tables, `INSERT ALL` / PL/SQL `BLOB` data, routines, packages, indexes, FKs, comments, views, materialized views, triggers), cross-engine transfers with target case adaptation, data comparison, and Excel/CSV import.
 - **HTTP tunnel:** `pyro_tunnel_oci.php` uses PHP's `oci8` extension (requires Oracle Instant Client on the web server) with the same security model as `pyro_tunnel.php` and default port `1521`.
 
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/en/oracle-paquete.png" alt="Oracle package specification and body in the routine editor" /></td>
+    <td width="33%"><img src="docs/screenshots/en/oracle-panel-control.png" alt="Oracle dashboard with V$SYSSTAT metrics" /></td>
+    <td width="33%"><img src="docs/screenshots/en/oracle-diagrama-er.png" alt="ER diagram of the Oracle demo schema" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Packages, spec and body</sub></td>
+    <td align="center"><sub>Dashboard from V$ views</sub></td>
+    <td align="center"><sub>ER diagram of the demo store</sub></td>
+  </tr>
+</table>
+
 #### Try Oracle with Docker
 `docs/demo/oracle/` includes a `docker-compose.yml` using `gvenzl/oracle-free:23-slim-faststart` with a sample store schema (tables, identity PKs, partitions, sequence, view, function, package and trigger):
 

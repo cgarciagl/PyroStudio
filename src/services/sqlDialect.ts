@@ -54,6 +54,28 @@ export const SQL_DIALECTS: Record<DbEngine, EngineSqlDialect> = {
   },
 };
 
+/** First rows of a table: Oracle has no LIMIT, it uses FETCH FIRST. */
+export function previewSelectSql(dialect: EngineSqlDialect, tableRef: string, rows = 100): string {
+  return dialect.engine === "oracle"
+    ? `SELECT * FROM ${tableRef} FETCH FIRST ${rows} ROWS ONLY;`
+    : `SELECT * FROM ${tableRef} LIMIT ${rows};`;
+}
+
+/** Sample statement offered by the slow query analyzer for a database. */
+export function sampleAnalyzeSql(engine: DbEngine, database: string): string {
+  const db = (database || "test").replace(/'/g, "''");
+  switch (engine) {
+    case "oracle":
+      return `SELECT * FROM all_tables WHERE owner = '${db}' ORDER BY num_rows DESC NULLS LAST FETCH FIRST 50 ROWS ONLY;`;
+    case "postgres":
+      return `SELECT * FROM information_schema.tables WHERE table_schema = '${db}' ORDER BY table_name LIMIT 50;`;
+    case "sqlite":
+      return "SELECT * FROM sqlite_master WHERE type = 'table' ORDER BY name LIMIT 50;";
+    default:
+      return `SELECT * FROM information_schema.TABLES WHERE TABLE_SCHEMA = '${db}' ORDER BY DATA_LENGTH DESC LIMIT 50;`;
+  }
+}
+
 /** Dialect of the active session, for code outside React components. */
 export function activeSqlDialect(): EngineSqlDialect {
   return SQL_DIALECTS[connectionEngine(useConnectionStore.getState().connectionStatus.config)];
