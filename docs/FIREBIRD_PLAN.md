@@ -155,7 +155,7 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 - [x] Compila sin dependencias de sistema en Windows, Linux y macOS: `.github/workflows/firebird-spike.yml` (también corre la prueba contra Firebird 4 y 5).
 - [x] **Decisión D1** anotada aquí con lo que faltó en cada crate.
 
-> **Hecho (fase 0, 2026-12-11). Decisión D1: `rsfbclient` 0.30.0 con `pure_rust`, versión fijada con `=`.** Probado contra Firebird 5.0.4 y 4.0.7 en Docker con la configuración por defecto. Sin dependencias de C (`cargo tree` no trae `cc`).
+> **Hecho (fase 0, 2026-12-11). Decisión D1: `rsfbclient` 0.30.0 con `pure_rust`, versión fijada con `=`.** Probado contra Firebird 5.0.4 y 4.0.7 en Docker con la configuración por defecto (local y CI); compila en Windows, macOS y Linux sin fbclient ni dependencias de C ([ejecución](https://github.com/cgarciagl/PyroStudio/actions/runs/48861035847)).
 >
 > **rsfbclient: lo que pasa.**
 > - Conecta con `Srp256` y canal cifrado (`MON$WIRE_ENCRYPTED = true`, plugin `Arc4`) en 20 a 60 ms.
