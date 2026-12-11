@@ -1,0 +1,20 @@
+[package]
+name = "firebird-driver-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Fase 0 de docs/FIREBIRD_PLAN.md: prueba de drivers de Firebird en Rust puro
+# (sin fbclient). No forma parte de la app.
+
+[dependencies]
+rsfbclient = { version = "=0.30.0", default-features = false, features = ["pure_rust"] }
+firebirust = "=0.6.4"
+sqlx-firebirdsql = { version = "=0.1.0", features = ["chrono"] }
+sqlx-core = "0.9"
+chrono = "0.4"
+chrono-tz = "0.10"
+rust_decimal = "1.36"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+
+[workspace]

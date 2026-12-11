@@ -1,0 +1,62 @@
+name: Firebird driver spike (fase 0)
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'spikes/firebird-driver/**', '.github/workflows/firebird-spike.yml' ]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Compila sin fbclient (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo build --release
+        working-directory: spikes/firebird-driver
+        run: cargo build --release
+
+  run:
+    name: Prueba contra ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ 'firebirdsql/firebird:5', 'firebirdsql/firebird:4' ]
+    services:
+      firebird:
+        image: ${{ matrix.image }}
+        env:
+          FIREBIRD_ROOT_PASSWORD: masterkey
+          FIREBIRD_USER: pyro
+          FIREBIRD_PASSWORD: PyroPass1
+          FIREBIRD_DATABASE: pyro.fdb
+          FIREBIRD_DATABASE_DEFAULT_CHARSET: UTF8
+        ports:
+          - 3050:3050
+    env:
+      PYRO_TEST_FB_DB: /var/lib/firebird/data/pyro.fdb
+      PYRO_TEST_FB_LEGACY_DB: /var/lib/firebird/data/legacy.fdb
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Base heredada WIN1252
+        run: |
+          for i in $(seq 1 30); do
+            docker exec ${{ job.services.firebird.id }} test -f /var/lib/firebird/data/pyro.fdb && break
+            sleep 2
+          done
+          sleep 3
+          docker exec -i ${{ job.services.firebird.id }} /opt/firebird/bin/isql -user SYSDBA -password masterkey -ch UTF8 -q < spikes/firebird-driver/setup.sql
+          docker exec ${{ job.services.firebird.id }} chown firebird:firebird /var/lib/firebird/data/legacy.fdb
+      - name: cargo run
+        working-directory: spikes/firebird-driver
+        run: cargo run --release

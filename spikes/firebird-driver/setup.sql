@@ -1,0 +1,9 @@
+-- Base heredada para la prueba de charset (fase 0). Se ejecuta como SYSDBA:
+--   isql -user SYSDBA -password masterkey -ch UTF8 -q -i setup.sql
+CREATE DATABASE '/var/lib/firebird/data/legacy.fdb' DEFAULT CHARACTER SET WIN1252;
+CREATE TABLE CLIENTES (ID INTEGER NOT NULL PRIMARY KEY, NOMBRE VARCHAR(40),
+  NOTA VARCHAR(40) CHARACTER SET NONE);
+INSERT INTO CLIENTES VALUES (1, 'Ñandú café',
+  CAST(x'F1616E64FA' AS VARCHAR(40) CHARACTER SET NONE));
+GRANT ALL ON CLIENTES TO USER PYRO;
+COMMIT;
