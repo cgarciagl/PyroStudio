@@ -19,6 +19,7 @@ Variables: `PYRO_TEST_FB_HOST` (localhost), `PYRO_TEST_FB_PORT` (3050),
 `PYRO_TEST_FB_DB` (/var/lib/firebird/data/pyro.fdb), `PYRO_TEST_FB_USER` / `PYRO_TEST_FB_PASS`.
 Firebird 4: el mismo comando con `firebirdsql/firebird:4` en otro puerto.
 
-Para ver el límite de cifrado, levantar el servidor sin Arc4:
-`-e FIREBIRD_CONF_WireCryptPlugin=ChaCha64,ChaCha`. rsfbclient no conecta
-("Connection closed by the server"); firebirust sí.
+Usa rsfbclient del fork `cgarciagl/rsfbclient` (rama `pyrostudio`) con
+`[patch.crates-io]`: con ChaCha, plan de ejecución y conexión usable tras un
+error de decodificación. Con rsfbclient 0.30.0 de crates.io, un servidor sin
+Arc4 (`-e FIREBIRD_CONF_WireCryptPlugin=ChaCha64,ChaCha`) rechaza la conexión.

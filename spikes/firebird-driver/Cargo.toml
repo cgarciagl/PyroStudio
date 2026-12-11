@@ -18,3 +18,12 @@ rust_decimal = "1.36"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 
 [workspace]
+
+# rsfbclient con los arreglos propuestos al proyecto (ver docs/FIREBIRD_PLAN.md, D1):
+# conexión usable tras un error de decodificación, cifrado ChaCha y plan de
+# ejecución. Se quita cuando se publiquen en crates.io.
+[patch.crates-io]
+rsfbclient = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
+rsfbclient-core = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
+rsfbclient-rust = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
+rsfbclient-derive = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }

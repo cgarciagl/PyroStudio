@@ -53,10 +53,20 @@ flowchart TB
 | fbclient | No | No | No (usa firebirust) |
 | Async | No (iría en `spawn_blocking`) | Sí y no | Sí, sobre **sqlx-core 0.9** (PyroStudio usa 0.8) |
 | Versión | 0.30.0 (30 nov 2026), muy activo | 0.6.4 | 0.1.0 |
-| Cifrado del canal | Solo **Arc4** | ChaCha64, ChaCha y Arc4 | Igual que firebirust |
+| Cifrado del canal | Solo **Arc4** (ChaCha con el parche) | ChaCha64, ChaCha y Arc4 | Igual que firebirust |
 | Resultado fase 0 | Pasa todo salvo los límites de abajo | Descartado | Descartado |
 
 Ver la nota «Hecho» de la fase 0 para el detalle.
+
+**Parche (DECIDIDO por Carlos, 2026-12-11):** los huecos se proponen al proyecto `rsfbclient` y, mientras se aceptan, PyroStudio usa el fork [`cgarciagl/rsfbclient`](https://github.com/cgarciagl/rsfbclient) con `[patch.crates-io]` fijado a un commit de la rama `pyrostudio` (ver `spikes/firebird-driver/Cargo.toml`). La rama parte de `master` de rsfbclient (posterior a 0.30.0) y junta tres ramas, una por PR:
+
+| Rama del fork | Arreglo |
+|---|---|
+| `fix/decode-error-keeps-connection` | Un texto que no decodifica devuelve el error pero ya no rompe la conexión |
+| `feat/chacha-wire-crypt` | Cifrado ChaCha64 / ChaCha (elige el más fuerte que ofrece el servidor, como fbclient) |
+| `feat/statement-plan` | `statement_plan(sql, PlanFormat::Brief / Detailed)`: plan sin ejecutar |
+
+Los BLOB con subtipo propio no se proponen: los mantenedores los dejan sin soporte a propósito (hay una prueba que lo exige). PyroStudio los lee con `CAST(… AS BLOB SUB_TYPE BINARY)`. Cuando los PR se publiquen en crates.io, se quita el `[patch]` y se fija la versión nueva.
 
 ### D2. Una conexión = una base de datos (sin esquemas)
 
@@ -90,7 +100,7 @@ Igual que Oracle (D4 de `ORACLE_PLAN.md`): los nombres sin comillas se guardan e
 
 - La conexión siempre pide `UTF8`; el servidor translitera las columnas `WIN1252`, `ISO8859_1`, etc.
 - Las columnas `CHARACTER SET NONE` (comunes en bases migradas) llegan como bytes crudos, y si no son UTF-8 válido **el driver falla y la conexión queda inservible** (fase 0). Por eso la rejilla y el introspector piden esas columnas como `CAST(col AS VARCHAR(n) CHARACTER SET OCTETS)` y las decodifican en Rust con un charset «para datos heredados» del perfil (por defecto `WIN1252`).
-- En el editor de consultas, un error de decodificación descarta esa conexión del pool y lo explica (y se propone arreglarlo en el driver, ver D1).
+- En el editor de consultas, un error de decodificación se muestra como error de la consulta; con el parche (D1) la conexión sigue sirviendo.
 
 ### D6. Transacciones y DDL
 
@@ -166,9 +176,9 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 > - Transacciones explícitas, rollback de DDL, `RDB$DB_KEY` (8 bytes) en `WHERE`, catálogo de 534 columnas en 5 ms. `SimpleConnection` es `Send`: va en `spawn_blocking`.
 >
 > **rsfbclient: lo que falta.**
-> - **Cifrado solo Arc4.** Si el servidor quita `Arc4` de `WireCryptPlugin` (solo ChaCha), la conexión se rechaza. La configuración por defecto de 4 y 5 incluye Arc4. Firebirust ya tiene ChaCha (MIT).
-> - **Sin plan de ejecución:** no expone `isc_info_sql_get_plan` ni `isc_info_sql_explain_plan`. EXPLAIN depende de agregarlo.
-> - **Un error al decodificar texto rompe la conexión:** una columna `NONE` con bytes que no son UTF-8 falla y la siguiente consulta da `Connection rejected`. Mitigado con D5; conviene arreglarlo en el driver (decodificación con pérdida).
+> - **Cifrado solo Arc4.** Si el servidor quita `Arc4` de `WireCryptPlugin` (solo ChaCha), la conexión se rechaza. La configuración por defecto de 4 y 5 incluye Arc4. *Resuelto con el parche: conecta con ChaCha64 por defecto, y con servidores solo ChaCha o solo Arc4.*
+> - **Sin plan de ejecución:** no expone `isc_info_sql_get_plan` ni `isc_info_sql_explain_plan`. *Resuelto con el parche (`statement_plan`).*
+> - **Un error al decodificar texto rompe la conexión:** una columna `NONE` con bytes que no son UTF-8 falla y la siguiente consulta da `Connection rejected`. *Resuelto con el parche: el error se informa y la conexión sigue.* D5 sigue haciendo falta para mostrar esos datos.
 > - **BLOB con subtipo distinto de 0 y 1** (BLR, ACL o subtipos propios) falla al preparar la consulta; con `CAST(col AS BLOB SUB_TYPE BINARY)` funciona. La rejilla lo hace para esas columnas.
 > - `DATE` y `TIME` llegan como timestamp (`2026-12-11 00:00:00`); la rejilla los formatea según `raw_type` (570 y 560).
 > - No trae la API de servicios en `pure_rust` (gbak, estadísticas): queda fuera de PyroStudio.
@@ -231,7 +241,7 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 
 - [ ] Diagrama ER: funciona con el introspector.
 - [ ] IA: prompt con dialecto Firebird (`FIRST`/`SKIP` u `OFFSET … FETCH`, sin `LIMIT`, `RDB$DATABASE`, MAYÚSCULAS) y reglas de seguridad para PSQL (`EXECUTE BLOCK`, `EXECUTE STATEMENT` y `EXECUTE PROCEDURE` nunca son de solo lectura).
-- [ ] `EXPLAIN`: plan con `isc_info_sql_get_plan` (texto) y `isc_info_sql_explain_plan` (detallado) al preparar, sin ejecutar. **Depende de agregarlo al driver** (D1).
+- [ ] `EXPLAIN`: plan con `statement_plan(sql, PlanFormat::Brief)` (texto `PLAN (...)`) y `PlanFormat::Detailed` (árbol `Select Expression -> ...`), al preparar, sin ejecutar. Viene del parche (D1).
 - [ ] «Generar dataset Ragnos» oculto para Firebird (D7).
 - [ ] README y notas de versión: «Firebird (beta)», con sus límites.
 
@@ -295,24 +305,22 @@ quadrantChart
     quadrant-2 Vigilar
     quadrant-3 Aceptar
     quadrant-4 Mitigar con pruebas
-    Huecos del driver: [0.7, 0.75]
+    Huecos del driver: [0.4, 0.5]
     Charset NONE: [0.65, 0.6]
     Separador SET TERM: [0.7, 0.65]
-    Servidor sin Arc4: [0.25, 0.7]
+    Servidor sin Arc4: [0.1, 0.2]
     Volcado de BLOB grandes: [0.55, 0.5]
     Permisos MON: [0.75, 0.35]
     Regresiones otros motores: [0.3, 0.85]
     Hosting sin pdo_firebird: [0.8, 0.3]
 ```
 
-1. **Huecos del driver** (Arc4 solo, sin plan, decodificación que rompe la conexión, subtipos de BLOB). Mitigación: aislar el crate detrás de `firebird/backend.rs`, fijar la versión, y cerrar los huecos en el driver (ver la decisión pendiente abajo).
+1. **Huecos del driver.** Cerrados con el parche del fork (D1) mientras se aceptan los PR; el riesgo es que los mantenedores pidan cambios o tarden. Mitigación: aislar el crate detrás de `firebird/backend.rs` y fijar el commit.
 2. **Charset `NONE` en bases heredadas.** Mitigación: D5 y pruebas con una base `WIN1252` (ya en el spike).
 3. **Separador con `SET TERM`.** Mitigación: pruebas en Rust y TS con procedimientos, triggers, paquetes y `EXECUTE BLOCK` reales.
-4. **Servidor sin Arc4.** Raro con la configuración por defecto; mitigación: ChaCha en el driver.
+4. **Servidor sin Arc4.** Resuelto con ChaCha en el parche.
 5. **Regresiones en los otros motores.** Mitigación: todo detrás de `DbEngine::Firebird` y CI con los cinco motores.
 6. **Hosting sin `pdo_firebird`.** Casi ningún hosting compartido lo trae: el script lo detecta y lo dice.
-
-**Decisión pendiente (fase 0):** cómo cerrar los huecos del driver. Recomendación: proponer los cambios al proyecto `rsfbclient` (ChaCha, plan, decodificación con pérdida, subtipos de BLOB) y, mientras se aceptan, usar una copia parcheada con `[patch.crates-io]`.
 
 ## 6. Cómo se prueba
 

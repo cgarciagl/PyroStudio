@@ -67,6 +67,7 @@ fn cell_text(v: &SqlType) -> String {
         }
         SqlType::Boolean(b) => b.to_string(),
         SqlType::Array(_) => "<ARRAY>".into(),
+        SqlType::ZonedTimestamp(z) => format!("{z:?}"),
     }
 }
 
@@ -476,8 +477,17 @@ fn rsfbclient_suite(c: &Cfg, rep: &mut Report) {
     );
 
     // 11. Plan de ejecución: el driver no expone isc_info_sql_get_plan.
-    println!(
-        "  NOTA  plan: rsfbclient no expone isc_info_sql_get_plan (EXPLAIN necesitará agregarlo)"
+    rep.check(
+        "plan de ejecución",
+        (|| {
+            let sql = "SELECT TXT FROM T_BIG WHERE ID = 5";
+            let brief = conn.statement_plan(sql, rsfbclient::PlanFormat::Brief)?;
+            let detailed = conn.statement_plan(sql, rsfbclient::PlanFormat::Detailed)?;
+            Ok(format!(
+                "{brief:?}\n          {}",
+                detailed.unwrap_or_default().replace('\n', "\n          ")
+            ))
+        })(),
     );
 
     drop(conn);

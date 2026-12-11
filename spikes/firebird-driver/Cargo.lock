@@ -1406,8 +1406,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 [[package]]
 name = "rsfbclient"
 version = "0.30.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1468bd45daede0f4583cd95f20498f25a1587987421642fd334c69f5879c649a"
+source = "git+https://github.com/cgarciagl/rsfbclient?rev=310264287250b1392e3a6625e8ff058d0f4d6096#310264287250b1392e3a6625e8ff058d0f4d6096"
 dependencies = [
  "chrono",
  "lru-cache",
@@ -1421,8 +1420,7 @@ dependencies = [
 [[package]]
 name = "rsfbclient-core"
 version = "0.30.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f8fc5d28fc36d6701339253cc3759b4ffe5a70ba3645ecd034f51f3480b5a00"
+source = "git+https://github.com/cgarciagl/rsfbclient?rev=310264287250b1392e3a6625e8ff058d0f4d6096#310264287250b1392e3a6625e8ff058d0f4d6096"
 dependencies = [
  "chrono",
  "encoding-next",
@@ -1434,8 +1432,7 @@ dependencies = [
 [[package]]
 name = "rsfbclient-derive"
 version = "0.30.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb2fac2e56425a29869095636422f47fc7898fa91338bff523cc701d0cf34eb4"
+source = "git+https://github.com/cgarciagl/rsfbclient?rev=310264287250b1392e3a6625e8ff058d0f4d6096#310264287250b1392e3a6625e8ff058d0f4d6096"
 dependencies = [
  "quote",
  "syn 1.0.109",
@@ -1444,8 +1441,7 @@ dependencies = [
 [[package]]
 name = "rsfbclient-rust"
 version = "0.30.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0808c70f97ae03c58d323dfb5c156addde7655c8381e44291b1660f7d7bb4bfa"
+source = "git+https://github.com/cgarciagl/rsfbclient?rev=310264287250b1392e3a6625e8ff058d0f4d6096#310264287250b1392e3a6625e8ff058d0f4d6096"
 dependencies = [
  "bytes",
  "chrono",
@@ -1460,6 +1456,7 @@ dependencies = [
  "rsfbclient-core",
  "sha-1 0.10.1",
  "sha2 0.10.9",
+ "socket2",
 ]
 
 [[package]]
@@ -1672,6 +1669,16 @@ dependencies = [
  "async-process",
  "blocking",
  "futures-lite",
+]
+
+[[package]]
+name = "socket2"
+version = "0.6.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72eb374a00caee87801f0a1743c2bd95da0118975f115310ed9a40e5c269f589"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
