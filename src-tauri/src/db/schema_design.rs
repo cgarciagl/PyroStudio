@@ -191,7 +191,7 @@ pub(crate) fn parse_default(
     // Oracle reports the default as written: anything but a literal is an
     // expression (`SYSDATE`, `SYS_GUID()`, `TRUE`).
     let is_expression = ddl(engine).defaults_verbatim
-        || engine == DbEngine::Oracle
+        || matches!(engine, DbEngine::Oracle | DbEngine::Firebird)
         || extra.to_ascii_lowercase().contains("default_generated")
         || is_timestamp_keyword(trimmed)
         || trimmed.ends_with(')');
@@ -383,6 +383,25 @@ async fn postgres_primary_key_names(
         .collect())
 }
 
+/// Primary key constraint name of each table of a Firebird database.
+async fn firebird_primary_key_names(
+    backend: &dyn DatabaseBackend,
+) -> Result<HashMap<String, String>, PyroError> {
+    let sql = "SELECT TRIM(RDB$RELATION_NAME), TRIM(RDB$CONSTRAINT_NAME) \
+               FROM RDB$RELATION_CONSTRAINTS \
+               WHERE RDB$CONSTRAINT_TYPE = 'PRIMARY KEY'";
+    Ok(backend
+        .execute_query(sql, None)
+        .await?
+        .rows
+        .into_iter()
+        .filter_map(|row| {
+            let text = |i: usize| row.get(i).and_then(|v| v.as_str()).map(str::to_string);
+            Some((text(0)?, text(1)?))
+        })
+        .collect())
+}
+
 /// Reads the physical schema of `database` as a design model (views excluded).
 pub async fn fetch_design_schema(
     backend: &dyn DatabaseBackend,
@@ -395,10 +414,10 @@ pub async fn fetch_design_schema(
     } else {
         HashMap::new()
     };
-    let mut primary_key_names = if ddl(engine).modify_column == ModifyColumn::AlterParts {
-        postgres_primary_key_names(backend, database).await?
-    } else {
-        HashMap::new()
+    let mut primary_key_names = match engine {
+        DbEngine::Postgres => postgres_primary_key_names(backend, database).await?,
+        DbEngine::Firebird => firebird_primary_key_names(backend).await?,
+        _ => HashMap::new(),
     };
     let mut tables = Vec::new();
     for meta in schema.list_tables(backend, database).await? {
@@ -743,14 +762,22 @@ pub(crate) fn column_sql(
         }
         false => String::new(),
     };
-    let null_sql = if column.nullable { "NULL" } else { "NOT NULL" };
+    let null_sql = if column.nullable {
+        if engine == DbEngine::Firebird {
+            ""
+        } else {
+            "NULL"
+        }
+    } else {
+        "NOT NULL"
+    };
     let mut sql = format!(
         "{} {}{}",
         qi(engine, &column.name),
         column.column_type.trim(),
         collation,
     );
-    if !rules.null_after_default {
+    if !rules.null_after_default && !null_sql.is_empty() {
         sql.push(' ');
         sql.push_str(null_sql);
     }
@@ -763,9 +790,9 @@ pub(crate) fn column_sql(
             default_sql(engine, default, column.default_is_expression)
         ));
     }
-    // An Oracle identity is NOT NULL on its own; saying so makes Oracle 21
-    // refuse to add it to a table with rows (ORA-01758).
-    if rules.null_after_default && !identity {
+    // An Oracle/Firebird identity is NOT NULL on its own; saying so makes
+    // Oracle 21 refuse to add it to a table with rows (ORA-01758).
+    if rules.null_after_default && !identity && !null_sql.is_empty() {
         sql.push(' ');
         sql.push_str(null_sql);
     }
@@ -1239,15 +1266,23 @@ pub(crate) fn modify_column_sql(
     let default_changed = !same_default(old, new);
     let identity_changed = old.auto_increment != new.auto_increment;
     if old.auto_increment && !new.auto_increment {
-        // Identity columns drop the identity; serial ones their nextval default.
-        out.push(alter("DROP IDENTITY IF EXISTS".into()));
-        out.push(alter("DROP DEFAULT".into()));
+        if engine == DbEngine::Firebird {
+            out.push(alter("DROP IDENTITY".into()));
+        } else {
+            // Identity columns drop the identity; serial ones their nextval default.
+            out.push(alter("DROP IDENTITY IF EXISTS".into()));
+            out.push(alter("DROP DEFAULT".into()));
+        }
     } else if (default_changed || identity_changed) && old.default_value.is_some() {
         out.push(alter("DROP DEFAULT".into()));
     }
     let new_type = new.column_type.trim();
     if normalized_type(&old.column_type) != normalized_type(&new.column_type) {
-        out.push(alter(format!("TYPE {new_type} USING {column}::{new_type}")));
+        if engine == DbEngine::Firebird {
+            out.push(alter(format!("TYPE {new_type}")));
+        } else {
+            out.push(alter(format!("TYPE {new_type} USING {column}::{new_type}")));
+        }
     }
     if old.nullable != new.nullable || (new.auto_increment && identity_changed) {
         out.push(alter(if new.nullable && !new.auto_increment {
@@ -1265,7 +1300,7 @@ pub(crate) fn modify_column_sql(
                 )));
             }
         }
-    } else if identity_changed {
+    } else if identity_changed && engine != DbEngine::Firebird {
         out.push(alter(format!("ADD{}", ddl(engine).auto_increment)));
         out.push(format!(
             "SELECT setval(pg_get_serial_sequence({}, {}), COALESCE(MAX({column}), 0) + 1, false) FROM {table_sql};",
@@ -1343,9 +1378,10 @@ fn table_column_ops(
 
     // A new auto-increment key on a keyless table is added in one statement so
     // MariaDB numbers the existing rows instead of failing on duplicate zeros.
-    // Oracle adds the identity column first and the key after it (Oracle 21
-    // refuses a NOT NULL column, which a key implies, on a table with rows).
-    let identity_on_add = ddl(engine).modify_column == ModifyColumn::Parenthesized;
+    // Oracle/Firebird add the identity column first and the key after it (they
+    // cannot turn an existing column into an identity).
+    let identity_on_add =
+        ddl(engine).modify_column == ModifyColumn::Parenthesized || engine == DbEngine::Firebird;
     let inline_key = if from_pk.is_empty() && to_pk.len() == 1 && !identity_on_add {
         to.columns.iter().find(|c| {
             c.primary_key && c.auto_increment && !from_columns.contains_key(&key(&c.name))
@@ -1434,16 +1470,23 @@ fn table_column_ops(
     // 3. Primary key.
     if pk_changes && inline_key.is_none() {
         let (drop_pk, add_pk) = if ddl(engine).modify_column == ModifyColumn::AlterParts {
-            // Constraints are named; new keys get PostgreSQL's default name.
+            // Constraints are named; new keys get PostgreSQL's default name (or PK_ on Firebird).
+            let default_pk = |name: &str| {
+                if engine == DbEngine::Firebird {
+                    format!("PK_{name}")
+                } else {
+                    format!("{name}_pkey")
+                }
+            };
             let old_name = from
                 .primary_key_name
                 .clone()
-                .unwrap_or_else(|| format!("{}_pkey", from.name));
+                .unwrap_or_else(|| default_pk(&from.name));
             (
                 format!("DROP CONSTRAINT {}", qi(engine, &old_name)),
                 format!(
                     "ADD CONSTRAINT {} PRIMARY KEY ({})",
-                    qi(engine, &format!("{}_pkey", to.name)),
+                    qi(engine, &default_pk(&to.name)),
                     name_list(engine, &to_pk)
                 ),
             )
@@ -1681,6 +1724,11 @@ fn apply_renames(
             let sql = match ddl(engine).column_rename {
                 ColumnRename::RenameColumn => format!(
                     "ALTER TABLE {table_sql} RENAME COLUMN {} TO {};",
+                    qi(engine, &old.name),
+                    qi(engine, &column.name)
+                ),
+                ColumnRename::AlterColumnTo => format!(
+                    "ALTER TABLE {table_sql} ALTER COLUMN {} TO {};",
                     qi(engine, &old.name),
                     qi(engine, &column.name)
                 ),
@@ -2375,18 +2423,23 @@ fn identity_additions(from: &DesignedSchema, to: &DesignedSchema) -> Vec<String>
     found
 }
 
-/// Oracle rules on a design: no identity for an existing column, foreign
-/// key actions Oracle has (`ON DELETE CASCADE | SET NULL`, no `ON UPDATE`),
-/// and new lowercase names in uppercase so they can be used without quotes
-/// (docs/ORACLE_PLAN.md, D4). Returns the warnings to show.
-fn prepare_oracle_design(
+/// Oracle / Firebird rules on a design: no identity for an existing column,
+/// engine-supported foreign key actions, and new lowercase names in uppercase
+/// so they can be used without quotes (D4). Returns the warnings to show.
+fn prepare_uppercase_design(
+    engine: DbEngine,
     current: &DesignedSchema,
     desired: &mut DesignedSchema,
 ) -> Result<Vec<String>, PyroError> {
+    let engine_name = match engine {
+        DbEngine::Oracle => "Oracle",
+        DbEngine::Firebird => "Firebird",
+        _ => return Ok(Vec::new()),
+    };
     let blocked = identity_additions(current, desired);
     if !blocked.is_empty() {
         return Err(invalid(format!(
-            "Oracle no puede convertir una columna existente en identidad ({}): agrega una columna nueva con identidad.",
+            "{engine_name} no puede convertir una columna existente en identidad ({}): agrega una columna nueva con identidad.",
             blocked.join(", ")
         )));
     }
@@ -2399,17 +2452,26 @@ fn prepare_oracle_design(
     let mut renamed = Vec::new();
     for table in &mut desired.tables {
         for fk in &mut table.foreign_keys {
-            fk.on_update = "NO ACTION".to_string();
-            fk.on_delete = match fk.on_delete.as_str() {
-                "CASCADE" | "SET NULL" => fk.on_delete.clone(),
-                "SET DEFAULT" => {
-                    return Err(invalid(format!(
-                        "Oracle no admite ON DELETE SET DEFAULT (`{}`).",
-                        fk.name
-                    )))
+            if engine == DbEngine::Oracle {
+                fk.on_update = "NO ACTION".to_string();
+                fk.on_delete = match fk.on_delete.as_str() {
+                    "CASCADE" | "SET NULL" => fk.on_delete.clone(),
+                    "SET DEFAULT" => {
+                        return Err(invalid(format!(
+                            "Oracle no admite ON DELETE SET DEFAULT (`{}`).",
+                            fk.name
+                        )))
+                    }
+                    _ => "NO ACTION".to_string(),
+                };
+            } else if engine == DbEngine::Firebird {
+                if fk.on_delete == "RESTRICT" {
+                    fk.on_delete = "NO ACTION".to_string();
                 }
-                _ => "NO ACTION".to_string(),
-            };
+                if fk.on_update == "RESTRICT" {
+                    fk.on_update = "NO ACTION".to_string();
+                }
+            }
         }
         let source = source_name(&table.original_name, &table.name);
         let existing = current.tables.iter().find(|t| key(&t.name) == source);
@@ -2471,7 +2533,7 @@ fn prepare_oracle_design(
         Vec::new()
     } else {
         vec![format!(
-            "Oracle guarda en MAYÚSCULAS los nombres sin comillas; los nombres nuevos se crearán así para poder usarlos sin comillas: {}.",
+            "{engine_name} guarda en MAYÚSCULAS los nombres sin comillas; los nombres nuevos se crearán así para poder usarlos sin comillas: {}.",
             renamed.join(", ")
         )]
     })
@@ -2488,17 +2550,23 @@ pub fn build_migration(
     if ddl(engine).auto_increment_is_primary_key {
         validate_sqlite_autoincrement(&desired)?;
     }
-    let mut oracle_warnings = Vec::new();
-    if engine == DbEngine::Oracle {
-        oracle_warnings = prepare_oracle_design(current, &mut desired)?;
+    let mut engine_warnings = Vec::new();
+    if matches!(engine, DbEngine::Oracle | DbEngine::Firebird) {
+        engine_warnings = prepare_uppercase_design(engine, current, &mut desired)?;
     }
     let (up, mut warnings) = diff_schemas(engine, current, &desired)?;
-    warnings.extend(oracle_warnings);
-    if engine == DbEngine::Oracle && !identity_additions(&desired, current).is_empty() {
-        warnings.push(
-            "El script DOWN no puede devolver la identidad a una columna existente (Oracle no lo permite)."
-                .to_string(),
-        );
+    warnings.extend(engine_warnings);
+    if matches!(engine, DbEngine::Oracle | DbEngine::Firebird)
+        && !identity_additions(&desired, current).is_empty()
+    {
+        let engine_name = if engine == DbEngine::Oracle {
+            "Oracle"
+        } else {
+            "Firebird"
+        };
+        warnings.push(format!(
+            "El script DOWN no puede devolver la identidad a una columna existente ({engine_name} no lo permite)."
+        ));
     }
     let (down_from, down_to) = reverse_for_down(current, &desired);
     let (down, down_dropped) = match diff_schemas(engine, &down_from, &down_to) {

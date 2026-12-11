@@ -284,6 +284,14 @@
       "BITMAP": {
         "label": "BITMAP",
         "description": "Low-cardinality columns in read-mostly tables (not for write-heavy tables)"
+      },
+      "DESC": {
+        "label": "DESCENDING",
+        "description": "Descending index to optimize MAX() and ORDER BY DESC"
+      },
+      "UNIQUE DESC": {
+        "label": "UNIQUE DESCENDING",
+        "description": "Unique index in descending order"
       }
     },
     "nameRequired": "Index name is required.",

@@ -44,7 +44,11 @@ const INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "FULLTEXT", "SPATIAL"] as const;
 /** PostgreSQL access methods (the backend maps them to `USING gin` and so on). */
 const POSTGRES_INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "GIN", "GIST", "BRIN", "HASH"] as const;
 const ORACLE_INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "BITMAP"] as const;
-type IndexTypeKey = (typeof POSTGRES_INDEX_TYPE_VALUES)[number] | (typeof ORACLE_INDEX_TYPE_VALUES)[number];
+const FIREBIRD_INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "DESC", "UNIQUE DESC"] as const;
+type IndexTypeKey =
+  | (typeof POSTGRES_INDEX_TYPE_VALUES)[number]
+  | (typeof ORACLE_INDEX_TYPE_VALUES)[number]
+  | (typeof FIREBIRD_INDEX_TYPE_VALUES)[number];
 
 /** Preview of the statement the backend builds for this engine. */
 export function indexPreviewSql(
@@ -56,6 +60,19 @@ export function indexPreviewSql(
   columns: string[],
   comment: string,
 ): string {
+  if (engine === "firebird") {
+    const rules = SQL_LITERALS.firebird;
+    const unique = type === "UNIQUE" || type === "UNIQUE DESC" ? "UNIQUE " : "";
+    const direction = type === "DESC" || type === "UNIQUE DESC" ? "DESCENDING " : "";
+    const tableRef = qualifiedTable(rules, database, table);
+    const create =
+      columns.length === 1 && columns[0].includes("(")
+        ? `CREATE ${unique}${direction}INDEX ${rules.quoteIdentifier(name)} ON ${tableRef} COMPUTED BY (${columns[0]});`
+        : `CREATE ${unique}${direction}INDEX ${rules.quoteIdentifier(name)} ON ${tableRef} (${columns.map(rules.quoteIdentifier).join(", ")});`;
+    return comment
+      ? `${create}\nCOMMENT ON INDEX ${rules.quoteIdentifier(name)} IS ${rules.stringLiteral(comment)};`
+      : create;
+  }
   if (engine === "oracle") {
     // Entries with parentheses are expressions (function-based index).
     const rules = SQL_LITERALS.oracle;
@@ -93,8 +110,15 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
   const { t } = useTranslation("schema");
   const engine = useConnectionStore((state) => connectionEngine(state.connectionStatus.config));
   const indexTypes: readonly string[] =
-    engine === "postgres" ? POSTGRES_INDEX_TYPE_VALUES : engine === "oracle" ? ORACLE_INDEX_TYPE_VALUES : INDEX_TYPE_VALUES;
+    engine === "postgres"
+      ? POSTGRES_INDEX_TYPE_VALUES
+      : engine === "oracle"
+        ? ORACLE_INDEX_TYPE_VALUES
+        : engine === "firebird"
+          ? FIREBIRD_INDEX_TYPE_VALUES
+          : INDEX_TYPE_VALUES;
   const isOracle = engine === "oracle";
+  const supportsExpression = engine === "oracle" || engine === "firebird";
   const [indexName, setIndexName] = useState("");
   const [indexType, setIndexType] = useState("INDEX");
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
@@ -294,8 +318,8 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
             )}
           </div>
 
-          {/* Expression of a function-based index (Oracle) */}
-          {isOracle && (
+          {/* Expression of a function-based / computed index (Oracle, Firebird) */}
+          {supportsExpression && (
             <div>
               <label className="block text-xs font-semibold text-fg mb-1.5">
                 {t("indexManager.expression")} <span className="text-fg-subtle font-normal">{t("indexManager.optional")}</span>

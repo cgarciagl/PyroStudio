@@ -284,6 +284,14 @@
       "BITMAP": {
         "label": "BITMAP",
         "description": "Columnas con pocos valores distintos en tablas de consulta (no para tablas con muchas escrituras)"
+      },
+      "DESC": {
+        "label": "DESCENDING",
+        "description": "Índice descendente para optimizar MAX() y ORDER BY DESC"
+      },
+      "UNIQUE DESC": {
+        "label": "UNIQUE DESCENDING",
+        "description": "Índice único en orden descendente"
       }
     },
     "nameRequired": "El nombre del índice es obligatorio.",

@@ -726,4 +726,55 @@ mod tests {
             (Some("x".into()), true)
         );
     }
+
+    #[test]
+    fn firebird_type_and_default_mapping() {
+        assert_eq!(
+            map_column_type(DbEngine::MySql, DbEngine::Firebird, "varchar(120)", false),
+            "VARCHAR(120)"
+        );
+        assert_eq!(
+            map_column_type(DbEngine::MySql, DbEngine::Firebird, "text", false),
+            "BLOB SUB_TYPE TEXT"
+        );
+        assert_eq!(
+            map_column_type(DbEngine::MySql, DbEngine::Firebird, "tinyint(1)", false),
+            "BOOLEAN"
+        );
+        assert_eq!(
+            map_column_type(DbEngine::Postgres, DbEngine::Firebird, "timestamptz", false),
+            "TIMESTAMP WITH TIME ZONE"
+        );
+        assert_eq!(
+            map_column_type(
+                DbEngine::Firebird,
+                DbEngine::Postgres,
+                "BLOB SUB_TYPE TEXT",
+                false
+            ),
+            "TEXT"
+        );
+        assert_eq!(
+            map_column_type(DbEngine::Firebird, DbEngine::MySql, "INT128", false),
+            "BIGINT"
+        );
+        assert_eq!(
+            translate_default(
+                DbEngine::Firebird,
+                DbEngine::Postgres,
+                Some("DEFAULT CURRENT_TIMESTAMP".into()),
+                true
+            ),
+            (Some("CURRENT_TIMESTAMP".into()), true)
+        );
+        assert_eq!(
+            translate_default(
+                DbEngine::MySql,
+                DbEngine::Firebird,
+                Some("b'1'".into()),
+                true
+            ),
+            (Some("TRUE".into()), true)
+        );
+    }
 }

@@ -21,9 +21,24 @@ pub async fn create_index(
     req: CreateIndexRequest,
 ) -> Result<(), PyroError> {
     let sql = backend.engine().dialect().create_index(&req)?;
-    backend
-        .execute_query(&sql, target_database(&req.database))
-        .await?;
+    let target = target_database(&req.database);
+    backend.execute_query(&sql, target).await?;
+    if backend.engine() == super::engine::DbEngine::Firebird {
+        if let Some(comment) = req
+            .comment
+            .as_deref()
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+        {
+            let dialect = backend.engine().dialect();
+            let comment_sql = format!(
+                "COMMENT ON INDEX {} IS {};",
+                dialect.quote_identifier(&req.index_name)?,
+                super::sql_utils::sql_string_literal(dialect, comment)
+            );
+            backend.execute_query(&comment_sql, target).await?;
+        }
+    }
     Ok(())
 }
 

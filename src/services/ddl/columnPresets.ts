@@ -38,7 +38,7 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
     description: "Estándar relacional recomendado (BIGINT / INTEGER AUTO_INCREMENT)",
     badge: "1 Clic",
     createColumn: (engine: DbEngine) => ({
-      name: engine === "oracle" ? "ID" : "id",
+      name: engine === "oracle" || engine === "firebird" ? "ID" : "id",
       ...autoIncrementType(engine),
       isPrimaryKey: true,
       isAutoIncrement: true,
@@ -54,17 +54,24 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
     description: "Identificador universal distribuido de 36 caracteres",
     badge: "Universal",
     createColumn: (engine: DbEngine) => ({
-      name: engine === "oracle" ? "UUID" : "uuid",
+      name: engine === "oracle" || engine === "firebird" ? "UUID" : "uuid",
       // PostgreSQL has a native type and generator (gen_random_uuid, PostgreSQL 13+);
-      // Oracle keeps the 16 bytes of SYS_GUID().
+      // Oracle keeps the 16 bytes of SYS_GUID(); Firebird uses CHAR(36) + UUID_TO_CHAR(GEN_UUID()).
       dataType:
         engine === "sqlite" ? "TEXT" : engine === "postgres" ? "UUID" : engine === "oracle" ? "RAW" : "CHAR",
-      length: engine === "mysql" ? "36" : engine === "oracle" ? "16" : "",
+      length: engine === "mysql" || engine === "firebird" ? "36" : engine === "oracle" ? "16" : "",
       isPrimaryKey: true,
       isAutoIncrement: false,
       isNullable: false,
       isUnique: false,
-      defaultValue: engine === "postgres" ? "gen_random_uuid()" : engine === "oracle" ? "SYS_GUID()" : "",
+      defaultValue:
+        engine === "postgres"
+          ? "gen_random_uuid()"
+          : engine === "oracle"
+            ? "SYS_GUID()"
+            : engine === "firebird"
+              ? "UUID_TO_CHAR(GEN_UUID())"
+              : "",
       comment: "Identificador único universal (UUID)",
     }),
   },
@@ -74,7 +81,7 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
     description: "Clave alfanumérica única de catálogo o negocio",
     badge: "Negocio",
     createColumn: (engine: DbEngine) => ({
-      name: engine === "oracle" ? "CODIGO" : "codigo",
+      name: engine === "oracle" || engine === "firebird" ? "CODIGO" : "codigo",
       dataType: engine === "oracle" ? "VARCHAR2" : "VARCHAR",
       length: "50",
       isPrimaryKey: true,
@@ -97,7 +104,7 @@ export interface ColumnSyncContext {
 
 const NO_OTHER_COLUMNS: ColumnSyncContext = { otherPrimaryKeys: 0, otherAutoIncrement: false };
 
-/** Type of a new auto-increment key (Oracle: `NUMBER(19)` identity). */
+/** Type of a new auto-increment key (Oracle: `NUMBER(19)` identity; Firebird: `BIGINT`). */
 function autoIncrementType(engine: DbEngine): { dataType: string; length: string } {
   if (engine === "sqlite") return { dataType: "INTEGER", length: "" };
   if (engine === "oracle") return { dataType: "NUMBER", length: "19" };
@@ -108,6 +115,7 @@ function autoIncrementType(engine: DbEngine): { dataType: string; length: string
 function canAutoIncrement(dataType: string, engine: DbEngine): boolean {
   if (engine === "sqlite") return dataType.trim().toUpperCase() === "INTEGER";
   if (engine === "oracle") return ["NUMBER", "INTEGER", "INT", "SMALLINT"].includes(dataType.trim().toUpperCase());
+  if (engine === "firebird") return ["INTEGER", "INT", "BIGINT", "SMALLINT", "INT128"].includes(dataType.trim().toUpperCase());
   return isIntegerType(dataType);
 }
 

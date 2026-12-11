@@ -411,9 +411,17 @@ pub async fn duplicate_table(
         // Columns and NOT NULL only; keys and indexes are not copied.
         DbEngine::Oracle => format!("CREATE TABLE {target} AS SELECT * FROM {source} WHERE 1 = 0"),
         DbEngine::Firebird => {
-            return Err(PyroError::InvalidOperation(
-                "Duplicar tablas en Firebird aún no está disponible.".into(),
-            ));
+            let ddl = super::firebird::introspector::build_table_ddl(backend, table, false).await?;
+            let create_only = ddl.split(';').next().unwrap_or(&ddl).trim().to_string();
+            let old_header = format!("CREATE TABLE {}", dialect.quote_name(table));
+            let new_header = format!("CREATE TABLE {}", dialect.quote_name(new_name));
+            if create_only.starts_with(&old_header) {
+                format!("{}{}", new_header, &create_only[old_header.len()..])
+            } else {
+                return Err(PyroError::InvalidOperation(format!(
+                    "No se pudo reconstruir el DDL de '{table}' para duplicarla."
+                )));
+            }
         }
         DbEngine::Sqlite => {
             let schema = database.unwrap_or("main");

@@ -114,7 +114,7 @@ impl EngineFeature {
                 DatabaseReports,
             ],
             // Grows phase by phase (docs/FIREBIRD_PLAN.md).
-            DbEngine::Firebird => vec![],
+            DbEngine::Firebird => vec![Comments],
         }
     }
 }

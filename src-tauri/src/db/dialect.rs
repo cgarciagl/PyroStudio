@@ -132,6 +132,8 @@ pub enum ColumnRename {
     ChangeColumn,
     /// `RENAME COLUMN old TO new`.
     RenameColumn,
+    /// `ALTER COLUMN old TO new` (Firebird).
+    AlterColumnTo,
 }
 
 /// How a table whose columns, keys or foreign keys change is altered.
@@ -322,11 +324,11 @@ pub static FIREBIRD_DDL: DdlRules = DdlRules {
     auto_increment_is_primary_key: false,
     create_table_options: "",
     alter_strategy: AlterStrategy::InPlace,
-    column_rename: ColumnRename::RenameColumn,
+    column_rename: ColumnRename::AlterColumnTo,
     defaults_verbatim: false,
     index_names_per_schema: true,
     create_or_replace_view: true,
-    column_position: true,
+    column_position: false,
     modify_column: ModifyColumn::AlterParts,
     drop_foreign_key: "DROP CONSTRAINT",
     // D6: DDL is transactional in Firebird, with commit before moving data.
