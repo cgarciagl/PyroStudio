@@ -320,6 +320,11 @@ pub(crate) async fn run_database_backend_contract(
         Err(other) => panic!("unexpected error from open_pinned_session: {other}"),
     }
 
+    if spec.engine == DbEngine::Oracle {
+        // ORA-01466: a READ ONLY transaction rejects tables whose DDL changed
+        // in the last few seconds, and this contract created the table above.
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    }
     match backend.open_snapshot_session().await {
         Ok(mut session) => {
             assert!(
@@ -329,7 +334,11 @@ pub(crate) async fn run_database_backend_contract(
             let res = session
                 .query(&spec.select_all_sql, spec.database.as_deref())
                 .await;
-            assert!(res.is_ok(), "snapshot session query must succeed");
+            assert!(
+                res.is_ok(),
+                "snapshot session query must succeed: {:?}",
+                res.as_ref().err()
+            );
             session.release().await;
         }
         Err(PyroError::InvalidOperation(_)) => {
@@ -742,5 +751,196 @@ async fn oracle_direct_backend_satisfies_contract() {
     };
 
     run_database_backend_contract(&backend, &spec).await;
+    backend.close().await;
+}
+
+/// Splits `user/pass@host:port/service` into its parts.
+fn oracle_url_parts(url: &str) -> (String, String, String, u16, String) {
+    let (creds, rest) = url
+        .split_once('@')
+        .expect("Oracle test URL must be user/pass@host:port/service");
+    let (user, pass) = creds.split_once('/').unwrap_or((creds, ""));
+    let (host_port, service) = rest.split_once('/').unwrap_or((rest, "FREEPDB1"));
+    let (host, port) = host_port
+        .rsplit_once(':')
+        .map(|(h, p)| (h, p.parse().unwrap_or(1521)))
+        .unwrap_or((host_port, 1521));
+    (user.into(), pass.into(), host.into(), port, service.into())
+}
+
+#[tokio::test]
+async fn oracle_tunnel_backend_satisfies_contract() {
+    let Ok(url_str) = std::env::var("PYRO_TEST_ORACLE_URL") else {
+        eprintln!("PYRO_TEST_ORACLE_URL no definida: se omite el contrato del túnel de Oracle");
+        return;
+    };
+    let has_oci8 = std::process::Command::new("php")
+        .args(["-r", "exit(function_exists('oci_connect') ? 0 : 1);"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !has_oci8 {
+        eprintln!("php sin oci8: se omite el contrato del túnel de Oracle");
+        return;
+    }
+    let (user, pass, host, port, service) = oracle_url_parts(&url_str);
+
+    let token = "oracle-tunnel-token-0123456789abcdef";
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let http_port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let tunnel_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("tunnel");
+    let child = std::process::Command::new("php")
+        .arg("-S")
+        .arg(format!("127.0.0.1:{http_port}"))
+        .arg("-t")
+        .arg(&tunnel_dir)
+        .env("PYRO_TUNNEL_TOKEN", token)
+        .env("PYRO_TUNNEL_RATE_LIMIT", "off")
+        .env("PYRO_TUNNEL_ALLOWED_DB_PORTS", port.to_string())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("start php -S");
+    let _server = PhpServer(child);
+    for _ in 0..50 {
+        if tokio::net::TcpStream::connect(("127.0.0.1", http_port))
+            .await
+            .is_ok()
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+
+    let config = ConnectionConfig {
+        engine: DbEngine::Oracle,
+        file_path: None,
+        host,
+        port,
+        user: user.clone(),
+        password: Some(pass),
+        credential_id: None,
+        database: Some(service),
+        tunnel: None,
+        tls: None,
+        ssh_tunnel: None,
+        saved_connection_id: None,
+        saved_connection_name: None,
+        environment: None,
+        read_only: false,
+    };
+    let tunnel = HttpTunnelConfig {
+        enabled: true,
+        url: format!("http://127.0.0.1:{http_port}/pyro_tunnel_oci.php"),
+        http_user: None,
+        http_password: None,
+        auth_token: Some(token.into()),
+        tunnel_credential_id: None,
+        token_credential_id: None,
+        encode_base64: Some(true),
+        timeout_seconds: Some(30),
+        max_response_bytes: None,
+    };
+    let client = super::tunnel::TunnelClient::new(config, tunnel).unwrap();
+    let info = client
+        .test_connection()
+        .await
+        .expect("connect through pyro_tunnel_oci.php");
+    let schema = info
+        .current_database
+        .unwrap_or_else(|| user.to_ascii_uppercase());
+    let backend = TunnelBackend::new(client);
+
+    let table = "PYRO_TUNNEL_CONTRACT";
+    let spec = ContractSpec {
+        engine: DbEngine::Oracle,
+        database: Some(schema.clone()),
+        table: table.into(),
+        create_table_sql: format!(
+            "CREATE TABLE \"{schema}\".\"{table}\" (\"id\" NUMBER(10) PRIMARY KEY, \"label\" VARCHAR2(100) NOT NULL)"
+        ),
+        drop_table_sql: format!("DROP TABLE \"{schema}\".\"{table}\" PURGE"),
+        insert_row_sql: |t, id, label| {
+            format!("INSERT INTO \"{t}\" (\"id\", \"label\") VALUES ({id}, '{label}')")
+        },
+        param_insert_prefix: format!(
+            "INSERT INTO \"{schema}\".\"{table}\" (\"id\", \"label\") VALUES ("
+        ),
+        select_all_sql: format!(
+            "SELECT \"id\", \"label\" FROM \"{schema}\".\"{table}\" ORDER BY \"id\""
+        ),
+        select_empty_sql: format!(
+            "SELECT \"id\", \"label\" FROM \"{schema}\".\"{table}\" WHERE 1 = 0"
+        ),
+        supports_transactions: false,
+        supports_pinned_session: false,
+        supports_snapshot_session: false,
+        supports_dedicated_session: false,
+        slow_query_sql: None,
+    };
+    run_database_backend_contract(&backend, &spec).await;
+
+    // Oracle types through the tunnel: dates, decimals, LOBs, RAW and NULL.
+    let types = "PYRO_TUNNEL_TYPES";
+    let _ = backend
+        .execute_query(
+            &format!("DROP TABLE \"{schema}\".\"{types}\" PURGE"),
+            Some(&schema),
+        )
+        .await;
+    backend
+        .execute_query(
+            &format!(
+                "CREATE TABLE \"{schema}\".\"{types}\" (id NUMBER(10), amount NUMBER(12,2), big NUMBER(30), \
+                 created DATE, stamp TIMESTAMP(3), note CLOB, raw_v RAW(4), blob_v BLOB, empty_v VARCHAR2(10))"
+            ),
+            Some(&schema),
+        )
+        .await
+        .expect("create types table");
+    backend
+        .execute_query(
+            &format!(
+                "INSERT INTO \"{schema}\".\"{types}\" VALUES (1, 1234.5, 123456789012345678901234567890, \
+                 DATE '2026-12-11', TIMESTAMP '2026-12-11 10:20:30.125', 'texto ñ', HEXTORAW('CAFE'), \
+                 HEXTORAW('DEADBEEF'), '')"
+            ),
+            Some(&schema),
+        )
+        .await
+        .expect("insert types row");
+    let res = backend
+        .execute_query(
+            &format!("SELECT * FROM \"{schema}\".\"{types}\""),
+            Some(&schema),
+        )
+        .await
+        .expect("select types row");
+    assert_eq!(
+        res.rows[0],
+        vec![
+            json!(1),
+            json!("1234.5"),
+            json!("123456789012345678901234567890"),
+            json!("2026-12-11 00:00:00"),
+            json!("2026-12-11 10:20:30.125"),
+            json!("texto ñ"),
+            json!("CAFE"),
+            json!("DEADBEEF"),
+            serde_json::Value::Null,
+        ]
+    );
+    backend
+        .execute_query(
+            &format!("DROP TABLE \"{schema}\".\"{types}\" PURGE"),
+            Some(&schema),
+        )
+        .await
+        .expect("drop types table");
     backend.close().await;
 }
