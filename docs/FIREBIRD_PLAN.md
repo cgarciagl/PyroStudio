@@ -203,9 +203,9 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 
 ### Fase 2. Explorador, rejilla y tipos · riesgo medio
 
-- [ ] `firebird/introspector.rs` sobre `RDB$RELATIONS`, `RDB$RELATION_FIELDS` + `RDB$FIELDS` (tipo por código, subtipo, escala, charset), `RDB$RELATION_CONSTRAINTS`, `RDB$REF_CONSTRAINTS`, `RDB$INDICES` + `RDB$INDEX_SEGMENTS`, `RDB$TRIGGERS`, `RDB$GENERATORS`, `RDB$PROCEDURES`, `RDB$FUNCTIONS`, `RDB$PACKAGES`, `RDB$EXCEPTIONS`; dominios con nombre (no los `RDB$nnn` automáticos); autocompletado. Siempre `TRIM` y sin objetos de sistema (`RDB$SYSTEM_FLAG = 1`).
-- [ ] `table_storage`: DDL de la tabla generado a mano desde el catálogo (no hay `GET_DDL`); lo reutiliza la fase 5.
-- [ ] Rejilla y `CellInspectorDrawer`:
+- [x] `firebird/introspector.rs` sobre `RDB$RELATIONS`, `RDB$RELATION_FIELDS` + `RDB$FIELDS` (tipo por código, subtipo, escala, charset), `RDB$RELATION_CONSTRAINTS`, `RDB$REF_CONSTRAINTS`, `RDB$INDICES` + `RDB$INDEX_SEGMENTS`, `RDB$TRIGGERS`, `RDB$GENERATORS`, `RDB$PROCEDURES`, `RDB$FUNCTIONS`, `RDB$PACKAGES`, `RDB$EXCEPTIONS`; dominios con nombre (no los `RDB$nnn` automáticos); autocompletado. Siempre `TRIM` y sin objetos de sistema (`RDB$SYSTEM_FLAG = 1`).
+- [x] `table_storage`: DDL de la tabla generado a mano desde el catálogo (no hay `GET_DDL`); lo reutiliza la fase 5.
+- [x] Rejilla y `CellInspectorDrawer`:
 
 | Tipo Firebird | Se muestra | Edición |
 |---|---|---|
@@ -223,8 +223,10 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 | `ARRAY` | texto, solo lectura | — |
 | Columnas `COMPUTED BY` | según su tipo, solo lectura | — |
 
-- [ ] Filas sin PK: `UPDATE`/`DELETE … WHERE <fila completa> ROWS 1` (Firebird acepta `ROWS n` en `UPDATE` y `DELETE`, equivale a `LIMIT 1`). `RDB$DB_KEY` solo es estable dentro de una transacción, así que no se usa como llave entre lecturas.
-- [ ] `src/utils/columnTypes.ts`: clasificar los tipos de Firebird.
+- [x] Filas sin PK: `UPDATE`/`DELETE … WHERE <fila completa> ROWS 1` (Firebird acepta `ROWS n` en `UPDATE` y `DELETE`, equivale a `LIMIT 1`). `RDB$DB_KEY` solo es estable dentro de una transacción, así que no se usa como llave entre lecturas.
+- [x] `src/utils/columnTypes.ts`: clasificar los tipos de Firebird.
+
+> **Hecho (fase 2, commit `4b8a377`).** Probado contra Firebird 5.0 y 4.0 en Docker (15/15 pruebas `db::firebird`, incluyendo base heredada `WIN1252` con columna `CHARACTER SET NONE` decodificada vía `browse_select_list`, índices por expresión, triggers, FKs, síntesis manual de DDL y edición `ROWS 1` en tablas sin PK; 127/127 archivos Vitest). Pendientes: edición con `RETURNING`, diseñador de tablas y gestor de índices (fase 3).
 
 ### Fase 3. Edición de datos y diseño de tablas · riesgo alto
 
