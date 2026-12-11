@@ -1,119 +1,168 @@
-# Guía de Contribución a PyroStudio
+# Contributing to PyroStudio
 
-¡Gracias por tu interés en contribuir a **PyroStudio**! Este proyecto es un cliente moderno, ultra rápido y ligero para **MariaDB, MySQL, PostgreSQL, Oracle y SQLite**, construido sobre **Tauri v2 (Rust)** y **React 19 (TypeScript + Tailwind CSS)**.
+> 🇪🇸 [Leer en español](CONTRIBUTING.es.md)
 
-Para mantener la calidad, seguridad y velocidad del producto, todas las contribuciones deben seguir las siguientes directrices.
+Thanks for your interest in **PyroStudio**, a fast, lightweight desktop client for **MariaDB, MySQL, PostgreSQL, Oracle and SQLite**, built on **Tauri v2 (Rust)** and **React 19 (TypeScript + Tailwind CSS)**.
 
----
-
-## 📜 Código de Conducta
-
-Nos comprometemos a mantener un entorno inclusivo, respetuoso y profesional para todos los colaboradores, independientemente de su nivel de experiencia, identidad o procedencia. Se espera comunicación constructiva y respeto mutuo en todos los canales de discusión, issues y pull requests.
+To keep the product secure, fast and consistent, every contribution follows the guidelines below. The full rules for the code base are in [`AGENTS.md`](AGENTS.md).
 
 ---
 
-## 🛠️ Requisitos de Desarrollo Local
+## 📜 Code of Conduct
 
-Antes de comenzar, asegúrate de tener instalado:
-1. **Node.js** (versión 20 LTS recomendada, mínimo v18).
-2. **Rust** (versión stable más reciente con `rustfmt` y `clippy`).
-3. Herramientas nativas según tu sistema operativo:
-   - **Windows:** C++ Build Tools (Visual Studio Installer con el workload "Desarrollo para el escritorio con C++").
+We are committed to an inclusive, respectful and professional environment for everyone, whatever their experience, identity or background. Constructive communication and mutual respect are expected in issues, pull requests and every discussion channel.
+
+---
+
+## 💬 Bugs, ideas and security
+
+- **Bugs:** use the [bug report template](.github/ISSUE_TEMPLATE/bug_report.yml). Include your operating system, PyroStudio version, database engine and connection type (direct TCP, TLS, SSH, local file or HTTP tunnel).
+- **Ideas:** use the [feature request template](.github/ISSUE_TEMPLATE/feature_request.yml).
+- **Vulnerabilities:** don't open a public issue. Follow the [Security Policy](SECURITY.md).
+
+Never paste passwords, tokens or connection strings with credentials in an issue.
+
+---
+
+## 🛠️ Local Development Requirements
+
+1. **Node.js** (CI uses Node.js 24) and **pnpm**. The pnpm version comes from `packageManager` in `package.json`; `corepack enable` installs it for you.
+2. **Rust** (latest stable, with `rustfmt`).
+3. Native tools for your operating system:
+   - **Windows:** C++ Build Tools (Visual Studio Installer with the "Desktop development with C++" workload).
    - **macOS:** Xcode Command Line Tools (`xcode-select --install`).
    - **Linux:** `sudo apt install build-essential libwebkit2gtk-4.1-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`.
+4. **PHP**, only if you change the HTTP tunnel scripts in `tunnel/`.
 
 ---
 
-## 🔄 Flujo de Trabajo para Contribuir
+## 🔄 Contribution Workflow
 
-1. **Haz un Fork** del repositorio y clona tu copia local:
+1. **Fork** the repository and clone your copy:
    ```bash
-   git clone https://github.com/TU_USUARIO/PyroStudio.git
+   git clone https://github.com/YOUR_USER/PyroStudio.git
    cd PyroStudio
    ```
-2. **Instala dependencias del frontend:**
+2. **Install frontend dependencies:**
    ```bash
    pnpm install
    ```
-3. **Crea una rama descriptiva** para tu cambio:
+3. **Create a descriptive branch** from `main`:
    ```bash
-   git checkout -b feature/nueva-funcionalidad
-   # o
-   git checkout -b fix/correccion-error
+   git checkout -b feature/new-feature
+   # or
+   git checkout -b fix/bug-fix
    ```
-4. **Ejecuta la aplicación en modo desarrollo:**
+4. **Run the app in development mode:**
    ```bash
    pnpm run tauri:dev
    ```
+   Use `pnpm run tauri:dev` and `pnpm run tauri:build`, not `pnpm exec tauri`: these scripts sync the version before calling Tauri.
 
 ---
 
-## ⚠️ Reglas Críticas del Proyecto (Ver AGENTS.md)
+## ⚠️ Critical Project Rules (see AGENTS.md)
 
-Cualquier contribución que viole estas reglas será rechazada en la revisión de código:
+Pull requests that break these rules will be asked for changes:
 
-1. **Compilación de Producción:**
-   - **NUNCA** ejecutar `cargo build --release` directamente en la carpeta `src-tauri` para generar binarios de usuario. Esto omitirá los assets embebidos del frontend.
-   - Usar siempre el pipeline: `pnpm run build` seguido de `pnpm run tauri:build --no-bundle` (en Windows) o `pnpm run tauri:build` (en macOS).
-2. **Seguridad de Credenciales:**
-   - Las contraseñas, tokens y claves privadas **NUNCA** deben guardarse en `localStorage` ni enviarse en texto plano al frontend.
-   - Utiliza siempre la bóveda cifrada AES-256-GCM (`credentials.rs`).
-3. **Prohibición de Diálogos Nativos del Navegador:**
-   - **NUNCA** usar `alert()`, `confirm()`, `prompt()` ni `window.alert()`. Estos diálogos congelan el WebView en Tauri bajo WebKit/WebKitGTK.
-   - Utiliza `ConfirmModal` o las acciones globales `useUIStore.getState().showAlert(...)` y `showConfirm(...)`.
+1. **Production builds:**
+   - **NEVER** run `cargo build --release` inside `src-tauri` to produce user binaries. It skips the embedded frontend assets.
+   - Always use `pnpm run build` followed by `pnpm run tauri:build --no-bundle` (Windows) or `pnpm run tauri:build` (macOS).
+2. **Credential security:**
+   - Passwords, tokens and private keys are **NEVER** stored in `localStorage` or sent in plain text to the frontend. The frontend only keeps a `credentialId`.
+   - Always use the AES-256-GCM encrypted vault (`credentials.rs`). IPC responses such as `ConnectionInfo` and `ConnectionConfig` skip secrets with `#[serde(skip_serializing)]`.
+3. **No native browser dialogs:**
+   - **NEVER** use `alert()`, `confirm()`, `prompt()` or `window.alert()`. They freeze the WebView in Tauri on WebKit/WebKitGTK.
+   - Use `ConfirmModal` or the global actions `useUIStore.getState().showAlert(...)` and `showConfirm(...)`.
+4. **Tables without a primary key:** respect the `noPrimaryKeyMode` preference (Full Row or Strict). **NEVER** use the first column as an arbitrary primary key fallback.
+5. **Connection pool:** never run `USE database` on the shared pool without acquiring the connection. Qualify queries with escaped identifiers (`qualify_table(db, table)`).
+6. **Table mode and query mode parity:** `DataGridCanvas.tsx` is shared by the table viewer and the query editor. Don't duplicate editing logic in `QueryEditorTab.tsx`, and check that a change in one mode is applied to the other when it makes sense.
+7. **Spanish and English (i18n):** every new view, setting or fix is implemented in **both** `es` and `en`. No literal user-facing text: use `useTranslation` or `i18n.t`, and add every key to `src/i18n/locales/es/` and `src/i18n/locales/en/` with the same `{{...}}` placeholders.
+8. **Minimal interface:** read [`docs/DESIGN_GUIDE.md`](docs/DESIGN_GUIDE.md) before changing a view. Use the primitives in `src/components/ui/styles.ts` and the theme tokens, one orange accent for the main action, and nothing purely decorative (gradients, glows, pulsing icons, hover scaling).
+9. **Untrusted Markdown:** AI responses are rendered with `src/utils/safeMarkdown.ts`. Never use `marked` directly with `dangerouslySetInnerHTML`.
 
 ---
 
-## 🧪 Validación y Pruebas Obligatorias
+## 🧪 Required Validation and Tests
 
-Antes de enviar un Pull Request, ejecuta **todas** las pruebas locales:
+Before sending a pull request, run **all** local checks:
 
 ```bash
-# 1. Comprobar formato de código Rust
+# 1. Check Rust formatting
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
 
-# 2. Ejecutar pruebas unitarias de Rust
+# 2. Check that the Rust backend compiles
+cargo check --manifest-path src-tauri/Cargo.toml
+
+# 3. Run Rust unit tests
 cargo test --manifest-path src-tauri/Cargo.toml
 
-# 3. Ejecutar pruebas unitarias de Frontend (Vitest)
+# 4. Check that the version is the same in package.json, Cargo.toml and Cargo.lock
+pnpm run version:check
+
+# 5. Run frontend tests (Vitest), including i18n key parity and the style guide test
 pnpm test
 
-# 4. Comprobar tipos TypeScript y empaquetado Vite
+# 6. Check TypeScript types and the Vite bundle
 pnpm run build
 ```
 
+If you change the HTTP tunnel (`tunnel/`), also run:
+
+```bash
+php tunnel/tests/tunnel_test.php
+php tunnel/tests/tunnel_hosts_test.php
+```
+
+### What CI checks
+
+The pipeline in `.github/workflows/ci.yml` runs on every pull request to `main`:
+
+- **Rust:** `cargo fmt --check`, `cargo check` and `cargo test` on Windows, macOS and Ubuntu 24.04.
+- **Frontend:** `pnpm install --frozen-lockfile`, `pnpm run version:check`, `pnpm test` and `pnpm run build`.
+- **PHP tunnel:** `php -l` on each tunnel script and the tunnel security tests.
+- **Integration:** tests against real PostgreSQL, MariaDB/MySQL and Oracle servers, including the `DatabaseBackend` contract suite.
+
 ---
 
-## 🔏 Firma de releases (`TAURI_SIGNING_PRIVATE_KEY`)
+## 🔏 Release signing (`TAURI_SIGNING_PRIVATE_KEY`)
 
-El workflow `.github/workflows/release.yml` exige de forma **obligatoria** el secreto `TAURI_SIGNING_PRIVATE_KEY` antes de compilar: si no está configurado, el pipeline falla en `validate-version` y nunca publica artefactos oficiales sin firma. Los builds de prueba locales sin firma no deben anunciarse ni subirse como actualizaciones oficiales.
+The `.github/workflows/release.yml` workflow **requires** the `TAURI_SIGNING_PRIVATE_KEY` secret before building: if it is missing, the pipeline fails in `validate-version` and never publishes unsigned official artifacts. Unsigned local test builds must not be announced or uploaded as official updates.
 
-1. Genera el par de claves (una sola vez, en una máquina de confianza):
+1. Generate the key pair (once, on a trusted machine):
    ```bash
    pnpm exec tauri signer generate -w ~/.tauri/pyrostudio.key
    ```
-   Elige una contraseña robusta. Se crean `pyrostudio.key` (privada) y `pyrostudio.key.pub` (pública).
-2. En GitHub: *Settings → Secrets and variables → Actions → New repository secret*:
-   - `TAURI_SIGNING_PRIVATE_KEY`: contenido completo de `pyrostudio.key`.
-   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: la contraseña elegida.
-3. La clave pública (`pyrostudio.key.pub`) se configura en `plugins.updater.pubkey` dentro de `src-tauri/tauri.conf.json` (con `bundle.createUpdaterArtifacts: true`).
-4. Guarda la clave privada fuera del repositorio (gestor de contraseñas o bóveda). Si se pierde, los clientes instalados no podrán validar actualizaciones firmadas con una clave nueva; si se filtra, rótala y publica una versión con la nueva clave pública.
+   Choose a strong password. This creates `pyrostudio.key` (private) and `pyrostudio.key.pub` (public).
+2. On GitHub: *Settings → Secrets and variables → Actions → New repository secret*:
+   - `TAURI_SIGNING_PRIVATE_KEY`: the full contents of `pyrostudio.key`.
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the password you chose.
+3. The public key (`pyrostudio.key.pub`) goes in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` (with `bundle.createUpdaterArtifacts: true`).
+4. Keep the private key outside the repository (password manager or vault). If it is lost, installed clients can't validate updates signed with a new key. If it leaks, rotate it and publish a version with the new public key.
 
-> Esta firma valida las actualizaciones de Tauri; **no** sustituye a la firma de código del sistema operativo (Authenticode en Windows, notarización en macOS).
-
----
-
-## 🗒️ Notas de versión
-
-Cada versión lleva sus notas en `docs/RELEASE_NOTES_X.Y.Z.md` (o `docs/RELEASE_NOTES_X.Y.md` para `vX.Y.0`). El workflow de release las usa como cuerpo de la release de GitHub (`scripts/release-notes.mjs`; vista previa con `node scripts/release-notes.mjs vX.Y.Z`).
-
-**Las notas de versión se escriben siempre en inglés**, igual que el encabezado y el pie en `.github/release-body-header.md` y `.github/release-body-footer.md`.
+> This signature validates Tauri updates; it does **not** replace operating system code signing (Authenticode on Windows, notarization on macOS).
 
 ---
 
-## 📝 Formato de Commits y Pull Requests
+## 🗒️ Release Notes
 
-- **Commits claros y atómicos:** Usa mensajes concisos, preferiblemente siguiendo Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `perf:`).
-- **Describe tus pruebas:** Explica qué escenarios probaste, en qué sistema operativo y contra qué motor (MariaDB, MySQL, PostgreSQL, Oracle o SQLite).
-- **Vincula el Issue:** Si tu PR resuelve un problema existente, vincúlalo usando `Fixes #123`.
+`package.json` is the single source of truth for the version; `pnpm run version:sync` copies it to `src-tauri/Cargo.toml` and `Cargo.lock`. The full release procedure is in [`AGENTS.md`](AGENTS.md).
 
+Each version has its notes in `docs/RELEASE_NOTES_X.Y.Z.md` (or `docs/RELEASE_NOTES_X.Y.md` for `vX.Y.0`). The release workflow uses them as the body of the GitHub release (`scripts/release-notes.mjs`; preview with `node scripts/release-notes.mjs vX.Y.Z`).
+
+**Release notes are always written in English**, like the header and footer in `.github/release-body-header.md` and `.github/release-body-footer.md`.
+
+---
+
+## 📝 Commits and Pull Requests
+
+- **Clear, atomic commits:** use short messages following [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `perf:`), with a scope when it helps, for example `fix(grid): clear selection when discarding changes`.
+- **Fill in the pull request template:** it lists the checks above and the security checklist.
+- **Describe your tests:** which scenarios you tried, on which operating system and against which engine (MariaDB, MySQL, PostgreSQL, Oracle or SQLite).
+- **Link the issue:** if your pull request fixes an existing issue, link it with `Fixes #123`.
+
+---
+
+## 📄 License
+
+PyroStudio is distributed under the MIT License. See [`LICENSE`](LICENSE).
