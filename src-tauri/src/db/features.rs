@@ -136,6 +136,12 @@ mod tests {
     }
 
     #[test]
+    fn firebird_hides_sql_dump_until_native_writer_is_ready() {
+        let firebird = EngineFeature::supported_by(DbEngine::Firebird);
+        assert!(!firebird.contains(&EngineFeature::SqlDump));
+    }
+
+    #[test]
     fn each_engine_lists_a_feature_once() {
         for engine in [
             DbEngine::MySql,
