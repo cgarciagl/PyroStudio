@@ -166,7 +166,9 @@ async fn write_foreign_keys(
             match grouped.iter_mut().find(|group| group.0 == key.name) {
                 Some(group) => {
                     group.2.push(FIREBIRD_DIALECT.quote_name(&key.column_name));
-                    group.3.push(FIREBIRD_DIALECT.quote_name(&key.referenced_column));
+                    group
+                        .3
+                        .push(FIREBIRD_DIALECT.quote_name(&key.referenced_column));
                 }
                 None => grouped.push((
                     key.name.clone(),

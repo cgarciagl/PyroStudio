@@ -656,7 +656,10 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
         .find("CREATE OR ALTER VIEW \"V_PYRO_F5_DUMP\"")
         .expect("view DDL");
     assert!(domain_pos < table_pos, "domains must precede tables: {sql}");
-    assert!(table_pos < fk_pos, "foreign keys must follow table creation: {sql}");
+    assert!(
+        table_pos < fk_pos,
+        "foreign keys must follow table creation: {sql}"
+    );
     assert!(
         sql.contains("REFERENCES \"T_PYRO_F5_PARENT\" (\"ID\") ON DELETE CASCADE"),
         "foreign key target/action missing: {sql}"
@@ -665,13 +668,19 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
         fk_pos > sql.find("CREATE DESCENDING INDEX").unwrap_or(0),
         "foreign keys must follow indexes: {sql}"
     );
-    assert!(fk_pos > view_pos, "foreign keys must follow relation DDL: {sql}");
+    assert!(
+        fk_pos > view_pos,
+        "foreign keys must follow relation DDL: {sql}"
+    );
     assert!(table_pos < view_pos, "tables must precede views: {sql}");
     assert!(
         sql.contains("NUMERIC(18,4) DEFAULT 0 NOT NULL CHECK (VALUE >= 0)"),
         "domain attributes missing: {sql}"
     );
-    assert!(sql.contains("COMMENT ON DOMAIN"), "domain comment missing: {sql}");
+    assert!(
+        sql.contains("COMMENT ON DOMAIN"),
+        "domain comment missing: {sql}"
+    );
     assert!(
         sql.contains("CHECK (ID > 0)"),
         "CHECK constraint missing: {sql}"
