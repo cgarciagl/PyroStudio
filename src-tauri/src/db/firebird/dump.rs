@@ -64,6 +64,11 @@ pub(crate) async fn write_structure(
     )
     .await?;
 
+    // Views can reference tables, so create every table before any view.
+    // View-to-view dependency ordering remains a separate topological step.
+    let mut relations = relations;
+    relations.sort_by_key(|relation| text(relation, 1).eq_ignore_ascii_case("VIEW"));
+
     writer
         .write_str(
             "-- ----------------------------------------------------------------------\n\
