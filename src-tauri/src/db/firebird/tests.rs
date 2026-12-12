@@ -589,12 +589,8 @@ async fn phase5_structure_dump_exports_tables_indexes_checks_and_views() {
         return;
     };
 
-    let _ = fb
-        .execute_query("DROP VIEW V_PYRO_F5_DUMP", None)
-        .await;
-    let _ = fb
-        .execute_query("DROP TABLE T_PYRO_F5_DUMP", None)
-        .await;
+    let _ = fb.execute_query("DROP VIEW V_PYRO_F5_DUMP", None).await;
+    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_DUMP", None).await;
 
     let setup = r#"
 CREATE TABLE T_PYRO_F5_DUMP (
@@ -636,18 +632,29 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
     let (_, sql) = writer.finish(None).await;
     let sql = sql.expect("memory SQL dump");
 
-    let table_pos = sql.find("CREATE TABLE \"T_PYRO_F5_DUMP\"").expect("table DDL");
+    let table_pos = sql
+        .find("CREATE TABLE \"T_PYRO_F5_DUMP\"")
+        .expect("table DDL");
     let view_pos = sql
         .find("CREATE OR ALTER VIEW \"V_PYRO_F5_DUMP\"")
         .expect("view DDL");
     assert!(table_pos < view_pos, "tables must precede views: {sql}");
-    assert!(sql.contains("CHECK (ID > 0)"), "CHECK constraint missing: {sql}");
+    assert!(
+        sql.contains("CHECK (ID > 0)"),
+        "CHECK constraint missing: {sql}"
+    );
     assert!(
         sql.contains("CREATE DESCENDING INDEX \"IX_PYRO_F5_DUMP_VAL\""),
         "descending index missing: {sql}"
     );
-    assert!(sql.contains("COMMENT ON TABLE"), "table comment missing: {sql}");
-    assert!(sql.contains("COMMENT ON COLUMN"), "column comment missing: {sql}");
+    assert!(
+        sql.contains("COMMENT ON TABLE"),
+        "table comment missing: {sql}"
+    );
+    assert!(
+        sql.contains("COMMENT ON COLUMN"),
+        "column comment missing: {sql}"
+    );
     assert_eq!(result.tables, vec!["T_PYRO_F5_DUMP"]);
     assert_eq!(result.views, vec!["V_PYRO_F5_DUMP"]);
 

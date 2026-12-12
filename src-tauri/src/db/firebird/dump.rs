@@ -28,8 +28,8 @@ async fn catalog_field_exists(
     field: &str,
 ) -> Result<bool, PyroError> {
     let sql = format!(
-        "SELECT COUNT(*) FROM RDB$RELATION_FIELDS \\
-         WHERE TRIM(RDB$RELATION_NAME) = {} \\
+        "SELECT COUNT(*) FROM RDB$RELATION_FIELDS \
+         WHERE TRIM(RDB$RELATION_NAME) = {} \
            AND TRIM(RDB$FIELD_NAME) = {}",
         literal(relation),
         literal(field)
