@@ -142,13 +142,14 @@ pub(crate) async fn write_structure(
             }
             if optional_text(&row, 7).is_some() {
                 entry.6 = true;
-            }\n            if let Some(column) = optional_text(&row, 5) {
+            }
+            if let Some(column) = optional_text(&row, 5) {
                 entry.4.push(FIREBIRD_DIALECT.quote_name(&column));
             }
         }
 
-        for (name, unique, descending, inactive, columns, expression_index) in groups {
-            if inactive || expression_index || columns.is_empty() {
+        for (name, unique, descending, inactive, columns, expression_index, partial_index) in groups {
+            if inactive || expression_index || partial_index || columns.is_empty() {
                 result.warnings.push(format!(
                     "El índice {name} de {table} no se exportó: los índices inactivos, basados en expresiones o parciales requieren una etapa específica."
                 ));
