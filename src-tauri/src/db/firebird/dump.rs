@@ -19,6 +19,7 @@ use crate::db::dialect::{Dialect, FIREBIRD_DIALECT};
 
 #[derive(Debug, Default)]
 pub(crate) struct FirebirdStructureResult {
+    pub domains: Vec<String>,
     pub tables: Vec<String>,
     pub views: Vec<String>,
     pub warnings: Vec<String>,
