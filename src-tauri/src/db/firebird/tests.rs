@@ -828,7 +828,6 @@ async fn phase5_binary_aliases_encode_raw_bytes_in_rust() {
         .expect("binary cleanup");
 }
 
-
 /// The Firebird snapshot session must keep the same MVCC view across
 /// multiple catalog/data queries while other connections commit new rows.
 #[tokio::test]
