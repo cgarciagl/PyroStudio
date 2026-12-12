@@ -279,7 +279,9 @@ function buildTreeFromVisualNodes(nodes: ExplainNode[]): ExplainPlanTreeNode {
     else if (access === "REF" || access === "EQ_REF" || access === "CONST") opType = "index_scan";
 
     const label =
-      opType === "table_scan"
+      access === "PLAN"
+        ? "Native Firebird Execution Plan"
+        : opType === "table_scan"
         ? `Full Table Scan on ${vn.table_name}`
         : opType === "range_scan"
         ? `Index Range Scan on ${vn.table_name}`

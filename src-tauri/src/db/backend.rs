@@ -282,6 +282,13 @@ impl<'a> DatabaseBackend for DedicatedSessionBackend<'a> {
         self.inner.engine()
     }
 
+    fn explain_plan<'b>(
+        &'b self,
+        sql: &'b str,
+    ) -> BoxFuture<'b, Result<(Option<String>, Option<String>), PyroError>> {
+        self.inner.explain_plan(sql)
+    }
+
     fn execute_query<'b>(
         &'b self,
         sql: &'b str,

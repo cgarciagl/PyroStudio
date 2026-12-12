@@ -227,7 +227,7 @@ pub async fn analyze_slow_query(
                 id: 1,
                 select_type: "FIREBIRD".into(),
                 table_name: "Plan nativo de Firebird".into(),
-                access_type: "NATIVE PLAN".into(),
+                access_type: "PLAN".into(),
                 possible_keys: Vec::new(),
                 key: None,
                 key_len: None,
