@@ -3,7 +3,7 @@ name: Firebird driver spike (fase 0)
 on:
   push:
     branches: [ main ]
-    paths: [ 'spikes/firebird-driver/**', '.github/workflows/firebird-spike.yml' ]
+    paths: [ 'spikes/firebird-driver/**', 'src-tauri/**', '.github/workflows/firebird-spike.yml' ]
   workflow_dispatch:
 
 env:
@@ -60,3 +60,46 @@ jobs:
       - name: cargo run
         working-directory: spikes/firebird-driver
         run: cargo run --release
+
+  backend-integration:
+    name: Backend integration (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ 'firebirdsql/firebird:5', 'firebirdsql/firebird:4' ]
+    services:
+      firebird:
+        image: ${{ matrix.image }}
+        env:
+          FIREBIRD_ROOT_PASSWORD: masterkey
+          FIREBIRD_USER: pyro
+          FIREBIRD_PASSWORD: PyroPass1
+          FIREBIRD_DATABASE: pyro.fdb
+          FIREBIRD_DATABASE_DEFAULT_CHARSET: UTF8
+        ports:
+          - 3050:3050
+    env:
+      PYRO_TEST_FB_HOST: 127.0.0.1
+      PYRO_TEST_FB_PORT: 3050
+      PYRO_TEST_FB_DB: /var/lib/firebird/data/pyro.fdb
+      PYRO_TEST_FB_USER: pyro
+      PYRO_TEST_FB_PASS: PyroPass1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev build-essential
+      - name: Wait for Firebird
+        run: |
+          for i in $(seq 1 30); do
+            docker exec ${{ job.services.firebird.id }} test -f /var/lib/firebird/data/pyro.fdb && break
+            sleep 2
+          done
+          docker exec ${{ job.services.firebird.id }} test -f /var/lib/firebird/data/pyro.fdb
+      - name: Run PyroStudio Firebird integration tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml db::firebird -- --nocapture
