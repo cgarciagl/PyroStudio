@@ -82,7 +82,8 @@ pub(crate) async fn write_structure(
 
     if request.include_drop_table {
         result.warnings.push(
-            "DROP TABLE/DROP VIEW se omiten temporalmente para evitar fallos por dependencias.".into(),
+            "DROP TABLE/DROP VIEW se omiten temporalmente para evitar fallos por dependencias."
+                .into(),
         );
     }
     if !request.include_routines {
@@ -103,9 +104,10 @@ pub(crate) async fn write_structure(
             .warnings
             .push("La exportación de triggers está pendiente.".into());
     }
-    result
-        .warnings
-        .push("Los índices independientes y las claves foráneas se emitirán en una etapa posterior.".into());
+    result.warnings.push(
+        "Los índices independientes y las claves foráneas se emitirán en una etapa posterior."
+            .into(),
+    );
 
     writer.flush().await?;
     result.duration_ms = started.elapsed().as_millis() as u64;
@@ -124,9 +126,6 @@ mod tests {
             Some(&["customers".to_string(), "orders".to_string()]),
             "CUSTOMERS"
         ));
-        assert!(!selected_table(
-            Some(&["orders".to_string()]),
-            "CUSTOMERS"
-        ));
+        assert!(!selected_table(Some(&["orders".to_string()]), "CUSTOMERS"));
     }
 }
