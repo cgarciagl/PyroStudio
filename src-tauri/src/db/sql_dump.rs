@@ -20,7 +20,7 @@ pub fn is_binary_column_type(column_type: &str) -> bool {
     let base = t.split('(').next().unwrap_or(&t).trim();
     // Firebird exposes BLOB subtype in the declared type. Subtype 1
     // (TEXT) must remain text; subtype 0 and application-defined subtypes
-    // are binary and need HEX_ENCODE when crossing the JSON boundary.
+    // are binary and must be converted to hexadecimal by the engine adapter before crossing the JSON boundary.
     if t.starts_with("BLOB SUB_TYPE") {
         return !matches!(t.split_whitespace().nth(2), Some("TEXT" | "1"));
     }
@@ -190,6 +190,15 @@ pub async fn export_sql_dump(
     backend: &dyn DatabaseBackend,
     mut req: SqlDumpRequest,
 ) -> Result<SqlDumpSummary, PyroError> {
+    // Firebird has a dedicated dump format (SET TERM, BLOB streaming,
+    // generators/identity synchronization). Never fall through to the
+    // MySQL-oriented generic writer while that implementation is unavailable.
+    if backend.engine() == DbEngine::Firebird {
+        return Err(PyroError::Database(
+            "El volcado SQL de Firebird aún no está disponible; no se generó ningún archivo."
+                .into(),
+        ));
+    }
     let Some(final_path) = req.output_file_path.clone() else {
         return write_sql_dump(backend, req).await;
     };
