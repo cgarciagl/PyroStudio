@@ -885,3 +885,60 @@ async fn phase5_snapshot_session_keeps_a_consistent_read_view() {
         .await
         .expect("drop snapshot test table");
 }
+
+
+/// Scalar data export uses the same snapshot session and DB_KEY keyset paging,
+/// including tables without a primary key and exact NUMERIC text values.
+#[tokio::test]
+async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let _ = fb
+        .execute_query("DROP TABLE T_PYRO_F5_DATA", None)
+        .await;
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_F5_DATA (ID INTEGER, LABEL VARCHAR(40), AMOUNT NUMERIC(18,4), ACTIVE BOOLEAN, CREATED DATE)",
+        None,
+    )
+    .await
+    .expect("create scalar data table");
+    let setup = "INSERT INTO T_PYRO_F5_DATA VALUES (1, 'uno', 1234567890123.4567, TRUE, DATE '2026-12-11'); \
+                 INSERT INTO T_PYRO_F5_DATA VALUES (2, 'O''Brien', -12.3400, FALSE, DATE '2026-12-12'); \
+                 INSERT INTO T_PYRO_F5_DATA VALUES (3, NULL, NULL, TRUE, DATE '2026-12-13')";
+    let run = fb
+        .execute_script(&sql::split_script(setup), None, None, true)
+        .await
+        .expect("insert scalar data");
+    assert!(run.success, "scalar data setup failed: {:?}", run.error);
+
+    let mut snapshot = fb
+        .open_snapshot_session()
+        .await
+        .expect("open snapshot for data export");
+    let mut writer = crate::db::sql_dump::DumpWriter::open(None)
+        .await
+        .expect("open scalar data writer");
+    let rows = super::data::write_data(
+        snapshot.as_mut(),
+        &["T_PYRO_F5_DATA".into()],
+        &mut writer,
+    )
+    .await
+    .expect("write scalar Firebird data");
+    assert_eq!(rows, 3);
+    let (_, output) = writer.finish(None).await;
+    let output = output.expect("memory data dump");
+    assert!(output.contains("INSERT INTO \"T_PYRO_F5_DATA\""));
+    assert!(output.contains("'O''Brien'"));
+    assert!(output.contains("'1234567890123456.4567'") || output.contains("1234567890123456.4567"));
+    assert!(output.contains("TRUE"));
+    assert!(output.contains("FALSE"));
+    assert!(output.contains("NULL"));
+    assert!(!output.to_ascii_uppercase().contains("OFFSET"));
+
+    snapshot.release().await;
+    fb.execute_query("DROP TABLE T_PYRO_F5_DATA", None)
+        .await
+        .expect("drop scalar data table");
+}
