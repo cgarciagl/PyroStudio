@@ -581,3 +581,36 @@ async fn phase3_schema_designer_indexes_and_duplicate_table() {
     let _ = fb.execute_query("DROP TABLE T_PYRO_F3", None).await;
     fb.close().await;
 }
+
+
+/// Binary projections used by transfer and Excel must remain compatible with
+/// all Firebird 4 releases, including versions before HEX_ENCODE was added.
+#[tokio::test]
+async fn phase5_binary_aliases_encode_raw_bytes_in_rust() {
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_BIN", None).await;
+    let setup = "CREATE TABLE T_PYRO_F5_BIN (ID INTEGER PRIMARY KEY, V VARBINARY(4), B BLOB SUB_TYPE BINARY); \
+                 INSERT INTO T_PYRO_F5_BIN VALUES (1, x'007F80FF', x'00FF')";
+    let run = fb
+        .execute_script(&sql::split_script(setup), None, None, true)
+        .await
+        .expect("binary setup");
+    assert!(run.success, "binary setup failed: {:?}", run.error);
+
+    let result = fb
+        .execute_query(
+            "SELECT V AS \"__pyro_hex_0\", B AS \"__pyro_hex_1\" FROM T_PYRO_F5_BIN",
+            None,
+        )
+        .await
+        .expect("binary projection");
+    assert_eq!(result.rows.len(), 1);
+    assert_eq!(result.rows[0][0], serde_json::json!("007F80FF"));
+    assert_eq!(result.rows[0][1], serde_json::json!("00FF"));
+
+    fb.execute_query("DROP TABLE T_PYRO_F5_BIN", None)
+        .await
+        .expect("binary cleanup");
+}
