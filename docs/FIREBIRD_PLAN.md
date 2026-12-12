@@ -255,7 +255,9 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 
 ### Fase 5. Volcado, restauración y transferencia · riesgo alto
 
-- [ ] `firebird/dump.rs`: volcado propio dentro de una transacción `SNAPSHOT READ ONLY` con: dominios → generadores → excepciones → tablas sin FKs → datos → índices → FKs → comentarios → vistas → funciones, procedimientos y paquetes (con `SET TERM`) → triggers → permisos opcionales. gbak queda fuera (corre en el servidor y necesita la API de servicios).
+- [ ] `firebird/dump.rs`: volcado SQL portable propio dentro de una transacción `SNAPSHOT READ ONLY` con: dominios → generadores → excepciones → tablas sin FKs → datos → índices → FKs → comentarios → vistas → funciones, procedimientos y paquetes (con `SET TERM`) → triggers → permisos opcionales. No se sustituye por `gbak`: el SQL portable permite filtros y transferencia entre motores.
+- [x] Detección local inicial de `gbak` en `firebird/gbak.rs`: busca en `PATH`, variables `FIREBIRD_HOME`/`FIREBIRD` y rutas convencionales de Windows, macOS y Linux; verifica el banner con `gbak -z` (sin exigir código de salida cero, porque la utilidad imprime la versión y termina con error si faltan los nombres de entrada/salida). La detección no ejecuta backups ni incorpora `gbak` como dependencia distribuida.
+- [ ] Evaluar backup/restauración nativos mediante el ejecutable local detectado. `gbak` es una utilidad cliente: puede conectarse al servidor remoto mediante el protocolo Firebird; usando el modo de servicio, el archivo de backup se crea/lee en el servidor. Esta capacidad será una operación distinta del SQL Dump y requerirá gestionar credenciales y rutas locales/remotas con claridad.
 - [ ] Datos en lotes con `EXECUTE BLOCK`; BLOB grandes: un literal de texto o `x'…'` tiene un tope de 32 KB, así que los BLOB mayores van en trozos (`BLOB_APPEND` en Firebird 4.0.2+).
 - [ ] Generadores e identity ajustados al final (`ALTER SEQUENCE … RESTART WITH`, `ALTER TABLE … ALTER COLUMN … RESTART WITH`).
 - [ ] Restauración con el separador de la fase 1.
