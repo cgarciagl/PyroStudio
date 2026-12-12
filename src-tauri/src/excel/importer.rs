@@ -668,7 +668,7 @@ async fn create_new_table(
 
     if matches!(
         session.backend.engine(),
-        DbEngine::Postgres | DbEngine::Oracle
+        DbEngine::Postgres | DbEngine::Oracle | DbEngine::Firebird
     ) {
         return create_postgres_table(session, req, table).await;
     }
@@ -742,9 +742,9 @@ async fn create_new_table(
     Ok(())
 }
 
-/// The wizard offers MySQL type names; PostgreSQL gets its own spelling and an
-/// identity column instead of `AUTO_INCREMENT`, with no storage options.
-/// New table for PostgreSQL or Oracle: the wizard's types are translated.
+/// The wizard offers MySQL type names; PostgreSQL, Oracle and Firebird get
+/// engine-native types and identity columns instead of `AUTO_INCREMENT`.
+/// No storage options are applied on these engines.
 async fn create_postgres_table(
     session: &crate::db::state::ActiveSession,
     req: &ImportRequest,
@@ -766,15 +766,14 @@ async fn create_postgres_table(
         let name = dialect
             .quote_identifier(&column.name)
             .map_err(|error| error.to_string())?;
-        let data_type = if session.backend.engine() == DbEngine::Oracle {
-            crate::db::type_mapping::map_column_type(
+        let data_type = match session.backend.engine() {
+            DbEngine::Oracle | DbEngine::Firebird => crate::db::type_mapping::map_column_type(
                 DbEngine::MySql,
-                DbEngine::Oracle,
+                session.backend.engine(),
                 &column.data_type,
                 column.is_primary_key,
-            )
-        } else {
-            postgres_import_type(&column.data_type)
+            ),
+            _ => postgres_import_type(&column.data_type),
         };
         let identity =
             if column.auto_increment && column.data_type.to_ascii_uppercase().contains("INT") {
@@ -2719,6 +2718,38 @@ fn max_bound_parameters(engine: crate::db::engine::DbEngine) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wizard_types_are_mapped_for_firebird() {
+        use crate::db::engine::DbEngine;
+        assert_eq!(
+            crate::db::type_mapping::map_column_type(
+                DbEngine::MySql,
+                DbEngine::Firebird,
+                "tinyint(1)",
+                false
+            ),
+            "BOOLEAN"
+        );
+        assert_eq!(
+            crate::db::type_mapping::map_column_type(
+                DbEngine::MySql,
+                DbEngine::Firebird,
+                "longblob",
+                false
+            ),
+            "BLOB SUB_TYPE BINARY"
+        );
+        assert_eq!(
+            crate::db::type_mapping::map_column_type(
+                DbEngine::MySql,
+                DbEngine::Firebird,
+                "datetime",
+                false
+            ),
+            "TIMESTAMP"
+        );
+    }
 
     #[test]
     fn wizard_types_are_spelled_for_postgres() {
