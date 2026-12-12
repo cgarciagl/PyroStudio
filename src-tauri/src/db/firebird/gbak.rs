@@ -28,7 +28,10 @@ pub async fn detect_gbak() -> Option<GbakInstallation> {
             continue;
         }
         if let Some(version) = probe_version(&executable).await {
-            return Some(GbakInstallation { executable, version });
+            return Some(GbakInstallation {
+                executable,
+                version,
+            });
         }
     }
     None
