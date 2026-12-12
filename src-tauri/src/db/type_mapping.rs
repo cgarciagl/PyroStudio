@@ -94,7 +94,11 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
         DbEngine::Firebird => {
             if matches!(base, "boolean" | "bool") {
                 LogicalType::Boolean
-            } else if matches!(base, "smallint" | "integer" | "int" | "bigint" | "int128") {
+            } else if base == "int128" {
+                // Firebird INT128 carries up to 38 decimal digits; mapping it
+                // to BIGINT would silently overflow values above i64::MAX.
+                LogicalType::Decimal(Some("(38,0)".into()))
+            } else if matches!(base, "smallint" | "integer" | "int" | "bigint") {
                 LogicalType::Integer
             } else if matches!(base, "float" | "double" | "real") {
                 LogicalType::Float
@@ -756,7 +760,11 @@ mod tests {
         );
         assert_eq!(
             map_column_type(DbEngine::Firebird, DbEngine::MySql, "INT128", false),
-            "BIGINT"
+            "DECIMAL(38,0)"
+        );
+        assert_eq!(
+            map_column_type(DbEngine::Firebird, DbEngine::Postgres, "INT128", false),
+            "NUMERIC(38,0)"
         );
         assert_eq!(
             translate_default(
