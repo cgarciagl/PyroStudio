@@ -77,6 +77,10 @@ pub fn display_column_name(raw: &str) -> String {
     }
 }
 
+fn is_hex_column_alias(lower_name: &str) -> bool {
+    lower_name.starts_with(HEX_COLUMN_PREFIX) || lower_name.starts_with("__pyro_pk_hex_")
+}
+
 fn format_naive_datetime(dt: NaiveDateTime, raw_type: u32) -> String {
     let base_type = raw_type & !1;
     match base_type {
@@ -159,9 +163,7 @@ pub fn column_to_json(col: &Column, legacy_encoding: &'static Encoding) -> Value
         SqlType::Binary(bytes) | SqlType::Octets(bytes) => {
             if lower_name.starts_with(LEGACY_COLUMN_PREFIX) {
                 Value::String(decode_legacy_bytes(bytes, legacy_encoding))
-            } else if lower_name.starts_with(HEX_COLUMN_PREFIX)
-                || lower_name.starts_with("__pyro_pk_hex_")
-            {
+            } else if is_hex_column_alias(&lower_name) {
                 // Data transfer uses __pyro_hex_N; Excel keyset export uses
                 // __pyro_pk_hex_N. Both aliases must preserve exact bytes.
                 Value::String(bytes.iter().map(|b| format!("{b:02X}")).collect())
@@ -206,6 +208,13 @@ pub fn export_row(
 mod tests {
     use super::*;
     use chrono::NaiveDate;
+
+    #[test]
+    fn recognizes_transfer_and_excel_binary_aliases() {
+        assert!(is_hex_column_alias("__pyro_hex_0"));
+        assert!(is_hex_column_alias("__pyro_pk_hex_2"));
+        assert!(!is_hex_column_alias("binary_data"));
+    }
 
     #[test]
     fn formats_date_time_and_timestamp_by_raw_type() {
