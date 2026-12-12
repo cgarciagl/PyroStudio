@@ -25,6 +25,20 @@ pub trait DatabaseBackend: Send + Sync {
     /// schema introspector.
     fn engine(&self) -> DbEngine;
 
+    /// Returns the native estimated execution plan without running the user query.
+    /// Engines without a native, non-executing plan API keep the default error.
+    fn explain_plan<'a>(
+        &'a self,
+        _sql: &'a str,
+    ) -> BoxFuture<'a, Result<(Option<String>, Option<String>), PyroError>> {
+        async move {
+            Err(PyroError::InvalidOperation(
+                "El plan de ejecución nativo no está disponible para este motor.".into(),
+            ))
+        }
+        .boxed()
+    }
+
     fn execute_query<'a>(
         &'a self,
         sql: &'a str,

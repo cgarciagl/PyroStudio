@@ -245,11 +245,11 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 
 ### Fase 4. Diagrama ER, IA y EXPLAIN · riesgo medio → **Firebird beta**
 
-- [ ] Diagrama ER: funciona con el introspector.
-- [ ] IA: prompt con dialecto Firebird (`FIRST`/`SKIP` u `OFFSET … FETCH`, sin `LIMIT`, `RDB$DATABASE`, MAYÚSCULAS) y reglas de seguridad para PSQL (`EXECUTE BLOCK`, `EXECUTE STATEMENT` y `EXECUTE PROCEDURE` nunca son de solo lectura).
-- [ ] `EXPLAIN`: plan con `statement_plan(sql, PlanFormat::Brief)` (texto `PLAN (...)`) y `PlanFormat::Detailed` (árbol `Select Expression -> ...`), al preparar, sin ejecutar. Viene del parche (D1).
-- [ ] «Generar dataset Ragnos» oculto para Firebird (D7).
-- [ ] README y notas de versión: «Firebird (beta)», con sus límites.
+- [x] Diagrama ER: usa el introspector común; Firebird no tiene esquemas, por lo que el diagrama corresponde a la única base de la conexión.
+- [x] IA: prompt específico de Firebird con `FIRST`/`SKIP` u `OFFSET … FETCH`, `RDB$DATABASE`, nombres en mayúsculas y reglas PSQL de solo lectura.
+- [x] `EXPLAIN`: obtiene `PlanFormat::Brief` y `PlanFormat::Detailed` mediante `statement_plan` al preparar la sentencia; no ejecuta la consulta ni ofrece `ANALYZE`.
+- [x] «Generar dataset Ragnos» oculto para Firebird.
+- [x] README en español e inglés actualizado con «Firebird (beta)» y sus límites.
 
 **Con las fases 0 a 4 hay una «Firebird beta».** La versión, el tag y la release los hace Carlos.
 

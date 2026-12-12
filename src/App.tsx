@@ -1038,7 +1038,7 @@ export const App: React.FC = () => {
                 onDropTable={handleDropTable}
                 onRenameTable={(database, table) => setTableToRename({ database, table })}
                 onDuplicateTable={(database, table) => setTableToDuplicate({ database, table })}
-                onGenerateRagnos={(database, table) => setRagnosTarget({ database, table })}
+                onGenerateRagnos={connectionStatus.config?.engine === "firebird" ? undefined : (database, table) => setRagnosTarget({ database, table })}
                 onTruncateTable={handleTruncateTable}
                 onOpenCreateRoutine={gate("routines", handleOpenCreateRoutine)}
                 onOpenCreateTrigger={handleOpenCreateTrigger}
@@ -1180,7 +1180,7 @@ export const App: React.FC = () => {
                               ),
                               onRename: (database, table) => setTableToRename({ database, table }),
                               onDuplicate: (database, table) => setTableToDuplicate({ database, table }),
-                              onGenerateRagnos: (database, table) => setRagnosTarget({ database, table }),
+                              onGenerateRagnos: connectionStatus.config?.engine === "firebird" ? undefined : (database, table) => setRagnosTarget({ database, table }),
                               onTruncate: handleTruncateTable,
                             }}
                           />

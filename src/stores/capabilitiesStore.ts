@@ -29,6 +29,9 @@ const POSTGRES_FEATURES: EngineFeature[] = [
   "databaseManagement",
 ];
 
+/** Firebird currently exposes only the features enabled in phase 4. */
+const FIREBIRD_FEATURES: EngineFeature[] = ["comments"];
+
 /** Base features of Oracle (without DBA/V$ privileges); privileged tools are
  * added dynamically by `detect_oracle_capabilities` on connect. */
 const ORACLE_FEATURES: EngineFeature[] = [
@@ -98,6 +101,7 @@ export const useCapabilitiesStore = create<CapabilitiesState>((set, get) => ({
     if (get().engine === "sqlite") return SQLITE_FEATURES.includes(feature);
     if (get().engine === "postgres") return POSTGRES_FEATURES.includes(feature);
     if (get().engine === "oracle") return ORACLE_FEATURES.includes(feature);
+    if (get().engine === "firebird") return FIREBIRD_FEATURES.includes(feature);
     return true;
   },
 

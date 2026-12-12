@@ -698,6 +698,22 @@ impl DatabaseBackend for FirebirdBackend {
         DbEngine::Firebird
     }
 
+    fn explain_plan<'a>(
+        &'a self,
+        sql_text: &'a str,
+    ) -> BoxFuture<'a, Result<(Option<String>, Option<String>), PyroError>> {
+        async move {
+            let brief = self
+                .statement_plan(sql_text, rsfbclient::PlanFormat::Brief)
+                .await?;
+            let detailed = self
+                .statement_plan(sql_text, rsfbclient::PlanFormat::Detailed)
+                .await?;
+            Ok((brief, detailed))
+        }
+        .boxed()
+    }
+
     fn execute_query<'a>(
         &'a self,
         sql: &'a str,

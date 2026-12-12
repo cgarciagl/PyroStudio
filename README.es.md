@@ -195,10 +195,11 @@ Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o po
 - **SQLite:** archivos `.db`, `.sqlite`, `.sqlite3` y `.db3` (SQLite 3 empaquetado, sin dependencias del sistema), en local o mediante el túnel `tunnel/pyro_tunnel_sqlite.php`.
 - **PostgreSQL:** 13 o superior (probado con 16 y 17), en conexión directa, por SSH o mediante el túnel HTTP `tunnel/pyro_tunnel_pgsql.php`.
 - **Oracle:** 12.2 o superior (probado con 21c XE y 23ai Free), en conexión directa, por SSH o mediante el túnel HTTP `tunnel/pyro_tunnel_oci.php`. No necesita Oracle Instant Client en conexiones directas o SSH.
+- **Firebird (beta):** 4.0 y 5.0, dialecto SQL 3, conexión directa o por SSH. Todavía no hay túnel PHP, volcados/restauraciones, transferencias entre motores ni herramientas de servidor.
 
 #### Matriz comparativa de motores
 
-| Característica | MariaDB / MySQL | PostgreSQL | Oracle | SQLite |
+| Característica | MariaDB / MySQL | PostgreSQL | Oracle | SQLite | Firebird (beta) |
 | :--- | :---: | :---: | :---: | :---: |
 | Conexión TCP directa / archivo local | ✅ | ✅ | ✅ | ✅ |
 | Reenvío SSH | ✅ | ✅ | ✅ | — |
@@ -206,13 +207,13 @@ Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o po
 | TLS / SSL | ✅ | ✅ | — *(SSH / TCPS vía túnel)* | — |
 | Cuadrícula y edición inline | ✅ | ✅ | ✅ | ✅ |
 | Diseñador de esquemas e índices | ✅ | ✅ | ✅ | ✅ |
-| Plan EXPLAIN | ✅ | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ |
+| Plan EXPLAIN | ✅ | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ | ✅ *(nativo, sin ejecutar)* |
 | Respaldo y restauración | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* |
 | Transferencia entre motores y comparación de datos | ✅ | ✅ | ✅ | ✅ |
 | Comparación de esquemas | ✅ | ✅ | ✅ | — |
 | Importación y exportación Excel (`.xlsx`) / CSV | ✅ | ✅ | ✅ | ✅ |
 | Herramientas de servidor *(panel, bloqueos, procesos, lentas)* | ✅ | ✅ | ✅ *(permisos V$)* | — |
-| Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ✅ | ✅ |
+| Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ✅ | ✅ | ER e IA; sin Ragnos |
 
 ### Soporte y Características de PostgreSQL
 - **Esquemas como bases de datos:** el perfil de conexión elige la base de PostgreSQL y el explorador muestra sus esquemas; el `search_path` sigue al esquema seleccionado. Los esquemas se crean y se borran desde el explorador.
