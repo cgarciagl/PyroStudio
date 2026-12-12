@@ -106,7 +106,13 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
                 LogicalType::Integer
             } else if matches!(base, "float" | "double" | "real") {
                 LogicalType::Float
-            } else if matches!(base, "numeric" | "decimal" | "decfloat") {
+            } else if base == "decfloat" {
+                // DECFLOAT is decimal floating-point: its exponent and scale
+                // are value-dependent. A fixed NUMERIC(p) would imply scale
+                // zero and can silently discard fractional digits, so retain
+                // its textual representation when crossing engines.
+                LogicalType::Text
+            } else if matches!(base, "numeric" | "decimal") {
                 LogicalType::Decimal(declared_precision(&lower))
             } else if base == "blob" {
                 if lower.contains("sub_type text") || lower.contains("sub_type 1") {
@@ -801,6 +807,22 @@ mod tests {
         assert_eq!(
             map_column_type(DbEngine::Firebird, DbEngine::Postgres, "INT128", false),
             "NUMERIC(38,0)"
+        );
+        assert_eq!(
+            map_column_type(DbEngine::Firebird, DbEngine::MySql, "DECFLOAT(16)", false),
+            "LONGTEXT"
+        );
+        assert_eq!(
+            map_column_type(DbEngine::Firebird, DbEngine::Postgres, "DECFLOAT(34)", false),
+            "TEXT"
+        );
+        assert_eq!(
+            map_column_type(DbEngine::Firebird, DbEngine::Oracle, "DECFLOAT(34)", false),
+            "CLOB"
+        );
+        assert_eq!(
+            map_column_type(DbEngine::Firebird, DbEngine::Sqlite, "DECFLOAT(16)", false),
+            "TEXT"
         );
         assert_eq!(
             translate_default(
