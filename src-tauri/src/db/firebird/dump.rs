@@ -148,7 +148,8 @@ pub(crate) async fn write_structure(
             }
         }
 
-        for (name, unique, descending, inactive, columns, expression_index, partial_index) in groups {
+        for (name, unique, descending, inactive, columns, expression_index, partial_index) in groups
+        {
             if inactive || expression_index || partial_index || columns.is_empty() {
                 result.warnings.push(format!(
                     "El índice {name} de {table} no se exportó: los índices inactivos, basados en expresiones o parciales requieren una etapa específica."
@@ -197,8 +198,7 @@ pub(crate) async fn write_structure(
             .push("La exportación de triggers está pendiente.".into());
     }
     result.warnings.push(
-        "Las claves foráneas se emitirán en una etapa posterior, después de los datos."
-            .into(),
+        "Las claves foráneas se emitirán en una etapa posterior, después de los datos.".into(),
     );
 
     writer.flush().await?;
