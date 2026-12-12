@@ -12,7 +12,7 @@ use crate::db::models::SqlDumpRequest;
 use crate::db::sql_dump::DumpWriter;
 
 use super::introspector::{build_table_ddl, fetch_rows, integer, literal, optional_text, text};
-use crate::db::dialect::FIREBIRD_DIALECT;
+use crate::db::dialect::{Dialect, FIREBIRD_DIALECT};
 
 #[derive(Debug, Default)]
 pub(crate) struct FirebirdStructureResult {
@@ -144,7 +144,7 @@ pub(crate) async fn write_structure(
                 continue;
             }
             let unique_sql = if unique { "UNIQUE " } else { "" };
-            let direction = if descending { "DESCENDING " } else { "ASCENDING " };
+            let direction = if descending {\n                "DESCENDING "\n            } else {\n                "ASCENDING "\n            };
             let ddl = format!(
                 "CREATE {unique_sql}{direction}INDEX {} ON {} ({});",
                 FIREBIRD_DIALECT.quote_name(&name),
