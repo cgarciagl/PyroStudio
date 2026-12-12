@@ -582,7 +582,6 @@ async fn phase3_schema_designer_indexes_and_duplicate_table() {
     fb.close().await;
 }
 
-
 /// Binary projections used by transfer and Excel must remain compatible with
 /// all Firebird 4 releases, including versions before HEX_ENCODE was added.
 #[tokio::test]
