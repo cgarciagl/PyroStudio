@@ -269,14 +269,14 @@ async fn order_views(
 
         match integer(&row, 2) {
             0 if !table_names.contains(&dependency_upper) => {
-                blocked.entry(dependent).or_insert_with(|| {
-                    format!("la tabla requerida {dependency} no está incluida")
-                });
+                blocked
+                    .entry(dependent)
+                    .or_insert_with(|| format!("la tabla requerida {dependency} no está incluida"));
             }
             1 if !view_names.contains_key(&dependency_upper) => {
-                blocked.entry(dependent).or_insert_with(|| {
-                    format!("la vista requerida {dependency} no está incluida")
-                });
+                blocked
+                    .entry(dependent)
+                    .or_insert_with(|| format!("la vista requerida {dependency} no está incluida"));
             }
             1 => {
                 dependencies
@@ -295,7 +295,9 @@ async fn order_views(
             .iter()
             .filter(|(view, deps)| {
                 !blocked.contains_key(*view)
-                    && deps.iter().any(|dependency| blocked.contains_key(dependency))
+                    && deps
+                        .iter()
+                        .any(|dependency| blocked.contains_key(dependency))
             })
             .map(|(view, deps)| {
                 let dependency = deps
@@ -334,7 +336,11 @@ async fn order_views(
         .map(|view| {
             let count = dependencies
                 .get(view)
-                .map(|deps| deps.iter().filter(|dep| eligible_set.contains(*dep)).count())
+                .map(|deps| {
+                    deps.iter()
+                        .filter(|dep| eligible_set.contains(*dep))
+                        .count()
+                })
                 .unwrap_or(0);
             (view.clone(), count)
         })
@@ -458,8 +464,13 @@ pub(crate) async fn write_structure(
             }
         }
 
-        let ordered_views =
-            order_views(backend, &selected_views, &result.tables, &mut result.warnings).await?;
+        let ordered_views = order_views(
+            backend,
+            &selected_views,
+            &result.tables,
+            &mut result.warnings,
+        )
+        .await?;
         for name in ordered_views {
             let ddl = build_table_ddl(backend, &name, false).await?;
             writer.write_str(&ddl).await?;
