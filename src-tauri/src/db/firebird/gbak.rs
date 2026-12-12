@@ -67,7 +67,11 @@ fn parse_version_banner(stdout: &str, stderr: &str) -> Option<String> {
 }
 
 fn executable_name() -> &'static str {
-    if cfg!(windows) { "gbak.exe" } else { "gbak" }
+    if cfg!(windows) {
+        "gbak.exe"
+    } else {
+        "gbak"
+    }
 }
 
 fn add_root_candidates(root: &Path, executable: &str, candidates: &mut Vec<PathBuf>) {
@@ -163,7 +167,7 @@ mod tests {
             candidates,
             vec![
                 Path::new("/opt/firebird/gbak").to_path_buf(),
-                Path::new("/opt/firebird/bin/gbak").to_path_buf()
+                Path::new("/opt/firebird/bin/gbak").to_path_buf(),
             ]
         );
     }
