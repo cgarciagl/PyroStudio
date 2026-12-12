@@ -159,7 +159,11 @@ pub fn column_to_json(col: &Column, legacy_encoding: &'static Encoding) -> Value
         SqlType::Binary(bytes) | SqlType::Octets(bytes) => {
             if lower_name.starts_with(LEGACY_COLUMN_PREFIX) {
                 Value::String(decode_legacy_bytes(bytes, legacy_encoding))
-            } else if lower_name.starts_with(HEX_COLUMN_PREFIX) {
+            } else if lower_name.starts_with(HEX_COLUMN_PREFIX)
+                || lower_name.starts_with("__pyro_pk_hex_")
+            {
+                // Data transfer uses __pyro_hex_N; Excel keyset export uses
+                // __pyro_pk_hex_N. Both aliases must preserve exact bytes.
                 Value::String(bytes.iter().map(|b| format!("{b:02X}")).collect())
             } else {
                 Value::String(display_bytes(bytes))
