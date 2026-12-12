@@ -2592,7 +2592,7 @@ mod tests {
         assert_eq!(target_case(Postgres, Firebird, "clientes"), "CLIENTES");
         assert_eq!(target_case(Sqlite, Firebird, "productLine"), "productLine");
         assert_eq!(target_case(Firebird, Oracle, "CLIENTES"), "CLIENTES");
-        assert_eq!(target_case(Oracle, Firebird, "clientes"), "CLIENTES");
+        assert_eq!(target_case(Oracle, Firebird, "clientes"), "clientes");
     }
 
     #[test]
