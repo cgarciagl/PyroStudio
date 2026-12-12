@@ -239,10 +239,8 @@ mod tests {
     fn preserves_exact_int128_decimal_and_decfloat_text_values() {
         let encoding = resolve_legacy_encoding(Some("UTF8"));
         let int128 = Column::new("wide_int", 32752, SqlType::Int128(i128::MAX));
-        let decimal_value = FixedDecimal::new(
-            12_345_678_901_234_567_890_123_456_789_012_345_678,
-            -4,
-        );
+        let decimal_value =
+            FixedDecimal::new(12_345_678_901_234_567_890_123_456_789_012_345_678, -4);
         let decimal = Column::new("wide_decimal", 32752, SqlType::Decimal(decimal_value));
         let decfloat_text = "1.234567890123456789012345678901234E+120";
         let decfloat = Column::new("decfloat_value", 448, SqlType::Text(decfloat_text.into()));
