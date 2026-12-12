@@ -3,7 +3,7 @@
 
 pub mod backend;
 pub mod connect;
-pub mod dump;
+pub mod dump;\npub mod data;
 pub mod gbak;
 pub mod introspector;
 pub mod row;

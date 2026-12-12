@@ -1,0 +1,198 @@
+//! Snapshot-consistent, keyset-paginated Firebird row export.
+//!
+//! This first scalar-data stage deliberately rejects BLOB, ARRAY and OCTETS
+//! columns. It must never report a successful backup after silently omitting
+//! values whose representation is not yet lossless.
+
+use serde_json::Value;
+
+use crate::db::backend::PinnedSession;
+use crate::db::dialect::{Dialect, FIREBIRD_DIALECT};
+use crate::db::error::PyroError;
+use crate::db::sql_dump::DumpWriter;
+
+use super::introspector::{integer, optional_text, text};
+
+const PAGE_SIZE: usize = 500;
+
+#[derive(Debug)]
+struct ExportColumn {
+    name: String,
+    field_type: i64,
+    dimensions: i64,
+    charset: Option<String>,
+    update_flag: i64,
+    identity_type: Option<i64>,
+}
+
+fn value_literal(value: &Value) -> String {
+    match value {
+        Value::Null => "NULL".into(),
+        Value::Bool(true) => "TRUE".into(),
+        Value::Bool(false) => "FALSE".into(),
+        Value::Number(number) => number.to_string(),
+        // Exact INT128/NUMERIC/DECFLOAT values are represented by row.rs as
+        // strings; Firebird converts these quoted literals to the target type.
+        Value::String(value) => FIREBIRD_DIALECT.string_literal(value),
+        other => FIREBIRD_DIALECT.string_literal(&other.to_string()),
+    }
+}
+
+async fn table_columns(
+    session: &mut dyn PinnedSession,
+    table: &str,
+) -> Result<Vec<ExportColumn>, PyroError> {
+    let table_literal = FIREBIRD_DIALECT.string_literal(table);
+    let sql = format!(
+        "SELECT TRIM(rf.RDB$FIELD_NAME), f.RDB$FIELD_TYPE, \
+                COALESCE(f.RDB$DIMENSIONS, 0), TRIM(cs.RDB$CHARACTER_SET_NAME), \
+                COALESCE(rf.RDB$UPDATE_FLAG, 1), rf.RDB$IDENTITY_TYPE \
+         FROM RDB$RELATION_FIELDS rf \
+         JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = rf.RDB$FIELD_SOURCE \
+         LEFT JOIN RDB$CHARACTER_SETS cs ON cs.RDB$CHARACTER_SET_ID = f.RDB$CHARACTER_SET_ID \
+         WHERE TRIM(rf.RDB$RELATION_NAME) = {table_literal} \
+         ORDER BY rf.RDB$FIELD_POSITION"
+    );
+    let result = session.query(&sql, None).await?;
+    let mut columns = Vec::new();
+    for row in result.rows {
+        let column = ExportColumn {
+            name: text(&row, 0),
+            field_type: integer(&row, 1),
+            dimensions: integer(&row, 2),
+            charset: optional_text(&row, 3),
+            update_flag: integer(&row, 4),
+            identity_type: row.get(5).and_then(Value::as_i64),
+        };
+        if column.name.is_empty() || column.update_flag == 0 {
+            // Computed columns are reconstructed by their DDL, not inserted.
+            continue;
+        }
+        if column.field_type == 261 || column.dimensions > 0 {
+            return Err(PyroError::InvalidOperation(format!(
+                "No se puede exportar {table}.{} todavía: los BLOB y ARRAY requieren el flujo de datos especializado.",
+                column.name
+            )));
+        }
+        if column.charset.as_deref().is_some_and(|charset| charset.eq_ignore_ascii_case("OCTETS")) {
+            return Err(PyroError::InvalidOperation(format!(
+                "No se puede exportar {table}.{} todavía: las columnas CHARACTER SET OCTETS requieren serialización binaria sin pérdida.",
+                column.name
+            )));
+        }
+        columns.push(column);
+    }
+    if columns.is_empty() {
+        return Err(PyroError::InvalidOperation(format!(
+            "La tabla {table} no contiene columnas escalares insertables."
+        )));
+    }
+    Ok(columns)
+}
+
+/// Writes scalar rows from one already-open SNAPSHOT READ ONLY session.
+/// Every page uses RDB$DB_KEY keyset pagination; no OFFSET or second
+/// connection is involved, so all tables share the same MVCC read view.
+pub(crate) async fn write_data(
+    session: &mut dyn PinnedSession,
+    tables: &[String],
+    writer: &mut DumpWriter,
+) -> Result<u64, PyroError> {
+    let mut total_rows = 0_u64;
+    for table in tables {
+        let columns = table_columns(session, table).await?;
+        let table_name = FIREBIRD_DIALECT.quote_name(table);
+        let column_names = columns
+            .iter()
+            .map(|column| FIREBIRD_DIALECT.quote_name(&column.name))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let select_columns = columns
+            .iter()
+            .map(|column| FIREBIRD_DIALECT.quote_name(&column.name))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let overriding = if columns.iter().any(|column| column.identity_type == Some(0)) {
+            " OVERRIDING SYSTEM VALUE"
+        } else {
+            ""
+        };
+
+        writer
+            .write_str(&format!("-- Data: {table}\n"))
+            .await?;
+        let mut last_key: Option<String> = None;
+        loop {
+            let page_sql = match last_key.as_deref() {
+                Some(key) => format!(
+                    "SELECT RDB$DB_KEY AS \"__pyro_hex_db_key\", {select_columns} \
+                     FROM {table_name} WHERE RDB$DB_KEY > x'{key}' \
+                     ORDER BY RDB$DB_KEY ROWS {PAGE_SIZE}"
+                ),
+                None => format!(
+                    "SELECT RDB$DB_KEY AS \"__pyro_hex_db_key\", {select_columns} \
+                     FROM {table_name} ORDER BY RDB$DB_KEY ROWS {PAGE_SIZE}"
+                ),
+            };
+            let page = session.query(&page_sql, None).await?;
+            if page.rows.is_empty() {
+                break;
+            }
+
+            for row in &page.rows {
+                let key = row.first().and_then(Value::as_str).ok_or_else(|| {
+                    PyroError::Database(format!(
+                        "Firebird no devolvió RDB$DB_KEY hexadecimal al exportar {table}."
+                    ))
+                })?;
+                if key.len() != 16 || !key.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                    return Err(PyroError::Database(format!(
+                        "RDB$DB_KEY inválido al exportar {table}; se canceló el dump."
+                    )));
+                }
+                let values = row.iter().skip(1).map(value_literal).collect::<Vec<_>>();
+                if values.len() != columns.len() {
+                    return Err(PyroError::Database(format!(
+                        "Cantidad inesperada de valores al exportar {table}; se canceló el dump."
+                    )));
+                }
+                writer
+                    .write_str(&format!(
+                        "INSERT INTO {table_name} ({column_names}){overriding} VALUES ({});\n",
+                        values.join(", ")
+                    ))
+                    .await?;
+                total_rows += 1;
+            }
+            last_key = page
+                .rows
+                .last()
+                .and_then(|row| row.first())
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            if page.rows.len() < PAGE_SIZE {
+                break;
+            }
+        }
+        writer.write_str("\n").await?;
+    }
+    Ok(total_rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serializes_scalar_values_without_losing_exact_numeric_text() {
+        assert_eq!(value_literal(&Value::Null), "NULL");
+        assert_eq!(value_literal(&Value::Bool(true)), "TRUE");
+        assert_eq!(value_literal(&Value::Bool(false)), "FALSE");
+        assert_eq!(value_literal(&Value::String("O'Brien".into())), "'O''Brien'");
+        assert_eq!(
+            value_literal(&Value::String("123456789012345678901234567890.1234".into())),
+            "'123456789012345678901234567890.1234'"
+        );
+        assert_eq!(value_literal(&serde_json::json!(42)), "42");
+    }
+}
