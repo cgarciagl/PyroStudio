@@ -113,19 +113,19 @@ pub(crate) async fn write_structure(
                 continue;
             }
             let expression = optional_text(&row, 6);
-            let entry = match groups.iter_mut().find(|entry| entry.0 == name) {
-                Some(entry) => entry,
-                None => {
-                    groups.push((
-                        name,
-                        integer(&row, 1) == 1,
-                        integer(&row, 2) == 1,
-                        integer(&row, 3) == 1,
-                        Vec::new(),
-                        expression.is_some(),
-                    ));
-                    groups.last_mut().expect("just inserted")
-                }
+            let position = groups.iter().position(|entry| entry.0 == name);
+            let entry = if let Some(position) = position {
+                &mut groups[position]
+            } else {
+                groups.push((
+                    name,
+                    integer(&row, 1) == 1,
+                    integer(&row, 2) == 1,
+                    integer(&row, 3) == 1,
+                    Vec::new(),
+                    expression.is_some(),
+                ));
+                groups.last_mut().expect("just inserted")
             };
             if let Some(expression) = expression {
                 entry.5 = true;
