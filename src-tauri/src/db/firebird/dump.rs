@@ -396,9 +396,9 @@ async fn order_views(
         .collect())
 }
 
-/// Writes table and view definitions using the catalog-backed DDL builder.
-/// Foreign keys are deliberately omitted here: they will be emitted after
-/// data in a later stage, avoiding dependency-order failures during restore.
+/// Writes the current structure-only dump using catalog-backed DDL builders.
+/// Foreign keys are appended after relation and index DDL for this isolated
+/// stage; once row export is connected, move them after data insertion.
 pub(crate) async fn write_structure(
     backend: &dyn DatabaseBackend,
     request: &SqlDumpRequest,
