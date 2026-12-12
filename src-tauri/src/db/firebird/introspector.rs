@@ -874,8 +874,7 @@ pub async fn build_table_ddl(
             literal(table)
         ),
     )
-    .await
-    .unwrap_or_default();
+    .await?;
     let mut seen_chk = HashSet::new();
     for r in chk_rows {
         let cname = text(&r, 0);
