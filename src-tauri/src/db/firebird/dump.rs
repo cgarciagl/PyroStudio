@@ -85,24 +85,32 @@ pub(crate) async fn write_structure(
     // backing PRIMARY KEY / UNIQUE / FOREIGN KEY constraints are excluded:
     // those constraints are already represented in CREATE TABLE.
     for table in &result.tables {
-        let index_sql = format!(
-            "SELECT TRIM(i.RDB$INDEX_NAME), \
-                    COALESCE(i.RDB$UNIQUE_FLAG, 0), \
-                    COALESCE(i.RDB$INDEX_TYPE, 0), \
-                    COALESCE(i.RDB$INDEX_INACTIVE, 0), \
-                    TRIM(rc.RDB$CONSTRAINT_TYPE), \
-                    TRIM(s.RDB$FIELD_NAME), \
-                    i.RDB$EXPRESSION_SOURCE \
-             FROM RDB$INDICES i \
-             LEFT JOIN RDB$RELATION_CONSTRAINTS rc ON rc.RDB$INDEX_NAME = i.RDB$INDEX_NAME \
-             LEFT JOIN RDB$INDEX_SEGMENTS s ON s.RDB$INDEX_NAME = i.RDB$INDEX_NAME \
-             WHERE TRIM(i.RDB$RELATION_NAME) = {} \
-               AND COALESCE(i.RDB$SYSTEM_FLAG, 0) = 0 \
-             ORDER BY i.RDB$INDEX_NAME, s.RDB$FIELD_POSITION",
-            literal(table)
-        );
-        let rows = fetch_rows(backend, &index_sql).await?;
-        let mut groups: Vec<(String, bool, bool, bool, Vec<String>, bool)> = Vec::new();
+        // Firebird 5 adds conditional (partial) indexes. Fall back to the
+        // Firebird 4 catalog shape, where RDB$CONDITION_SOURCE does not exist.
+        let index_sql = |condition: &str| {
+            format!(
+                "SELECT TRIM(i.RDB$INDEX_NAME), \
+                        COALESCE(i.RDB$UNIQUE_FLAG, 0), \
+                        COALESCE(i.RDB$INDEX_TYPE, 0), \
+                        COALESCE(i.RDB$INDEX_INACTIVE, 0), \
+                        TRIM(rc.RDB$CONSTRAINT_TYPE), \
+                        TRIM(s.RDB$FIELD_NAME), \
+                        i.RDB$EXPRESSION_SOURCE, \
+                        {condition} \
+                 FROM RDB$INDICES i \
+                 LEFT JOIN RDB$RELATION_CONSTRAINTS rc ON rc.RDB$INDEX_NAME = i.RDB$INDEX_NAME \
+                 LEFT JOIN RDB$INDEX_SEGMENTS s ON s.RDB$INDEX_NAME = i.RDB$INDEX_NAME \
+                 WHERE TRIM(i.RDB$RELATION_NAME) = {} \
+                   AND COALESCE(i.RDB$SYSTEM_FLAG, 0) = 0 \
+                 ORDER BY i.RDB$INDEX_NAME, s.RDB$FIELD_POSITION",
+                literal(table)
+            )
+        };
+        let rows = match fetch_rows(backend, &index_sql("i.RDB$CONDITION_SOURCE")).await {
+            Ok(rows) => rows,
+            Err(_) => fetch_rows(backend, &index_sql("CAST(NULL AS VARCHAR(1))")).await?,
+        };
+        let mut groups: Vec<(String, bool, bool, bool, Vec<String>, bool, bool)> = Vec::new();
         for row in rows {
             let constraint_type = optional_text(&row, 4);
             if constraint_type.is_some() {
@@ -124,6 +132,7 @@ pub(crate) async fn write_structure(
                     integer(&row, 3) == 1,
                     Vec::new(),
                     expression.is_some(),
+                    optional_text(&row, 7).is_some(),
                 ));
                 groups.last_mut().expect("just inserted")
             };
@@ -131,7 +140,7 @@ pub(crate) async fn write_structure(
                 entry.5 = true;
                 let _ = expression;
             }
-            if let Some(column) = optional_text(&row, 5) {
+            if optional_text(&row, 7).is_some() {\n                entry.6 = true;\n            }\n            if let Some(column) = optional_text(&row, 5) {
                 entry.4.push(FIREBIRD_DIALECT.quote_name(&column));
             }
         }
@@ -139,7 +148,7 @@ pub(crate) async fn write_structure(
         for (name, unique, descending, inactive, columns, expression_index) in groups {
             if inactive || expression_index || columns.is_empty() {
                 result.warnings.push(format!(
-                    "El índice {name} de {table} no se exportó: los índices inactivos o basados en expresiones requieren una etapa específica."
+                    "El índice {name} de {table} no se exportó: los índices inactivos, basados en expresiones o parciales requieren una etapa específica."
                 ));
                 continue;
             }
