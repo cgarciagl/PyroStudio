@@ -7,7 +7,6 @@
 use std::time::Instant;
 
 use crate::db::backend::DatabaseBackend;
-use crate::db::dialect::FIREBIRD_DIALECT;
 use crate::db::error::PyroError;
 use crate::db::models::SqlDumpRequest;
 use crate::db::sql_dump::DumpWriter;
@@ -69,15 +68,8 @@ pub async fn write_structure(
         }
 
         let ddl = build_table_ddl(backend, &name, false).await?;
-        if request.include_drop_table {
-            let quoted = FIREBIRD_DIALECT.quote_name(&name);
-            let drop = if is_view {
-                format!("DROP VIEW {quoted};\\n")
-            } else {
-                format!("DROP TABLE {quoted};\\n")
-            };
-            writer.write_str(&drop).await?;
-        }
+        // DROP statements are deferred until dependency-aware ordering is
+        // implemented. Emitting them alphabetically can fail on FK/view edges.
         writer.write_str(&ddl).await?;
         writer.write_str("\\n\\n").await?;
 
@@ -88,6 +80,11 @@ pub async fn write_structure(
         }
     }
 
+    if request.include_drop_table {
+        result.warnings.push(
+            "DROP TABLE/DROP VIEW se omiten temporalmente para evitar fallos por dependencias.".into(),
+        );
+    }
     if !request.include_routines {
         result
             .warnings
