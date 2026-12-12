@@ -813,7 +813,12 @@ mod tests {
             "LONGTEXT"
         );
         assert_eq!(
-            map_column_type(DbEngine::Firebird, DbEngine::Postgres, "DECFLOAT(34)", false),
+            map_column_type(
+                DbEngine::Firebird,
+                DbEngine::Postgres,
+                "DECFLOAT(34)",
+                false
+            ),
             "TEXT"
         );
         assert_eq!(
