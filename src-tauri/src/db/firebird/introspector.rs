@@ -210,7 +210,7 @@ pub fn decode_trigger_type(trigger_type: i64) -> (String, String) {
 }
 
 /// Strips a leading `DEFAULT ` keyword from `RDB$DEFAULT_SOURCE`.
-fn clean_default(raw: Option<String>) -> Option<String> {
+pub(crate) fn clean_default(raw: Option<String>) -> Option<String> {
     let raw = raw?;
     let trimmed = raw.trim();
     let stripped = if trimmed.len() >= 7 && trimmed[..7].eq_ignore_ascii_case("DEFAULT") {

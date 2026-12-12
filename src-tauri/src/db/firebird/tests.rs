@@ -591,11 +591,15 @@ async fn phase5_structure_dump_exports_tables_indexes_checks_and_views() {
 
     let _ = fb.execute_query("DROP VIEW V_PYRO_F5_DUMP", None).await;
     let _ = fb.execute_query("DROP TABLE T_PYRO_F5_DUMP", None).await;
+    let _ = fb.execute_query("DROP DOMAIN D_PYRO_F5_AMOUNT", None).await;
 
     let setup = r#"
+CREATE DOMAIN D_PYRO_F5_AMOUNT AS NUMERIC(18,4) DEFAULT 0 NOT NULL CHECK (VALUE >= 0);
+COMMENT ON DOMAIN D_PYRO_F5_AMOUNT IS 'amount domain';
 CREATE TABLE T_PYRO_F5_DUMP (
     ID INTEGER NOT NULL PRIMARY KEY,
     VAL VARCHAR(20),
+    AMOUNT D_PYRO_F5_AMOUNT,
     CONSTRAINT CK_PYRO_F5_DUMP CHECK (ID > 0)
 );
 COMMENT ON TABLE T_PYRO_F5_DUMP IS 'dump table';
@@ -632,13 +636,22 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
     let (_, sql) = writer.finish(None).await;
     let sql = sql.expect("memory SQL dump");
 
+    let domain_pos = sql
+        .find("CREATE DOMAIN \"D_PYRO_F5_AMOUNT\"")
+        .expect("domain DDL");
     let table_pos = sql
         .find("CREATE TABLE \"T_PYRO_F5_DUMP\"")
         .expect("table DDL");
     let view_pos = sql
         .find("CREATE OR ALTER VIEW \"V_PYRO_F5_DUMP\"")
         .expect("view DDL");
+    assert!(domain_pos < table_pos, "domains must precede tables: {sql}");
     assert!(table_pos < view_pos, "tables must precede views: {sql}");
+    assert!(
+        sql.contains("NUMERIC(18,4) DEFAULT 0 NOT NULL CHECK (VALUE >= 0)"),
+        "domain attributes missing: {sql}"
+    );
+    assert!(sql.contains("COMMENT ON DOMAIN"), "domain comment missing: {sql}");
     assert!(
         sql.contains("CHECK (ID > 0)"),
         "CHECK constraint missing: {sql}"
@@ -655,6 +668,7 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
         sql.contains("COMMENT ON COLUMN"),
         "column comment missing: {sql}"
     );
+    assert_eq!(result.domains, vec!["D_PYRO_F5_AMOUNT"]);
     assert_eq!(result.tables, vec!["T_PYRO_F5_DUMP"]);
     assert_eq!(result.views, vec!["V_PYRO_F5_DUMP"]);
 
@@ -664,6 +678,9 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
     fb.execute_query("DROP TABLE T_PYRO_F5_DUMP", None)
         .await
         .expect("drop test table");
+    fb.execute_query("DROP DOMAIN D_PYRO_F5_AMOUNT", None)
+        .await
+        .expect("drop test domain");
 }
 
 /// Binary projections used by transfer and Excel must remain compatible with
