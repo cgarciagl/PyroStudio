@@ -2710,8 +2710,10 @@ fn max_bound_parameters(engine: crate::db::engine::DbEngine) -> usize {
         crate::db::engine::DbEngine::Postgres => 10_000,
         // Oracle allows 65,535 binds per statement.
         crate::db::engine::DbEngine::Oracle => 30_000,
-        // Firebird inserts one row per statement (no multi-row VALUES).
-        crate::db::engine::DbEngine::Firebird => 1_000,
+        // Firebird DSQL inserts one row per statement. Keep each prepared
+        // statement to one row; unlike Oracle, Firebird cannot use a bare
+        // BEGIN...END wrapper for a batch of INSERT statements.
+        crate::db::engine::DbEngine::Firebird => 1,
     }
 }
 
@@ -2778,6 +2780,15 @@ mod tests {
         let rows = vec![(2usize, row.as_slice())];
         let delete = build_delete_query(&SQLITE_DIALECT, "\"t\"", &keys, &rows).unwrap();
         assert_eq!(delete.sql(), "DELETE FROM \"t\" WHERE (\"id\" = ?)");
+    }
+
+    #[test]
+    fn firebird_excel_import_uses_one_insert_per_statement() {
+        use crate::db::engine::DbEngine;
+        assert_eq!(
+            (max_bound_parameters(DbEngine::Firebird) / 12).max(1),
+            1
+        );
     }
 
     #[test]
