@@ -582,6 +582,83 @@ async fn phase3_schema_designer_indexes_and_duplicate_table() {
     fb.close().await;
 }
 
+/// Native structure dumps must preserve core table metadata on both Firebird 4 and 5.
+#[tokio::test]
+async fn phase5_structure_dump_exports_tables_indexes_checks_and_views() {
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+
+    let _ = fb
+        .execute_query("DROP VIEW V_PYRO_F5_DUMP", None)
+        .await;
+    let _ = fb
+        .execute_query("DROP TABLE T_PYRO_F5_DUMP", None)
+        .await;
+
+    let setup = r#"
+CREATE TABLE T_PYRO_F5_DUMP (
+    ID INTEGER NOT NULL PRIMARY KEY,
+    VAL VARCHAR(20),
+    CONSTRAINT CK_PYRO_F5_DUMP CHECK (ID > 0)
+);
+COMMENT ON TABLE T_PYRO_F5_DUMP IS 'dump table';
+COMMENT ON COLUMN T_PYRO_F5_DUMP.VAL IS 'dump value';
+CREATE DESCENDING INDEX IX_PYRO_F5_DUMP_VAL ON T_PYRO_F5_DUMP (VAL);
+CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
+"#;
+    let run = fb
+        .execute_script(&sql::split_script(setup), None, None, true)
+        .await
+        .expect("structure dump setup");
+    assert!(run.success, "structure dump setup failed: {:?}", run.error);
+
+    let request = crate::db::models::SqlDumpRequest {
+        database: String::new(),
+        tables: None,
+        export_mode: "structure_only".into(),
+        include_drop_table: false,
+        include_routines: false,
+        include_triggers: false,
+        include_views: true,
+        include_create_database: Some(false),
+        insert_batch_size: None,
+        output_file_path: None,
+        include_replication_coordinates: Some(false),
+        masking: None,
+    };
+    let mut writer = crate::db::sql_dump::DumpWriter::open(None)
+        .await
+        .expect("open memory dump");
+    let result = super::dump::write_structure(&fb, &request, &mut writer)
+        .await
+        .expect("write Firebird structure");
+    let (_, sql) = writer.finish(None).await;
+    let sql = sql.expect("memory SQL dump");
+
+    let table_pos = sql.find("CREATE TABLE \"T_PYRO_F5_DUMP\"").expect("table DDL");
+    let view_pos = sql
+        .find("CREATE OR ALTER VIEW \"V_PYRO_F5_DUMP\"")
+        .expect("view DDL");
+    assert!(table_pos < view_pos, "tables must precede views: {sql}");
+    assert!(sql.contains("CHECK (ID > 0)"), "CHECK constraint missing: {sql}");
+    assert!(
+        sql.contains("CREATE DESCENDING INDEX \"IX_PYRO_F5_DUMP_VAL\""),
+        "descending index missing: {sql}"
+    );
+    assert!(sql.contains("COMMENT ON TABLE"), "table comment missing: {sql}");
+    assert!(sql.contains("COMMENT ON COLUMN"), "column comment missing: {sql}");
+    assert_eq!(result.tables, vec!["T_PYRO_F5_DUMP"]);
+    assert_eq!(result.views, vec!["V_PYRO_F5_DUMP"]);
+
+    fb.execute_query("DROP VIEW V_PYRO_F5_DUMP", None)
+        .await
+        .expect("drop test view");
+    fb.execute_query("DROP TABLE T_PYRO_F5_DUMP", None)
+        .await
+        .expect("drop test table");
+}
+
 /// Binary projections used by transfer and Excel must remain compatible with
 /// all Firebird 4 releases, including versions before HEX_ENCODE was added.
 #[tokio::test]
