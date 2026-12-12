@@ -762,6 +762,33 @@ mod tests {
             map_column_type(
                 DbEngine::Firebird,
                 DbEngine::Postgres,
+                "TIME WITH TIME ZONE",
+                false
+            ),
+            "TIME WITH TIME ZONE"
+        );
+        assert_eq!(
+            map_column_type(
+                DbEngine::Firebird,
+                DbEngine::MySql,
+                "TIME WITH TIME ZONE",
+                false
+            ),
+            "VARCHAR(32)"
+        );
+        assert_eq!(
+            map_column_type(
+                DbEngine::Firebird,
+                DbEngine::Sqlite,
+                "TIME WITH TIME ZONE",
+                false
+            ),
+            "TEXT"
+        );
+        assert_eq!(
+            map_column_type(
+                DbEngine::Firebird,
+                DbEngine::Postgres,
                 "BLOB SUB_TYPE TEXT",
                 false
             ),
