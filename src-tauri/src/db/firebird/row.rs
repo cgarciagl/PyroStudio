@@ -13,7 +13,7 @@
 
 use chrono::{Duration, NaiveDateTime, Timelike};
 use encoding_rs::Encoding;
-use rsfbclient::{Column, Row, SqlType};
+use rsfbclient::{Column, FixedDecimal, Row, SqlType};
 use serde_json::{Number, Value};
 
 use crate::db::backend::{EngineError, ExportCell};
@@ -233,6 +233,32 @@ mod tests {
             .unwrap();
         assert_eq!(format_naive_datetime(exact, RAW_TYPE_TIME), "08:05:00");
         assert_eq!(format_naive_datetime(exact, 510), "2026-12-11 08:05:00");
+    }
+
+    #[test]
+    fn preserves_exact_int128_decimal_and_decfloat_text_values() {
+        let encoding = resolve_legacy_encoding(Some("UTF8"));
+        let int128 = Column::new("wide_int", 32752, SqlType::Int128(i128::MAX));
+        let decimal_value = FixedDecimal::new(
+            12_345_678_901_234_567_890_123_456_789_012_345_678,
+            -4,
+        );
+        let decimal = Column::new("wide_decimal", 32752, SqlType::Decimal(decimal_value));
+        let decfloat_text = "1.234567890123456789012345678901234E+120";
+        let decfloat = Column::new("decfloat_value", 448, SqlType::Text(decfloat_text.into()));
+
+        assert_eq!(
+            column_to_json(&int128, encoding),
+            Value::String(i128::MAX.to_string())
+        );
+        assert_eq!(
+            column_to_json(&decimal, encoding),
+            Value::String(decimal_value.to_string())
+        );
+        assert_eq!(
+            column_to_json(&decfloat, encoding),
+            Value::String(decfloat_text.into())
+        );
     }
 
     #[test]
