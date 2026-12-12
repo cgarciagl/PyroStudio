@@ -20,6 +20,8 @@ pub enum LogicalType {
     Text,
     Date,
     Time,
+    /// Time of day with a time zone.
+    TimeTz,
     /// Date and time without a time zone.
     DateTime,
     /// PostgreSQL `timestamptz`.
@@ -72,7 +74,9 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
     let temporal = || {
         if base == "date" {
             Some(LogicalType::Date)
-        } else if base == "time" && !lower.contains("with time zone") {
+        } else if base == "time" && lower.contains("with time zone") {
+            Some(LogicalType::TimeTz)
+        } else if base == "time" {
             Some(LogicalType::Time)
         } else if base == "timestamptz" || (base == "timestamp" && lower.contains("with time zone"))
         {
@@ -315,6 +319,7 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Char(None) | LogicalType::Text | LogicalType::Json => "CLOB".into(),
             LogicalType::Date => "DATE".into(),
             LogicalType::Time => "VARCHAR2(16)".into(),
+            LogicalType::TimeTz => "VARCHAR2(32)".into(),
             LogicalType::DateTime => "TIMESTAMP".into(),
             LogicalType::TimestampTz => "TIMESTAMP WITH TIME ZONE".into(),
             LogicalType::Uuid => "VARCHAR2(36)".into(),
@@ -339,6 +344,7 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Char(None) | LogicalType::Text => "LONGTEXT".into(),
             LogicalType::Date => "DATE".into(),
             LogicalType::Time => "TIME(6)".into(),
+            LogicalType::TimeTz => "VARCHAR(32)".into(),
             LogicalType::DateTime | LogicalType::TimestampTz => "DATETIME(6)".into(),
             LogicalType::Json => "JSON".into(),
             LogicalType::Uuid => "CHAR(36)".into(),
@@ -359,6 +365,7 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             }
             LogicalType::Date => "DATE".into(),
             LogicalType::Time => "TIME".into(),
+            LogicalType::TimeTz => "TIME WITH TIME ZONE".into(),
             LogicalType::DateTime => "TIMESTAMP".into(),
             LogicalType::TimestampTz => "TIMESTAMP WITH TIME ZONE".into(),
             LogicalType::Uuid => "CHAR(36)".into(),
@@ -374,6 +381,7 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Char(None) | LogicalType::Text => "TEXT".into(),
             LogicalType::Date => "DATE".into(),
             LogicalType::Time => "TIME".into(),
+            LogicalType::TimeTz => "TIME WITH TIME ZONE".into(),
             LogicalType::DateTime => "TIMESTAMP".into(),
             LogicalType::TimestampTz => "TIMESTAMPTZ".into(),
             LogicalType::Json => "JSONB".into(),
@@ -389,6 +397,7 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             | LogicalType::Text
             | LogicalType::Date
             | LogicalType::Time
+            | LogicalType::TimeTz
             | LogicalType::DateTime
             | LogicalType::TimestampTz
             | LogicalType::Json
