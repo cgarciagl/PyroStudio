@@ -260,6 +260,30 @@ mod tests {
     }
 
     #[test]
+    fn encodes_raw_binary_values_for_transfer_and_excel_aliases() {
+        let encoding = resolve_legacy_encoding(Some("UTF8"));
+        let transfer = Column::new(
+            "__pyro_hex_0",
+            520,
+            SqlType::Binary(vec![0x00, 0x7F, 0x80, 0xFF]),
+        );
+        let excel = Column::new(
+            "__pyro_pk_hex_0",
+            520,
+            SqlType::Octets(vec![0x01, 0xAB, 0xCD]),
+        );
+
+        assert_eq!(
+            column_to_json(&transfer, encoding),
+            Value::String("007F80FF".into())
+        );
+        assert_eq!(
+            column_to_json(&excel, encoding),
+            Value::String("01ABCD".into())
+        );
+    }
+
+    #[test]
     fn decodes_win1252_legacy_bytes() {
         let enc = resolve_legacy_encoding(Some("WIN1252"));
         // 0xF1='ñ', 0x61='a', 0x6E='n', 0x64='d', 0xFA='ú'

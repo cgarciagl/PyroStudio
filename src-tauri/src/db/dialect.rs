@@ -979,9 +979,11 @@ impl Dialect for FirebirdDialect {
         }
     }
 
-    /// Firebird 4+ has built-in `HEX_ENCODE` returning uppercase hex.
+    /// Return the raw value: Firebird 4.0.0–4.0.5 do not provide HEX_ENCODE.
+    /// The Firebird row adapter converts binary values to hex in Rust when
+    /// the SELECT alias uses the internal __pyro_hex_ / __pyro_pk_hex_ prefix.
     fn hex_expression(&self, quoted_column: &str) -> String {
-        format!("HEX_ENCODE({quoted_column})")
+        quoted_column.to_string()
     }
 
     /// SQL:2008 row limiting, supported in Firebird 3+.
@@ -1113,6 +1115,12 @@ fn quoted_index_columns(dialect: &dyn Dialect, columns: &[String]) -> Result<Str
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn firebird_binary_hex_expression_keeps_raw_column_for_rust_encoding() {
+        assert_eq!(FIREBIRD_DIALECT.hex_expression("\"BIN\""), "\"BIN\"");
+        assert_eq!(FIREBIRD_DIALECT.hex_literal("00FF"), "x'00FF'");
+    }
 
     #[test]
     fn oracle_literals_and_indexes() {
