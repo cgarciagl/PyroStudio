@@ -11,7 +11,8 @@ use crate::db::error::PyroError;
 use crate::db::models::SqlDumpRequest;
 use crate::db::sql_dump::DumpWriter;
 
-use super::introspector::{build_table_ddl, fetch_rows, text};
+use super::introspector::{build_table_ddl, fetch_rows, integer, literal, optional_text, text};
+use crate::db::dialect::FIREBIRD_DIALECT;
 
 #[derive(Debug, Default)]
 pub(crate) struct FirebirdStructureResult {
@@ -77,6 +78,81 @@ pub(crate) async fn write_structure(
             result.views.push(name);
         } else {
             result.tables.push(name);
+        }
+    }
+
+    // Independent indexes are emitted after all table definitions. Indexes
+    // backing PRIMARY KEY / UNIQUE / FOREIGN KEY constraints are excluded:
+    // those constraints are already represented in CREATE TABLE.
+    for table in &result.tables {
+        let index_sql = format!(
+            "SELECT TRIM(i.RDB$INDEX_NAME), \
+                    COALESCE(i.RDB$UNIQUE_FLAG, 0), \
+                    COALESCE(i.RDB$INDEX_TYPE, 0), \
+                    COALESCE(i.RDB$INDEX_INACTIVE, 0), \
+                    TRIM(rc.RDB$CONSTRAINT_TYPE), \
+                    TRIM(s.RDB$FIELD_NAME), \
+                    i.RDB$EXPRESSION_SOURCE \
+             FROM RDB$INDICES i \
+             LEFT JOIN RDB$RELATION_CONSTRAINTS rc ON rc.RDB$INDEX_NAME = i.RDB$INDEX_NAME \
+             LEFT JOIN RDB$INDEX_SEGMENTS s ON s.RDB$INDEX_NAME = i.RDB$INDEX_NAME \
+             WHERE TRIM(i.RDB$RELATION_NAME) = {} \
+               AND COALESCE(i.RDB$SYSTEM_FLAG, 0) = 0 \
+             ORDER BY i.RDB$INDEX_NAME, s.RDB$FIELD_POSITION",
+            literal(table)
+        );
+        let rows = fetch_rows(backend, &index_sql).await?;
+        let mut groups: Vec<(String, bool, bool, bool, Vec<String>, bool)> = Vec::new();
+        for row in rows {
+            let constraint_type = optional_text(&row, 4);
+            if constraint_type.is_some() {
+                continue;
+            }
+            let name = text(&row, 0);
+            if name.is_empty() {
+                continue;
+            }
+            let expression = optional_text(&row, 6);
+            let entry = match groups.iter_mut().find(|entry| entry.0 == name) {
+                Some(entry) => entry,
+                None => {
+                    groups.push((
+                        name,
+                        integer(&row, 1) == 1,
+                        integer(&row, 2) == 1,
+                        integer(&row, 3) == 1,
+                        Vec::new(),
+                        expression.is_some(),
+                    ));
+                    groups.last_mut().expect("just inserted")
+                }
+            };
+            if let Some(expression) = expression {
+                entry.5 = true;
+                let _ = expression;
+            }
+            if let Some(column) = optional_text(&row, 5) {
+                entry.4.push(FIREBIRD_DIALECT.quote_name(&column));
+            }
+        }
+
+        for (name, unique, descending, inactive, columns, expression_index) in groups {
+            if inactive || expression_index || columns.is_empty() {
+                result.warnings.push(format!(
+                    "El índice {name} de {table} no se exportó: los índices inactivos o basados en expresiones requieren una etapa específica."
+                ));
+                continue;
+            }
+            let unique_sql = if unique { "UNIQUE " } else { "" };
+            let direction = if descending { "DESCENDING " } else { "ASCENDING " };
+            let ddl = format!(
+                "CREATE {unique_sql}{direction}INDEX {} ON {} ({});",
+                FIREBIRD_DIALECT.quote_name(&name),
+                FIREBIRD_DIALECT.quote_name(table),
+                columns.join(", ")
+            );
+            writer.write_str(&ddl).await?;
+            writer.write_str("\n\n").await?;
         }
     }
 
