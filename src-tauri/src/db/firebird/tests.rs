@@ -591,16 +591,23 @@ async fn phase5_structure_dump_exports_tables_indexes_checks_and_views() {
 
     let _ = fb.execute_query("DROP VIEW V_PYRO_F5_DUMP", None).await;
     let _ = fb.execute_query("DROP TABLE T_PYRO_F5_DUMP", None).await;
+    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_PARENT", None).await;
     let _ = fb.execute_query("DROP DOMAIN D_PYRO_F5_AMOUNT", None).await;
 
     let setup = r#"
 CREATE DOMAIN D_PYRO_F5_AMOUNT AS NUMERIC(18,4) DEFAULT 0 NOT NULL CHECK (VALUE >= 0);
 COMMENT ON DOMAIN D_PYRO_F5_AMOUNT IS 'amount domain';
+CREATE TABLE T_PYRO_F5_PARENT (
+    ID INTEGER NOT NULL PRIMARY KEY
+);
 CREATE TABLE T_PYRO_F5_DUMP (
     ID INTEGER NOT NULL PRIMARY KEY,
+    PARENT_ID INTEGER,
     VAL VARCHAR(20),
     AMOUNT D_PYRO_F5_AMOUNT,
-    CONSTRAINT CK_PYRO_F5_DUMP CHECK (ID > 0)
+    CONSTRAINT CK_PYRO_F5_DUMP CHECK (ID > 0),
+    CONSTRAINT FK_PYRO_F5_DUMP_PARENT FOREIGN KEY (PARENT_ID)
+        REFERENCES T_PYRO_F5_PARENT (ID) ON DELETE CASCADE
 );
 COMMENT ON TABLE T_PYRO_F5_DUMP IS 'dump table';
 COMMENT ON COLUMN T_PYRO_F5_DUMP.VAL IS 'dump value';
@@ -613,7 +620,7 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
         .expect("structure dump setup");
     assert!(run.success, "structure dump setup failed: {:?}", run.error);
 
-    let request = crate::db::models::SqlDumpRequest {
+    let mut request = crate::db::models::SqlDumpRequest {
         database: String::new(),
         tables: None,
         export_mode: "structure_only".into(),
@@ -642,10 +649,17 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
     let table_pos = sql
         .find("CREATE TABLE \"T_PYRO_F5_DUMP\"")
         .expect("table DDL");
+    let fk_pos = sql
+        .find("ALTER TABLE \"T_PYRO_F5_DUMP\" ADD CONSTRAINT \"FK_PYRO_F5_DUMP_PARENT\"")
+        .expect("foreign key DDL");
     let view_pos = sql
         .find("CREATE OR ALTER VIEW \"V_PYRO_F5_DUMP\"")
         .expect("view DDL");
     assert!(domain_pos < table_pos, "domains must precede tables: {sql}");
+    assert!(table_pos < fk_pos, "foreign keys must follow table creation: {sql}");
+    assert!(sql.contains("REFERENCES \"T_PYRO_F5_PARENT\" (\"ID\") ON DELETE CASCADE"), "foreign key target/action missing: {sql}");
+    assert!(fk_pos > sql.find("CREATE DESCENDING INDEX").unwrap_or(0), "foreign keys must follow indexes: {sql}");
+    assert!(fk_pos < view_pos, "foreign keys must precede views in this stage: {sql}");
     assert!(table_pos < view_pos, "tables must precede views: {sql}");
     assert!(
         sql.contains("NUMERIC(18,4) DEFAULT 0 NOT NULL CHECK (VALUE >= 0)"),
@@ -669,8 +683,27 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
         "column comment missing: {sql}"
     );
     assert_eq!(result.domains, vec!["D_PYRO_F5_AMOUNT"]);
-    assert_eq!(result.tables, vec!["T_PYRO_F5_DUMP"]);
+    assert_eq!(result.tables, vec!["T_PYRO_F5_DUMP", "T_PYRO_F5_PARENT"]);
+    assert_eq!(result.foreign_keys, vec!["FK_PYRO_F5_DUMP_PARENT"]);
     assert_eq!(result.views, vec!["V_PYRO_F5_DUMP"]);
+
+    // A filtered dump must not reference a parent table that was excluded.
+    request.tables = Some(vec!["T_PYRO_F5_DUMP".into()]);
+    let mut filtered_writer = crate::db::sql_dump::DumpWriter::open(None)
+        .await
+        .expect("open filtered memory dump");
+    let filtered_result = super::dump::write_structure(&fb, &request, &mut filtered_writer)
+        .await
+        .expect("write filtered Firebird structure");
+    let (_, filtered_sql) = filtered_writer.finish(None).await;
+    let filtered_sql = filtered_sql.expect("filtered memory SQL dump");
+    assert!(filtered_result.foreign_keys.is_empty());
+    assert!(
+        filtered_result.warnings.iter().any(|warning| warning.contains("T_PYRO_F5_PARENT")),
+        "missing warning for excluded FK target: {:?}",
+        filtered_result.warnings
+    );
+    assert!(!filtered_sql.contains("FK_PYRO_F5_DUMP_PARENT"));
 
     fb.execute_query("DROP VIEW V_PYRO_F5_DUMP", None)
         .await
@@ -678,6 +711,9 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
     fb.execute_query("DROP TABLE T_PYRO_F5_DUMP", None)
         .await
         .expect("drop test table");
+    fb.execute_query("DROP TABLE T_PYRO_F5_PARENT", None)
+        .await
+        .expect("drop parent table");
     fb.execute_query("DROP DOMAIN D_PYRO_F5_AMOUNT", None)
         .await
         .expect("drop test domain");

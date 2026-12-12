@@ -4,6 +4,7 @@
 //! yet. Data streaming, indexes, routines, triggers, generators and restore
 //! round-trip validation must be completed before enabling that capability.
 
+use std::collections::HashSet;
 use std::time::Instant;
 
 use crate::db::backend::DatabaseBackend;
@@ -12,8 +13,8 @@ use crate::db::models::SqlDumpRequest;
 use crate::db::sql_dump::DumpWriter;
 
 use super::introspector::{
-    build_table_ddl, clean_default, fetch_rows, format_firebird_type, integer, literal,
-    optional_integer, optional_text, text,
+    build_table_ddl, clean_default, fetch_rows, foreign_keys, format_firebird_type, integer,
+    literal, optional_integer, optional_text, text,
 };
 use crate::db::dialect::{Dialect, FIREBIRD_DIALECT};
 
@@ -21,6 +22,7 @@ use crate::db::dialect::{Dialect, FIREBIRD_DIALECT};
 pub(crate) struct FirebirdStructureResult {
     pub domains: Vec<String>,
     pub tables: Vec<String>,
+    pub foreign_keys: Vec<String>,
     pub views: Vec<String>,
     pub warnings: Vec<String>,
     pub duration_ms: u64,
@@ -135,6 +137,81 @@ async fn write_domains(
         }
         writer.write_str("\n").await?;
         result.domains.push(name);
+    }
+    Ok(())
+}
+
+/// Writes foreign keys after tables and indexes, and only when both ends
+/// of the relationship are part of the selected dump.
+async fn write_foreign_keys(
+    backend: &dyn DatabaseBackend,
+    writer: &mut DumpWriter,
+    result: &mut FirebirdStructureResult,
+) -> Result<(), PyroError> {
+    let all_keys = foreign_keys(backend).await?;
+    let selected: HashSet<String> = result
+        .tables
+        .iter()
+        .map(|table| table.to_ascii_uppercase())
+        .collect();
+
+    for table in &result.tables {
+        let Some(table_keys) = all_keys.get(table) else {
+            continue;
+        };
+        let mut grouped: Vec<(String, String, Vec<String>, Vec<String>, String, String)> =
+            Vec::new();
+
+        for key in table_keys {
+            match grouped.iter_mut().find(|group| group.0 == key.name) {
+                Some(group) => {
+                    group.2.push(FIREBIRD_DIALECT.quote_name(&key.column_name));
+                    group.3.push(FIREBIRD_DIALECT.quote_name(&key.referenced_column));
+                }
+                None => grouped.push((
+                    key.name.clone(),
+                    key.referenced_table.clone(),
+                    vec![FIREBIRD_DIALECT.quote_name(&key.column_name)],
+                    vec![FIREBIRD_DIALECT.quote_name(&key.referenced_column)],
+                    key.update_rule.clone(),
+                    key.delete_rule.clone(),
+                )),
+            }
+        }
+
+        for (name, referenced_table, columns, referenced_columns, update, delete) in grouped {
+            if !selected.contains(&referenced_table.to_ascii_uppercase()) {
+                result.warnings.push(format!(
+                    "La clave foránea {name} de {table} se omitió porque la tabla referenciada {referenced_table} no está incluida en el dump."
+                ));
+                continue;
+            }
+
+            let mut ddl = format!(
+                "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({})",
+                FIREBIRD_DIALECT.quote_name(table),
+                FIREBIRD_DIALECT.quote_name(&name),
+                columns.join(", "),
+                FIREBIRD_DIALECT.quote_name(&referenced_table),
+                referenced_columns.join(", ")
+            );
+            if !update.is_empty()
+                && !update.eq_ignore_ascii_case("NO ACTION")
+                && !update.eq_ignore_ascii_case("RESTRICT")
+            {
+                ddl.push_str(&format!(" ON UPDATE {update}"));
+            }
+            if !delete.is_empty()
+                && !delete.eq_ignore_ascii_case("NO ACTION")
+                && !delete.eq_ignore_ascii_case("RESTRICT")
+            {
+                ddl.push_str(&format!(" ON DELETE {delete}"));
+            }
+            ddl.push(';');
+            writer.write_str(&ddl).await?;
+            writer.write_str("\n\n").await?;
+            result.foreign_keys.push(name);
+        }
     }
     Ok(())
 }
@@ -296,6 +373,9 @@ pub(crate) async fn write_structure(
         }
     }
 
+    // Foreign keys are emitted only after all selected tables and indexes exist.
+    write_foreign_keys(backend, writer, &mut result).await?;
+
     if request.include_drop_table {
         result.warnings.push(
             "DROP TABLE/DROP VIEW se omiten temporalmente para evitar fallos por dependencias."
@@ -320,10 +400,6 @@ pub(crate) async fn write_structure(
             .warnings
             .push("La exportación de triggers está pendiente.".into());
     }
-    result.warnings.push(
-        "Las claves foráneas se emitirán en una etapa posterior, después de los datos.".into(),
-    );
-
     writer.flush().await?;
     result.duration_ms = started.elapsed().as_millis() as u64;
     Ok(result)

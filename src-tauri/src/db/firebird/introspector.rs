@@ -654,7 +654,7 @@ async fn trigger_definition(
     })
 }
 
-async fn foreign_keys(
+pub(crate) async fn foreign_keys(
     backend: &dyn DatabaseBackend,
 ) -> Result<HashMap<String, Vec<ForeignKeyMetadata>>, PyroError> {
     let sql = "SELECT TRIM(rc.RDB$CONSTRAINT_NAME), \
