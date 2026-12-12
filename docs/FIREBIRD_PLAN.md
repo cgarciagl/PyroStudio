@@ -263,6 +263,8 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 - [ ] Excel: importar crea tablas con tipos Firebird, exportar igual que los demás.
 - [ ] Feature `SqlDump` activa en Firebird.
 
+> **Avance incremental (sin cerrar la fase):** `transfer::target_case` ya contempla el plegado de identificadores de Firebird; `INT128` se conserva como decimal de 38 dígitos en transferencias; la importación Excel puede crear tablas con tipos Firebird y limita la carga a un `INSERT` por sentencia; los flujos de datos distinguen BLOB de texto y binarios, y la exportación Excel conserva las claves binarias en la paginación. La restauración rechaza explícitamente la opción de crear una base Firebird desde una conexión existente. Pendiente: volcado Firebird completo, BLOB grandes con `BLOB_APPEND`, sincronización de generadores/identity, pruebas de ida y vuelta y activación de `SqlDump`. Los cambios incrementales están en `562c68b`, `69991bf`, `c0421cf`, `c208456`, `7352b47`, `29c1767`, `36f4730` y `ddb3c74`/`375ba4d`.
+
 ### Fase 6. Herramientas de servidor · riesgo medio (depende de permisos)
 
 Las tablas `MON$` muestran a un usuario normal solo sus propias conexiones; `SYSDBA`, el dueño de la base o el rol `RDB$ADMIN` (o el privilegio `MONITOR_ANY_ATTACHMENT`) ven todo. Se detecta al conectar, como en Oracle.
