@@ -657,7 +657,7 @@ mod tests {
         assert_eq!(from_pg("character varying", false), "LONGTEXT");
         assert_eq!(from_pg("timestamp with time zone", false), "DATETIME(6)");
         assert_eq!(from_pg("timestamp without time zone", false), "DATETIME(6)");
-        assert_eq!(from_pg("time with time zone", false), "LONGTEXT");
+        assert_eq!(from_pg("time with time zone", false), "VARCHAR(32)");
         assert_eq!(from_pg("jsonb", false), "JSON");
         assert_eq!(from_pg("uuid", true), "CHAR(36)");
         assert_eq!(from_pg("text[]", false), "LONGTEXT");
