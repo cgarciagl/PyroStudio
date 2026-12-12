@@ -827,3 +827,62 @@ async fn phase5_binary_aliases_encode_raw_bytes_in_rust() {
         .await
         .expect("binary cleanup");
 }
+
+
+/// The Firebird snapshot session must keep the same MVCC view across
+/// multiple catalog/data queries while other connections commit new rows.
+#[tokio::test]
+async fn phase5_snapshot_session_keeps_a_consistent_read_view() {
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let _ = fb
+        .execute_query("DROP TABLE T_PYRO_F5_SNAPSHOT", None)
+        .await;
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_F5_SNAPSHOT (ID INTEGER PRIMARY KEY)",
+        None,
+    )
+    .await
+    .expect("create snapshot test table");
+    fb.execute_query("INSERT INTO T_PYRO_F5_SNAPSHOT VALUES (1)", None)
+        .await
+        .expect("insert initial snapshot row");
+
+    let mut snapshot = fb
+        .open_snapshot_session()
+        .await
+        .expect("open Firebird snapshot session");
+    let first = snapshot
+        .query("SELECT COUNT(*) FROM T_PYRO_F5_SNAPSHOT", None)
+        .await
+        .expect("read initial snapshot");
+    assert_eq!(first.rows[0][0], serde_json::json!(1));
+
+    // This statement uses another pooled connection and commits while the
+    // read-only snapshot remains open.
+    fb.execute_query("INSERT INTO T_PYRO_F5_SNAPSHOT VALUES (2)", None)
+        .await
+        .expect("commit concurrent insert");
+
+    let repeated = snapshot
+        .query("SELECT COUNT(*) FROM T_PYRO_F5_SNAPSHOT", None)
+        .await
+        .expect("repeat snapshot read");
+    assert_eq!(
+        repeated.rows[0][0],
+        serde_json::json!(1),
+        "the snapshot must not observe rows committed after it began"
+    );
+
+    let current = fb
+        .execute_query("SELECT COUNT(*) FROM T_PYRO_F5_SNAPSHOT", None)
+        .await
+        .expect("read current committed state");
+    assert_eq!(current.rows[0][0], serde_json::json!(2));
+
+    snapshot.release().await;
+    fb.execute_query("DROP TABLE T_PYRO_F5_SNAPSHOT", None)
+        .await
+        .expect("drop snapshot test table");
+}
