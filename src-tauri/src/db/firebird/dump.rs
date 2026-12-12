@@ -181,7 +181,7 @@ pub(crate) async fn write_structure(
             .push("La exportación de triggers está pendiente.".into());
     }
     result.warnings.push(
-        "Los índices independientes y las claves foráneas se emitirán en una etapa posterior."
+        "Las claves foráneas se emitirán en una etapa posterior, después de los datos."
             .into(),
     );
 
