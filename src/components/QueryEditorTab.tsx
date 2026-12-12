@@ -816,7 +816,8 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
     setAnalyzeResult(null);
     dispatch({ type: "setError", message: null });
     try {
-      const isSqlite = useCapabilitiesStore.getState().capabilities?.engine === "sqlite";
+      const engine = useCapabilitiesStore.getState().capabilities?.engine;
+      const isSqlite = engine === "sqlite";
 
       if (isSqlite) {
         setExplainAnalysis(null);
@@ -832,6 +833,14 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
         } catch (analysisErr) {
           console.warn("analyzeSlowQuery fallback:", analysisErr);
           setExplainAnalysis(null);
+        }
+
+        // Firebird's statement_plan() prepares the query and returns its native
+        // plan; it has no SQL-level EXPLAIN statement to send to the server.
+        if (engine === "firebird") {
+          setExplainResult(null);
+          setActiveSubTab("plan");
+          return;
         }
 
         // 2. Fetch raw tabular explain result for execution timing and column metadata
@@ -1426,8 +1435,9 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
           <React.Suspense fallback={<div className="h-40 flex items-center justify-center text-[11px] text-fg-muted">{t("editor.loadingChart")}</div>}>
             <ResultChart key={result.columns.join("|")} columns={result.columns} rows={result.rows} />
           </React.Suspense>
-        ) : activeSubTab === "plan" && explainResult ? (
+        ) : activeSubTab === "plan" && (explainResult || explainAnalysis) ? (
           <QueryPlanViewer
+            initialTab={useCapabilitiesStore.getState().capabilities?.engine === "firebird" ? "tree" : "table"}
             planRows={explainAnalysis?.execution_plan || []}
             rawResult={
               explainResult
