@@ -140,7 +140,9 @@ pub(crate) async fn write_structure(
                 entry.5 = true;
                 let _ = expression;
             }
-            if optional_text(&row, 7).is_some() {\n                entry.6 = true;\n            }\n            if let Some(column) = optional_text(&row, 5) {
+            if optional_text(&row, 7).is_some() {
+                entry.6 = true;
+            }\n            if let Some(column) = optional_text(&row, 5) {
                 entry.4.push(FIREBIRD_DIALECT.quote_name(&column));
             }
         }
@@ -153,7 +155,11 @@ pub(crate) async fn write_structure(
                 continue;
             }
             let unique_sql = if unique { "UNIQUE " } else { "" };
-            let direction = if descending {\n                "DESCENDING "\n            } else {\n                "ASCENDING "\n            };
+            let direction = if descending {
+                "DESCENDING "
+            } else {
+                "ASCENDING "
+            };
             let ddl = format!(
                 "CREATE {unique_sql}{direction}INDEX {} ON {} ({});",
                 FIREBIRD_DIALECT.quote_name(&name),
