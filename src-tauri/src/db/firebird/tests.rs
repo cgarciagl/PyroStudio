@@ -589,6 +589,9 @@ async fn phase5_structure_dump_exports_tables_indexes_checks_and_views() {
         return;
     };
 
+    let _ = fb.execute_query("DROP VIEW V_PYRO_F5_DUMP_C", None).await;
+    let _ = fb.execute_query("DROP VIEW V_PYRO_F5_DUMP_B", None).await;
+    let _ = fb.execute_query("DROP VIEW V_PYRO_F5_DUMP_A", None).await;
     let _ = fb.execute_query("DROP VIEW V_PYRO_F5_DUMP", None).await;
     let _ = fb.execute_query("DROP TABLE T_PYRO_F5_DUMP", None).await;
     let _ = fb.execute_query("DROP TABLE T_PYRO_F5_PARENT", None).await;
@@ -613,6 +616,9 @@ COMMENT ON TABLE T_PYRO_F5_DUMP IS 'dump table';
 COMMENT ON COLUMN T_PYRO_F5_DUMP.VAL IS 'dump value';
 CREATE DESCENDING INDEX IX_PYRO_F5_DUMP_VAL ON T_PYRO_F5_DUMP (VAL);
 CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
+CREATE VIEW V_PYRO_F5_DUMP_A AS SELECT ID FROM V_PYRO_F5_DUMP;
+CREATE VIEW V_PYRO_F5_DUMP_B AS SELECT ID FROM V_PYRO_F5_DUMP_A;
+CREATE VIEW V_PYRO_F5_DUMP_C AS SELECT ID FROM V_PYRO_F5_DUMP_B;
 "#;
     let run = fb
         .execute_script(&sql::split_script(setup), None, None, true)
@@ -700,7 +706,28 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
     assert_eq!(result.domains, vec!["D_PYRO_F5_AMOUNT"]);
     assert_eq!(result.tables, vec!["T_PYRO_F5_DUMP", "T_PYRO_F5_PARENT"]);
     assert_eq!(result.foreign_keys, vec!["FK_PYRO_F5_DUMP_PARENT"]);
-    assert_eq!(result.views, vec!["V_PYRO_F5_DUMP"]);
+    assert_eq!(
+        result.views,
+        vec![
+            "V_PYRO_F5_DUMP",
+            "V_PYRO_F5_DUMP_A",
+            "V_PYRO_F5_DUMP_B",
+            "V_PYRO_F5_DUMP_C",
+        ]
+    );
+    let view_a_pos = sql
+        .find("CREATE OR ALTER VIEW \"V_PYRO_F5_DUMP_A\"")
+        .expect("view A DDL");
+    let view_b_pos = sql
+        .find("CREATE OR ALTER VIEW \"V_PYRO_F5_DUMP_B\"")
+        .expect("view B DDL");
+    let view_c_pos = sql
+        .find("CREATE OR ALTER VIEW \"V_PYRO_F5_DUMP_C\"")
+        .expect("view C DDL");
+    assert!(
+        view_pos < view_a_pos && view_a_pos < view_b_pos && view_b_pos < view_c_pos,
+        "dependent views must be emitted after their prerequisites: {sql}"
+    );
 
     // A filtered dump must not reference a parent table that was excluded.
     request.tables = Some(vec!["T_PYRO_F5_DUMP".into()]);
@@ -723,6 +750,38 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
     );
     assert!(!filtered_sql.contains("FK_PYRO_F5_DUMP_PARENT"));
 
+    // Selecting only the leaf view must not emit an invalid definition whose
+    // upstream views and base table were filtered out.
+    request.tables = Some(vec!["V_PYRO_F5_DUMP_C".into()]);
+    let mut view_filtered_writer = crate::db::sql_dump::DumpWriter::open(None)
+        .await
+        .expect("open filtered view dump");
+    let view_filtered_result =
+        super::dump::write_structure(&fb, &request, &mut view_filtered_writer)
+            .await
+            .expect("write filtered view dump");
+    let (_, view_filtered_sql) = view_filtered_writer.finish(None).await;
+    let view_filtered_sql = view_filtered_sql.expect("filtered view SQL dump");
+    assert!(view_filtered_result.views.is_empty());
+    assert!(!view_filtered_sql.contains("V_PYRO_F5_DUMP_C"));
+    assert!(
+        view_filtered_result
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("V_PYRO_F5_DUMP_C")),
+        "missing warning for filtered view dependencies: {:?}",
+        view_filtered_result.warnings
+    );
+
+    fb.execute_query("DROP VIEW V_PYRO_F5_DUMP_C", None)
+        .await
+        .expect("drop test view C");
+    fb.execute_query("DROP VIEW V_PYRO_F5_DUMP_B", None)
+        .await
+        .expect("drop test view B");
+    fb.execute_query("DROP VIEW V_PYRO_F5_DUMP_A", None)
+        .await
+        .expect("drop test view A");
     fb.execute_query("DROP VIEW V_PYRO_F5_DUMP", None)
         .await
         .expect("drop test view");

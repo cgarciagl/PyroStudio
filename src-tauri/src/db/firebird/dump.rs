@@ -218,6 +218,184 @@ async fn write_foreign_keys(
     Ok(())
 }
 
+/// Orders selected views by their dependencies and excludes views whose
+/// required tables/views are outside the selected dump.
+async fn order_views(
+    backend: &dyn DatabaseBackend,
+    selected_views: &[String],
+    selected_tables: &[String],
+    warnings: &mut Vec<String>,
+) -> Result<Vec<String>, PyroError> {
+    use std::collections::{BTreeSet, HashMap};
+
+    let view_names: HashMap<String, String> = selected_views
+        .iter()
+        .map(|name| (name.to_ascii_uppercase(), name.clone()))
+        .collect();
+    let table_names: HashSet<String> = selected_tables
+        .iter()
+        .map(|name| name.to_ascii_uppercase())
+        .collect();
+    if view_names.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let rows = fetch_rows(
+        backend,
+        "SELECT TRIM(RDB$DEPENDENT_NAME), \
+                TRIM(RDB$DEPENDED_ON_NAME), \
+                RDB$DEPENDED_ON_TYPE \
+         FROM RDB$DEPENDENCIES \
+         WHERE RDB$DEPENDENT_TYPE = 1 \
+           AND RDB$DEPENDED_ON_TYPE IN (0, 1)",
+    )
+    .await?;
+
+    let mut dependencies: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut blocked: HashMap<String, String> = HashMap::new();
+
+    for row in rows {
+        let dependent = text(&row, 0).to_ascii_uppercase();
+        let dependency = text(&row, 1);
+        let dependency_upper = dependency.to_ascii_uppercase();
+        if !view_names.contains_key(&dependent) || dependency.is_empty() {
+            continue;
+        }
+        // System relations are present on every Firebird database and are
+        // intentionally not part of a user-selected dump.
+        if dependency_upper.starts_with("RDB$") {
+            continue;
+        }
+
+        match integer(&row, 2) {
+            0 if !table_names.contains(&dependency_upper) => {
+                blocked.entry(dependent).or_insert_with(|| {
+                    format!("la tabla requerida {dependency} no está incluida")
+                });
+            }
+            1 if !view_names.contains_key(&dependency_upper) => {
+                blocked.entry(dependent).or_insert_with(|| {
+                    format!("la vista requerida {dependency} no está incluida")
+                });
+            }
+            1 => {
+                dependencies
+                    .entry(dependent)
+                    .or_default()
+                    .insert(dependency_upper);
+            }
+            _ => {}
+        }
+    }
+
+    // A view is also unusable when one of its selected view dependencies was
+    // itself excluded because a lower-level dependency was missing.
+    loop {
+        let newly_blocked: Vec<(String, String)> = dependencies
+            .iter()
+            .filter(|(view, deps)| {
+                !blocked.contains_key(*view)
+                    && deps.iter().any(|dependency| blocked.contains_key(dependency))
+            })
+            .map(|(view, deps)| {
+                let dependency = deps
+                    .iter()
+                    .find(|dependency| blocked.contains_key(*dependency))
+                    .expect("blocked dependency exists");
+                (
+                    view.clone(),
+                    format!("depende de la vista {dependency}, que no se puede exportar"),
+                )
+            })
+            .collect();
+        if newly_blocked.is_empty() {
+            break;
+        }
+        for (view, reason) in newly_blocked {
+            blocked.insert(view, reason);
+        }
+    }
+
+    for (view, reason) in &blocked {
+        let display_name = view_names.get(view).map(String::as_str).unwrap_or(view);
+        warnings.push(format!(
+            "La vista {display_name} se omitió porque {reason}."
+        ));
+    }
+
+    let eligible: Vec<String> = view_names
+        .keys()
+        .filter(|view| !blocked.contains_key(*view))
+        .cloned()
+        .collect();
+    let eligible_set: HashSet<String> = eligible.iter().cloned().collect();
+    let mut indegree: HashMap<String, usize> = eligible
+        .iter()
+        .map(|view| {
+            let count = dependencies
+                .get(view)
+                .map(|deps| deps.iter().filter(|dep| eligible_set.contains(*dep)).count())
+                .unwrap_or(0);
+            (view.clone(), count)
+        })
+        .collect();
+    let mut dependents: HashMap<String, Vec<String>> = HashMap::new();
+    for (view, deps) in &dependencies {
+        if !eligible_set.contains(view) {
+            continue;
+        }
+        for dependency in deps {
+            if eligible_set.contains(dependency) {
+                dependents
+                    .entry(dependency.clone())
+                    .or_default()
+                    .push(view.clone());
+            }
+        }
+    }
+
+    let mut ready: BTreeSet<String> = indegree
+        .iter()
+        .filter(|(_, degree)| **degree == 0)
+        .map(|(view, _)| view.clone())
+        .collect();
+    let mut ordered = Vec::with_capacity(eligible.len());
+    while let Some(view) = ready.iter().next().cloned() {
+        ready.remove(&view);
+        ordered.push(view.clone());
+        if let Some(children) = dependents.get(&view) {
+            for child in children {
+                if let Some(degree) = indegree.get_mut(child) {
+                    *degree -= 1;
+                    if *degree == 0 {
+                        ready.insert(child.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    if ordered.len() != eligible.len() {
+        let ordered_set: HashSet<String> = ordered.iter().cloned().collect();
+        let cyclic: Vec<String> = eligible
+            .iter()
+            .filter(|view| !ordered_set.contains(*view))
+            .cloned()
+            .collect();
+        for view in &cyclic {
+            let display_name = view_names.get(view).map(String::as_str).unwrap_or(view);
+            warnings.push(format!(
+                "La vista {display_name} se omitió porque existe un ciclo de dependencias entre vistas."
+            ));
+        }
+    }
+
+    Ok(ordered
+        .into_iter()
+        .filter_map(|view| view_names.get(&view).cloned())
+        .collect())
+}
+
 /// Writes table and view definitions using the catalog-backed DDL builder.
 /// Foreign keys are deliberately omitted here: they will be emitted after
 /// data in a later stage, avoiding dependency-order failures during restore.
@@ -238,10 +416,7 @@ pub(crate) async fn write_structure(
     )
     .await?;
 
-    // Views can reference tables, so create every table before any view.
-    // View-to-view dependency ordering remains a separate topological step.
-    let mut relations = relations;
-    relations.sort_by_key(|relation| text(relation, 1).eq_ignore_ascii_case("VIEW"));
+    let mut selected_views = Vec::new();
 
     writer
         .write_str(
@@ -255,27 +430,41 @@ pub(crate) async fn write_structure(
     // Domains must exist before CREATE TABLE statements that reference them.
     write_domains(backend, writer, &mut result).await?;
 
-    for relation in relations {
-        let name = text(&relation, 0);
-        let kind = text(&relation, 1);
-        if name.is_empty() || !selected_table(request.tables.as_deref(), &name) {
+    // Create all selected tables before views, regardless of their names.
+    for relation in &relations {
+        let name = text(relation, 0);
+        let kind = text(relation, 1);
+        if name.is_empty()
+            || kind.eq_ignore_ascii_case("VIEW")
+            || !selected_table(request.tables.as_deref(), &name)
+        {
             continue;
         }
-        let is_view = kind.eq_ignore_ascii_case("VIEW");
-        if is_view && !request.include_views {
-            continue;
-        }
-
         let ddl = build_table_ddl(backend, &name, false).await?;
-        // DROP statements are deferred until dependency-aware ordering is
-        // implemented. Emitting them alphabetically can fail on FK/view edges.
         writer.write_str(&ddl).await?;
         writer.write_str("\n\n").await?;
+        result.tables.push(name);
+    }
 
-        if is_view {
+    if request.include_views {
+        for relation in &relations {
+            let name = text(relation, 0);
+            let kind = text(relation, 1);
+            if !name.is_empty()
+                && kind.eq_ignore_ascii_case("VIEW")
+                && selected_table(request.tables.as_deref(), &name)
+            {
+                selected_views.push(name);
+            }
+        }
+
+        let ordered_views =
+            order_views(backend, &selected_views, &result.tables, &mut result.warnings).await?;
+        for name in ordered_views {
+            let ddl = build_table_ddl(backend, &name, false).await?;
+            writer.write_str(&ddl).await?;
+            writer.write_str("\n\n").await?;
             result.views.push(name);
-        } else {
-            result.tables.push(name);
         }
     }
 
