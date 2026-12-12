@@ -49,10 +49,10 @@ pub async fn write_structure(
 
     writer
         .write_str(
-            "-- ----------------------------------------------------------------------\\n\
-             -- PyroStudio SQL Dump (Firebird)\\n\
-             -- Native Firebird DDL; data and programmable objects are separate stages.\\n\
-             -- ----------------------------------------------------------------------\\n\\n",
+            "-- ----------------------------------------------------------------------\n\
+             -- PyroStudio SQL Dump (Firebird)\n\
+             -- Native Firebird DDL; data and programmable objects are separate stages.\n\
+             -- ----------------------------------------------------------------------\n\n",
         )
         .await?;
 
@@ -71,7 +71,7 @@ pub async fn write_structure(
         // DROP statements are deferred until dependency-aware ordering is
         // implemented. Emitting them alphabetically can fail on FK/view edges.
         writer.write_str(&ddl).await?;
-        writer.write_str("\\n\\n").await?;
+        writer.write_str("\n\n").await?;
 
         if is_view {
             result.views.push(name);
