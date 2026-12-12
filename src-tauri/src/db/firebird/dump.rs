@@ -22,6 +22,22 @@ pub(crate) struct FirebirdStructureResult {
     pub duration_ms: u64,
 }
 
+async fn catalog_field_exists(
+    backend: &dyn DatabaseBackend,
+    relation: &str,
+    field: &str,
+) -> Result<bool, PyroError> {
+    let sql = format!(
+        "SELECT COUNT(*) FROM RDB$RELATION_FIELDS \\
+         WHERE TRIM(RDB$RELATION_NAME) = {} \\
+           AND TRIM(RDB$FIELD_NAME) = {}",
+        literal(relation),
+        literal(field)
+    );
+    let rows = fetch_rows(backend, &sql).await?;
+    Ok(rows.first().is_some_and(|row| integer(row, 0) > 0))
+}
+
 fn selected_table(selection: Option<&[String]>, name: &str) -> bool {
     selection.is_none_or(|items| {
         items.is_empty() || items.iter().any(|item| item.eq_ignore_ascii_case(name))
@@ -106,10 +122,14 @@ pub(crate) async fn write_structure(
                 literal(table)
             )
         };
-        let rows = match fetch_rows(backend, &index_sql("i.RDB$CONDITION_SOURCE")).await {
-            Ok(rows) => rows,
-            Err(_) => fetch_rows(backend, &index_sql("CAST(NULL AS VARCHAR(1))")).await?,
+        let has_condition_source =
+            catalog_field_exists(backend, "RDB$INDICES", "RDB$CONDITION_SOURCE").await?;
+        let condition_expression = if has_condition_source {
+            "i.RDB$CONDITION_SOURCE"
+        } else {
+            "CAST(NULL AS VARCHAR(1))"
         };
+        let rows = fetch_rows(backend, &index_sql(condition_expression)).await?;
         let mut groups: Vec<(String, bool, bool, bool, Vec<String>, bool, bool)> = Vec::new();
         for row in rows {
             let constraint_type = optional_text(&row, 4);
