@@ -393,21 +393,24 @@ async fn read_objects_catalog(
 
 // ─── Cross-Engine Type & DDL Translation ─────────────────────────────────────
 
-/// Name of an object or column in the target. Oracle folds unquoted names
-/// to UPPERCASE and the other engines keep (or fold to) lowercase, so a name
-/// written in the source's natural case takes the target's: `CLIENTES` from
-/// Oracle becomes `clientes`, and `clientes` going to Oracle becomes
-/// `CLIENTES`. Mixed-case names stay as they are.
+/// Name of an object or column in the target. Oracle and Firebird fold
+/// unquoted identifiers to UPPERCASE; the other engines fold them to lowercase.
+/// Preserve explicitly mixed-case names, but translate names that clearly came
+/// from an engine's default folding convention.
 pub(crate) fn target_case(source: DbEngine, target: DbEngine, name: &str) -> String {
+    use DbEngine::{Firebird, Oracle};
+    let source_folds_upper = matches!(source, Oracle | Firebird);
+    let target_folds_upper = matches!(target, Oracle | Firebird);
     let has_letters = name.chars().any(char::is_alphabetic);
-    if source == DbEngine::Oracle
-        && target != DbEngine::Oracle
+
+    if source_folds_upper
+        && !target_folds_upper
         && has_letters
         && !name.chars().any(char::is_lowercase)
     {
         name.to_lowercase()
-    } else if target == DbEngine::Oracle
-        && source != DbEngine::Oracle
+    } else if target_folds_upper
+        && !source_folds_upper
         && has_letters
         && !name.chars().any(char::is_uppercase)
     {
@@ -2581,6 +2584,12 @@ mod tests {
         assert_eq!(target_case(MySql, Oracle, "productLine"), "productLine");
         assert_eq!(target_case(Oracle, Oracle, "clientes"), "clientes");
         assert_eq!(target_case(MySql, Postgres, "CLIENTES"), "CLIENTES");
+        assert_eq!(target_case(Firebird, Postgres, "CLIENTES"), "clientes");
+        assert_eq!(target_case(Firebird, Sqlite, "RDB$RELATIONS"), "rdb$relations");
+        assert_eq!(target_case(Postgres, Firebird, "clientes"), "CLIENTES");
+        assert_eq!(target_case(Sqlite, Firebird, "productLine"), "productLine");
+        assert_eq!(target_case(Firebird, Oracle, "CLIENTES"), "CLIENTES");
+        assert_eq!(target_case(Oracle, Firebird, "clientes"), "CLIENTES");
     }
 
     #[test]
