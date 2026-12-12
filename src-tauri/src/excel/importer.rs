@@ -2785,10 +2785,7 @@ mod tests {
     #[test]
     fn firebird_excel_import_uses_one_insert_per_statement() {
         use crate::db::engine::DbEngine;
-        assert_eq!(
-            (max_bound_parameters(DbEngine::Firebird) / 12).max(1),
-            1
-        );
+        assert_eq!((max_bound_parameters(DbEngine::Firebird) / 12).max(1), 1);
     }
 
     #[test]
