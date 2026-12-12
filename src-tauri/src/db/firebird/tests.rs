@@ -657,9 +657,15 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
         .expect("view DDL");
     assert!(domain_pos < table_pos, "domains must precede tables: {sql}");
     assert!(table_pos < fk_pos, "foreign keys must follow table creation: {sql}");
-    assert!(sql.contains("REFERENCES \"T_PYRO_F5_PARENT\" (\"ID\") ON DELETE CASCADE"), "foreign key target/action missing: {sql}");
-    assert!(fk_pos > sql.find("CREATE DESCENDING INDEX").unwrap_or(0), "foreign keys must follow indexes: {sql}");
-    assert!(fk_pos < view_pos, "foreign keys must precede views in this stage: {sql}");
+    assert!(
+        sql.contains("REFERENCES \"T_PYRO_F5_PARENT\" (\"ID\") ON DELETE CASCADE"),
+        "foreign key target/action missing: {sql}"
+    );
+    assert!(
+        fk_pos > sql.find("CREATE DESCENDING INDEX").unwrap_or(0),
+        "foreign keys must follow indexes: {sql}"
+    );
+    assert!(fk_pos > view_pos, "foreign keys must follow relation DDL: {sql}");
     assert!(table_pos < view_pos, "tables must precede views: {sql}");
     assert!(
         sql.contains("NUMERIC(18,4) DEFAULT 0 NOT NULL CHECK (VALUE >= 0)"),
@@ -699,7 +705,10 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
     let filtered_sql = filtered_sql.expect("filtered memory SQL dump");
     assert!(filtered_result.foreign_keys.is_empty());
     assert!(
-        filtered_result.warnings.iter().any(|warning| warning.contains("T_PYRO_F5_PARENT")),
+        filtered_result
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("T_PYRO_F5_PARENT")),
         "missing warning for excluded FK target: {:?}",
         filtered_result.warnings
     );
