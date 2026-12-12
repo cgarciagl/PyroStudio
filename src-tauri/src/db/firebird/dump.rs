@@ -14,7 +14,7 @@ use crate::db::sql_dump::DumpWriter;
 use super::introspector::{build_table_ddl, fetch_rows, text};
 
 #[derive(Debug, Default)]
-pub struct FirebirdStructureResult {
+pub(crate) struct FirebirdStructureResult {
     pub tables: Vec<String>,
     pub views: Vec<String>,
     pub warnings: Vec<String>,
@@ -30,7 +30,7 @@ fn selected_table(selection: Option<&[String]>, name: &str) -> bool {
 /// Writes table and view definitions using the catalog-backed DDL builder.
 /// Foreign keys are deliberately omitted here: they will be emitted after
 /// data in a later stage, avoiding dependency-order failures during restore.
-pub async fn write_structure(
+pub(crate) async fn write_structure(
     backend: &dyn DatabaseBackend,
     request: &SqlDumpRequest,
     writer: &mut DumpWriter,
