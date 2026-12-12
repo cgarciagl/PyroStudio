@@ -2585,7 +2585,10 @@ mod tests {
         assert_eq!(target_case(Oracle, Oracle, "clientes"), "clientes");
         assert_eq!(target_case(MySql, Postgres, "CLIENTES"), "CLIENTES");
         assert_eq!(target_case(Firebird, Postgres, "CLIENTES"), "clientes");
-        assert_eq!(target_case(Firebird, Sqlite, "RDB$RELATIONS"), "rdb$relations");
+        assert_eq!(
+            target_case(Firebird, Sqlite, "RDB$RELATIONS"),
+            "rdb$relations"
+        );
         assert_eq!(target_case(Postgres, Firebird, "clientes"), "CLIENTES");
         assert_eq!(target_case(Sqlite, Firebird, "productLine"), "productLine");
         assert_eq!(target_case(Firebird, Oracle, "CLIENTES"), "CLIENTES");
