@@ -18,6 +18,12 @@ pub use super::sql_utils::escape_sql_string;
 pub fn is_binary_column_type(column_type: &str) -> bool {
     let t = column_type.trim().to_ascii_uppercase();
     let base = t.split('(').next().unwrap_or(&t).trim();
+    // Firebird exposes BLOB subtype in the declared type. Subtype 1
+    // (TEXT) must remain text; subtype 0 and application-defined subtypes
+    // are binary and need HEX_ENCODE when crossing the JSON boundary.
+    if t.starts_with("BLOB SUB_TYPE") {
+        return !matches!(t.split_whitespace().nth(2), Some("TEXT" | "1"));
+    }
     matches!(
         base,
         "BINARY"
@@ -1338,6 +1344,17 @@ fn chrono_lite() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn firebird_blob_subtypes_distinguish_text_from_binary() {
+        assert!(is_binary_column_type("BLOB SUB_TYPE BINARY"));
+        assert!(is_binary_column_type("BLOB SUB_TYPE 0"));
+        assert!(is_binary_column_type("BLOB SUB_TYPE 7"));
+        assert!(is_binary_column_type("BLOB SUB_TYPE BINARY ARRAY"));
+        assert!(!is_binary_column_type("BLOB SUB_TYPE TEXT"));
+        assert!(!is_binary_column_type("BLOB SUB_TYPE 1"));
+        assert!(!is_binary_column_type("BLOB SUB_TYPE TEXT ARRAY"));
+    }
 
     #[test]
     fn test_escape_sql_string() {
