@@ -433,6 +433,15 @@ async fn execute_sql_restore_on(
                 "El esquema destino '{target_db}' no existe en Oracle. Cree el usuario antes de restaurar."
             )));
         }
+    } else if engine == DbEngine::Firebird
+        && req.create_database_if_not_exists
+        && !target_db.is_empty()
+    {
+        // Firebird connections are already bound to one database (D2); there
+        // is no server-side CREATE DATABASE workflow in this restore path.
+        return Err(PyroError::InvalidOperation(
+            "Firebird: la restauración se ejecuta sobre la base de datos de la conexión. Cree o seleccione la base desde el perfil de conexión; PyroStudio no puede crearla desde aquí.".into(),
+        ));
     } else if req.create_database_if_not_exists && !target_db.is_empty() {
         // PyroStudio's database level is a schema in PostgreSQL.
         let create_sql = if engine == DbEngine::Postgres {
