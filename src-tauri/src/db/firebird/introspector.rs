@@ -64,6 +64,22 @@ pub(crate) async fn fetch_rows(
     Ok(backend.execute_query(sql, None).await?.rows)
 }
 
+async fn catalog_field_exists(
+    backend: &dyn DatabaseBackend,
+    relation: &str,
+    field: &str,
+) -> Result<bool, PyroError> {
+    let sql = format!(
+        "SELECT COUNT(*) FROM RDB$RELATION_FIELDS \
+         WHERE TRIM(RDB$RELATION_NAME) = {} \
+           AND TRIM(RDB$FIELD_NAME) = {}",
+        literal(relation),
+        literal(field)
+    );
+    let rows = fetch_rows(backend, &sql).await?;
+    Ok(rows.first().is_some_and(|row| integer(row, 0) > 0))
+}
+
 /// Formats a Firebird column data type from `RDB$FIELDS` metadata codes.
 #[allow(clippy::too_many_arguments)]
 pub fn format_firebird_type(
@@ -477,8 +493,16 @@ async fn list_indexes(
     backend: &dyn DatabaseBackend,
     table: &str,
 ) -> Result<Vec<IndexMetadata>, PyroError> {
-    // RDB$CONDITION_SOURCE exists in Firebird 5+; try with it and fall back cleanly for FB 4.
-    let sql_fb5 = format!(
+    // Detect Firebird 5's partial-index catalog field explicitly. Do not
+    // interpret arbitrary catalog/query failures as an older server version.
+    let has_condition_source =
+        catalog_field_exists(backend, "RDB$INDICES", "RDB$CONDITION_SOURCE").await?;
+    let condition_expression = if has_condition_source {
+        "i.RDB$CONDITION_SOURCE"
+    } else {
+        "CAST(NULL AS VARCHAR(1))"
+    };
+    let sql = format!(
         "SELECT TRIM(i.RDB$INDEX_NAME), \
                 COALESCE(i.RDB$UNIQUE_FLAG, 0), \
                 COALESCE(i.RDB$INDEX_TYPE, 0), \
@@ -487,7 +511,7 @@ async fn list_indexes(
                 s.RDB$FIELD_POSITION, \
                 TRIM(s.RDB$FIELD_NAME), \
                 i.RDB$EXPRESSION_SOURCE, \
-                i.RDB$CONDITION_SOURCE \
+                {condition_expression} \
          FROM RDB$INDICES i \
          LEFT JOIN RDB$RELATION_CONSTRAINTS rc ON rc.RDB$INDEX_NAME = i.RDB$INDEX_NAME \
          LEFT JOIN RDB$INDEX_SEGMENTS s ON s.RDB$INDEX_NAME = i.RDB$INDEX_NAME \
@@ -496,30 +520,7 @@ async fn list_indexes(
          ORDER BY i.RDB$INDEX_NAME, s.RDB$FIELD_POSITION",
         literal(table)
     );
-    let rows = match fetch_rows(backend, &sql_fb5).await {
-        Ok(rows) => rows,
-        Err(_) => {
-            let sql_fb4 = format!(
-                "SELECT TRIM(i.RDB$INDEX_NAME), \
-                        COALESCE(i.RDB$UNIQUE_FLAG, 0), \
-                        COALESCE(i.RDB$INDEX_TYPE, 0), \
-                        COALESCE(i.RDB$INDEX_INACTIVE, 0), \
-                        TRIM(rc.RDB$CONSTRAINT_TYPE), \
-                        s.RDB$FIELD_POSITION, \
-                        TRIM(s.RDB$FIELD_NAME), \
-                        i.RDB$EXPRESSION_SOURCE, \
-                        CAST(NULL AS VARCHAR(1)) \
-                 FROM RDB$INDICES i \
-                 LEFT JOIN RDB$RELATION_CONSTRAINTS rc ON rc.RDB$INDEX_NAME = i.RDB$INDEX_NAME \
-                 LEFT JOIN RDB$INDEX_SEGMENTS s ON s.RDB$INDEX_NAME = i.RDB$INDEX_NAME \
-                 WHERE TRIM(i.RDB$RELATION_NAME) = {} \
-                   AND COALESCE(i.RDB$SYSTEM_FLAG, 0) = 0 \
-                 ORDER BY i.RDB$INDEX_NAME, s.RDB$FIELD_POSITION",
-                literal(table)
-            );
-            fetch_rows(backend, &sql_fb4).await?
-        }
-    };
+    let rows = fetch_rows(backend, &sql).await?;
 
     let mut indexes: Vec<IndexMetadata> = Vec::new();
     for r in rows {
