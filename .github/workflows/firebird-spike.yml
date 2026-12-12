@@ -101,5 +101,6 @@ jobs:
             sleep 2
           done
           docker exec ${{ job.services.firebird.id }} test -f /var/lib/firebird/data/pyro.fdb
+          sleep 3
       - name: Run PyroStudio Firebird integration tests
         run: cargo test --manifest-path src-tauri/Cargo.toml db::firebird -- --nocapture
