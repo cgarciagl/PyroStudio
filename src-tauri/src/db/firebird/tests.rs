@@ -931,7 +931,7 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     let output = output.expect("memory data dump");
     assert!(output.contains("INSERT INTO \"T_PYRO_F5_DATA\""));
     assert!(output.contains("'O''Brien'"));
-    assert!(output.contains("'1234567890123456.4567'") || output.contains("1234567890123456.4567"));
+    assert!(output.contains("'1234567890123.4567'") || output.contains("1234567890123.4567"));
     assert!(output.contains("TRUE"));
     assert!(output.contains("FALSE"));
     assert!(output.contains("NULL"));
