@@ -895,7 +895,7 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     };
     let _ = fb.execute_query("DROP TABLE T_PYRO_F5_DATA", None).await;
     fb.execute_query(
-        "CREATE TABLE T_PYRO_F5_DATA (ID INTEGER, LABEL VARCHAR(40), AMOUNT NUMERIC(18,4), ACTIVE BOOLEAN, CREATED DATE)",
+        "CREATE TABLE T_PYRO_F5_DATA (ID INTEGER, LABEL VARCHAR(40), AMOUNT NUMERIC(18,4), ACTIVE BOOLEAN, CREATED DATE, LEGACY_VALUE VARCHAR(40) CHARACTER SET NONE)",
         None,
     )
     .await
@@ -928,6 +928,8 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     assert!(output.contains("TRUE"));
     assert!(output.contains("FALSE"));
     assert!(output.contains("NULL"));
+    assert!(output.contains("'legacy'"));
+    assert!(output.contains("'plain'"));
     assert!(!output.to_ascii_uppercase().contains("OFFSET"));
 
     snapshot.release().await;

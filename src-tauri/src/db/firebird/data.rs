@@ -19,6 +19,7 @@ const PAGE_SIZE: usize = 500;
 struct ExportColumn {
     name: String,
     field_type: i64,
+    field_length: i64,
     dimensions: i64,
     charset: Option<String>,
     update_flag: i64,
@@ -59,10 +60,11 @@ async fn table_columns(
         let column = ExportColumn {
             name: text(&row, 0),
             field_type: integer(&row, 1),
-            dimensions: integer(&row, 2),
-            charset: optional_text(&row, 3),
-            update_flag: integer(&row, 4),
-            identity_type: row.get(5).and_then(Value::as_i64),
+            field_length: integer(&row, 2),
+            dimensions: integer(&row, 3),
+            charset: optional_text(&row, 4),
+            update_flag: integer(&row, 5),
+            identity_type: row.get(6).and_then(Value::as_i64),
         };
         if column.name.is_empty() || column.update_flag == 0 {
             // Computed columns are reconstructed by their DDL, not inserted.
@@ -94,6 +96,26 @@ async fn table_columns(
     Ok(columns)
 }
 
+fn select_expression(column: &ExportColumn) -> String {
+    let name = FIREBIRD_DIALECT.quote_name(&column.name);
+    let is_legacy_none = matches!(column.field_type, 14 | 37)
+        && column
+            .charset
+            .as_deref()
+            .is_none_or(|charset| charset.eq_ignore_ascii_case("NONE"));
+    if is_legacy_none {
+        // Match browse_select_list(): OCTETS keeps the original bytes intact
+        // until row.rs decodes them with the connection's configured charset.
+        let alias = FIREBIRD_DIALECT.quote_name(&format!("__pyro_legacy_{}", column.name));
+        format!(
+            "CAST({name} AS VARCHAR({}) CHARACTER SET OCTETS) AS {alias}",
+            column.field_length.max(1)
+        )
+    } else {
+        name
+    }
+}
+
 /// Writes scalar rows from one already-open SNAPSHOT READ ONLY session.
 /// Every page uses RDB$DB_KEY keyset pagination; no OFFSET or second
 /// connection is involved, so all tables share the same MVCC read view.
@@ -113,7 +135,7 @@ pub(crate) async fn write_data(
             .join(", ");
         let select_columns = columns
             .iter()
-            .map(|column| FIREBIRD_DIALECT.quote_name(&column.name))
+            .map(select_expression)
             .collect::<Vec<_>>()
             .join(", ");
         let overriding = if columns.iter().any(|column| column.identity_type == Some(0)) {
