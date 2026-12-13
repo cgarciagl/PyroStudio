@@ -46,7 +46,8 @@ async fn table_columns(
     let table_literal = FIREBIRD_DIALECT.string_literal(table);
     let sql = format!(
         "SELECT TRIM(rf.RDB$FIELD_NAME), f.RDB$FIELD_TYPE, \
-                COALESCE(f.RDB$DIMENSIONS, 0), TRIM(cs.RDB$CHARACTER_SET_NAME), \
+                COALESCE(f.RDB$FIELD_LENGTH, 0), COALESCE(f.RDB$DIMENSIONS, 0), \
+                TRIM(cs.RDB$CHARACTER_SET_NAME), \
                 COALESCE(rf.RDB$UPDATE_FLAG, 1), rf.RDB$IDENTITY_TYPE \
          FROM RDB$RELATION_FIELDS rf \
          JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = rf.RDB$FIELD_SOURCE \

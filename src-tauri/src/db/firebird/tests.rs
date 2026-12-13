@@ -900,9 +900,9 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     )
     .await
     .expect("create scalar data table");
-    let setup = "INSERT INTO T_PYRO_F5_DATA VALUES (1, 'uno', 1234567890123.4567, TRUE, DATE '2026-12-11'); \
-                 INSERT INTO T_PYRO_F5_DATA VALUES (2, 'O''Brien', -12.3400, FALSE, DATE '2026-12-12'); \
-                 INSERT INTO T_PYRO_F5_DATA VALUES (3, NULL, NULL, TRUE, DATE '2026-12-13')";
+    let setup = "INSERT INTO T_PYRO_F5_DATA VALUES (1, 'uno', 1234567890123.4567, TRUE, DATE '2026-12-11', 'legacy'); \
+                 INSERT INTO T_PYRO_F5_DATA VALUES (2, 'O''Brien', -12.3400, FALSE, DATE '2026-12-12', 'plain'); \
+                 INSERT INTO T_PYRO_F5_DATA VALUES (3, NULL, NULL, TRUE, DATE '2026-12-13', NULL)";
     let run = fb
         .execute_script(&sql::split_script(setup), None, None, true)
         .await
