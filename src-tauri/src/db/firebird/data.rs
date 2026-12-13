@@ -74,7 +74,11 @@ async fn table_columns(
                 column.name
             )));
         }
-        if column.charset.as_deref().is_some_and(|charset| charset.eq_ignore_ascii_case("OCTETS")) {
+        if column
+            .charset
+            .as_deref()
+            .is_some_and(|charset| charset.eq_ignore_ascii_case("OCTETS"))
+        {
             return Err(PyroError::InvalidOperation(format!(
                 "No se puede exportar {table}.{} todavía: las columnas CHARACTER SET OCTETS requieren serialización binaria sin pérdida.",
                 column.name
@@ -118,9 +122,7 @@ pub(crate) async fn write_data(
             ""
         };
 
-        writer
-            .write_str(&format!("-- Data: {table}\n"))
-            .await?;
+        writer.write_str(&format!("-- Data: {table}\n")).await?;
         let mut last_key: Option<String> = None;
         loop {
             let page_sql = match last_key.as_deref() {
@@ -188,7 +190,10 @@ mod tests {
         assert_eq!(value_literal(&Value::Null), "NULL");
         assert_eq!(value_literal(&Value::Bool(true)), "TRUE");
         assert_eq!(value_literal(&Value::Bool(false)), "FALSE");
-        assert_eq!(value_literal(&Value::String("O'Brien".into())), "'O''Brien'");
+        assert_eq!(
+            value_literal(&Value::String("O'Brien".into())),
+            "'O''Brien'"
+        );
         assert_eq!(
             value_literal(&Value::String("123456789012345678901234567890.1234".into())),
             "'123456789012345678901234567890.1234'"

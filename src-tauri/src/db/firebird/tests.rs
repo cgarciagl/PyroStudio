@@ -886,7 +886,6 @@ async fn phase5_snapshot_session_keeps_a_consistent_read_view() {
         .expect("drop snapshot test table");
 }
 
-
 /// Scalar data export uses the same snapshot session and DB_KEY keyset paging,
 /// including tables without a primary key and exact NUMERIC text values.
 #[tokio::test]
@@ -894,9 +893,7 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     let Some((fb, _guard)) = backend().await else {
         return;
     };
-    let _ = fb
-        .execute_query("DROP TABLE T_PYRO_F5_DATA", None)
-        .await;
+    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_DATA", None).await;
     fb.execute_query(
         "CREATE TABLE T_PYRO_F5_DATA (ID INTEGER, LABEL VARCHAR(40), AMOUNT NUMERIC(18,4), ACTIVE BOOLEAN, CREATED DATE)",
         None,
@@ -919,12 +916,8 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     let mut writer = crate::db::sql_dump::DumpWriter::open(None)
         .await
         .expect("open scalar data writer");
-    let rows = super::data::write_data(
-        snapshot.as_mut(),
-        &["T_PYRO_F5_DATA".into()],
-        &mut writer,
-    )
-    .await
+    let rows = super::data::write_data(snapshot.as_mut(), &["T_PYRO_F5_DATA".into()], &mut writer)
+        .await
     .expect("write scalar Firebird data");
     assert_eq!(rows, 3);
     let (_, output) = writer.finish(None).await;
