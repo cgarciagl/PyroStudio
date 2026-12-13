@@ -918,7 +918,7 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
         .expect("open scalar data writer");
     let rows = super::data::write_data(snapshot.as_mut(), &["T_PYRO_F5_DATA".into()], &mut writer)
         .await
-    .expect("write scalar Firebird data");
+        .expect("write scalar Firebird data");
     assert_eq!(rows, 3);
     let (_, output) = writer.finish(None).await;
     let output = output.expect("memory data dump");
