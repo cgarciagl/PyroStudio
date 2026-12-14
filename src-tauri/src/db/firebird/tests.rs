@@ -887,9 +887,21 @@ async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_valu
         .iter()
         .map(|byte| format!("{byte:02X}"))
         .collect::<String>();
+    let chunks = hex
+        .as_bytes()
+        .chunks(16 * 1024)
+        .map(|chunk| {
+            let chunk = std::str::from_utf8(chunk).expect("hexadecimal ASCII");
+            format!("CAST(x'{chunk}' AS BLOB SUB_TYPE BINARY)")
+        })
+        .collect::<Vec<_>>();
+    let blob_expression = format!(
+        "CAST(({}) AS BLOB SUB_TYPE BINARY)",
+        chunks.join(" || ")
+    );
     let setup = format!(
-        "INSERT INTO T_PYRO_F5_BLOB VALUES (1, CAST(x'{hex}' AS BLOB SUB_TYPE BINARY));\n\
-         INSERT INTO T_PYRO_F5_BLOB VALUES (2, CAST(x'' AS BLOB SUB_TYPE BINARY));\n\
+        "INSERT INTO T_PYRO_F5_BLOB VALUES (1, {blob_expression});\\n\\
+         INSERT INTO T_PYRO_F5_BLOB VALUES (2, CAST(x'' AS BLOB SUB_TYPE BINARY));\\n\\
          INSERT INTO T_PYRO_F5_BLOB VALUES (3, NULL);"
     );
     let inserted = fb
