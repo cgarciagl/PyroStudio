@@ -631,8 +631,7 @@ pub(crate) async fn write_dump(
 
     let snapshot = backend.open_snapshot_session().await?;
     let snapshot_backend = DedicatedSessionBackend::new(backend, snapshot);
-    let mut structure =
-        write_structure_inner(&snapshot_backend, request, writer, false).await?;
+    let mut structure = write_structure_inner(&snapshot_backend, request, writer, false).await?;
     let rows = super::data::write_data(&snapshot_backend, &structure.tables, writer).await?;
     write_foreign_keys(&snapshot_backend, writer, &mut structure).await?;
     writer.flush().await?;

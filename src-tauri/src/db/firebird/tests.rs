@@ -786,10 +786,7 @@ INSERT INTO T_PYRO_F5_DUMP VALUES (1, 1, 'roundtrip', 42);
             .await
             .expect("write combined Firebird dump");
     assert_eq!(exported_rows, 2);
-    assert_eq!(
-        combined_result.foreign_keys,
-        vec!["FK_PYRO_F5_DUMP_PARENT"]
-    );
+    assert_eq!(combined_result.foreign_keys, vec!["FK_PYRO_F5_DUMP_PARENT"]);
     let (_, combined_sql) = combined_writer.finish(None).await;
     let combined_sql = combined_sql.expect("combined SQL dump");
     let insert_pos = combined_sql
@@ -950,14 +947,9 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     let mut writer = crate::db::sql_dump::DumpWriter::open(None)
         .await
         .expect("open scalar data writer");
-    let snapshot_backend =
-        crate::db::backend::DedicatedSessionBackend::new(&fb, snapshot);
-    let rows = super::data::write_data(
-        &snapshot_backend,
-        &["T_PYRO_F5_DATA".into()],
-        &mut writer,
-    )
-    .await
+    let snapshot_backend = crate::db::backend::DedicatedSessionBackend::new(&fb, snapshot);
+    let rows = super::data::write_data(&snapshot_backend, &["T_PYRO_F5_DATA".into()], &mut writer)
+        .await
     .expect("write scalar Firebird data");
     assert_eq!(rows, 3);
     let (_, output) = writer.finish(None).await;
