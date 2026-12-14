@@ -145,10 +145,7 @@ fn blob_chunks_expression(chunks: Vec<String>, target_type: &str, use_append: bo
         // BLOB returned by the previous call.
         let mut expression = chunks[0].clone();
         for group in chunks[1..].chunks(32) {
-            expression = format!(
-                "BLOB_APPEND({expression}, {})",
-                group.join(", ")
-            );
+            expression = format!("BLOB_APPEND({expression}, {})", group.join(", "));
         }
         format!("CAST(({expression}) AS {target_type})")
     } else {
@@ -330,7 +327,9 @@ fn column_value_literal(
     if column.field_type == 261 && matches!(column.field_sub_type, 0 | 1) {
         return match value {
             Value::Null => Ok("NULL".into()),
-            Value::String(hex) if column.field_sub_type == 0 => binary_blob_literal(hex, use_append),
+            Value::String(hex) if column.field_sub_type == 0 => {
+                binary_blob_literal(hex, use_append)
+            }
             Value::String(hex) => {
                 let charset = text_blob_charset(column)?;
                 let original_hex = reencode_text_blob_hex(hex, charset)?;
