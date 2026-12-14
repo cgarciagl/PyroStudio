@@ -86,12 +86,11 @@ async fn table_columns(
                 column.name, column.field_sub_type
             )));
         }
-        if column.field_type != 261
-            && column
+        let is_octets = column
             .charset
             .as_deref()
-            .is_some_and(|charset| charset.eq_ignore_ascii_case("OCTETS"))
-        {
+            .is_some_and(|charset| charset.eq_ignore_ascii_case("OCTETS"));
+        if column.field_type != 261 && is_octets {
             return Err(PyroError::InvalidOperation(format!(
                 "No se puede exportar {table}.{} todavía: las columnas CHARACTER SET OCTETS requieren serialización binaria sin pérdida.",
                 column.name
