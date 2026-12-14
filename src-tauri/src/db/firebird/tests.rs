@@ -1501,3 +1501,113 @@ async fn phase5_bound_binary_blob_parameters_roundtrip() {
         .await
         .expect("drop bound binary target");
 }
+
+/// Exercises the complete SQLite -> Firebird transfer path for binary and text BLOBs.
+#[tokio::test]
+async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
+    use crate::db::sqlite::connect::{create_database_file, open_backend};
+    use crate::db::transfer::{
+        run_transfer, TableTransferItem, TableTransferMode, TransferOptions, TransferRequest,
+    };
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let id = SEQ.fetch_add(1, Ordering::Relaxed);
+    let src_path = std::env::temp_dir().join(format!(
+        "pyro-firebird-transfer-src-{}-{id}.db",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&src_path);
+    create_database_file(src_path.to_str().unwrap())
+        .await
+        .expect("create SQLite transfer source");
+    let (sqlite, _) = open_backend(src_path.to_str().unwrap(), false)
+        .await
+        .expect("open SQLite transfer source");
+
+    sqlite
+        .execute_query(
+            "CREATE TABLE blob_transfer (
+                id INTEGER PRIMARY KEY,
+                payload BLOB,
+                note TEXT
+            );
+            INSERT INTO blob_transfer VALUES
+                (1, X'007F80FF', 'texto con acentos: áéíóú'),
+                (2, X'', ''),
+                (3, NULL, NULL);",
+            None,
+        )
+        .await
+        .expect("populate SQLite transfer source");
+
+    let _ = fb
+        .execute_query("DROP TABLE T_PYRO_F5_TRANSFER_BLOB", None)
+        .await;
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_F5_TRANSFER_BLOB (
+            ID INTEGER NOT NULL PRIMARY KEY,
+            PAYLOAD BLOB SUB_TYPE BINARY,
+            NOTE BLOB SUB_TYPE TEXT
+        )",
+        None,
+    )
+    .await
+    .expect("create Firebird transfer target");
+
+    let request = TransferRequest {
+        transfer_id: "phase5-sqlite-firebird-blobs".into(),
+        source_connection: None,
+        source_database: "main".into(),
+        target_connection: None,
+        target_database: "main".into(),
+        tables: vec![TableTransferItem {
+            name: "blob_transfer".into(),
+            mode: TableTransferMode::DataOnly,
+        }],
+        views: vec![],
+        routines: vec![],
+        triggers: vec![],
+        events: vec![],
+        options: TransferOptions {
+            batch_size: 2,
+            disable_foreign_keys: false,
+            continue_on_error: false,
+            verify_after_transfer: false,
+            ..Default::default()
+        },
+    };
+
+    let result = run_transfer(&sqlite, &fb, &request)
+        .await
+        .expect("run SQLite -> Firebird transfer");
+    assert_eq!(result.failed, 0, "{:?}", result.items);
+    assert_eq!(result.total_rows_transferred, 3);
+
+    let rows = fb
+        .execute_query(
+            "SELECT PAYLOAD AS \"__pyro_hex_1\",
+                    CAST(NOTE AS VARCHAR(100)) AS NOTE
+             FROM T_PYRO_F5_TRANSFER_BLOB ORDER BY ID",
+            None,
+        )
+        .await
+        .expect("read transferred Firebird BLOBs")
+        .rows;
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0][0], serde_json::json!("007F80FF"));
+    assert_eq!(rows[0][1], serde_json::json!("texto con acentos: áéíóú"));
+    assert_eq!(rows[1][0], serde_json::json!(""));
+    assert_eq!(rows[1][1], serde_json::json!(""));
+    assert_eq!(rows[2][0], serde_json::Value::Null);
+    assert_eq!(rows[2][1], serde_json::Value::Null);
+
+    fb.execute_query("DROP TABLE T_PYRO_F5_TRANSFER_BLOB", None)
+        .await
+        .expect("drop Firebird transfer target");
+    sqlite.close().await;
+    let _ = std::fs::remove_file(&src_path);
+}
