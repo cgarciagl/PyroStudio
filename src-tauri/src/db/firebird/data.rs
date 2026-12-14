@@ -1,4 +1,4 @@
-//! Snapshot-consistent, keyset-paginated Firebird row export.
+//! Snapshot-consistent, bounded-page Firebird row export.
 //!
 //! This first scalar-data stage deliberately rejects BLOB, ARRAY and OCTETS
 //! columns. It must never report a successful backup after silently omitting
@@ -118,8 +118,8 @@ fn select_expression(column: &ExportColumn) -> String {
 }
 
 /// Writes scalar rows through a backend bound to one SNAPSHOT READ ONLY session.
-/// Every page uses RDB$DB_KEY keyset pagination; no OFFSET or second
-/// connection is involved, so all tables share the same MVCC read view.
+/// Every page uses an ordered ROWS window in the same snapshot session, so all
+/// tables share the same MVCC read view.
 pub(crate) async fn write_data(
     backend: &dyn DatabaseBackend,
     tables: &[String],

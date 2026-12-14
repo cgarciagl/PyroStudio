@@ -906,19 +906,20 @@ async fn phase5_snapshot_scalar_export_crosses_page_boundary() {
     .await
     .expect("export 501 rows");
     snapshot_backend.release().await;
-    assert_eq!(rows, 501, "all rows across both pages must be exported");
 
     let (_, output) = writer.finish(None).await;
     let output = output.expect("page-boundary SQL dump");
+    fb.execute_query("DROP TABLE T_PYRO_F5_PAGE", None)
+        .await
+        .expect("drop page-boundary table");
+
+    assert_eq!(rows, 501, "all rows across both pages must be exported");
     let insert_count = output.matches("INSERT INTO \"T_PYRO_F5_PAGE\"").count();
     assert_eq!(insert_count, 501, "dump must contain exactly 501 INSERTs");
     assert!(output.contains("VALUES (1, 'row-1')"), "first row is missing");
     assert!(output.contains("VALUES (500, 'row-500')"), "row 500 is missing");
     assert!(output.contains("VALUES (501, 'row-501')"), "row 501 is missing");
 
-    fb.execute_query("DROP TABLE T_PYRO_F5_PAGE", None)
-        .await
-        .expect("drop page-boundary table");
 }
 
 /// The Firebird snapshot session must keep the same MVCC view across
