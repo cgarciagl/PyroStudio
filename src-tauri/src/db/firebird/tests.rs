@@ -1605,11 +1605,15 @@ async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
     assert_eq!(rows[2][0], serde_json::Value::Null);
     assert_eq!(rows[2][1], serde_json::Value::Null);
 
-    // Exercise the reverse direction too: Firebird BLOB subtype metadata must
-    // distinguish binary bytes from text BLOB content when selecting the source.
+    // Recreate the SQLite table empty: transfers preserve the source table
+    // name, so the reverse direction must target an empty table with that name.
+    sqlite
+        .execute_query("DROP TABLE t_pyro_f5_transfer_blob", None)
+        .await
+        .expect("drop original SQLite transfer source");
     sqlite
         .execute_query(
-            "CREATE TABLE t_pyro_f5_transfer_blob_copy (
+            "CREATE TABLE t_pyro_f5_transfer_blob (
                 id INTEGER NOT NULL PRIMARY KEY,
                 payload BLOB,
                 note TEXT
@@ -1647,7 +1651,7 @@ async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
     assert_eq!(reverse.total_rows_transferred, 3);
     let copied = sqlite
         .execute_query(
-            "SELECT id, hex(payload), typeof(payload), note FROM t_pyro_f5_transfer_blob_copy ORDER BY id",
+            "SELECT id, hex(payload), typeof(payload), note FROM t_pyro_f5_transfer_blob ORDER BY id",
             None,
         )
         .await
@@ -1665,7 +1669,7 @@ async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
     assert_eq!(copied[2][3], serde_json::Value::Null);
 
     sqlite
-        .execute_query("DROP TABLE t_pyro_f5_transfer_blob_copy", None)
+        .execute_query("DROP TABLE t_pyro_f5_transfer_blob", None)
         .await
         .expect("drop SQLite reverse-transfer target");
     fb.execute_query("DROP TABLE T_PYRO_F5_TRANSFER_BLOB", None)
