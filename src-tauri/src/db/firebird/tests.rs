@@ -1407,10 +1407,7 @@ async fn phase5_dump_preserves_identity_generator_state() {
 
     // Restore the actual generated dump into a separate table, including the
     // explicit identity values and the post-load generator restart.
-    let restore_sql = sql.replace(
-        "\"T_PYRO_F5_IDENTITY\"",
-        "\"T_PYRO_F5_IDENTITY_TARGET\"",
-    );
+    let restore_sql = sql.replace("\"T_PYRO_F5_IDENTITY\"", "\"T_PYRO_F5_IDENTITY_TARGET\"");
     let restored = fb
         .execute_script(&sql::split_script(&restore_sql), None, None, true)
         .await
