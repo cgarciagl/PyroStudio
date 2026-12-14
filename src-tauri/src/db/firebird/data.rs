@@ -136,11 +136,32 @@ fn select_expression(column: &ExportColumn) -> String {
     }
 }
 
+fn blob_chunks_expression(chunks: Vec<String>, target_type: &str, use_append: bool) -> String {
+    if chunks.len() == 1 {
+        return chunks.into_iter().next().expect("one chunk");
+    }
+    if use_append {
+        // Keep each BLOB_APPEND call shallow while reusing the open temporary
+        // BLOB returned by the previous call.
+        let mut expression = chunks[0].clone();
+        for group in chunks[1..].chunks(32) {
+            expression = format!(
+                "BLOB_APPEND({expression}, {})",
+                group.join(", ")
+            );
+        }
+        format!("CAST(({expression}) AS {target_type})")
+    } else {
+        let expression = chunks.join(" || ");
+        format!("CAST(({expression}) AS {target_type})")
+    }
+}
+
 /// Rebuilds a binary BLOB from bounded hexadecimal literals. Firebird 4.0.0
 /// compatibility is intentional: this uses BLOB concatenation, not BLOB_APPEND.
 /// The outer CAST pins the resulting subtype because Firebird 4 may otherwise
 /// infer TEXT for concatenated BLOB expressions.
-fn binary_blob_literal(hex: &str) -> Result<String, PyroError> {
+fn binary_blob_literal(hex: &str, use_append: bool) -> Result<String, PyroError> {
     if hex.len() % 2 != 0 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(PyroError::Database(
             "Firebird devolvió una representación hexadecimal inválida para un BLOB.".into(),
@@ -158,15 +179,14 @@ fn binary_blob_literal(hex: &str) -> Result<String, PyroError> {
             format!("CAST(x'{chunk}' AS BLOB SUB_TYPE BINARY)")
         })
         .collect::<Vec<_>>();
-    let expression = chunks.join(" || ");
-    if chunks.len() == 1 {
-        Ok(expression)
-    } else {
-        Ok(format!("CAST(({expression}) AS BLOB SUB_TYPE BINARY)"))
-    }
+    Ok(blob_chunks_expression(
+        chunks,
+        "BLOB SUB_TYPE BINARY",
+        use_append,
+    ))
 }
 
-fn text_blob_literal(hex: &str, charset: &str) -> Result<String, PyroError> {
+fn text_blob_literal(hex: &str, charset: &str, use_append: bool) -> Result<String, PyroError> {
     if hex.len() % 2 != 0 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(PyroError::Database(
             "Firebird devolvió una representación hexadecimal inválida para un BLOB.".into(),
@@ -186,14 +206,11 @@ fn text_blob_literal(hex: &str, charset: &str) -> Result<String, PyroError> {
             format!("CAST(x'{chunk}' AS BLOB SUB_TYPE TEXT CHARACTER SET {charset})")
         })
         .collect::<Vec<_>>();
-    let expression = chunks.join(" || ");
-    if chunks.len() == 1 {
-        Ok(expression)
-    } else {
-        Ok(format!(
-            "CAST(({expression}) AS BLOB SUB_TYPE TEXT CHARACTER SET {charset})"
-        ))
-    }
+    Ok(blob_chunks_expression(
+        chunks,
+        &format!("BLOB SUB_TYPE TEXT CHARACTER SET {charset}"),
+        use_append,
+    ))
 }
 
 fn decode_hex_bytes(hex: &str) -> Result<Vec<u8>, PyroError> {
@@ -305,15 +322,15 @@ fn text_blob_charset(column: &ExportColumn) -> Result<&str, PyroError> {
     Ok(charset)
 }
 
-fn column_value_literal(value: &Value, column: &ExportColumn) -> Result<String, PyroError> {
+fn column_value_literal(\n    value: &Value,\n    column: &ExportColumn,\n    use_append: bool,\n) -> Result<String, PyroError> {
     if column.field_type == 261 && matches!(column.field_sub_type, 0 | 1) {
         return match value {
             Value::Null => Ok("NULL".into()),
-            Value::String(hex) if column.field_sub_type == 0 => binary_blob_literal(hex),
+            Value::String(hex) if column.field_sub_type == 0 => binary_blob_literal(hex, use_append),
             Value::String(hex) => {
                 let charset = text_blob_charset(column)?;
                 let original_hex = reencode_text_blob_hex(hex, charset)?;
-                text_blob_literal(&original_hex, charset)
+                text_blob_literal(&original_hex, charset, use_append)
             }
             _ => Err(PyroError::Database(format!(
                 "Valor inesperado al exportar el BLOB {}.",
@@ -322,6 +339,34 @@ fn column_value_literal(value: &Value, column: &ExportColumn) -> Result<String, 
         };
     }
     Ok(value_literal(value))
+}
+
+/// BLOB_APPEND was introduced in Firebird 4.0.2; retain the concatenation
+/// fallback for the supported 4.0.0/4.0.1 servers.
+async fn supports_blob_append(backend: &dyn DatabaseBackend) -> Result<bool, PyroError> {
+    let result = backend
+        .execute_query(
+            "SELECT RDB$GET_CONTEXT('SYSTEM', 'ENGINE_VERSION') FROM RDB$DATABASE",
+            None,
+        )
+        .await?;
+    let version = result
+        .rows
+        .first()
+        .and_then(|row| row.first())
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let mut parts = version.split('.').map(|part| {
+        part.chars()
+            .take_while(|ch| ch.is_ascii_digit())
+            .collect::<String>()
+            .parse::<u32>()
+            .unwrap_or(0)
+    });
+    let major = parts.next().unwrap_or(0);
+    let minor = parts.next().unwrap_or(0);
+    let patch = parts.next().unwrap_or(0);
+    Ok(major > 4 || (major == 4 && minor == 0 && patch >= 2))
 }
 
 /// Writes scalar rows and binary BLOBs through a backend bound to one SNAPSHOT READ ONLY session.
@@ -333,6 +378,7 @@ pub(crate) async fn write_data(
     writer: &mut DumpWriter,
 ) -> Result<u64, PyroError> {
     let mut total_rows = 0_u64;
+    let use_append = supports_blob_append(backend).await?;
     for table in tables {
         let columns = table_columns(backend, table).await?;
         let table_name = FIREBIRD_DIALECT.quote_name(table);
@@ -384,7 +430,7 @@ pub(crate) async fn write_data(
                     .iter()
                     .skip(1)
                     .zip(&columns)
-                    .map(|(value, column)| column_value_literal(value, column))
+                    .map(|(value, column)| column_value_literal(value, column, use_append))
                     .collect::<Result<Vec<_>, _>>()?;
                 if values.len() != columns.len() {
                     return Err(PyroError::Database(format!(
@@ -445,20 +491,24 @@ mod tests {
         );
         assert_eq!(value_literal(&serde_json::json!(42)), "42");
         assert_eq!(
-            binary_blob_literal("").unwrap(),
+            binary_blob_literal("", false).unwrap(),
             "CAST(x'' AS BLOB SUB_TYPE BINARY)"
         );
         assert_eq!(
-            binary_blob_literal("00FF").unwrap(),
+            binary_blob_literal("00FF", false).unwrap(),
             "CAST(x'00FF' AS BLOB SUB_TYPE BINARY)"
         );
         let large = "AB".repeat(9000);
-        let literal = binary_blob_literal(&large).unwrap();
+        let literal = binary_blob_literal(&large, false).unwrap();
         assert!(literal.contains(" || "), "large BLOB must be chunked");
         assert!(literal.starts_with("CAST(("));
         assert!(literal.ends_with(") AS BLOB SUB_TYPE BINARY)"));
-        assert!(binary_blob_literal("0").is_err());
-        assert!(binary_blob_literal("GG").is_err());
+        let appended = binary_blob_literal(&large, true).unwrap();
+        assert!(appended.contains("BLOB_APPEND("));
+        assert!(!appended.contains(" || "));
+        assert!(appended.ends_with("AS BLOB SUB_TYPE BINARY)"));
+        assert!(binary_blob_literal("0", false).is_err());
+        assert!(binary_blob_literal("GG", false).is_err());
         let text_column = ExportColumn {
             name: "NOTES".into(),
             field_type: 261,
@@ -470,17 +520,21 @@ mod tests {
             identity_type: None,
         };
         assert_eq!(
-            column_value_literal(&Value::String("C3B1".into()), &text_column).unwrap(),
+            column_value_literal(&Value::String("C3B1".into()), &text_column, false).unwrap(),
             "CAST(x'C3B1' AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8)"
         );
         let large_text = "AB".repeat(9000);
-        let large_literal = text_blob_literal(&large_text, "UTF8").unwrap();
+        let large_literal = text_blob_literal(&large_text, "UTF8", false).unwrap();
         assert!(
             large_literal.contains(" || "),
             "large text BLOB must be chunked"
         );
         assert!(large_literal.starts_with("CAST(("));
         assert!(large_literal.ends_with("AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8)"));
+        let appended_text = text_blob_literal(&large_text, "UTF8", true).unwrap();
+        assert!(appended_text.contains("BLOB_APPEND("));
+        assert!(!appended_text.contains(" || "));
+        assert!(appended_text.ends_with("AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8)"));
         let mut invalid_charset = text_column;
         invalid_charset.charset = Some("UTF8); DROP TABLE T; --".into());
         assert!(text_blob_charset(&invalid_charset).is_err());
