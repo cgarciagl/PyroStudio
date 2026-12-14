@@ -1605,6 +1605,66 @@ async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
     assert_eq!(rows[2][0], serde_json::Value::Null);
     assert_eq!(rows[2][1], serde_json::Value::Null);
 
+    // Exercise the reverse direction too: Firebird BLOB subtype metadata must
+    // distinguish binary bytes from text BLOB content when selecting the source.
+    sqlite
+        .execute_query(
+            "CREATE TABLE t_pyro_f5_transfer_blob_copy (
+                id INTEGER NOT NULL PRIMARY KEY,
+                payload BLOB,
+                note TEXT
+            )",
+            None,
+        )
+        .await
+        .expect("create SQLite reverse-transfer target");
+    let reverse_request = TransferRequest {
+        transfer_id: "phase5-firebird-sqlite-blobs".into(),
+        source_connection: None,
+        source_database: "main".into(),
+        target_connection: None,
+        target_database: "main".into(),
+        tables: vec![TableTransferItem {
+            name: "T_PYRO_F5_TRANSFER_BLOB".into(),
+            mode: TableTransferMode::DataOnly,
+        }],
+        views: vec![],
+        routines: vec![],
+        triggers: vec![],
+        events: vec![],
+        options: TransferOptions {
+            batch_size: 2,
+            disable_foreign_keys: false,
+            continue_on_error: false,
+            verify_after_transfer: false,
+            ..Default::default()
+        },
+    };
+    let reverse = run_transfer(&fb, &sqlite, &reverse_request)
+        .await
+        .expect("run Firebird -> SQLite transfer");
+    assert_eq!(reverse.failed, 0, "{:?}", reverse.items);
+    assert_eq!(reverse.total_rows_transferred, 3);
+    let copied = sqlite
+        .execute_query(
+            "SELECT id, hex(payload), note FROM t_pyro_f5_transfer_blob_copy ORDER BY id",
+            None,
+        )
+        .await
+        .expect("read reverse-transferred SQLite BLOBs")
+        .rows;
+    assert_eq!(copied.len(), 3);
+    assert_eq!(copied[0][1], serde_json::json!("007F80FF"));
+    assert_eq!(copied[0][2], serde_json::json!("texto con acentos: áéíóú"));
+    assert_eq!(copied[1][1], serde_json::json!(""));
+    assert_eq!(copied[1][2], serde_json::json!(""));
+    assert_eq!(copied[2][1], serde_json::Value::Null);
+    assert_eq!(copied[2][2], serde_json::Value::Null);
+
+    sqlite
+        .execute_query("DROP TABLE t_pyro_f5_transfer_blob_copy", None)
+        .await
+        .expect("drop SQLite reverse-transfer target");
     fb.execute_query("DROP TABLE T_PYRO_F5_TRANSFER_BLOB", None)
         .await
         .expect("drop Firebird transfer target");
