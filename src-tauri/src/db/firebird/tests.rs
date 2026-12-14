@@ -893,18 +893,13 @@ async fn phase5_snapshot_scalar_export_crosses_page_boundary() {
         .open_snapshot_session()
         .await
         .expect("open page-boundary snapshot");
-    let snapshot_backend =
-        crate::db::backend::DedicatedSessionBackend::new(&fb, snapshot);
+    let snapshot_backend = crate::db::backend::DedicatedSessionBackend::new(&fb, snapshot);
     let mut writer = crate::db::sql_dump::DumpWriter::open(None)
         .await
         .expect("open page-boundary dump");
-    let rows = super::data::write_data(
-        &snapshot_backend,
-        &["T_PYRO_F5_PAGE".into()],
-        &mut writer,
-    )
-    .await
-    .expect("export 501 rows");
+    let rows = super::data::write_data(&snapshot_backend, &["T_PYRO_F5_PAGE".into()], &mut writer)
+        .await
+        .expect("export 501 rows");
     snapshot_backend.release().await;
 
     let (_, output) = writer.finish(None).await;
@@ -916,9 +911,18 @@ async fn phase5_snapshot_scalar_export_crosses_page_boundary() {
     assert_eq!(rows, 501, "all rows across both pages must be exported");
     let insert_count = output.matches("INSERT INTO \"T_PYRO_F5_PAGE\"").count();
     assert_eq!(insert_count, 501, "dump must contain exactly 501 INSERTs");
-    assert!(output.contains("VALUES (1, 'row-1')"), "first row is missing");
-    assert!(output.contains("VALUES (500, 'row-500')"), "row 500 is missing");
-    assert!(output.contains("VALUES (501, 'row-501')"), "row 501 is missing");
+    assert!(
+        output.contains("VALUES (1, 'row-1')"),
+        "first row is missing"
+    );
+    assert!(
+        output.contains("VALUES (500, 'row-500')"),
+        "row 500 is missing"
+    );
+    assert!(
+        output.contains("VALUES (501, 'row-501')"),
+        "row 501 is missing"
+    );
 
 }
 
@@ -1013,7 +1017,7 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     let snapshot_backend = crate::db::backend::DedicatedSessionBackend::new(&fb, snapshot);
     let rows = super::data::write_data(&snapshot_backend, &["T_PYRO_F5_DATA".into()], &mut writer)
         .await
-    .expect("write scalar Firebird data");
+        .expect("write scalar Firebird data");
     assert_eq!(rows, 3);
     let (_, output) = writer.finish(None).await;
     let output = output.expect("memory data dump");
