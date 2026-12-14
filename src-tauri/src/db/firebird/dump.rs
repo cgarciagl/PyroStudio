@@ -695,12 +695,15 @@ async fn write_identity_generators(
         let rows = fetch_rows(
             backend,
             &format!(
-                "SELECT TRIM(RDB$FIELD_NAME), TRIM(RDB$GENERATOR_NAME) \
-                 FROM RDB$RELATION_FIELDS \
-                 WHERE TRIM(RDB$RELATION_NAME) = {} \
-                   AND RDB$IDENTITY_TYPE IS NOT NULL \
-                   AND RDB$GENERATOR_NAME IS NOT NULL \
-                 ORDER BY RDB$FIELD_POSITION",
+                "SELECT TRIM(rf.RDB$FIELD_NAME), TRIM(rf.RDB$GENERATOR_NAME), \
+                        COALESCE(g.RDB$GENERATOR_INCREMENT, 1) \
+                 FROM RDB$RELATION_FIELDS rf \
+                 LEFT JOIN RDB$GENERATORS g \
+                   ON g.RDB$GENERATOR_NAME = rf.RDB$GENERATOR_NAME \
+                 WHERE TRIM(rf.RDB$RELATION_NAME) = {} \
+                   AND rf.RDB$IDENTITY_TYPE IS NOT NULL \
+                   AND rf.RDB$GENERATOR_NAME IS NOT NULL \
+                 ORDER BY rf.RDB$FIELD_POSITION",
                 literal(table)
             ),
         )
@@ -725,9 +728,22 @@ async fn write_identity_generators(
                         "No se pudo leer el estado de identity {table}.{column}."
                     ))
                 })?;
+            let increment = integer(&row, 2);
+            if increment == 0 {
+                return Err(PyroError::Database(format!(
+                    "El identity {table}.{column} tiene un incremento inválido de cero."
+                )));
+            }
+            // Unlike CREATE SEQUENCE START WITH, ALTER COLUMN RESTART WITH
+            // specifies the next generated value, not the current generator value.
+            let next_value = current.checked_add(increment).ok_or_else(|| {
+                PyroError::Database(format!(
+                    "El siguiente valor de identity {table}.{column} desborda BIGINT."
+                ))
+            })?;
             writer
                 .write_str(&format!(
-                    "ALTER TABLE {} ALTER COLUMN {} RESTART WITH {current};\n",
+                    "ALTER TABLE {} ALTER COLUMN {} RESTART WITH {next_value};\n",
                     FIREBIRD_DIALECT.quote_name(table),
                     FIREBIRD_DIALECT.quote_name(&column)
                 ))
