@@ -146,19 +146,17 @@ pub(crate) async fn write_data(
         };
 
         writer.write_str(&format!("-- Data: {table}\n")).await?;
-        let mut last_key: Option<String> = None;
+        // RDB$DB_KEY is an opaque physical locator. Its comparison semantics
+        // are not a reliable ordered cursor across supported Firebird versions.
+        // Use bounded ROWS windows over the same stable snapshot instead.
+        let mut offset = 0_usize;
         loop {
-            let page_sql = match last_key.as_deref() {
-                Some(key) => format!(
-                    "SELECT RDB$DB_KEY AS \"__pyro_hex_db_key\", {select_columns} \
-                     FROM {table_name} WHERE RDB$DB_KEY > x'{key}' \
-                     ORDER BY RDB$DB_KEY ROWS {PAGE_SIZE}"
-                ),
-                None => format!(
-                    "SELECT RDB$DB_KEY AS \"__pyro_hex_db_key\", {select_columns} \
-                     FROM {table_name} ORDER BY RDB$DB_KEY ROWS {PAGE_SIZE}"
-                ),
-            };
+            let first = offset + 1;
+            let last = offset + PAGE_SIZE;
+            let page_sql = format!(
+                "SELECT RDB$DB_KEY AS \"__pyro_hex_db_key\", {select_columns} \
+                 FROM {table_name} ORDER BY RDB$DB_KEY ROWS {first} TO {last}"
+            );
             let page = backend.execute_query(&page_sql, None).await?;
             if page.rows.is_empty() {
                 break;
@@ -189,12 +187,7 @@ pub(crate) async fn write_data(
                     .await?;
                 total_rows += 1;
             }
-            last_key = page
-                .rows
-                .last()
-                .and_then(|row| row.first())
-                .and_then(Value::as_str)
-                .map(str::to_owned);
+            offset += page.rows.len();
             if page.rows.len() < PAGE_SIZE {
                 break;
             }
