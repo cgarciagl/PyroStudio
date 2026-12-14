@@ -3,7 +3,10 @@
 //! Data export supports scalar values and lossless BLOB byte transfer. ARRAY
 //! and OCTETS columns remain guarded until their dedicated serializers exist.
 
-use encoding_rs::{Encoding, UTF_8, WINDOWS_1250, WINDOWS_1251, WINDOWS_1252, WINDOWS_1253, WINDOWS_1254, WINDOWS_1255, WINDOWS_1256, WINDOWS_1257, WINDOWS_1258, ISO_8859_2, ISO_8859_15};
+use encoding_rs::{
+    Encoding, ISO_8859_15, ISO_8859_2, WINDOWS_1250, WINDOWS_1251, WINDOWS_1252, WINDOWS_1253,
+    WINDOWS_1254, WINDOWS_1255, WINDOWS_1256, WINDOWS_1257, WINDOWS_1258,
+};
 use serde_json::Value;
 
 use crate::db::backend::DatabaseBackend;
