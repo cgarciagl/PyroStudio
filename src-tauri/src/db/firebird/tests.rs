@@ -948,10 +948,10 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
 
     let restore_sql = output
         .lines()
-        .filter(|line| line.starts_with("INSERT INTO \\"T_PYRO_F5_DATA\\""))
-        .map(|line| line.replace("\\"T_PYRO_F5_DATA\\"", "\\"T_PYRO_F5_DATA_RESTORE\\""))
+        .filter(|line| line.starts_with("INSERT INTO \"T_PYRO_F5_DATA\""))
+        .map(|line| line.replace("\"T_PYRO_F5_DATA\"", "\"T_PYRO_F5_DATA_RESTORE\""))
         .collect::<Vec<_>>()
-        .join("\\n");
+        .join("\n");
     let restore_statements = sql::split_script(&restore_sql);
     assert_eq!(restore_statements.len(), 3, "unexpected restore SQL: {output}");
     let restored = fb
