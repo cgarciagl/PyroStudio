@@ -906,7 +906,11 @@ async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_valu
         .execute_script(&sql::split_script(&setup), None, None, true)
         .await
         .expect("insert binary BLOB fixtures");
-    assert!(inserted.success, "BLOB fixture insert failed: {:?}", inserted.error);
+    assert!(
+        inserted.success,
+        "BLOB fixture insert failed: {:?}",
+        inserted.error
+    );
 
     let snapshot = fb
         .open_snapshot_session()
@@ -916,13 +920,9 @@ async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_valu
     let mut writer = crate::db::sql_dump::DumpWriter::open(None)
         .await
         .expect("open binary BLOB dump");
-    let rows = super::data::write_data(
-        &snapshot_backend,
-        &["T_PYRO_F5_BLOB".into()],
-        &mut writer,
-    )
-    .await
-    .expect("export binary BLOB values");
+    let rows = super::data::write_data(&snapshot_backend, &["T_PYRO_F5_BLOB".into()], &mut writer)
+        .await
+        .expect("export binary BLOB values");
     snapshot_backend.release().await;
     let (_, output) = writer.finish(None).await;
     let output = output.expect("binary BLOB SQL dump");
@@ -931,7 +931,10 @@ async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_valu
         "INSERT INTO \"T_PYRO_F5_BLOB_COPY\"",
     );
     assert_eq!(rows, 3);
-    assert!(output.contains("CAST(("), "large BLOB should use bounded chunks");
+    assert!(
+        output.contains("CAST(("),
+        "large BLOB should use bounded chunks"
+    );
     assert!(output.contains("CAST(x'' AS BLOB SUB_TYPE BINARY)"));
     assert!(output.contains("VALUES (3, NULL)"));
 
@@ -939,7 +942,11 @@ async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_valu
         .execute_script(&sql::split_script(&output), None, None, true)
         .await
         .expect("restore binary BLOB SQL");
-    assert!(restored.success, "BLOB restore failed: {:?}", restored.error);
+    assert!(
+        restored.success,
+        "BLOB restore failed: {:?}",
+        restored.error
+    );
 
     let source = fb
         .execute_query(
@@ -955,7 +962,10 @@ async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_valu
         )
         .await
         .expect("read restored BLOB bytes");
-    assert_eq!(copy.rows, source.rows, "binary BLOB bytes changed during restore");
+    assert_eq!(
+        copy.rows, source.rows,
+        "binary BLOB bytes changed during restore"
+    );
 
     fb.execute_query("DROP TABLE T_PYRO_F5_BLOB_COPY", None)
         .await
