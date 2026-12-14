@@ -2221,15 +2221,45 @@ pub(crate) async fn verify_transferred_table(
         &pk_cols
     };
 
+    // Compare binary values as hexadecimal on both sides. Firebird's row
+    // adapter recognizes the internal alias and encodes raw BLOB bytes in Rust;
+    // other dialects expose their native HEX/encode expression here.
     let src_select = active_cols
         .iter()
-        .filter_map(|c| qi(src_engine, &c.name).ok())
-        .collect::<Vec<_>>()
+        .enumerate()
+        .map(|(idx, c)| {
+            let quoted = qi(src_engine, &c.name)?;
+            if is_binary_column_type(&column_type_of(c)) {
+                Ok(format!(
+                    "{} AS {}",
+                    src_engine.dialect().hex_expression(&quoted),
+                    qi(src_engine, &binary_hex_alias(idx))?
+                ))
+            } else {
+                Ok(quoted)
+            }
+        })
+        .collect::<Result<Vec<_>, PyroError>>()
+        .unwrap_or_default()
         .join(", ");
     let tgt_select = active_cols
         .iter()
-        .filter_map(|c| qi(tgt_engine, &verify_rename(src_engine, tgt_engine, &c.name)).ok())
-        .collect::<Vec<_>>()
+        .enumerate()
+        .map(|(idx, c)| {
+            let name = verify_rename(src_engine, tgt_engine, &c.name);
+            let quoted = qi(tgt_engine, &name)?;
+            if is_binary_column_type(&column_type_of(c)) {
+                Ok(format!(
+                    "{} AS {}",
+                    tgt_engine.dialect().hex_expression(&quoted),
+                    qi(tgt_engine, &binary_hex_alias(idx))?
+                ))
+            } else {
+                Ok(quoted)
+            }
+        })
+        .collect::<Result<Vec<_>, PyroError>>()
+        .unwrap_or_default()
         .join(", ");
     let src_order = order_cols
         .iter()
