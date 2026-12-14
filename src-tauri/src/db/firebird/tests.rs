@@ -729,7 +729,7 @@ INSERT INTO T_PYRO_F5_DUMP VALUES (1, 1, 'roundtrip', 42);
     assert_eq!(result.domains, vec!["D_PYRO_F5_AMOUNT"]);
     assert!(result.generators.iter().any(|name| name == "G_PYRO_F5_DUMP"));
     assert!(
-        sql.contains("CREATE SEQUENCE \\"G_PYRO_F5_DUMP\\" START WITH 14 INCREMENT BY 2;"),
+        sql.contains("CREATE SEQUENCE \"G_PYRO_F5_DUMP\" START WITH 14 INCREMENT BY 2;"),
         "sequence state and increment must be preserved: {sql}"
     );
     assert_eq!(result.tables, vec!["T_PYRO_F5_DUMP", "T_PYRO_F5_PARENT"]);
