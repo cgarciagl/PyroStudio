@@ -6,7 +6,7 @@
 
 use serde_json::Value;
 
-use crate::db::backend::PinnedSession;
+use crate::db::backend::DatabaseBackend;
 use crate::db::dialect::{Dialect, FIREBIRD_DIALECT};
 use crate::db::error::PyroError;
 use crate::db::sql_dump::DumpWriter;
@@ -40,7 +40,7 @@ fn value_literal(value: &Value) -> String {
 }
 
 async fn table_columns(
-    session: &mut dyn PinnedSession,
+    backend: &dyn DatabaseBackend,
     table: &str,
 ) -> Result<Vec<ExportColumn>, PyroError> {
     let table_literal = FIREBIRD_DIALECT.string_literal(table);
@@ -55,7 +55,7 @@ async fn table_columns(
          WHERE TRIM(rf.RDB$RELATION_NAME) = {table_literal} \
          ORDER BY rf.RDB$FIELD_POSITION"
     );
-    let result = session.query(&sql, None).await?;
+    let result = backend.execute_query(&sql, None).await?;
     let mut columns = Vec::new();
     for row in result.rows {
         let column = ExportColumn {
@@ -117,17 +117,17 @@ fn select_expression(column: &ExportColumn) -> String {
     }
 }
 
-/// Writes scalar rows from one already-open SNAPSHOT READ ONLY session.
+/// Writes scalar rows through a backend bound to one SNAPSHOT READ ONLY session.
 /// Every page uses RDB$DB_KEY keyset pagination; no OFFSET or second
 /// connection is involved, so all tables share the same MVCC read view.
 pub(crate) async fn write_data(
-    session: &mut dyn PinnedSession,
+    backend: &dyn DatabaseBackend,
     tables: &[String],
     writer: &mut DumpWriter,
 ) -> Result<u64, PyroError> {
     let mut total_rows = 0_u64;
     for table in tables {
-        let columns = table_columns(session, table).await?;
+        let columns = table_columns(backend, table).await?;
         let table_name = FIREBIRD_DIALECT.quote_name(table);
         let column_names = columns
             .iter()
@@ -159,7 +159,7 @@ pub(crate) async fn write_data(
                      FROM {table_name} ORDER BY RDB$DB_KEY ROWS {PAGE_SIZE}"
                 ),
             };
-            let page = session.query(&page_sql, None).await?;
+            let page = backend.execute_query(&page_sql, None).await?;
             if page.rows.is_empty() {
                 break;
             }
