@@ -112,7 +112,7 @@ fn select_expression(column: &ExportColumn) -> String {
         // A BINARY cast transcodes text BLOBs to the connection charset.
         // OCTETS exposes the payload unchanged for lossless hexadecimal export.
         return if column.field_sub_type == 1 {
-            format!("CAST({name} AS BLOB SUB_TYPE TEXT CHARACTER SET OCTETS) AS {alias}")
+            format!("CAST({name} AS BLOB SUB_TYPE BINARY CHARACTER SET OCTETS) AS {alias}")
         } else {
             format!("CAST({name} AS BLOB SUB_TYPE BINARY) AS {alias}")
         };
