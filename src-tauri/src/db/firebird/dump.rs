@@ -405,10 +405,11 @@ async fn order_views(
 /// Writes the current structure-only dump using catalog-backed DDL builders.
 /// Foreign keys are appended after relation and index DDL for this isolated
 /// stage; once row export is connected, move them after data insertion.
-pub(crate) async fn write_structure(
+async fn write_structure_inner(
     backend: &dyn DatabaseBackend,
     request: &SqlDumpRequest,
     writer: &mut DumpWriter,
+    include_foreign_keys: bool,
 ) -> Result<FirebirdStructureResult, PyroError> {
     let started = Instant::now();
     let mut result = FirebirdStructureResult::default();
@@ -575,8 +576,10 @@ pub(crate) async fn write_structure(
         }
     }
 
-    // Foreign keys are emitted only after all selected tables and indexes exist.
-    write_foreign_keys(backend, writer, &mut result).await?;
+    // The combined dump defers foreign keys until after row insertion.
+    if include_foreign_keys {
+        write_foreign_keys(backend, writer, &mut result).await?;
+    }
 
     if request.include_drop_table {
         result.warnings.push(
@@ -605,6 +608,36 @@ pub(crate) async fn write_structure(
     writer.flush().await?;
     result.duration_ms = started.elapsed().as_millis() as u64;
     Ok(result)
+}
+
+/// Writes a structure-only dump. Foreign keys are included after all table
+/// definitions and indexes.
+pub(crate) async fn write_structure(
+    backend: &dyn DatabaseBackend,
+    request: &SqlDumpRequest,
+    writer: &mut DumpWriter,
+) -> Result<FirebirdStructureResult, PyroError> {
+    write_structure_inner(backend, request, writer, true).await
+}
+
+/// Writes structure and scalar data from one mandatory snapshot session.
+/// Foreign keys are emitted after data so restore does not depend on insert order.
+pub(crate) async fn write_dump(
+    backend: &dyn DatabaseBackend,
+    request: &SqlDumpRequest,
+    writer: &mut DumpWriter,
+) -> Result<(FirebirdStructureResult, u64), PyroError> {
+    use crate::db::backend::DedicatedSessionBackend;
+
+    let snapshot = backend.open_snapshot_session().await?;
+    let snapshot_backend = DedicatedSessionBackend::new(backend, snapshot);
+    let mut structure =
+        write_structure_inner(&snapshot_backend, request, writer, false).await?;
+    let rows = super::data::write_data(&snapshot_backend, &structure.tables, writer).await?;
+    write_foreign_keys(&snapshot_backend, writer, &mut structure).await?;
+    writer.flush().await?;
+    snapshot_backend.release().await;
+    Ok((structure, rows))
 }
 
 #[cfg(test)]
