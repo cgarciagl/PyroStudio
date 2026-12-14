@@ -1530,12 +1530,12 @@ async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
 
     sqlite
         .execute_query(
-            "CREATE TABLE blob_transfer (
+            "CREATE TABLE t_pyro_f5_transfer_blob (
                 id INTEGER PRIMARY KEY,
                 payload BLOB,
                 note TEXT
             );
-            INSERT INTO blob_transfer VALUES
+            INSERT INTO t_pyro_f5_transfer_blob VALUES
                 (1, X'007F80FF', 'texto con acentos: áéíóú'),
                 (2, X'', ''),
                 (3, NULL, NULL);",
@@ -1565,7 +1565,7 @@ async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
         target_connection: None,
         target_database: "main".into(),
         tables: vec![TableTransferItem {
-            name: "blob_transfer".into(),
+            name: "t_pyro_f5_transfer_blob".into(),
             mode: TableTransferMode::DataOnly,
         }],
         views: vec![],
