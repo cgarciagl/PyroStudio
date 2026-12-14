@@ -17,8 +17,6 @@ use crate::db::sql_dump::DumpWriter;
 use super::introspector::{integer, optional_text, text};
 
 const PAGE_SIZE: usize = 500;
-const INSERT_BATCH_LIMIT_BYTES: usize = 24 * 1024;
-const INSERT_BLOCK_OVERHEAD: usize = 32;
 
 #[derive(Debug)]
 struct ExportColumn {
@@ -374,21 +372,6 @@ async fn supports_blob_append(backend: &dyn DatabaseBackend) -> Result<bool, Pyr
     Ok(major > 4 || (major == 4 && minor == 0 && patch >= 2))
 }
 
-/// Flushes a bounded group of row inserts as one server-side PSQL block.
-async fn flush_insert_batch(
-    writer: &mut DumpWriter,
-    batch: &mut String,
-) -> Result<(), PyroError> {
-    if batch.is_empty() {
-        return Ok(());
-    }
-    writer
-        .write_str(&format!("EXECUTE BLOCK AS\nBEGIN\n{batch}END;\n"))
-        .await?;
-    batch.clear();
-    Ok(())
-}
-
 /// Writes scalar rows and binary BLOBs through a backend bound to one SNAPSHOT READ ONLY session.
 /// Every page uses an ordered ROWS window in the same snapshot session, so all
 /// tables share the same MVCC read view.
@@ -423,7 +406,6 @@ pub(crate) async fn write_data(
         // are not a reliable ordered cursor across supported Firebird versions.
         // Use bounded ROWS windows over the same stable snapshot instead.
         let mut offset = 0_usize;
-        let mut insert_batch = String::new();
         loop {
             let first = offset + 1;
             let last = offset + PAGE_SIZE;
@@ -458,22 +440,12 @@ pub(crate) async fn write_data(
                         "Cantidad inesperada de valores al exportar {table}; se canceló el dump."
                     )));
                 }
-                let statement = format!(
-                    "INSERT INTO {table_name} ({column_names}){overriding} VALUES ({});\n",
-                    values.join(", ")
-                );
-                if statement.len() > INSERT_BATCH_LIMIT_BYTES {
-                    flush_insert_batch(writer, &mut insert_batch).await?;
-                    writer.write_str(&statement).await?;
-                } else {
-                    if !insert_batch.is_empty()
-                        && insert_batch.len() + statement.len() + INSERT_BLOCK_OVERHEAD
-                            > INSERT_BATCH_LIMIT_BYTES
-                    {
-                        flush_insert_batch(writer, &mut insert_batch).await?;
-                    }
-                    insert_batch.push_str(&statement);
-                }
+                writer
+                    .write_str(&format!(
+                        "INSERT INTO {table_name} ({column_names}){overriding} VALUES ({});\n",
+                        values.join(", ")
+                    ))
+                    .await?;
                 total_rows += 1;
             }
             offset += page.rows.len();
@@ -481,7 +453,6 @@ pub(crate) async fn write_data(
                 break;
             }
         }
-        flush_insert_batch(writer, &mut insert_batch).await?;
         writer.write_str("\n").await?;
     }
     Ok(total_rows)

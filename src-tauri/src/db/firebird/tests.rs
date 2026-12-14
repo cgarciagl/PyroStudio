@@ -1159,7 +1159,6 @@ async fn phase5_snapshot_scalar_export_crosses_page_boundary() {
     assert_eq!(rows, 501, "all rows across both pages must be exported");
     let insert_count = output.matches("INSERT INTO \"T_PYRO_F5_PAGE\"").count();
     assert_eq!(insert_count, 501, "dump must contain exactly 501 INSERTs");
-    assert!(output.contains("EXECUTE BLOCK AS"), "row batches should use PSQL blocks");
     assert!(
         output.contains("VALUES (1, 'row-1')"),
         "first row is missing"
@@ -1293,15 +1292,17 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     .await
     .expect("create scalar restore table");
 
-    let restore_sql = output.replace(
-        "\"T_PYRO_F5_DATA\"",
-        "\"T_PYRO_F5_DATA_RESTORE\"",
-    );
+    let restore_sql = output
+        .lines()
+        .filter(|line| line.starts_with("INSERT INTO \"T_PYRO_F5_DATA\""))
+        .map(|line| line.replace("\"T_PYRO_F5_DATA\"", "\"T_PYRO_F5_DATA_RESTORE\""))
+        .collect::<Vec<_>>()
+        .join("\n");
     let restore_statements = sql::split_script(&restore_sql);
     assert_eq!(
         restore_statements.len(),
-        1,
-        "the bounded insert batch should restore as one PSQL block: {output}"
+        3,
+        "unexpected restore SQL: {output}"
     );
     let restored = fb
         .execute_script(&restore_statements, None, None, true)
