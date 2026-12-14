@@ -685,6 +685,58 @@ pub(crate) async fn write_structure(
     write_structure_inner(backend, request, writer, true).await
 }
 
+/// Restores identity generator state after explicit values have been inserted.
+async fn write_identity_generators(
+    backend: &dyn DatabaseBackend,
+    writer: &mut DumpWriter,
+    tables: &[String],
+) -> Result<(), PyroError> {
+    for table in tables {
+        let rows = fetch_rows(
+            backend,
+            &format!(
+                "SELECT TRIM(RDB$FIELD_NAME), TRIM(RDB$GENERATOR_NAME) \\
+                 FROM RDB$RELATION_FIELDS \\
+                 WHERE TRIM(RDB$RELATION_NAME) = {} \\
+                   AND RDB$IDENTITY_TYPE IS NOT NULL \\
+                   AND RDB$GENERATOR_NAME IS NOT NULL \\
+                 ORDER BY RDB$FIELD_POSITION",
+                literal(table)
+            ),
+        )
+        .await?;
+        for row in rows {
+            let column = text(&row, 0);
+            let generator = text(&row, 1);
+            if column.is_empty() || generator.is_empty() {
+                continue;
+            }
+            let quoted_generator = FIREBIRD_DIALECT.quote_name(&generator);
+            let current_rows = fetch_rows(
+                backend,
+                &format!("SELECT GEN_ID({quoted_generator}, 0) FROM RDB$DATABASE"),
+            )
+            .await?;
+            let current = current_rows
+                .first()
+                .map(|value| integer(value, 0))
+                .ok_or_else(|| {
+                    PyroError::Database(format!(
+                        "No se pudo leer el estado de identity {table}.{column}."
+                    ))
+                })?;
+            writer
+                .write_str(&format!(
+                    "ALTER TABLE {} ALTER COLUMN {} RESTART WITH {current};\n",
+                    FIREBIRD_DIALECT.quote_name(table),
+                    FIREBIRD_DIALECT.quote_name(&column)
+                ))
+                .await?;
+        }
+    }
+    Ok(())
+}
+
 /// Writes structure and scalar data from one mandatory snapshot session.
 /// Foreign keys are emitted after data so restore does not depend on insert order.
 pub(crate) async fn write_dump(
@@ -698,6 +750,7 @@ pub(crate) async fn write_dump(
     let snapshot_backend = DedicatedSessionBackend::new(backend, snapshot);
     let mut structure = write_structure_inner(&snapshot_backend, request, writer, false).await?;
     let rows = super::data::write_data(&snapshot_backend, &structure.tables, writer).await?;
+    write_identity_generators(&snapshot_backend, writer, &structure.tables).await?;
     write_foreign_keys(&snapshot_backend, writer, &mut structure).await?;
     writer.flush().await?;
     snapshot_backend.release().await;
