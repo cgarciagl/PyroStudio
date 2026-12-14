@@ -278,10 +278,7 @@ fn encode_text_blob_charset(text: &str, charset: &str) -> Result<Vec<u8>, PyroEr
 /// Convert those UTF-8 bytes back to the column charset before writing SQL.
 fn reencode_text_blob_hex(hex: &str, charset: &str) -> Result<String, PyroError> {
     let bytes = decode_hex_bytes(hex)?;
-    if matches!(
-        charset.to_ascii_uppercase().as_str(),
-        "NONE" | "OCTETS"
-    ) {
+    if matches!(charset.to_ascii_uppercase().as_str(), "NONE" | "OCTETS") {
         return Ok(hex.to_ascii_uppercase());
     }
     let text = std::str::from_utf8(&bytes).map_err(|_| {
