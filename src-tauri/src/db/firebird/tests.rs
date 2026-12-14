@@ -943,7 +943,7 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
         .expect("insert scalar data");
     assert!(run.success, "scalar data setup failed: {:?}", run.error);
 
-    let mut snapshot = fb
+    let snapshot = fb
         .open_snapshot_session()
         .await
         .expect("open snapshot for data export");
@@ -972,7 +972,7 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     assert!(output.contains("'plain'"));
     assert!(!output.to_ascii_uppercase().contains("OFFSET"));
 
-    snapshot.release().await;
+    snapshot_backend.release().await;
 
     // Restore the generated INSERT statements into an independent table,
     // then compare every exported value with the source rows.
