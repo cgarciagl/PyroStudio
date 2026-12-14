@@ -923,7 +923,6 @@ async fn phase5_snapshot_scalar_export_crosses_page_boundary() {
         output.contains("VALUES (501, 'row-501')"),
         "row 501 is missing"
     );
-
 }
 
 /// The Firebird snapshot session must keep the same MVCC view across
