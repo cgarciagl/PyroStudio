@@ -356,7 +356,10 @@ mod tests {
         );
         let large_text = "AB".repeat(9000);
         let large_literal = text_blob_literal(&large_text, "UTF8").unwrap();
-        assert!(large_literal.contains(" || "), "large text BLOB must be chunked");
+        assert!(
+            large_literal.contains(" || "),
+            "large text BLOB must be chunked"
+        );
         assert!(large_literal.starts_with("CAST(("));
         assert!(large_literal.ends_with("AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8)"));
         let mut invalid_charset = text_column;

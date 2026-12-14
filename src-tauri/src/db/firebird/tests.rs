@@ -630,7 +630,7 @@ INSERT INTO T_PYRO_F5_DUMP VALUES (1, 1, 'roundtrip', 42);
 
     let mut request = crate::db::models::SqlDumpRequest {
         database: String::new(),
-        tables: None,
+        tables: Some(vec!["T_PYRO_F5_DUMP".into(), "T_PYRO_F5_PARENT".into()]),
         export_mode: "structure_only".into(),
         include_drop_table: false,
         include_routines: false,
@@ -995,7 +995,7 @@ async fn phase5_snapshot_text_blob_export_preserves_charset_and_bytes() {
         .await
         .expect("create text BLOB restore target");
 
-    let setup = "INSERT INTO T_PYRO_F5_TEXT_BLOB VALUES (1, CAST(CAST(x'6E69C3B16F' AS BLOB SUB_TYPE BINARY) AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8), CAST(CAST(x'6E69F16F' AS BLOB SUB_TYPE BINARY) AS BLOB SUB_TYPE TEXT CHARACTER SET WIN1252)); INSERT INTO T_PYRO_F5_TEXT_BLOB VALUES (2, CAST(x'' AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8), CAST(x'' AS BLOB SUB_TYPE TEXT CHARACTER SET WIN1252)); INSERT INTO T_PYRO_F5_TEXT_BLOB VALUES (3, NULL, NULL)";
+    let setup = "INSERT INTO T_PYRO_F5_TEXT_BLOB VALUES (1, CAST(x'6E69C3B16F' AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8), CAST(x'6E69F16F' AS BLOB SUB_TYPE TEXT CHARACTER SET WIN1252)); INSERT INTO T_PYRO_F5_TEXT_BLOB VALUES (2, CAST(x'' AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8), CAST(x'' AS BLOB SUB_TYPE TEXT CHARACTER SET WIN1252)); INSERT INTO T_PYRO_F5_TEXT_BLOB VALUES (3, NULL, NULL)";
     let inserted = fb
         .execute_script(&sql::split_script(setup), None, None, true)
         .await
