@@ -2504,6 +2504,12 @@ async fn transfer_table_rows(
             }
         } else if target_engine == DbEngine::Firebird {
             // Bind raw bytes: never expand a binary BLOB into a huge SQL literal.
+            // Keep each fetched chunk atomic and reuse one connection/transaction
+            // instead of committing once per row.
+            let mut transaction = target
+                .begin_transaction()
+                .await
+                .map_err(|error| PyroError::Database(error.to_string()))?;
             for row in &chunk.rows {
                 let mut query = ParamQuery::new(format!(
                     "INSERT INTO {tgt_table_ref} ({tgt_insert_cols}) VALUES ("
@@ -2518,6 +2524,7 @@ async fn transfer_table_rows(
                             Value::Null => SqlParam::Null,
                             Value::String(hex) => SqlParam::Binary(decode_transfer_hex(hex)?),
                             _ => {
+                                let _ = transaction.rollback().await;
                                 return Err(PyroError::Database(format!(
                                     "Valor binario inesperado en la columna {} durante la transferencia.",
                                     insertable_cols[idx].name
@@ -2536,11 +2543,15 @@ async fn transfer_table_rows(
                     query.push_bind(param);
                 }
                 query.push(")");
-                target
-                    .execute_params(&query)
-                    .await
-                    .map_err(|error| PyroError::Database(error.to_string()))?;
+                if let Err(error) = transaction.execute(&query).await {
+                    let _ = transaction.rollback().await;
+                    return Err(PyroError::Database(error.to_string()));
+                }
             }
+            transaction
+                .commit()
+                .await
+                .map_err(|error| PyroError::Database(error.to_string()))?;
         } else {
             let mut values_sql = Vec::with_capacity(row_count);
             for row in &chunk.rows {
