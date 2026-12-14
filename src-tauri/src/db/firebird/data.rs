@@ -19,6 +19,7 @@ const PAGE_SIZE: usize = 500;
 struct ExportColumn {
     name: String,
     field_type: i64,
+    field_sub_type: i64,
     field_length: i64,
     dimensions: i64,
     charset: Option<String>,
@@ -48,7 +49,8 @@ async fn table_columns(
         "SELECT TRIM(rf.RDB$FIELD_NAME), f.RDB$FIELD_TYPE, \
                 COALESCE(f.RDB$FIELD_LENGTH, 0), COALESCE(f.RDB$DIMENSIONS, 0), \
                 TRIM(cs.RDB$CHARACTER_SET_NAME), \
-                COALESCE(rf.RDB$UPDATE_FLAG, 1), rf.RDB$IDENTITY_TYPE \
+                COALESCE(rf.RDB$UPDATE_FLAG, 1), rf.RDB$IDENTITY_TYPE, \
+                COALESCE(f.RDB$FIELD_SUB_TYPE, 0) \
          FROM RDB$RELATION_FIELDS rf \
          JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = rf.RDB$FIELD_SOURCE \
          LEFT JOIN RDB$CHARACTER_SETS cs ON cs.RDB$CHARACTER_SET_ID = f.RDB$CHARACTER_SET_ID \
@@ -61,6 +63,7 @@ async fn table_columns(
         let column = ExportColumn {
             name: text(&row, 0),
             field_type: integer(&row, 1),
+            field_sub_type: integer(&row, 7),
             field_length: integer(&row, 2),
             dimensions: integer(&row, 3),
             charset: optional_text(&row, 4),
@@ -71,10 +74,16 @@ async fn table_columns(
             // Computed columns are reconstructed by their DDL, not inserted.
             continue;
         }
-        if column.field_type == 261 || column.dimensions > 0 {
+        if column.dimensions > 0 {
             return Err(PyroError::InvalidOperation(format!(
-                "No se puede exportar {table}.{} todavía: los BLOB y ARRAY requieren el flujo de datos especializado.",
+                "No se puede exportar {table}.{} todavía: las columnas ARRAY requieren serialización especializada.",
                 column.name
+            )));
+        }
+        if column.field_type == 261 && column.field_sub_type != 0 {
+            return Err(PyroError::InvalidOperation(format!(
+                "No se puede exportar {table}.{} todavía: solo se admiten BLOB SUB_TYPE BINARY (0); se encontró subtype {}.",
+                column.name, column.field_sub_type
             )));
         }
         if column
@@ -99,6 +108,10 @@ async fn table_columns(
 
 fn select_expression(column: &ExportColumn) -> String {
     let name = FIREBIRD_DIALECT.quote_name(&column.name);
+    if column.field_type == 261 && column.field_sub_type == 0 {
+        let alias = FIREBIRD_DIALECT.quote_name(&format!("__pyro_hex_blob_{}", column.name));
+        return format!("CAST({name} AS BLOB SUB_TYPE BINARY) AS {alias}");
+    }
     let is_legacy_none = matches!(column.field_type, 14 | 37)
         && column
             .charset
@@ -117,7 +130,52 @@ fn select_expression(column: &ExportColumn) -> String {
     }
 }
 
-/// Writes scalar rows through a backend bound to one SNAPSHOT READ ONLY session.
+
+/// Rebuilds a binary BLOB from bounded hexadecimal literals. Firebird 4.0.0
+/// compatibility is intentional: this uses BLOB concatenation, not BLOB_APPEND.
+/// The outer CAST pins the resulting subtype because Firebird 4 may otherwise
+/// infer TEXT for concatenated BLOB expressions.
+fn binary_blob_literal(hex: &str) -> Result<String, PyroError> {
+    if hex.len() % 2 != 0 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(PyroError::Database(
+            "Firebird devolvió una representación hexadecimal inválida para un BLOB.".into(),
+        ));
+    }
+    const CHUNK_HEX_LEN: usize = 16 * 1024; // 8 KiB of payload per SQL literal.
+    if hex.is_empty() {
+        return Ok("CAST(x'' AS BLOB SUB_TYPE BINARY)".into());
+    }
+    let chunks = hex
+        .as_bytes()
+        .chunks(CHUNK_HEX_LEN)
+        .map(|chunk| {
+            let chunk = std::str::from_utf8(chunk).expect("hexadecimal ASCII");
+            format!("CAST(x'{chunk}' AS BLOB SUB_TYPE BINARY)")
+        })
+        .collect::<Vec<_>>();
+    let expression = chunks.join(" || ");
+    if chunks.len() == 1 {
+        Ok(expression)
+    } else {
+        Ok(format!("CAST(({expression}) AS BLOB SUB_TYPE BINARY)"))
+    }
+}
+
+fn column_value_literal(value: &Value, column: &ExportColumn) -> Result<String, PyroError> {
+    if column.field_type == 261 && column.field_sub_type == 0 {
+        return match value {
+            Value::Null => Ok("NULL".into()),
+            Value::String(hex) => binary_blob_literal(hex),
+            _ => Err(PyroError::Database(format!(
+                "Valor inesperado al exportar el BLOB binario {}.",
+                column.name
+            ))),
+        };
+    }
+    Ok(value_literal(value))
+}
+
+/// Writes scalar rows and binary BLOBs through a backend bound to one SNAPSHOT READ ONLY session.
 /// Every page uses an ordered ROWS window in the same snapshot session, so all
 /// tables share the same MVCC read view.
 pub(crate) async fn write_data(
@@ -173,7 +231,12 @@ pub(crate) async fn write_data(
                         "RDB$DB_KEY inválido al exportar {table}; se canceló el dump."
                     )));
                 }
-                let values = row.iter().skip(1).map(value_literal).collect::<Vec<_>>();
+                let values = row
+                    .iter()
+                    .skip(1)
+                    .zip(&columns)
+                    .map(|(value, column)| column_value_literal(value, column))
+                    .collect::<Result<Vec<_>, _>>()?;
                 if values.len() != columns.len() {
                     return Err(PyroError::Database(format!(
                         "Cantidad inesperada de valores al exportar {table}; se canceló el dump."
@@ -215,5 +278,20 @@ mod tests {
             "'123456789012345678901234567890.1234'"
         );
         assert_eq!(value_literal(&serde_json::json!(42)), "42");
+        assert_eq!(
+            binary_blob_literal("").unwrap(),
+            "CAST(x'' AS BLOB SUB_TYPE BINARY)"
+        );
+        assert_eq!(
+            binary_blob_literal("00FF").unwrap(),
+            "CAST(x'00FF' AS BLOB SUB_TYPE BINARY)"
+        );
+        let large = "AB".repeat(9000);
+        let literal = binary_blob_literal(&large).unwrap();
+        assert!(literal.contains(" || "), "large BLOB must be chunked");
+        assert!(literal.starts_with("CAST(("));
+        assert!(literal.ends_with(") AS BLOB SUB_TYPE BINARY)"));
+        assert!(binary_blob_literal("0").is_err());
+        assert!(binary_blob_literal("GG").is_err());
     }
 }
