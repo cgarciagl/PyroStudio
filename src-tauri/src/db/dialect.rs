@@ -505,7 +505,7 @@ impl Dialect for SqliteDialect {
 
     fn hex_literal(&self, hex: &str) -> String {
         if hex.is_empty() {
-            "''".to_string()
+            "X''".to_string()
         } else if hex.len() % 2 != 0 {
             format!("X'0{hex}'")
         } else {
@@ -1338,6 +1338,6 @@ mod tests {
         assert_eq!(MYSQL_DIALECT.hex_literal("A"), "0xA");
         assert_eq!(SQLITE_DIALECT.hex_literal("A"), "X'0A'");
         assert_eq!(SQLITE_DIALECT.hex_literal("ABCD"), "X'ABCD'");
-        assert_eq!(SQLITE_DIALECT.hex_literal(""), "''");
+        assert_eq!(SQLITE_DIALECT.hex_literal(""), "X''");
     }
 }

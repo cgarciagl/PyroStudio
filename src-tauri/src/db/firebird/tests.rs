@@ -1647,7 +1647,7 @@ async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
     assert_eq!(reverse.total_rows_transferred, 3);
     let copied = sqlite
         .execute_query(
-            "SELECT id, hex(payload), note FROM t_pyro_f5_transfer_blob_copy ORDER BY id",
+            "SELECT id, hex(payload), typeof(payload), note FROM t_pyro_f5_transfer_blob_copy ORDER BY id",
             None,
         )
         .await
@@ -1655,11 +1655,14 @@ async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
         .rows;
     assert_eq!(copied.len(), 3);
     assert_eq!(copied[0][1], serde_json::json!("007F80FF"));
-    assert_eq!(copied[0][2], serde_json::json!("texto con acentos: áéíóú"));
+    assert_eq!(copied[0][2], serde_json::json!("blob"));
+    assert_eq!(copied[0][3], serde_json::json!("texto con acentos: áéíóú"));
     assert_eq!(copied[1][1], serde_json::json!(""));
-    assert_eq!(copied[1][2], serde_json::json!(""));
+    assert_eq!(copied[1][2], serde_json::json!("blob"));
+    assert_eq!(copied[1][3], serde_json::json!(""));
     assert_eq!(copied[2][1], serde_json::Value::Null);
-    assert_eq!(copied[2][2], serde_json::Value::Null);
+    assert_eq!(copied[2][2], serde_json::json!("null"));
+    assert_eq!(copied[2][3], serde_json::Value::Null);
 
     sqlite
         .execute_query("DROP TABLE t_pyro_f5_transfer_blob_copy", None)
