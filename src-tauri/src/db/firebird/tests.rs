@@ -1651,7 +1651,7 @@ async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
     assert_eq!(reverse.total_rows_transferred, 3);
     let copied = sqlite
         .execute_query(
-            "SELECT id, hex(payload), typeof(payload), note FROM t_pyro_f5_transfer_blob ORDER BY id",
+            "SELECT id, CASE WHEN payload IS NULL THEN NULL ELSE hex(payload) END, typeof(payload), note FROM t_pyro_f5_transfer_blob ORDER BY id",
             None,
         )
         .await
