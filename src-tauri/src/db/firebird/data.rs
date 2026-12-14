@@ -109,7 +109,13 @@ fn select_expression(column: &ExportColumn) -> String {
     let name = FIREBIRD_DIALECT.quote_name(&column.name);
     if column.field_type == 261 && matches!(column.field_sub_type, 0 | 1) {
         let alias = FIREBIRD_DIALECT.quote_name(&format!("__pyro_hex_blob_{}", column.name));
-        return format!("CAST({name} AS BLOB SUB_TYPE BINARY) AS {alias}");
+        // A BINARY cast transcodes text BLOBs to the connection charset.
+        // OCTETS exposes the payload unchanged for lossless hexadecimal export.
+        return if column.field_sub_type == 1 {
+            format!("CAST({name} AS BLOB SUB_TYPE TEXT CHARACTER SET OCTETS) AS {alias}")
+        } else {
+            format!("CAST({name} AS BLOB SUB_TYPE BINARY) AS {alias}")
+        };
     }
     let is_legacy_none = matches!(column.field_type, 14 | 37)
         && column

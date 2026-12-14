@@ -630,7 +630,7 @@ INSERT INTO T_PYRO_F5_DUMP VALUES (1, 1, 'roundtrip', 42);
 
     let mut request = crate::db::models::SqlDumpRequest {
         database: String::new(),
-        tables: Some(vec!["T_PYRO_F5_DUMP".into(), "T_PYRO_F5_PARENT".into()]),
+        tables: Some(vec!["T_PYRO_F5_DUMP".into(), "T_PYRO_F5_PARENT".into(), "V_PYRO_F5_DUMP".into(), "V_PYRO_F5_DUMP_A".into(), "V_PYRO_F5_DUMP_B".into(), "V_PYRO_F5_DUMP_C".into()]),
         export_mode: "structure_only".into(),
         include_drop_table: false,
         include_routines: false,
@@ -1043,14 +1043,14 @@ async fn phase5_snapshot_text_blob_export_preserves_charset_and_bytes() {
 
     let source = fb
         .execute_query(
-            "SELECT ID, CAST(UTF8_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_UTF8\", CAST(WIN_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_WIN\" FROM T_PYRO_F5_TEXT_BLOB ORDER BY ID",
+            "SELECT ID, CAST(UTF8_VALUE AS BLOB SUB_TYPE TEXT CHARACTER SET OCTETS) AS \"__pyro_hex_blob_UTF8\", CAST(WIN_VALUE AS BLOB SUB_TYPE TEXT CHARACTER SET OCTETS) AS \"__pyro_hex_blob_WIN\" FROM T_PYRO_F5_TEXT_BLOB ORDER BY ID",
             None,
         )
         .await
         .expect("read source text BLOB bytes");
     let copy = fb
         .execute_query(
-            "SELECT ID, CAST(UTF8_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_UTF8\", CAST(WIN_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_WIN\" FROM T_PYRO_F5_TEXT_BLOB_COPY ORDER BY ID",
+            "SELECT ID, CAST(UTF8_VALUE AS BLOB SUB_TYPE TEXT CHARACTER SET OCTETS) AS \"__pyro_hex_blob_UTF8\", CAST(WIN_VALUE AS BLOB SUB_TYPE TEXT CHARACTER SET OCTETS) AS \"__pyro_hex_blob_WIN\" FROM T_PYRO_F5_TEXT_BLOB_COPY ORDER BY ID",
             None,
         )
         .await
