@@ -914,7 +914,7 @@ async fn phase5_snapshot_session_keeps_a_consistent_read_view() {
         .expect("read current committed state");
     assert_eq!(current.rows[0][0], serde_json::json!(2));
 
-    snapshot_backend.release().await;
+    snapshot.release().await;
     fb.execute_query("DROP TABLE T_PYRO_F5_SNAPSHOT", None)
         .await
         .expect("drop snapshot test table");
