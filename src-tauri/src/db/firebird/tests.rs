@@ -916,6 +916,10 @@ async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_valu
     snapshot_backend.release().await;
     let (_, output) = writer.finish(None).await;
     let output = output.expect("binary BLOB SQL dump");
+    let output = output.replace(
+        "INSERT INTO \"T_PYRO_F5_BLOB\"",
+        "INSERT INTO \"T_PYRO_F5_BLOB_COPY\"",
+    );
     assert_eq!(rows, 3);
     assert!(output.contains("CAST(("), "large BLOB should use bounded chunks");
     assert!(output.contains("CAST(x'' AS BLOB SUB_TYPE BINARY)"));
