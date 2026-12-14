@@ -463,17 +463,20 @@ fn ensure_single_row(affected: u64) -> Result<(), PyroError> {
 
 /// Bound value for the driver. Booleans go as 1/0, which every release
 /// accepts (BOOLEAN columns exist only since 23ai).
-fn bind_value(param: &SqlParam) -> Box<dyn ToDbValue + Send> {
+fn bind_value(param: &SqlParam) -> Result<Box<dyn ToDbValue + Send>, PyroError> {
     match param {
-        SqlParam::Null => Box::new(None::<String>),
-        SqlParam::Bool(flag) => Box::new(i64::from(*flag)),
-        SqlParam::Int(value) => Box::new(*value),
-        SqlParam::UInt(value) => match i64::try_from(*value) {
+        SqlParam::Null => Ok(Box::new(None::<String>)),
+        SqlParam::Bool(flag) => Ok(Box::new(i64::from(*flag))),
+        SqlParam::Int(value) => Ok(Box::new(*value)),
+        SqlParam::UInt(value) => Ok(match i64::try_from(*value) {
             Ok(value) => Box::new(value),
             Err(_) => Box::new(value.to_string()),
-        },
-        SqlParam::Float(value) => Box::new(*value),
-        SqlParam::Text(text) => Box::new(text.clone()),
+        }),
+        SqlParam::Float(value) => Ok(Box::new(*value)),
+        SqlParam::Text(text) => Ok(Box::new(text.clone())),
+        SqlParam::Binary(_) => Err(PyroError::InvalidOperation(
+            "Los parámetros binarios no están implementados para Oracle.".into(),
+        )),
     }
 }
 
@@ -519,7 +522,7 @@ pub fn numbered_placeholders(sql: &str, expected: usize) -> Result<String, Engin
 fn execute_bound(lease: &mut Lease, query: &ParamQuery) -> Result<u64, PyroError> {
     let sql = numbered_placeholders(query.sql(), query.params().len())
         .map_err(|error| PyroError::Database(error.to_string()))?;
-    let values: Vec<Box<dyn ToDbValue + Send>> = query.params().iter().map(bind_value).collect();
+    let values: Vec<Box<dyn ToDbValue + Send>> = query.params().iter().map(bind_value).collect::<Result<_, _>>()?;
     let params: Vec<&dyn ToDbValue> = values
         .iter()
         .map(|value| value.as_ref() as &dyn ToDbValue)

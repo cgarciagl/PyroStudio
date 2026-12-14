@@ -12,6 +12,7 @@ use crate::db::backend::{DatabaseBackend, RowStreamItem};
 use crate::db::capabilities::detect_server_capabilities;
 use crate::db::engine::DbEngine;
 use crate::db::models::ConnectionConfig;
+use crate::db::param_query::{ParamQuery, SqlParam};
 
 fn test_config(read_only: bool) -> Option<ConnectionConfig> {
     let host = std::env::var("PYRO_TEST_FB_HOST").ok()?;
@@ -1439,4 +1440,57 @@ async fn phase5_dump_preserves_identity_generator_state() {
         .execute_query("DROP TABLE T_PYRO_F5_IDENTITY", None)
         .await;
     fb.close().await;
+}
+
+
+/// Bound binary parameters must reach Firebird as BLOB bytes, including empty and NULL values.
+#[tokio::test]
+async fn phase5_bound_binary_blob_parameters_roundtrip() {
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_BIND_BIN", None).await;
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_F5_BIND_BIN (ID INTEGER NOT NULL PRIMARY KEY, PAYLOAD BLOB SUB_TYPE BINARY)",
+        None,
+    )
+    .await
+    .expect("create bound binary target");
+
+    let mut insert = ParamQuery::new("INSERT INTO T_PYRO_F5_BIND_BIN (ID, PAYLOAD) VALUES (");
+    insert.push_bind(SqlParam::Int(1))
+        .push(", ")
+        .push_bind(SqlParam::Binary(vec![0x00, 0x7F, 0x80, 0xFF]))
+        .push(")");
+    fb.execute_params(&insert).await.expect("insert bound binary BLOB");
+
+    let mut empty = ParamQuery::new("INSERT INTO T_PYRO_F5_BIND_BIN (ID, PAYLOAD) VALUES (");
+    empty.push_bind(SqlParam::Int(2))
+        .push(", ")
+        .push_bind(SqlParam::Binary(Vec::new()))
+        .push(")");
+    fb.execute_params(&empty).await.expect("insert empty bound binary BLOB");
+
+    let mut null = ParamQuery::new("INSERT INTO T_PYRO_F5_BIND_BIN (ID, PAYLOAD) VALUES (");
+    null.push_bind(SqlParam::Int(3))
+        .push(", ")
+        .push_bind(SqlParam::Null)
+        .push(")");
+    fb.execute_params(&null).await.expect("insert NULL BLOB");
+
+    let result = fb
+        .execute_query(
+            "SELECT PAYLOAD AS \"__pyro_hex_0\" FROM T_PYRO_F5_BIND_BIN ORDER BY ID",
+            None,
+        )
+        .await
+        .expect("read bound binary BLOBs");
+    assert_eq!(result.rows.len(), 3);
+    assert_eq!(result.rows[0][0], serde_json::json!("007F80FF"));
+    assert_eq!(result.rows[1][0], serde_json::json!(""));
+    assert_eq!(result.rows[2][0], serde_json::Value::Null);
+
+    fb.execute_query("DROP TABLE T_PYRO_F5_BIND_BIN", None)
+        .await
+        .expect("drop bound binary target");
 }

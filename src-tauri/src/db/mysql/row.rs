@@ -238,6 +238,7 @@ pub fn bind_sql_params<'q>(query: MySqlQuery<'q>, params: &'q [SqlParam]) -> MyS
         SqlParam::UInt(unsigned) => query.bind(*unsigned),
         SqlParam::Float(float) => query.bind(*float),
         SqlParam::Text(text) => query.bind(text.as_str()),
+        SqlParam::Binary(bytes) => query.bind(bytes.as_slice()),
     })
 }
 

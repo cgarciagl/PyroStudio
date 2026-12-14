@@ -7,6 +7,8 @@ pub enum SqlParam {
     UInt(u64),
     Float(f64),
     Text(String),
+    /// Raw bytes for binary columns (not hexadecimal text).
+    Binary(Vec<u8>),
 }
 
 impl SqlParam {
@@ -120,6 +122,15 @@ mod tests {
             .push_bind_tuple([SqlParam::Bool(true), SqlParam::Float(2.5)]);
         assert_eq!(query.sql(), "INSERT INTO t (a, b) VALUES (?, ?), (?, ?)");
         assert_eq!(query.params().len(), 4);
+    }
+
+    #[test]
+    fn preserves_binary_parameters_without_text_conversion() {
+        let bytes = vec![0x00, 0x7F, 0x80, 0xFF];
+        let mut query = ParamQuery::new("INSERT INTO t (payload) VALUES (");
+        query.push_bind(SqlParam::Binary(bytes.clone())).push(")");
+        assert_eq!(query.sql(), "INSERT INTO t (payload) VALUES (?)");
+        assert_eq!(query.params(), &[SqlParam::Binary(bytes)]);
     }
 
     #[test]

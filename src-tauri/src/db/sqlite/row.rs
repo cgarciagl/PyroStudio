@@ -108,5 +108,6 @@ pub fn bind_sql_params<'q>(query: SqliteQuery<'q>, params: &'q [SqlParam]) -> Sq
         },
         SqlParam::Float(float) => query.bind(*float),
         SqlParam::Text(text) => query.bind(text.as_str()),
+        SqlParam::Binary(bytes) => query.bind(bytes.as_slice()),
     })
 }

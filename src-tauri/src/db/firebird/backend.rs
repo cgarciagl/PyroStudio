@@ -471,6 +471,7 @@ fn bind_param(param: &SqlParam) -> SqlType {
         },
         SqlParam::Float(f) => SqlType::Floating(*f),
         SqlParam::Text(s) => SqlType::Text(s.clone()),
+        SqlParam::Binary(bytes) => SqlType::Binary(bytes.clone()),
     }
 }
 

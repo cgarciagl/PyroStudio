@@ -21,6 +21,7 @@ use super::error::PyroError;
 use super::event::{get_event_definition, list_events};
 use super::features::EngineFeature;
 use super::introspect::introspector;
+use super::param_query::{ParamQuery, SqlParam};
 use super::models::{
     ColumnMetadata, ConnectionConfig, DatabaseSchema, EventMetadata, ForeignKeyMetadata,
     IndexColumn, IndexMetadata, RoutineMetadata, TableMetadata, TriggerMetadata,
@@ -2461,6 +2462,43 @@ async fn transfer_table_rows(
             {
                 target.execute_query(&statement, tgt_db_arg).await?;
             }
+        } else if target_engine == DbEngine::Firebird {
+            // Bind raw bytes: never expand a binary BLOB into a huge SQL literal.
+            for row in &chunk.rows {
+                let mut query = ParamQuery::new(format!(
+                    "INSERT INTO {tgt_table_ref} ({tgt_insert_cols}) VALUES ("
+                ));
+                for idx in 0..insertable_cols.len() {
+                    if idx > 0 {
+                        query.push(", ");
+                    }
+                    let value = row.get(idx).unwrap_or(&Value::Null);
+                    let param = if is_binary_column_type(&col_types[idx]) {
+                        match value {
+                            Value::Null => SqlParam::Null,
+                            Value::String(hex) => SqlParam::Binary(decode_transfer_hex(hex)?),
+                            _ => {
+                                return Err(PyroError::Database(format!(
+                                    "Valor binario inesperado en la columna {} durante la transferencia.",
+                                    insertable_cols[idx].name
+                                )));
+                            }
+                        }
+                    } else if utc_columns[idx] {
+                        value
+                            .as_str()
+                            .and_then(timestamptz_to_utc)
+                            .map(SqlParam::Text)
+                            .unwrap_or_else(|| SqlParam::from_json(value))
+                    } else {
+                        SqlParam::from_json(value)
+                    };
+                    query.push_bind(param);
+                }
+                query.push(")");
+                target.execute_params(&query).await
+                    .map_err(|error| PyroError::Database(error.to_string()))?;
+            }
         } else {
             let mut values_sql = Vec::with_capacity(row_count);
             for row in &chunk.rows {
@@ -2552,6 +2590,25 @@ fn column_type_of(column: &ColumnMetadata) -> String {
     }
 }
 
+/// Decodes hexadecimal bytes from a source engine without text conversion.
+fn decode_transfer_hex(hex: &str) -> Result<Vec<u8>, PyroError> {
+    if hex.len() % 2 != 0 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(PyroError::Database(
+            "La fuente devolvió un valor binario hexadecimal inválido.".into(),
+        ));
+    }
+    (0..hex.len())
+        .step_by(2)
+        .map(|index| {
+            u8::from_str_radix(&hex[index..index + 2], 16).map_err(|_| {
+                PyroError::Database(
+                    "La fuente devolvió un valor binario hexadecimal inválido.".into(),
+                )
+            })
+        })
+        .collect()
+}
+
 /// `value` is the hexadecimal text produced by `HEX()` for binary columns.
 fn format_value_for_target(dialect: &dyn Dialect, value: &Value, column_type: &str) -> String {
     if is_binary_column_type(column_type) {
@@ -2618,6 +2675,14 @@ mod tests {
         );
         assert_eq!(timestamptz_to_utc("2022-02-15 09:46:16"), None);
         assert_eq!(timestamptz_to_utc("infinity"), None);
+    }
+
+    #[test]
+    fn decodes_transfer_binary_hex_losslessly() {
+        assert_eq!(decode_transfer_hex("007F80FF").unwrap(), [0x00, 0x7F, 0x80, 0xFF]);
+        assert_eq!(decode_transfer_hex("").unwrap(), []);
+        assert!(decode_transfer_hex("ABC").is_err());
+        assert!(decode_transfer_hex("GG").is_err());
     }
 
     #[test]
