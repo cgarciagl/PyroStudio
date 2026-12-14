@@ -619,6 +619,8 @@ CREATE VIEW V_PYRO_F5_DUMP AS SELECT ID FROM T_PYRO_F5_DUMP;
 CREATE VIEW V_PYRO_F5_DUMP_A AS SELECT ID FROM V_PYRO_F5_DUMP;
 CREATE VIEW V_PYRO_F5_DUMP_B AS SELECT ID FROM V_PYRO_F5_DUMP_A;
 CREATE VIEW V_PYRO_F5_DUMP_C AS SELECT ID FROM V_PYRO_F5_DUMP_B;
+INSERT INTO T_PYRO_F5_PARENT VALUES (1);
+INSERT INTO T_PYRO_F5_DUMP VALUES (1, 1, 'roundtrip', 42);
 "#;
     let run = fb
         .execute_script(&sql::split_script(setup), None, None, true)
@@ -771,6 +773,38 @@ CREATE VIEW V_PYRO_F5_DUMP_C AS SELECT ID FROM V_PYRO_F5_DUMP_B;
             .any(|warning| warning.contains("V_PYRO_F5_DUMP_C")),
         "missing warning for filtered view dependencies: {:?}",
         view_filtered_result.warnings
+    );
+
+    // The combined exporter must read catalog and row data through the same
+    // snapshot session and defer FK creation until after every INSERT.
+    request.tables = None;
+    let mut combined_writer = crate::db::sql_dump::DumpWriter::open(None)
+        .await
+        .expect("open combined dump writer");
+    let (combined_result, exported_rows) =
+        super::dump::write_dump(&fb, &request, &mut combined_writer)
+            .await
+            .expect("write combined Firebird dump");
+    assert_eq!(exported_rows, 2);
+    assert_eq!(
+        combined_result.foreign_keys,
+        vec!["FK_PYRO_F5_DUMP_PARENT"]
+    );
+    let (_, combined_sql) = combined_writer.finish(None).await;
+    let combined_sql = combined_sql.expect("combined SQL dump");
+    let insert_pos = combined_sql
+        .find("INSERT INTO \\"T_PYRO_F5_DUMP\\"")
+        .expect("child row INSERT");
+    let fk_pos = combined_sql
+        .find("ALTER TABLE \\"T_PYRO_F5_DUMP\\" ADD CONSTRAINT \\"FK_PYRO_F5_DUMP_PARENT\\"")
+        .expect("deferred FK DDL");
+    assert!(
+        insert_pos < fk_pos,
+        "foreign keys must follow all row inserts: {combined_sql}"
+    );
+    assert!(
+        combined_sql.contains("VALUES (1, 1, 'roundtrip', '42')"),
+        "combined dump omitted source row: {combined_sql}"
     );
 
     fb.execute_query("DROP VIEW V_PYRO_F5_DUMP_C", None)
