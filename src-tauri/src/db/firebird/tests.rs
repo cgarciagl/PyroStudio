@@ -1640,7 +1640,7 @@ async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
             batch_size: 2,
             disable_foreign_keys: false,
             continue_on_error: false,
-            verify_after_transfer: false,
+            verify_after_transfer: true,
             ..Default::default()
         },
     };

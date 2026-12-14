@@ -2224,7 +2224,7 @@ pub(crate) async fn verify_transferred_table(
     // Compare binary values as hexadecimal on both sides. Firebird's row
     // adapter recognizes the internal alias and encodes raw BLOB bytes in Rust;
     // other dialects expose their native HEX/encode expression here.
-    let src_select = active_cols
+    let src_select_result = active_cols
         .iter()
         .enumerate()
         .map(|(idx, c)| {
@@ -2239,10 +2239,8 @@ pub(crate) async fn verify_transferred_table(
                 Ok(quoted)
             }
         })
-        .collect::<Result<Vec<_>, PyroError>>()
-        .unwrap_or_default()
-        .join(", ");
-    let tgt_select = active_cols
+        .collect::<Result<Vec<_>, PyroError>>();
+    let tgt_select_result = active_cols
         .iter()
         .enumerate()
         .map(|(idx, c)| {
@@ -2258,9 +2256,21 @@ pub(crate) async fn verify_transferred_table(
                 Ok(quoted)
             }
         })
-        .collect::<Result<Vec<_>, PyroError>>()
-        .unwrap_or_default()
-        .join(", ");
+        .collect::<Result<Vec<_>, PyroError>>();
+    let (src_select, tgt_select) = match (src_select_result, tgt_select_result) {
+        (Ok(src), Ok(tgt)) => (src.join(", "), tgt.join(", ")),
+        (Err(error), _) | (_, Err(error)) => {
+            return TableVerificationResult {
+                table: table_name.to_string(),
+                verified: false,
+                source_rows,
+                target_rows,
+                sampled_rows: 0,
+                column_discrepancies: vec![],
+                message: format!("No se pudieron preparar las columnas para verificación: {error}"),
+            };
+        }
+    };
     let src_order = order_cols
         .iter()
         .filter_map(|c| qi(src_engine, &c.name).ok())
