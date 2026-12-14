@@ -630,7 +630,14 @@ INSERT INTO T_PYRO_F5_DUMP VALUES (1, 1, 'roundtrip', 42);
 
     let mut request = crate::db::models::SqlDumpRequest {
         database: String::new(),
-        tables: Some(vec!["T_PYRO_F5_DUMP".into(), "T_PYRO_F5_PARENT".into(), "V_PYRO_F5_DUMP".into(), "V_PYRO_F5_DUMP_A".into(), "V_PYRO_F5_DUMP_B".into(), "V_PYRO_F5_DUMP_C".into()]),
+        tables: Some(vec![
+            "T_PYRO_F5_DUMP".into(),
+            "T_PYRO_F5_PARENT".into(),
+            "V_PYRO_F5_DUMP".into(),
+            "V_PYRO_F5_DUMP_A".into(),
+            "V_PYRO_F5_DUMP_B".into(),
+            "V_PYRO_F5_DUMP_C".into(),
+        ]),
         export_mode: "structure_only".into(),
         include_drop_table: false,
         include_routines: false,
