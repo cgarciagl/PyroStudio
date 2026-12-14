@@ -1374,7 +1374,7 @@ async fn phase5_dump_preserves_identity_generator_state() {
     assert_eq!(rows, 2);
     assert!(result.tables.iter().any(|name| name == "T_PYRO_F5_IDENTITY"));
     assert!(
-        sql.contains("ALTER TABLE \\"T_PYRO_F5_IDENTITY\\" ALTER COLUMN \\"ID\\" RESTART WITH 12;"),
+        sql.contains("ALTER TABLE \"T_PYRO_F5_IDENTITY\" ALTER COLUMN \"ID\" RESTART WITH 12;"),
         "identity current value was not preserved: {sql}"
     );
 
