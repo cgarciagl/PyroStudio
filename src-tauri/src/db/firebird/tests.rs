@@ -914,7 +914,7 @@ async fn phase5_snapshot_session_keeps_a_consistent_read_view() {
         .expect("read current committed state");
     assert_eq!(current.rows[0][0], serde_json::json!(2));
 
-    snapshot.release().await;
+    snapshot_backend.release().await;
     fb.execute_query("DROP TABLE T_PYRO_F5_SNAPSHOT", None)
         .await
         .expect("drop snapshot test table");
@@ -950,9 +950,15 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     let mut writer = crate::db::sql_dump::DumpWriter::open(None)
         .await
         .expect("open scalar data writer");
-    let rows = super::data::write_data(snapshot.as_mut(), &["T_PYRO_F5_DATA".into()], &mut writer)
-        .await
-        .expect("write scalar Firebird data");
+    let snapshot_backend =
+        crate::db::backend::DedicatedSessionBackend::new(&fb, snapshot);
+    let rows = super::data::write_data(
+        &snapshot_backend,
+        &["T_PYRO_F5_DATA".into()],
+        &mut writer,
+    )
+    .await
+    .expect("write scalar Firebird data");
     assert_eq!(rows, 3);
     let (_, output) = writer.finish(None).await;
     let output = output.expect("memory data dump");
