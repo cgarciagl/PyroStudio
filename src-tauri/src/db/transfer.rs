@@ -2685,7 +2685,7 @@ mod tests {
             decode_transfer_hex("007F80FF").unwrap(),
             [0x00, 0x7F, 0x80, 0xFF]
         );
-        assert_eq!(decode_transfer_hex("").unwrap(), []);
+        assert_eq!(decode_transfer_hex("").unwrap(), Vec::<u8>::new());
         assert!(decode_transfer_hex("ABC").is_err());
         assert!(decode_transfer_hex("GG").is_err());
     }

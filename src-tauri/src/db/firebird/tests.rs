@@ -1442,14 +1442,15 @@ async fn phase5_dump_preserves_identity_generator_state() {
     fb.close().await;
 }
 
-
 /// Bound binary parameters must reach Firebird as BLOB bytes, including empty and NULL values.
 #[tokio::test]
 async fn phase5_bound_binary_blob_parameters_roundtrip() {
     let Some((fb, _guard)) = backend().await else {
         return;
     };
-    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_BIND_BIN", None).await;
+    let _ = fb
+        .execute_query("DROP TABLE T_PYRO_F5_BIND_BIN", None)
+        .await;
     fb.execute_query(
         "CREATE TABLE T_PYRO_F5_BIND_BIN (ID INTEGER NOT NULL PRIMARY KEY, PAYLOAD BLOB SUB_TYPE BINARY)",
         None,
