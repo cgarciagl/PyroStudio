@@ -695,11 +695,11 @@ async fn write_identity_generators(
         let rows = fetch_rows(
             backend,
             &format!(
-                "SELECT TRIM(RDB$FIELD_NAME), TRIM(RDB$GENERATOR_NAME) \\
-                 FROM RDB$RELATION_FIELDS \\
-                 WHERE TRIM(RDB$RELATION_NAME) = {} \\
-                   AND RDB$IDENTITY_TYPE IS NOT NULL \\
-                   AND RDB$GENERATOR_NAME IS NOT NULL \\
+                "SELECT TRIM(RDB$FIELD_NAME), TRIM(RDB$GENERATOR_NAME) \
+                 FROM RDB$RELATION_FIELDS \
+                 WHERE TRIM(RDB$RELATION_NAME) = {} \
+                   AND RDB$IDENTITY_TYPE IS NOT NULL \
+                   AND RDB$GENERATOR_NAME IS NOT NULL \
                  ORDER BY RDB$FIELD_POSITION",
                 literal(table)
             ),
