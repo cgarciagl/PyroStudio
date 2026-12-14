@@ -1,8 +1,7 @@
 //! Snapshot-consistent, bounded-page Firebird row export.
 //!
-//! This first scalar-data stage deliberately rejects BLOB, ARRAY and OCTETS
-//! columns. It must never report a successful backup after silently omitting
-//! values whose representation is not yet lossless.
+//! Data export supports scalar values and lossless BLOB byte transfer. ARRAY
+//! and OCTETS columns remain guarded until their dedicated serializers exist.
 
 use serde_json::Value;
 
@@ -80,9 +79,9 @@ async fn table_columns(
                 column.name
             )));
         }
-        if column.field_type == 261 && column.field_sub_type != 0 {
+        if column.field_type == 261 && !matches!(column.field_sub_type, 0 | 1) {
             return Err(PyroError::InvalidOperation(format!(
-                "No se puede exportar {table}.{} todavía: solo se admiten BLOB SUB_TYPE BINARY (0); se encontró subtype {}.",
+                "No se puede exportar {table}.{} todavía: solo se admiten BLOB SUB_TYPE BINARY (0) y TEXT (1); se encontró subtype {}.",
                 column.name, column.field_sub_type
             )));
         }
@@ -108,7 +107,7 @@ async fn table_columns(
 
 fn select_expression(column: &ExportColumn) -> String {
     let name = FIREBIRD_DIALECT.quote_name(&column.name);
-    if column.field_type == 261 && column.field_sub_type == 0 {
+    if column.field_type == 261 && matches!(column.field_sub_type, 0 | 1) {
         let alias = FIREBIRD_DIALECT.quote_name(&format!("__pyro_hex_blob_{}", column.name));
         return format!("CAST({name} AS BLOB SUB_TYPE BINARY) AS {alias}");
     }
@@ -160,13 +159,38 @@ fn binary_blob_literal(hex: &str) -> Result<String, PyroError> {
     }
 }
 
+fn text_blob_charset(column: &ExportColumn) -> Result<&str, PyroError> {
+    let charset = column.charset.as_deref().unwrap_or("NONE");
+    if charset.is_empty()
+        || !charset
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    {
+        return Err(PyroError::InvalidOperation(format!(
+            "Juego de caracteres no válido para el BLOB de texto {}.",
+            column.name
+        )));
+    }
+    Ok(charset)
+}
+
 fn column_value_literal(value: &Value, column: &ExportColumn) -> Result<String, PyroError> {
-    if column.field_type == 261 && column.field_sub_type == 0 {
+    if column.field_type == 261 && matches!(column.field_sub_type, 0 | 1) {
         return match value {
             Value::Null => Ok("NULL".into()),
-            Value::String(hex) => binary_blob_literal(hex),
+            Value::String(hex) => {
+                let binary = binary_blob_literal(hex)?;
+                if column.field_sub_type == 0 {
+                    Ok(binary)
+                } else {
+                    let charset = text_blob_charset(column)?;
+                    Ok(format!(
+                        "CAST(({binary}) AS BLOB SUB_TYPE TEXT CHARACTER SET {charset})"
+                    ))
+                }
+            }
             _ => Err(PyroError::Database(format!(
-                "Valor inesperado al exportar el BLOB binario {}.",
+                "Valor inesperado al exportar el BLOB {}.",
                 column.name
             ))),
         };
@@ -292,5 +316,22 @@ mod tests {
         assert!(literal.ends_with(") AS BLOB SUB_TYPE BINARY)"));
         assert!(binary_blob_literal("0").is_err());
         assert!(binary_blob_literal("GG").is_err());
+        let text_column = ExportColumn {
+            name: "NOTES".into(),
+            field_type: 261,
+            field_sub_type: 1,
+            field_length: 0,
+            dimensions: 0,
+            charset: Some("UTF8".into()),
+            update_flag: 1,
+            identity_type: None,
+        };
+        assert_eq!(
+            column_value_literal(&Value::String("C3B1".into()), &text_column).unwrap(),
+            "CAST((CAST(x'C3B1' AS BLOB SUB_TYPE BINARY)) AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8)"
+        );
+        let mut invalid_charset = text_column;
+        invalid_charset.charset = Some("UTF8); DROP TABLE T; --".into());
+        assert!(text_blob_charset(&invalid_charset).is_err());
     }
 }

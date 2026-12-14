@@ -975,6 +975,96 @@ async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_valu
         .expect("drop source BLOB table");
 }
 
+/// Text BLOB export preserves UTF8/WIN1252 bytes and restores the original charset.
+#[tokio::test]
+async fn phase5_snapshot_text_blob_export_preserves_charset_and_bytes() {
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_TEXT_BLOB_COPY", None).await;
+    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_TEXT_BLOB", None).await;
+    let ddl = "CREATE TABLE T_PYRO_F5_TEXT_BLOB (ID INTEGER NOT NULL PRIMARY KEY, UTF8_VALUE BLOB SUB_TYPE TEXT CHARACTER SET UTF8, WIN_VALUE BLOB SUB_TYPE TEXT CHARACTER SET WIN1252)";
+    let copy_ddl = ddl.replace("T_PYRO_F5_TEXT_BLOB", "T_PYRO_F5_TEXT_BLOB_COPY");
+    fb.execute_query(ddl, None)
+        .await
+        .expect("create text BLOB source");
+    fb.execute_query(&copy_ddl, None)
+        .await
+        .expect("create text BLOB restore target");
+
+    let setup = "INSERT INTO T_PYRO_F5_TEXT_BLOB VALUES (1, CAST(CAST(x'6E69C3B16F' AS BLOB SUB_TYPE BINARY) AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8), CAST(CAST(x'6E69F16F' AS BLOB SUB_TYPE BINARY) AS BLOB SUB_TYPE TEXT CHARACTER SET WIN1252)); INSERT INTO T_PYRO_F5_TEXT_BLOB VALUES (2, CAST(x'' AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8), CAST(x'' AS BLOB SUB_TYPE TEXT CHARACTER SET WIN1252)); INSERT INTO T_PYRO_F5_TEXT_BLOB VALUES (3, NULL, NULL)";
+    let inserted = fb
+        .execute_script(&sql::split_script(setup), None, None, true)
+        .await
+        .expect("insert text BLOB fixtures");
+    assert!(
+        inserted.success,
+        "text BLOB fixture insert failed: {:?}",
+        inserted.error
+    );
+
+    let snapshot = fb
+        .open_snapshot_session()
+        .await
+        .expect("open text BLOB snapshot");
+    let snapshot_backend = crate::db::backend::DedicatedSessionBackend::new(&fb, snapshot);
+    let mut writer = crate::db::sql_dump::DumpWriter::open(None)
+        .await
+        .expect("open text BLOB dump");
+    let rows = super::data::write_data(
+        &snapshot_backend,
+        &["T_PYRO_F5_TEXT_BLOB".into()],
+        &mut writer,
+    )
+    .await
+    .expect("export text BLOB values");
+    snapshot_backend.release().await;
+    let (_, output) = writer.finish(None).await;
+    let output = output.expect("text BLOB SQL dump").replace(
+        "INSERT INTO \"T_PYRO_F5_TEXT_BLOB\"",
+        "INSERT INTO \"T_PYRO_F5_TEXT_BLOB_COPY\"",
+    );
+    assert_eq!(rows, 3);
+    assert!(output.contains("CHARACTER SET UTF8"));
+    assert!(output.contains("CHARACTER SET WIN1252"));
+
+    let restored = fb
+        .execute_script(&sql::split_script(&output), None, None, true)
+        .await
+        .expect("restore text BLOB SQL");
+    assert!(
+        restored.success,
+        "text BLOB restore failed: {:?}",
+        restored.error
+    );
+
+    let source = fb
+        .execute_query(
+            "SELECT ID, CAST(UTF8_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_UTF8\", CAST(WIN_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_WIN\" FROM T_PYRO_F5_TEXT_BLOB ORDER BY ID",
+            None,
+        )
+        .await
+        .expect("read source text BLOB bytes");
+    let copy = fb
+        .execute_query(
+            "SELECT ID, CAST(UTF8_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_UTF8\", CAST(WIN_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_WIN\" FROM T_PYRO_F5_TEXT_BLOB_COPY ORDER BY ID",
+            None,
+        )
+        .await
+        .expect("read restored text BLOB bytes");
+    assert_eq!(
+        copy.rows, source.rows,
+        "text BLOB bytes changed during restore"
+    );
+
+    fb.execute_query("DROP TABLE T_PYRO_F5_TEXT_BLOB_COPY", None)
+        .await
+        .expect("drop restored text BLOB table");
+    fb.execute_query("DROP TABLE T_PYRO_F5_TEXT_BLOB", None)
+        .await
+        .expect("drop source text BLOB table");
+}
+
 /// Keyset pagination must cross the 500-row boundary without omissions or duplicates.
 #[tokio::test]
 async fn phase5_snapshot_scalar_export_crosses_page_boundary() {
