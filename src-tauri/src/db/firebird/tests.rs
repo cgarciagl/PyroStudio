@@ -865,7 +865,9 @@ async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_valu
     let Some((fb, _guard)) = backend().await else {
         return;
     };
-    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_BLOB_COPY", None).await;
+    let _ = fb
+        .execute_query("DROP TABLE T_PYRO_F5_BLOB_COPY", None)
+        .await;
     let _ = fb.execute_query("DROP TABLE T_PYRO_F5_BLOB", None).await;
     fb.execute_query(
         "CREATE TABLE T_PYRO_F5_BLOB (ID INTEGER NOT NULL PRIMARY KEY, PAYLOAD BLOB SUB_TYPE BINARY)",
@@ -895,10 +897,7 @@ async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_valu
             format!("CAST(x'{chunk}' AS BLOB SUB_TYPE BINARY)")
         })
         .collect::<Vec<_>>();
-    let blob_expression = format!(
-        "CAST(({}) AS BLOB SUB_TYPE BINARY)",
-        chunks.join(" || ")
-    );
+    let blob_expression = format!("CAST(({}) AS BLOB SUB_TYPE BINARY)", chunks.join(" || "));
     let setup = format!(
         "INSERT INTO T_PYRO_F5_BLOB VALUES (1, {blob_expression}); INSERT INTO T_PYRO_F5_BLOB VALUES (2, CAST(x'' AS BLOB SUB_TYPE BINARY)); INSERT INTO T_PYRO_F5_BLOB VALUES (3, NULL);"
     );
@@ -981,8 +980,12 @@ async fn phase5_snapshot_text_blob_export_preserves_charset_and_bytes() {
     let Some((fb, _guard)) = backend().await else {
         return;
     };
-    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_TEXT_BLOB_COPY", None).await;
-    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_TEXT_BLOB", None).await;
+    let _ = fb
+        .execute_query("DROP TABLE T_PYRO_F5_TEXT_BLOB_COPY", None)
+        .await;
+    let _ = fb
+        .execute_query("DROP TABLE T_PYRO_F5_TEXT_BLOB", None)
+        .await;
     let ddl = "CREATE TABLE T_PYRO_F5_TEXT_BLOB (ID INTEGER NOT NULL PRIMARY KEY, UTF8_VALUE BLOB SUB_TYPE TEXT CHARACTER SET UTF8, WIN_VALUE BLOB SUB_TYPE TEXT CHARACTER SET WIN1252)";
     let copy_ddl = ddl.replace("T_PYRO_F5_TEXT_BLOB", "T_PYRO_F5_TEXT_BLOB_COPY");
     fb.execute_query(ddl, None)

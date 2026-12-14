@@ -159,6 +159,36 @@ fn binary_blob_literal(hex: &str) -> Result<String, PyroError> {
     }
 }
 
+fn text_blob_literal(hex: &str, charset: &str) -> Result<String, PyroError> {
+    if hex.len() % 2 != 0 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(PyroError::Database(
+            "Firebird devolvió una representación hexadecimal inválida para un BLOB.".into(),
+        ));
+    }
+    const CHUNK_HEX_LEN: usize = 16 * 1024;
+    if hex.is_empty() {
+        return Ok(format!(
+            "CAST(x'' AS BLOB SUB_TYPE TEXT CHARACTER SET {charset})"
+        ));
+    }
+    let chunks = hex
+        .as_bytes()
+        .chunks(CHUNK_HEX_LEN)
+        .map(|chunk| {
+            let chunk = std::str::from_utf8(chunk).expect("hexadecimal ASCII");
+            format!("CAST(x'{chunk}' AS BLOB SUB_TYPE TEXT CHARACTER SET {charset})")
+        })
+        .collect::<Vec<_>>();
+    let expression = chunks.join(" || ");
+    if chunks.len() == 1 {
+        Ok(expression)
+    } else {
+        Ok(format!(
+            "CAST(({expression}) AS BLOB SUB_TYPE TEXT CHARACTER SET {charset})"
+        ))
+    }
+}
+
 fn text_blob_charset(column: &ExportColumn) -> Result<&str, PyroError> {
     let charset = column.charset.as_deref().unwrap_or("NONE");
     if charset.is_empty()
@@ -178,16 +208,10 @@ fn column_value_literal(value: &Value, column: &ExportColumn) -> Result<String, 
     if column.field_type == 261 && matches!(column.field_sub_type, 0 | 1) {
         return match value {
             Value::Null => Ok("NULL".into()),
+            Value::String(hex) if column.field_sub_type == 0 => binary_blob_literal(hex),
             Value::String(hex) => {
-                let binary = binary_blob_literal(hex)?;
-                if column.field_sub_type == 0 {
-                    Ok(binary)
-                } else {
-                    let charset = text_blob_charset(column)?;
-                    Ok(format!(
-                        "CAST(({binary}) AS BLOB SUB_TYPE TEXT CHARACTER SET {charset})"
-                    ))
-                }
+                let charset = text_blob_charset(column)?;
+                text_blob_literal(hex, charset)
             }
             _ => Err(PyroError::Database(format!(
                 "Valor inesperado al exportar el BLOB {}.",
@@ -328,8 +352,13 @@ mod tests {
         };
         assert_eq!(
             column_value_literal(&Value::String("C3B1".into()), &text_column).unwrap(),
-            "CAST((CAST(x'C3B1' AS BLOB SUB_TYPE BINARY)) AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8)"
+            "CAST(x'C3B1' AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8)"
         );
+        let large_text = "AB".repeat(9000);
+        let large_literal = text_blob_literal(&large_text, "UTF8").unwrap();
+        assert!(large_literal.contains(" || "), "large text BLOB must be chunked");
+        assert!(large_literal.starts_with("CAST(("));
+        assert!(large_literal.ends_with("AS BLOB SUB_TYPE TEXT CHARACTER SET UTF8)"));
         let mut invalid_charset = text_column;
         invalid_charset.charset = Some("UTF8); DROP TABLE T; --".into());
         assert!(text_blob_charset(&invalid_charset).is_err());
