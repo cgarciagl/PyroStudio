@@ -522,7 +522,11 @@ pub fn numbered_placeholders(sql: &str, expected: usize) -> Result<String, Engin
 fn execute_bound(lease: &mut Lease, query: &ParamQuery) -> Result<u64, PyroError> {
     let sql = numbered_placeholders(query.sql(), query.params().len())
         .map_err(|error| PyroError::Database(error.to_string()))?;
-    let values: Vec<Box<dyn ToDbValue + Send>> = query.params().iter().map(bind_value).collect::<Result<_, _>>()?;
+    let values: Vec<Box<dyn ToDbValue + Send>> = query
+        .params()
+        .iter()
+        .map(bind_value)
+        .collect::<Result<_, _>>()?;
     let params: Vec<&dyn ToDbValue> = values
         .iter()
         .map(|value| value.as_ref() as &dyn ToDbValue)

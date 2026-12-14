@@ -1458,18 +1458,24 @@ async fn phase5_bound_binary_blob_parameters_roundtrip() {
     .expect("create bound binary target");
 
     let mut insert = ParamQuery::new("INSERT INTO T_PYRO_F5_BIND_BIN (ID, PAYLOAD) VALUES (");
-    insert.push_bind(SqlParam::Int(1))
+    insert
+        .push_bind(SqlParam::Int(1))
         .push(", ")
         .push_bind(SqlParam::Binary(vec![0x00, 0x7F, 0x80, 0xFF]))
         .push(")");
-    fb.execute_params(&insert).await.expect("insert bound binary BLOB");
+    fb.execute_params(&insert)
+        .await
+        .expect("insert bound binary BLOB");
 
     let mut empty = ParamQuery::new("INSERT INTO T_PYRO_F5_BIND_BIN (ID, PAYLOAD) VALUES (");
-    empty.push_bind(SqlParam::Int(2))
+    empty
+        .push_bind(SqlParam::Int(2))
         .push(", ")
         .push_bind(SqlParam::Binary(Vec::new()))
         .push(")");
-    fb.execute_params(&empty).await.expect("insert empty bound binary BLOB");
+    fb.execute_params(&empty)
+        .await
+        .expect("insert empty bound binary BLOB");
 
     let mut null = ParamQuery::new("INSERT INTO T_PYRO_F5_BIND_BIN (ID, PAYLOAD) VALUES (");
     null.push_bind(SqlParam::Int(3))

@@ -471,9 +471,12 @@ fn param_literal(param: &SqlParam) -> String {
         SqlParam::Float(value) => dialect.string_literal(&value.to_string()),
         SqlParam::Text(text) => dialect.string_literal(text),
         SqlParam::Binary(bytes) => {
-            let hex = bytes.iter().map(|byte| format!("{byte:02X}")).collect::<String>();
+            let hex = bytes
+                .iter()
+                .map(|byte| format!("{byte:02X}"))
+                .collect::<String>();
             format!("decode('{hex}', 'hex')")
-        },
+        }
     }
 }
 

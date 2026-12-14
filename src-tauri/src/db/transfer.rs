@@ -21,11 +21,11 @@ use super::error::PyroError;
 use super::event::{get_event_definition, list_events};
 use super::features::EngineFeature;
 use super::introspect::introspector;
-use super::param_query::{ParamQuery, SqlParam};
 use super::models::{
     ColumnMetadata, ConnectionConfig, DatabaseSchema, EventMetadata, ForeignKeyMetadata,
     IndexColumn, IndexMetadata, RoutineMetadata, TableMetadata, TriggerMetadata,
 };
+use super::param_query::{ParamQuery, SqlParam};
 use super::read_only::read_only_error;
 use super::routine::{get_routine_definition, list_routines};
 use super::row_filter::target_database;
@@ -2496,7 +2496,9 @@ async fn transfer_table_rows(
                     query.push_bind(param);
                 }
                 query.push(")");
-                target.execute_params(&query).await
+                target
+                    .execute_params(&query)
+                    .await
                     .map_err(|error| PyroError::Database(error.to_string()))?;
             }
         } else {
@@ -2679,7 +2681,10 @@ mod tests {
 
     #[test]
     fn decodes_transfer_binary_hex_losslessly() {
-        assert_eq!(decode_transfer_hex("007F80FF").unwrap(), [0x00, 0x7F, 0x80, 0xFF]);
+        assert_eq!(
+            decode_transfer_hex("007F80FF").unwrap(),
+            [0x00, 0x7F, 0x80, 0xFF]
+        );
         assert_eq!(decode_transfer_hex("").unwrap(), []);
         assert!(decode_transfer_hex("ABC").is_err());
         assert!(decode_transfer_hex("GG").is_err());
