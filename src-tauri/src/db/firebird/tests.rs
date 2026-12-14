@@ -859,6 +859,98 @@ async fn phase5_binary_aliases_encode_raw_bytes_in_rust() {
         .expect("binary cleanup");
 }
 
+/// Binary BLOB export must preserve bytes across chunk boundaries and NULL/empty values.
+#[tokio::test]
+async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_values() {
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_BLOB_COPY", None).await;
+    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_BLOB", None).await;
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_F5_BLOB (ID INTEGER NOT NULL PRIMARY KEY, PAYLOAD BLOB SUB_TYPE BINARY)",
+        None,
+    )
+    .await
+    .expect("create binary BLOB source");
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_F5_BLOB_COPY (ID INTEGER NOT NULL PRIMARY KEY, PAYLOAD BLOB SUB_TYPE BINARY)",
+        None,
+    )
+    .await
+    .expect("create binary BLOB restore target");
+
+    let bytes = (0..64 * 1024)
+        .map(|index| (index % 256) as u8)
+        .collect::<Vec<_>>();
+    let hex = bytes
+        .iter()
+        .map(|byte| format!("{byte:02X}"))
+        .collect::<String>();
+    let setup = format!(
+        "INSERT INTO T_PYRO_F5_BLOB VALUES (1, CAST(x'{hex}' AS BLOB SUB_TYPE BINARY));\n\
+         INSERT INTO T_PYRO_F5_BLOB VALUES (2, CAST(x'' AS BLOB SUB_TYPE BINARY));\n\
+         INSERT INTO T_PYRO_F5_BLOB VALUES (3, NULL);"
+    );
+    let inserted = fb
+        .execute_script(&sql::split_script(&setup), None, None, true)
+        .await
+        .expect("insert binary BLOB fixtures");
+    assert!(inserted.success, "BLOB fixture insert failed: {:?}", inserted.error);
+
+    let snapshot = fb
+        .open_snapshot_session()
+        .await
+        .expect("open binary BLOB snapshot");
+    let snapshot_backend = crate::db::backend::DedicatedSessionBackend::new(&fb, snapshot);
+    let mut writer = crate::db::sql_dump::DumpWriter::open(None)
+        .await
+        .expect("open binary BLOB dump");
+    let rows = super::data::write_data(
+        &snapshot_backend,
+        &["T_PYRO_F5_BLOB".into()],
+        &mut writer,
+    )
+    .await
+    .expect("export binary BLOB values");
+    snapshot_backend.release().await;
+    let (_, output) = writer.finish(None).await;
+    let output = output.expect("binary BLOB SQL dump");
+    assert_eq!(rows, 3);
+    assert!(output.contains("CAST(("), "large BLOB should use bounded chunks");
+    assert!(output.contains("CAST(x'' AS BLOB SUB_TYPE BINARY)"));
+    assert!(output.contains("VALUES (3, NULL)"));
+
+    let restored = fb
+        .execute_script(&sql::split_script(&output), None, None, true)
+        .await
+        .expect("restore binary BLOB SQL");
+    assert!(restored.success, "BLOB restore failed: {:?}", restored.error);
+
+    let source = fb
+        .execute_query(
+            "SELECT ID, PAYLOAD AS \"__pyro_hex_blob_PAYLOAD\" FROM T_PYRO_F5_BLOB ORDER BY ID",
+            None,
+        )
+        .await
+        .expect("read source BLOB bytes");
+    let copy = fb
+        .execute_query(
+            "SELECT ID, PAYLOAD AS \"__pyro_hex_blob_PAYLOAD\" FROM T_PYRO_F5_BLOB_COPY ORDER BY ID",
+            None,
+        )
+        .await
+        .expect("read restored BLOB bytes");
+    assert_eq!(copy.rows, source.rows, "binary BLOB bytes changed during restore");
+
+    fb.execute_query("DROP TABLE T_PYRO_F5_BLOB_COPY", None)
+        .await
+        .expect("drop restored BLOB table");
+    fb.execute_query("DROP TABLE T_PYRO_F5_BLOB", None)
+        .await
+        .expect("drop source BLOB table");
+}
+
 /// Keyset pagination must cross the 500-row boundary without omissions or duplicates.
 #[tokio::test]
 async fn phase5_snapshot_scalar_export_crosses_page_boundary() {
