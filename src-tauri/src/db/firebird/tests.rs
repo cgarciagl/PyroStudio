@@ -953,7 +953,11 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
         .collect::<Vec<_>>()
         .join("\n");
     let restore_statements = sql::split_script(&restore_sql);
-    assert_eq!(restore_statements.len(), 3, "unexpected restore SQL: {output}");
+    assert_eq!(
+        restore_statements.len(),
+        3,
+        "unexpected restore SQL: {output}"
+    );
     let restored = fb
         .execute_script(&restore_statements, None, None, true)
         .await
