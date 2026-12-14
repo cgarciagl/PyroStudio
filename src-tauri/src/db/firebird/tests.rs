@@ -933,6 +933,60 @@ async fn phase5_snapshot_scalar_data_export_is_lossless_and_keyset_paged() {
     assert!(!output.to_ascii_uppercase().contains("OFFSET"));
 
     snapshot.release().await;
+
+    // Restore the generated INSERT statements into an independent table,
+    // then compare every exported value with the source rows.
+    fb.execute_query("DROP TABLE T_PYRO_F5_DATA_RESTORE", None)
+        .await
+        .ok();
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_F5_DATA_RESTORE (ID INTEGER, LABEL VARCHAR(40), AMOUNT NUMERIC(18,4), ACTIVE BOOLEAN, CREATED DATE, LEGACY_VALUE VARCHAR(40) CHARACTER SET NONE)",
+        None,
+    )
+    .await
+    .expect("create scalar restore table");
+
+    let restore_sql = output
+        .lines()
+        .filter(|line| line.starts_with("INSERT INTO \\"T_PYRO_F5_DATA\\""))
+        .map(|line| line.replace("\\"T_PYRO_F5_DATA\\"", "\\"T_PYRO_F5_DATA_RESTORE\\""))
+        .collect::<Vec<_>>()
+        .join("\\n");
+    let restore_statements = sql::split_script(&restore_sql);
+    assert_eq!(restore_statements.len(), 3, "unexpected restore SQL: {output}");
+    let restored = fb
+        .execute_script(&restore_statements, None, None, true)
+        .await
+        .expect("execute restored scalar data");
+    assert!(
+        restored.success,
+        "restore failed: {:?}; SQL: {restore_sql}",
+        restored.error
+    );
+
+    let source_rows = fb
+        .execute_query(
+            "SELECT ID, LABEL, AMOUNT, ACTIVE, CREATED, LEGACY_VALUE FROM T_PYRO_F5_DATA ORDER BY ID",
+            None,
+        )
+        .await
+        .expect("read source rows for comparison");
+    let restored_rows = fb
+        .execute_query(
+            "SELECT ID, LABEL, AMOUNT, ACTIVE, CREATED, LEGACY_VALUE FROM T_PYRO_F5_DATA_RESTORE ORDER BY ID",
+            None,
+        )
+        .await
+        .expect("read restored rows for comparison");
+    assert_eq!(restored_rows.columns, source_rows.columns);
+    assert_eq!(
+        restored_rows.rows, source_rows.rows,
+        "restored scalar values differ from source values"
+    );
+
+    fb.execute_query("DROP TABLE T_PYRO_F5_DATA_RESTORE", None)
+        .await
+        .expect("drop scalar restore table");
     fb.execute_query("DROP TABLE T_PYRO_F5_DATA", None)
         .await
         .expect("drop scalar data table");
