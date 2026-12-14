@@ -900,9 +900,7 @@ async fn phase5_snapshot_binary_blob_export_roundtrips_large_empty_and_null_valu
         chunks.join(" || ")
     );
     let setup = format!(
-        "INSERT INTO T_PYRO_F5_BLOB VALUES (1, {blob_expression});\\n\\
-         INSERT INTO T_PYRO_F5_BLOB VALUES (2, CAST(x'' AS BLOB SUB_TYPE BINARY));\\n\\
-         INSERT INTO T_PYRO_F5_BLOB VALUES (3, NULL);"
+        "INSERT INTO T_PYRO_F5_BLOB VALUES (1, {blob_expression}); INSERT INTO T_PYRO_F5_BLOB VALUES (2, CAST(x'' AS BLOB SUB_TYPE BINARY)); INSERT INTO T_PYRO_F5_BLOB VALUES (3, NULL);"
     );
     let inserted = fb
         .execute_script(&sql::split_script(&setup), None, None, true)
