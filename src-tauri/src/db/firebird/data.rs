@@ -322,7 +322,11 @@ fn text_blob_charset(column: &ExportColumn) -> Result<&str, PyroError> {
     Ok(charset)
 }
 
-fn column_value_literal(\n    value: &Value,\n    column: &ExportColumn,\n    use_append: bool,\n) -> Result<String, PyroError> {
+fn column_value_literal(
+    value: &Value,
+    column: &ExportColumn,
+    use_append: bool,
+) -> Result<String, PyroError> {
     if column.field_type == 261 && matches!(column.field_sub_type, 0 | 1) {
         return match value {
             Value::Null => Ok("NULL".into()),
