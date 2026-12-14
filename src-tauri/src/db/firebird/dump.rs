@@ -59,9 +59,9 @@ async fn write_generators(
 ) -> Result<(), PyroError> {
     let rows = fetch_rows(
         backend,
-        "SELECT TRIM(RDB$GENERATOR_NAME), COALESCE(RDB$GENERATOR_INCREMENT, 1) \\
-         FROM RDB$GENERATORS \\
-         WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 \\
+        "SELECT TRIM(RDB$GENERATOR_NAME), COALESCE(RDB$GENERATOR_INCREMENT, 1) \
+         FROM RDB$GENERATORS \
+         WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 \
          ORDER BY RDB$GENERATOR_NAME",
     )
     .await?;
@@ -103,13 +103,13 @@ async fn write_generators(
         })?;
         writer
             .write_str(&format!(
-                "CREATE SEQUENCE {quoted_name} START WITH {next_value} INCREMENT BY {increment};\\n"
+                "CREATE SEQUENCE {quoted_name} START WITH {next_value} INCREMENT BY {increment};\n"
             ))
             .await?;
         result.generators.push(name);
     }
     if !result.generators.is_empty() {
-        writer.write_str("\\n").await?;
+        writer.write_str("\n").await?;
     }
     Ok(())
 }
