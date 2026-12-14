@@ -859,6 +859,68 @@ async fn phase5_binary_aliases_encode_raw_bytes_in_rust() {
         .expect("binary cleanup");
 }
 
+/// Keyset pagination must cross the 500-row boundary without omissions or duplicates.
+#[tokio::test]
+async fn phase5_snapshot_scalar_export_crosses_page_boundary() {
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let _ = fb.execute_query("DROP TABLE T_PYRO_F5_PAGE", None).await;
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_F5_PAGE (ID INTEGER NOT NULL PRIMARY KEY, LABEL VARCHAR(20))",
+        None,
+    )
+    .await
+    .expect("create page-boundary table");
+
+    let mut setup = String::new();
+    for id in 1..=501 {
+        use std::fmt::Write as _;
+        writeln!(
+            &mut setup,
+            "INSERT INTO T_PYRO_F5_PAGE (ID, LABEL) VALUES ({id}, 'row-{id}');"
+        )
+        .expect("append insert");
+    }
+    let statements = sql::split_script(&setup);
+    let inserted = fb
+        .execute_script(&statements, None, None, true)
+        .await
+        .expect("insert 501 page-boundary rows");
+    assert!(inserted.success, "bulk insert failed: {:?}", inserted.error);
+
+    let snapshot = fb
+        .open_snapshot_session()
+        .await
+        .expect("open page-boundary snapshot");
+    let snapshot_backend =
+        crate::db::backend::DedicatedSessionBackend::new(&fb, snapshot);
+    let mut writer = crate::db::sql_dump::DumpWriter::open(None)
+        .await
+        .expect("open page-boundary dump");
+    let rows = super::data::write_data(
+        &snapshot_backend,
+        &["T_PYRO_F5_PAGE".into()],
+        &mut writer,
+    )
+    .await
+    .expect("export 501 rows");
+    snapshot_backend.release().await;
+    assert_eq!(rows, 501, "all rows across both pages must be exported");
+
+    let (_, output) = writer.finish(None).await;
+    let output = output.expect("page-boundary SQL dump");
+    let insert_count = output.matches("INSERT INTO \"T_PYRO_F5_PAGE\"").count();
+    assert_eq!(insert_count, 501, "dump must contain exactly 501 INSERTs");
+    assert!(output.contains("VALUES (1, 'row-1')"), "first row is missing");
+    assert!(output.contains("VALUES (500, 'row-500')"), "row 500 is missing");
+    assert!(output.contains("VALUES (501, 'row-501')"), "row 501 is missing");
+
+    fb.execute_query("DROP TABLE T_PYRO_F5_PAGE", None)
+        .await
+        .expect("drop page-boundary table");
+}
+
 /// The Firebird snapshot session must keep the same MVCC view across
 /// multiple catalog/data queries while other connections commit new rows.
 #[tokio::test]
