@@ -221,11 +221,12 @@ fn encode_text_blob_charset(text: &str, charset: &str) -> Result<Vec<u8>, PyroEr
         return text
             .chars()
             .map(|ch| {
-                u8::try_from(ch as u32).map_err(|_| {
-                    PyroError::InvalidOperation(
+                if ch as u32 > 0x7F {
+                    return Err(PyroError::InvalidOperation(
                         "El BLOB TEXT contiene caracteres que no caben en ASCII.".into(),
-                    )
-                })
+                    ));
+                }
+                Ok(ch as u8)
             })
             .collect();
     }
