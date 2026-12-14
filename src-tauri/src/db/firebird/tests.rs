@@ -793,10 +793,10 @@ INSERT INTO T_PYRO_F5_DUMP VALUES (1, 1, 'roundtrip', 42);
     let (_, combined_sql) = combined_writer.finish(None).await;
     let combined_sql = combined_sql.expect("combined SQL dump");
     let insert_pos = combined_sql
-        .find("INSERT INTO \\"T_PYRO_F5_DUMP\\"")
+        .find("INSERT INTO \"T_PYRO_F5_DUMP\"")
         .expect("child row INSERT");
     let fk_pos = combined_sql
-        .find("ALTER TABLE \\"T_PYRO_F5_DUMP\\" ADD CONSTRAINT \\"FK_PYRO_F5_DUMP_PARENT\\"")
+        .find("ALTER TABLE \"T_PYRO_F5_DUMP\" ADD CONSTRAINT \"FK_PYRO_F5_DUMP_PARENT\"")
         .expect("deferred FK DDL");
     assert!(
         insert_pos < fk_pos,
