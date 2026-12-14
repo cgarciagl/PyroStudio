@@ -1072,14 +1072,14 @@ async fn phase5_snapshot_text_blob_export_preserves_charset_and_bytes() {
 
     let source = fb
         .execute_query(
-            "SELECT ID, CAST(UTF8_VALUE AS BLOB SUB_TYPE BINARY CHARACTER SET OCTETS) AS \"__pyro_hex_blob_UTF8\", CAST(WIN_VALUE AS BLOB SUB_TYPE BINARY CHARACTER SET OCTETS) AS \"__pyro_hex_blob_WIN\" FROM T_PYRO_F5_TEXT_BLOB ORDER BY ID",
+            "SELECT ID, CAST(UTF8_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_UTF8\", CAST(WIN_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_WIN\" FROM T_PYRO_F5_TEXT_BLOB ORDER BY ID",
             None,
         )
         .await
         .expect("read source text BLOB bytes");
     let copy = fb
         .execute_query(
-            "SELECT ID, CAST(UTF8_VALUE AS BLOB SUB_TYPE BINARY CHARACTER SET OCTETS) AS \"__pyro_hex_blob_UTF8\", CAST(WIN_VALUE AS BLOB SUB_TYPE BINARY CHARACTER SET OCTETS) AS \"__pyro_hex_blob_WIN\" FROM T_PYRO_F5_TEXT_BLOB_COPY ORDER BY ID",
+            "SELECT ID, CAST(UTF8_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_UTF8\", CAST(WIN_VALUE AS BLOB SUB_TYPE BINARY) AS \"__pyro_hex_blob_WIN\" FROM T_PYRO_F5_TEXT_BLOB_COPY ORDER BY ID",
             None,
         )
         .await

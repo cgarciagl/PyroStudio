@@ -3,6 +3,7 @@
 //! Data export supports scalar values and lossless BLOB byte transfer. ARRAY
 //! and OCTETS columns remain guarded until their dedicated serializers exist.
 
+use encoding_rs::{Encoding, UTF_8, WINDOWS_1250, WINDOWS_1251, WINDOWS_1252, WINDOWS_1253, WINDOWS_1254, WINDOWS_1255, WINDOWS_1256, WINDOWS_1257, WINDOWS_1258, ISO_8859_2, ISO_8859_15};
 use serde_json::Value;
 
 use crate::db::backend::DatabaseBackend;
@@ -109,13 +110,10 @@ fn select_expression(column: &ExportColumn) -> String {
     let name = FIREBIRD_DIALECT.quote_name(&column.name);
     if column.field_type == 261 && matches!(column.field_sub_type, 0 | 1) {
         let alias = FIREBIRD_DIALECT.quote_name(&format!("__pyro_hex_blob_{}", column.name));
-        // A BINARY cast transcodes text BLOBs to the connection charset.
-        // OCTETS exposes the payload unchanged for lossless hexadecimal export.
-        return if column.field_sub_type == 1 {
-            format!("CAST({name} AS BLOB SUB_TYPE BINARY CHARACTER SET OCTETS) AS {alias}")
-        } else {
-            format!("CAST({name} AS BLOB SUB_TYPE BINARY) AS {alias}")
-        };
+        // Firebird converts TEXT BLOBs to the connection charset when cast to
+        // BINARY. column_value_literal reverses that conversion using the
+        // column's declared charset before rebuilding the original TEXT BLOB.
+        return format!("CAST({name} AS BLOB SUB_TYPE BINARY) AS {alias}");
     }
     let is_legacy_none = matches!(column.field_type, 14 | 37)
         && column
@@ -195,6 +193,102 @@ fn text_blob_literal(hex: &str, charset: &str) -> Result<String, PyroError> {
     }
 }
 
+fn decode_hex_bytes(hex: &str) -> Result<Vec<u8>, PyroError> {
+    if hex.len() % 2 != 0 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(PyroError::Database(
+            "Firebird devolvió una representación hexadecimal inválida para un BLOB.".into(),
+        ));
+    }
+    (0..hex.len())
+        .step_by(2)
+        .map(|index| {
+            u8::from_str_radix(&hex[index..index + 2], 16).map_err(|_| {
+                PyroError::Database(
+                    "Firebird devolvió una representación hexadecimal inválida para un BLOB."
+                        .into(),
+                )
+            })
+        })
+        .collect()
+}
+
+fn encode_text_blob_charset(text: &str, charset: &str) -> Result<Vec<u8>, PyroError> {
+    let normalized = charset.to_ascii_uppercase().replace(['-', '_', ' '], "");
+    if matches!(normalized.as_str(), "UTF8" | "NONE" | "OCTETS") {
+        return Ok(text.as_bytes().to_vec());
+    }
+    if normalized == "ASCII" {
+        return text
+            .chars()
+            .map(|ch| {
+                u8::try_from(ch as u32).map_err(|_| {
+                    PyroError::InvalidOperation(
+                        "El BLOB TEXT contiene caracteres que no caben en ASCII.".into(),
+                    )
+                })
+            })
+            .collect();
+    }
+    // encoding_rs follows WHATWG and maps ISO-8859-1 to Windows-1252, while
+    // Firebird's ISO8859_1 is true Latin-1. Keep the C1 range byte-exact.
+    if normalized == "ISO88591" {
+        return text
+            .chars()
+            .map(|ch| {
+                u8::try_from(ch as u32).map_err(|_| {
+                    PyroError::InvalidOperation(
+                        "El BLOB TEXT contiene caracteres fuera de ISO8859_1.".into(),
+                    )
+                })
+            })
+            .collect();
+    }
+    let encoding: &'static Encoding = match normalized.as_str() {
+        "WIN1250" => WINDOWS_1250,
+        "WIN1251" => WINDOWS_1251,
+        "WIN1252" => WINDOWS_1252,
+        "WIN1253" => WINDOWS_1253,
+        "WIN1254" => WINDOWS_1254,
+        "WIN1255" => WINDOWS_1255,
+        "WIN1256" => WINDOWS_1256,
+        "WIN1257" => WINDOWS_1257,
+        "WIN1258" => WINDOWS_1258,
+        "ISO88592" => ISO_8859_2,
+        "ISO885915" => ISO_8859_15,
+        _ => Encoding::for_label(charset.as_bytes()).ok_or_else(|| {
+            PyroError::InvalidOperation(format!(
+                "No se puede preservar un BLOB TEXT con el charset {charset}: no hay un codificador compatible."
+            ))
+        })?,
+    };
+    let (bytes, _, had_errors) = encoding.encode(text);
+    if had_errors {
+        return Err(PyroError::InvalidOperation(format!(
+            "El BLOB TEXT contiene caracteres que no se pueden representar en {charset}."
+        )));
+    }
+    Ok(bytes.into_owned())
+}
+
+/// Firebird returns TEXT BLOBs cast to BINARY in the connection charset.
+/// Convert those UTF-8 bytes back to the column charset before writing SQL.
+fn reencode_text_blob_hex(hex: &str, charset: &str) -> Result<String, PyroError> {
+    let bytes = decode_hex_bytes(hex)?;
+    if matches!(
+        charset.to_ascii_uppercase().as_str(),
+        "NONE" | "OCTETS"
+    ) {
+        return Ok(hex.to_ascii_uppercase());
+    }
+    let text = std::str::from_utf8(&bytes).map_err(|_| {
+        PyroError::InvalidOperation(format!(
+            "Firebird devolvió bytes que no son UTF-8 al exportar un BLOB TEXT {charset}."
+        ))
+    })?;
+    let encoded = encode_text_blob_charset(text, charset)?;
+    Ok(encoded.iter().map(|byte| format!("{byte:02X}")).collect())
+}
+
 fn text_blob_charset(column: &ExportColumn) -> Result<&str, PyroError> {
     let charset = column.charset.as_deref().unwrap_or("NONE");
     if charset.is_empty()
@@ -217,7 +311,8 @@ fn column_value_literal(value: &Value, column: &ExportColumn) -> Result<String, 
             Value::String(hex) if column.field_sub_type == 0 => binary_blob_literal(hex),
             Value::String(hex) => {
                 let charset = text_blob_charset(column)?;
-                text_blob_literal(hex, charset)
+                let original_hex = reencode_text_blob_hex(hex, charset)?;
+                text_blob_literal(&original_hex, charset)
             }
             _ => Err(PyroError::Database(format!(
                 "Valor inesperado al exportar el BLOB {}.",
@@ -316,6 +411,23 @@ pub(crate) async fn write_data(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restores_text_blob_bytes_after_connection_charset_conversion() {
+        assert_eq!(
+            reencode_text_blob_hex("6E69C3B16F", "UTF8").unwrap(),
+            "6E69C3B16F"
+        );
+        assert_eq!(
+            reencode_text_blob_hex("6E69C3B16F", "WIN1252").unwrap(),
+            "6E69F16F"
+        );
+        assert_eq!(
+            reencode_text_blob_hex("6E69C3B16F", "ISO8859_1").unwrap(),
+            "6E69F16F"
+        );
+        assert!(reencode_text_blob_hex("FF", "UTF8").is_err());
+    }
 
     #[test]
     fn serializes_scalar_values_without_losing_exact_numeric_text() {
