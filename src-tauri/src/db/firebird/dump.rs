@@ -21,6 +21,7 @@ use crate::db::dialect::{Dialect, FIREBIRD_DIALECT};
 #[derive(Debug, Default)]
 pub(crate) struct FirebirdStructureResult {
     pub domains: Vec<String>,
+    pub generators: Vec<String>,
     pub tables: Vec<String>,
     pub foreign_keys: Vec<String>,
     pub views: Vec<String>,
@@ -48,6 +49,69 @@ fn selected_table(selection: Option<&[String]>, name: &str) -> bool {
     selection.is_none_or(|items| {
         items.is_empty() || items.iter().any(|item| item.eq_ignore_ascii_case(name))
     })
+}
+
+/// Writes user-defined sequences and preserves the next value and increment.
+async fn write_generators(
+    backend: &dyn DatabaseBackend,
+    writer: &mut DumpWriter,
+    result: &mut FirebirdStructureResult,
+) -> Result<(), PyroError> {
+    let rows = fetch_rows(
+        backend,
+        "SELECT TRIM(RDB$GENERATOR_NAME), COALESCE(RDB$GENERATOR_INCREMENT, 1) \\
+         FROM RDB$GENERATORS \\
+         WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 \\
+         ORDER BY RDB$GENERATOR_NAME",
+    )
+    .await?;
+
+    if !rows.is_empty() {
+        writer.write_str("-- Sequences\n").await?;
+    }
+    for row in rows {
+        let name = text(&row, 0);
+        let increment = integer(&row, 1);
+        if name.is_empty() {
+            continue;
+        }
+        if increment == 0 {
+            return Err(PyroError::Database(format!(
+                "El generador {name} tiene un incremento inválido de cero."
+            )));
+        }
+        let quoted_name = FIREBIRD_DIALECT.quote_name(&name);
+        let current_rows = fetch_rows(
+            backend,
+            &format!("SELECT GEN_ID({quoted_name}, 0) FROM RDB$DATABASE"),
+        )
+        .await?;
+        let current = current_rows
+            .first()
+            .map(|value| integer(value, 0))
+            .ok_or_else(|| {
+                PyroError::Database(format!(
+                    "No se pudo leer el valor actual del generador {name}."
+                ))
+            })?;
+        // Firebird 4 sets the sequence's current value to START WITH - INCREMENT.
+        // Adding the increment reproduces the next NEXT VALUE FOR result.
+        let next_value = current.checked_add(increment).ok_or_else(|| {
+            PyroError::Database(format!(
+                "El siguiente valor del generador {name} desborda BIGINT."
+            ))
+        })?;
+        writer
+            .write_str(&format!(
+                "CREATE SEQUENCE {quoted_name} START WITH {next_value} INCREMENT BY {increment};\\n"
+            ))
+            .await?;
+        result.generators.push(name);
+    }
+    if !result.generators.is_empty() {
+        writer.write_str("\\n").await?;
+    }
+    Ok(())
 }
 
 /// Writes user-defined domains before tables that may reference them.
@@ -434,8 +498,9 @@ async fn write_structure_inner(
         )
         .await?;
 
-    // Domains must exist before CREATE TABLE statements that reference them.
+    // Domains and sequences must exist before objects that may reference them.
     write_domains(backend, writer, &mut result).await?;
+    write_generators(backend, writer, &mut result).await?;
 
     // Create all selected tables before views, regardless of their names.
     for relation in &relations {

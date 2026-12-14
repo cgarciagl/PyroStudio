@@ -596,8 +596,10 @@ async fn phase5_structure_dump_exports_tables_indexes_checks_and_views() {
     let _ = fb.execute_query("DROP TABLE T_PYRO_F5_DUMP", None).await;
     let _ = fb.execute_query("DROP TABLE T_PYRO_F5_PARENT", None).await;
     let _ = fb.execute_query("DROP DOMAIN D_PYRO_F5_AMOUNT", None).await;
+    let _ = fb.execute_query("DROP SEQUENCE G_PYRO_F5_DUMP", None).await;
 
     let setup = r#"
+CREATE SEQUENCE G_PYRO_F5_DUMP START WITH 10 INCREMENT BY 2;
 CREATE DOMAIN D_PYRO_F5_AMOUNT AS NUMERIC(18,4) DEFAULT 0 NOT NULL CHECK (VALUE >= 0);
 COMMENT ON DOMAIN D_PYRO_F5_AMOUNT IS 'amount domain';
 CREATE TABLE T_PYRO_F5_PARENT (
@@ -627,6 +629,18 @@ INSERT INTO T_PYRO_F5_DUMP VALUES (1, 1, 'roundtrip', 42);
         .await
         .expect("structure dump setup");
     assert!(run.success, "structure dump setup failed: {:?}", run.error);
+    fb.execute_query(
+        "SELECT NEXT VALUE FOR G_PYRO_F5_DUMP FROM RDB$DATABASE",
+        None,
+    )
+    .await
+    .expect("advance dump sequence once");
+    fb.execute_query(
+        "SELECT NEXT VALUE FOR G_PYRO_F5_DUMP FROM RDB$DATABASE",
+        None,
+    )
+    .await
+    .expect("advance dump sequence twice");
 
     let mut request = crate::db::models::SqlDumpRequest {
         database: String::new(),
@@ -713,6 +727,11 @@ INSERT INTO T_PYRO_F5_DUMP VALUES (1, 1, 'roundtrip', 42);
         "column comment missing: {sql}"
     );
     assert_eq!(result.domains, vec!["D_PYRO_F5_AMOUNT"]);
+    assert_eq!(result.generators, vec!["G_PYRO_F5_DUMP"]);
+    assert!(
+        sql.contains("CREATE SEQUENCE \\"G_PYRO_F5_DUMP\\" START WITH 14 INCREMENT BY 2;"),
+        "sequence state and increment must be preserved: {sql}"
+    );
     assert_eq!(result.tables, vec!["T_PYRO_F5_DUMP", "T_PYRO_F5_PARENT"]);
     assert_eq!(result.foreign_keys, vec!["FK_PYRO_F5_DUMP_PARENT"]);
     assert_eq!(
@@ -832,6 +851,9 @@ INSERT INTO T_PYRO_F5_DUMP VALUES (1, 1, 'roundtrip', 42);
     fb.execute_query("DROP DOMAIN D_PYRO_F5_AMOUNT", None)
         .await
         .expect("drop test domain");
+    fb.execute_query("DROP SEQUENCE G_PYRO_F5_DUMP", None)
+        .await
+        .expect("drop test sequence");
 }
 
 /// Binary projections used by transfer and Excel must remain compatible with
