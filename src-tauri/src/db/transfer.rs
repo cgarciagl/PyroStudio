@@ -2099,10 +2099,10 @@ fn verify_rename(source_engine: DbEngine, target_engine: DbEngine, name: &str) -
 }
 
 fn limit_clause(engine: DbEngine, limit: usize) -> String {
-    if engine == DbEngine::Oracle {
-        format!(" FETCH FIRST {limit} ROWS ONLY")
-    } else {
-        format!(" LIMIT {limit}")
+    match engine {
+        DbEngine::Oracle => format!(" FETCH FIRST {limit} ROWS ONLY"),
+        DbEngine::Firebird => format!(" ROWS 1 TO {limit}"),
+        _ => format!(" LIMIT {limit}"),
     }
 }
 
@@ -2570,6 +2570,17 @@ fn format_value_for_target(dialect: &dyn Dialect, value: &Value, column_type: &s
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn transfer_verification_uses_engine_specific_row_limit_syntax() {
+        assert_eq!(limit_clause(DbEngine::Firebird, 50), " ROWS 1 TO 50");
+        assert_eq!(
+            limit_clause(DbEngine::Oracle, 50),
+            " FETCH FIRST 50 ROWS ONLY"
+        );
+        assert_eq!(limit_clause(DbEngine::MySql, 50), " LIMIT 50");
+    }
+
     use super::*;
     use crate::db::dialect::MYSQL_DIALECT;
     use crate::db::models::IndexColumn;
