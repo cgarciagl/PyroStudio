@@ -86,7 +86,8 @@ async fn table_columns(
                 column.name, column.field_sub_type
             )));
         }
-        if column
+        if column.field_type != 261
+            && column
             .charset
             .as_deref()
             .is_some_and(|charset| charset.eq_ignore_ascii_case("OCTETS"))
@@ -129,7 +130,6 @@ fn select_expression(column: &ExportColumn) -> String {
         name
     }
 }
-
 
 /// Rebuilds a binary BLOB from bounded hexadecimal literals. Firebird 4.0.0
 /// compatibility is intentional: this uses BLOB concatenation, not BLOB_APPEND.
