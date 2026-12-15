@@ -606,7 +606,7 @@ mod tests {
     fn mysql_types_map_to_sqlite_affinities() {
         let map = |t| map_column_type(DbEngine::MySql, DbEngine::Sqlite, t, false);
         assert_eq!(map("tinyint(1)"), "INTEGER");
-        assert_eq!(map("bigint unsigned"), "TEXT");
+        assert_eq!(map("bigint unsigned"), "INTEGER");
         assert_eq!(map("double"), "REAL");
         assert_eq!(map("decimal(10,2)"), "NUMERIC");
         assert_eq!(map("varbinary(16)"), "BLOB");

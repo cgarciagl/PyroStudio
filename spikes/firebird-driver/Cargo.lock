@@ -1406,7 +1406,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 [[package]]
 name = "rsfbclient"
 version = "0.30.0"
-source = "git+https://github.com/cgarciagl/rsfbclient?rev=310264287250b1392e3a6625e8ff058d0f4d6096#310264287250b1392e3a6625e8ff058d0f4d6096"
+source = "git+https://github.com/cgarciagl/rsfbclient?rev=3ef479675e40c6ff84e329edf3f74ce1ec277022#3ef479675e40c6ff84e329edf3f74ce1ec277022"
 dependencies = [
  "chrono",
  "lru-cache",
@@ -1420,7 +1420,7 @@ dependencies = [
 [[package]]
 name = "rsfbclient-core"
 version = "0.30.0"
-source = "git+https://github.com/cgarciagl/rsfbclient?rev=310264287250b1392e3a6625e8ff058d0f4d6096#310264287250b1392e3a6625e8ff058d0f4d6096"
+source = "git+https://github.com/cgarciagl/rsfbclient?rev=3ef479675e40c6ff84e329edf3f74ce1ec277022#3ef479675e40c6ff84e329edf3f74ce1ec277022"
 dependencies = [
  "chrono",
  "encoding-next",
@@ -1432,7 +1432,7 @@ dependencies = [
 [[package]]
 name = "rsfbclient-derive"
 version = "0.30.0"
-source = "git+https://github.com/cgarciagl/rsfbclient?rev=310264287250b1392e3a6625e8ff058d0f4d6096#310264287250b1392e3a6625e8ff058d0f4d6096"
+source = "git+https://github.com/cgarciagl/rsfbclient?rev=3ef479675e40c6ff84e329edf3f74ce1ec277022#3ef479675e40c6ff84e329edf3f74ce1ec277022"
 dependencies = [
  "quote",
  "syn 1.0.109",
@@ -1441,7 +1441,7 @@ dependencies = [
 [[package]]
 name = "rsfbclient-rust"
 version = "0.30.0"
-source = "git+https://github.com/cgarciagl/rsfbclient?rev=310264287250b1392e3a6625e8ff058d0f4d6096#310264287250b1392e3a6625e8ff058d0f4d6096"
+source = "git+https://github.com/cgarciagl/rsfbclient?rev=3ef479675e40c6ff84e329edf3f74ce1ec277022#3ef479675e40c6ff84e329edf3f74ce1ec277022"
 dependencies = [
  "bytes",
  "chrono",
