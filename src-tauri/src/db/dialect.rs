@@ -956,6 +956,26 @@ impl Dialect for FirebirdDialect {
         self.quote_identifier(table)
     }
 
+    /// Identity columns restart after the highest copied value (Firebird 4+:
+    /// `RESTART WITH n` makes `n` the next value). Not an identity: no-op.
+    /// It runs after the data commits; Firebird refuses to alter a table the
+    /// same transaction wrote to.
+    fn sync_sequence(&self, table_ref: &str, column: &str) -> Option<String> {
+        let relation = crate::db::firebird::sql::object_name(table_ref)?;
+        let column_ref = self.quote_name(column);
+        let alter = format!("ALTER TABLE {table_ref} ALTER COLUMN {column_ref} RESTART WITH ");
+        Some(format!(
+            "EXECUTE BLOCK AS DECLARE next_value BIGINT; BEGIN \
+             IF (EXISTS (SELECT 1 FROM RDB$RELATION_FIELDS WHERE RDB$RELATION_NAME = {} \
+             AND RDB$FIELD_NAME = {} AND RDB$IDENTITY_TYPE IS NOT NULL)) THEN BEGIN \
+             SELECT COALESCE(MAX({column_ref}), 0) + 1 FROM {table_ref} INTO :next_value; \
+             EXECUTE STATEMENT {} || next_value; END END",
+            self.string_literal(&relation),
+            self.string_literal(column),
+            self.string_literal(&alter)
+        ))
+    }
+
     /// Firebird has no session-level switch for foreign key checks.
     fn foreign_key_checks(&self, _enabled: bool) -> &'static str {
         ""

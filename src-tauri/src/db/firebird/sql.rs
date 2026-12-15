@@ -349,6 +349,85 @@ pub fn split_script(script: &str) -> Vec<String> {
     statements
 }
 
+/// Rewrites the portable DDL the transfer builds (`IF [NOT] EXISTS`,
+/// `CREATE OR REPLACE VIEW`) into what Firebird 4/5 accept: they have no
+/// `IF [NOT] EXISTS`, so the statement runs inside an `EXECUTE BLOCK` that
+/// first looks the object up in the catalog.
+pub fn portable_ddl(statement: &str) -> String {
+    let text = statement.trim().trim_end_matches(';').trim_end();
+    let upper = text.to_ascii_uppercase();
+    if let Some(rest) = upper.strip_prefix("CREATE OR REPLACE VIEW ") {
+        return format!("CREATE OR ALTER VIEW {}", &text[text.len() - rest.len()..]);
+    }
+    let guarded = |sql: &str, catalog: (&str, &str), name: &str, must_exist: bool| {
+        let (table, column) = catalog;
+        format!(
+            "EXECUTE BLOCK AS BEGIN IF ({}EXISTS (SELECT 1 FROM {table} WHERE {column} = '{}')) THEN EXECUTE STATEMENT '{}'; END",
+            if must_exist { "" } else { "NOT " },
+            name.replace('\'', "''"),
+            sql.replace('\'', "''")
+        )
+    };
+    let catalog_for = |kind: &str| match kind {
+        "TABLE" | "VIEW" => Some(("RDB$RELATIONS", "RDB$RELATION_NAME")),
+        "INDEX" | "UNIQUE INDEX" | "ASC INDEX" | "DESC INDEX" | "DESCENDING INDEX" => {
+            Some(("RDB$INDICES", "RDB$INDEX_NAME"))
+        }
+        "SEQUENCE" | "GENERATOR" => Some(("RDB$GENERATORS", "RDB$GENERATOR_NAME")),
+        _ => None,
+    };
+    if let Some(rest) = upper.strip_prefix("DROP ") {
+        if let Some(pos) = rest.find(" IF EXISTS ") {
+            let kind = rest[..pos].trim();
+            let target = text[5 + pos + " IF EXISTS ".len()..].trim();
+            if let (Some(catalog), Some(name)) = (catalog_for(kind), object_name(target)) {
+                let sql = format!("DROP {} {target}", &text[5..5 + pos]);
+                return guarded(&sql, catalog, &name, true);
+            }
+        }
+    }
+    if let Some(rest) = upper.strip_prefix("CREATE ") {
+        if let Some(pos) = rest.find(" IF NOT EXISTS ") {
+            let kind = rest[..pos].trim();
+            let after = &text[7 + pos + " IF NOT EXISTS ".len()..];
+            if let (Some(catalog), Some(name)) = (catalog_for(kind), object_name(after)) {
+                let sql = format!("CREATE {} {after}", &text[7..7 + pos]);
+                return guarded(&sql, catalog, &name, false);
+            }
+        }
+    }
+    statement.to_string()
+}
+
+/// Catalog name of the first identifier in `text`: `"Mixed"` keeps its case,
+/// a bare name is stored in uppercase.
+pub(crate) fn object_name(text: &str) -> Option<String> {
+    let text = text.trim_start();
+    if let Some(rest) = text.strip_prefix('"') {
+        let mut name = String::new();
+        let mut chars = rest.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '"' {
+                if chars.peek() == Some(&'"') {
+                    chars.next();
+                    name.push('"');
+                } else {
+                    return Some(name);
+                }
+            } else {
+                name.push(c);
+            }
+        }
+        None
+    } else {
+        let name: String = text
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$'))
+            .collect();
+        (!name.is_empty()).then(|| name.to_ascii_uppercase())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -438,5 +517,29 @@ SELECT q'!bang;test!' FROM RDB$DATABASE;
         assert!(alters_session("SET TIME ZONE 'UTC'"));
         assert!(alters_session("ALTER SESSION RESET"));
         assert!(!alters_session("SELECT 1 FROM RDB$DATABASE"));
+    }
+
+    #[test]
+    fn portable_ddl_guards_missing_if_exists() {
+        assert_eq!(
+            portable_ddl("CREATE TABLE IF NOT EXISTS \"T_X\" (\n  \"ID\" INTEGER\n);"),
+            "EXECUTE BLOCK AS BEGIN IF (NOT EXISTS (SELECT 1 FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = 'T_X')) THEN EXECUTE STATEMENT 'CREATE TABLE \"T_X\" (\n  \"ID\" INTEGER\n)'; END"
+        );
+        assert_eq!(
+            portable_ddl("DROP TABLE IF EXISTS \"it's\";"),
+            "EXECUTE BLOCK AS BEGIN IF (EXISTS (SELECT 1 FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = 'it''s')) THEN EXECUTE STATEMENT 'DROP TABLE \"it''s\"'; END"
+        );
+        assert!(
+            portable_ddl("CREATE UNIQUE INDEX IF NOT EXISTS \"IX\" ON \"T\" (\"A\");")
+                .contains("FROM RDB$INDICES WHERE RDB$INDEX_NAME = 'IX'")
+        );
+        assert_eq!(
+            portable_ddl("CREATE OR REPLACE VIEW \"V\" AS SELECT 1 FROM RDB$DATABASE;"),
+            "CREATE OR ALTER VIEW \"V\" AS SELECT 1 FROM RDB$DATABASE"
+        );
+        assert_eq!(
+            portable_ddl("ALTER TABLE \"T\" ADD \"B\" INTEGER"),
+            "ALTER TABLE \"T\" ADD \"B\" INTEGER"
+        );
     }
 }

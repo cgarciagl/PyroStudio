@@ -107,7 +107,7 @@ use crate::db::models::{
 use crate::db::restore::split_sql_statements_for_engine;
 use serde_json::{json, Value};
 
-fn config_from_env(read_only: bool) -> Option<ConnectionConfig> {
+pub(crate) fn config_from_env(read_only: bool) -> Option<ConnectionConfig> {
     let url = reqwest::Url::parse(&std::env::var("PYRO_TEST_PG_URL").ok()?).ok()?;
     Some(ConnectionConfig {
         engine: DbEngine::Postgres,

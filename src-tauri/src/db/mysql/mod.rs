@@ -7,6 +7,6 @@ pub mod introspector;
 pub mod row;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use backend::DirectBackend;

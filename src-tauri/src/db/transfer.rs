@@ -765,15 +765,14 @@ fn build_table_ddl_parts(
         }
     }
 
-    if target_engine == DbEngine::Oracle {
-        stmts = stmts
-            .iter()
-            .map(|s| super::oracle::sql::portable_ddl(s))
-            .collect();
-        deferred = deferred
-            .iter()
-            .map(|s| super::oracle::sql::portable_ddl(s))
-            .collect();
+    let portable: Option<fn(&str) -> String> = match target_engine {
+        DbEngine::Oracle => Some(super::oracle::sql::portable_ddl),
+        DbEngine::Firebird => Some(super::firebird::sql::portable_ddl),
+        _ => None,
+    };
+    if let Some(portable) = portable {
+        stmts = stmts.iter().map(|s| portable(s)).collect();
+        deferred = deferred.iter().map(|s| portable(s)).collect();
     }
     Ok((stmts, deferred, warnings))
 }
@@ -956,6 +955,11 @@ fn adapt_view_sql(
             .iter()
             .map(|s| super::oracle::sql::portable_ddl(s))
             .collect();
+    } else if target_engine == DbEngine::Firebird {
+        stmts = stmts
+            .iter()
+            .map(|s| super::firebird::sql::portable_ddl(s))
+            .collect();
     }
 
     let view_rules = target_engine.dialect().ddl();
@@ -970,7 +974,12 @@ fn adapt_view_sql(
         "CREATE VIEW"
     };
 
-    stmts.push(format!("{create_kw} {view_ref} AS {body};"));
+    let create_view = format!("{create_kw} {view_ref} AS {body};");
+    stmts.push(if target_engine == DbEngine::Firebird {
+        super::firebird::sql::portable_ddl(&create_view)
+    } else {
+        create_view
+    });
     Ok((stmts, warnings))
 }
 

@@ -7,7 +7,7 @@ use crate::db::engine::DbEngine;
 use crate::db::models::ConnectionConfig;
 use crate::db::restore::split_sql_statements_for_engine;
 
-fn config_from_env() -> Option<ConnectionConfig> {
+pub(crate) fn config_from_env() -> Option<ConnectionConfig> {
     let url = reqwest::Url::parse(&std::env::var("PYRO_TEST_MYSQL_URL").ok()?).ok()?;
     let database = url.path().trim_start_matches('/');
     Some(ConnectionConfig {

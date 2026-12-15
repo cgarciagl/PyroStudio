@@ -79,7 +79,28 @@ jobs:
           FIREBIRD_DATABASE_DEFAULT_CHARSET: UTF8
         ports:
           - 3050:3050
+      # Transfer matrix targets (firebird::tests::phase5_transfer_matrix_*).
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pyro
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: pyro
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mariadb-admin ping -ppyro || mysqladmin ping -ppyro"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     env:
+      PYRO_TEST_PG_URL: postgres://postgres:pyro@localhost:5432/postgres
+      PYRO_TEST_MYSQL_URL: mysql://root:pyro@127.0.0.1:3306
       PYRO_TEST_FB_HOST: 127.0.0.1
       PYRO_TEST_FB_PORT: 3050
       PYRO_TEST_FB_DB: /var/lib/firebird/data/pyro.fdb
@@ -106,8 +127,10 @@ jobs:
         run: |
           id=${{ job.services.firebird.id }}
           sudo docker cp "$id":/opt/firebird /opt/firebird-client
-          lib=$(docker exec "$id" sh -c 'readlink -f /lib/x86_64-linux-gnu/libtommath.so.1 || readlink -f /usr/lib/x86_64-linux-gnu/libtommath.so.1')
-          sudo docker cp "$id":"$lib" /opt/firebird-client/lib/libtommath.so.1
+          # gbak links libtommath from the image (.so.0 in Firebird 4, .so.1 in 5).
+          for lib in $(docker exec "$id" sh -c 'ls /lib/x86_64-linux-gnu/libtommath.so.* /usr/lib/x86_64-linux-gnu/libtommath.so.* 2>/dev/null'); do
+            sudo docker cp -L "$id":"$lib" /opt/firebird-client/lib/
+          done
           sudo chmod -R a+rX /opt/firebird-client
           /opt/firebird-client/bin/gbak -z || true
           echo "PYRO_TEST_GBAK=/opt/firebird-client/bin/gbak" >> "$GITHUB_ENV"

@@ -20,4 +20,4 @@ pub mod users;
 pub use backend::PostgresBackend;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

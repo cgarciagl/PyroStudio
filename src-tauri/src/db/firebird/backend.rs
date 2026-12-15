@@ -546,12 +546,12 @@ fn run_statement(
         let _ = lease.conn().clear_statement_cache();
     }
 
-    let returns_rows = matches!(
-        stmt_type,
-        StmtType::Select | StmtType::SelectForUpd | StmtType::ExecProcedure
-    ) || {
-        // INSERT/UPDATE/DELETE ... RETURNING or EXECUTE BLOCK RETURNS (...)
-        let has_returning = upper_trim.contains("RETURNING")
+    let returns_rows = matches!(stmt_type, StmtType::Select | StmtType::SelectForUpd) || {
+        // INSERT/UPDATE/DELETE ... RETURNING, EXECUTE PROCEDURE with output
+        // parameters or EXECUTE BLOCK RETURNS (...). An EXECUTE BLOCK without
+        // RETURNS is also `ExecProcedure` but has no cursor to fetch.
+        let has_returning = stmt_type == StmtType::ExecProcedure
+            || upper_trim.contains("RETURNING")
             || (upper_trim.starts_with("EXECUTE") && upper_trim.contains("RETURNS"));
         if has_returning {
             lease
