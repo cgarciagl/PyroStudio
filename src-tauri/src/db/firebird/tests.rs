@@ -111,8 +111,10 @@ async fn phase1_connect_capabilities_and_query() {
     // TIMESTAMP WITH TIME ZONE (raw_type 32754) must retain its date.
     let zoned_res = fb
         .execute_query(
-            "SELECT TIME '13:45:10 America/Mexico_City' AS TMZ, \\
-             TIMESTAMP '2026-12-11 13:45:10 -06:00' AS TSZ FROM RDB$DATABASE",
+            concat!(
+                "SELECT TIME '13:45:10 America/Mexico_City' AS TMZ, ",
+                "TIMESTAMP '2026-12-11 13:45:10 -06:00' AS TSZ FROM RDB$DATABASE"
+            ),
             None,
         )
         .await
