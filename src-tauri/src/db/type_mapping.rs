@@ -621,7 +621,8 @@ mod tests {
             LogicalType::UnsignedBigInteger
         );
         assert_eq!(map(DbEngine::Oracle), "NUMBER(20,0)");
-        assert_eq!(map(DbEngine::MySql), "DECIMAL(20,0)");
+        // Same-engine mappings preserve the original MySQL declaration.
+        assert_eq!(map(DbEngine::MySql), "bigint unsigned");
         assert_eq!(map(DbEngine::Firebird), "NUMERIC(20,0)");
         assert_eq!(map(DbEngine::Postgres), "NUMERIC(20,0)");
         assert_eq!(map(DbEngine::Sqlite), "TEXT");
