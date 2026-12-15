@@ -302,7 +302,7 @@ Las tablas `MON$` muestran a un usuario normal solo sus propias conexiones; `SYS
 - [x] `SET BIND` siempre (no solo PHP < 8.4, porque también depende de la versión de fbclient): INT128, NUMERIC(38), DECFLOAT, zonas horarias, fechas y horas a texto (las fracciones se conservan). Transacciones siempre explícitas: pdo_firebird de PHP 8.3 confirma cada sentencia aunque se llame `beginTransaction()`, así que el script apaga el autocommit y confirma él mismo cada sentencia que sale bien; con `COMMIT`/`ROLLBACK` en el lote, lo no confirmado se revierte al final; `readOnly=1` nunca confirma. Diferencias conocidas frente a la conexión directa: los DOUBLE llegan como texto y las fracciones de segundo traen 4 dígitos.
 - [x] `tunnel.rs` (puerto 3050, ruta de la base, rol, solo lectura, cancelación con `DELETE FROM MON$STATEMENTS`, nombre de la base y celdas decodificadas como en la conexión directa: booleanos, binarios, alias hex y charset heredado), `tunnel_script.rs`, `SaveTunnelScriptModal` y botón en Preferencias. Prueba `firebird_tunnel_backend_satisfies_contract` (contrato del backend + mismos valores que la conexión directa, FB 4 y 5) en el workflow de Firebird.
 - [x] Mensaje claro si falta `pdo_firebird` o `fbclient` (error 203), antes de cualquier otra cosa.
-- [ ] Copiar el script idéntico a `cgarciagl/Tunel-For-Python` y revisar que los cinco scripts sigan iguales.
+- [x] Copiar el script idéntico a `cgarciagl/Tunel-For-Python` y revisar que los cinco scripts sigan iguales (Tunel-For-Python 1072bb1: los cinco idénticos; el cliente Python ganó `db_type="firebird"`).
 
 ### Fase 8. Pulido y fin de la beta · riesgo bajo
 
