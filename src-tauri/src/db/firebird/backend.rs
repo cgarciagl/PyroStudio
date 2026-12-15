@@ -999,7 +999,7 @@ impl DatabaseBackend for FirebirdBackend {
     }
 
     /// `SNAPSHOT READ ONLY` (`Concurrency` + `ReadOnly`) sees one consistent
-    /// snapshot of every table (used by logical dump in Phase 5).
+    /// snapshot of every table.
     fn open_snapshot_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
         async move {
             let mut lease = self.acquire().await?;

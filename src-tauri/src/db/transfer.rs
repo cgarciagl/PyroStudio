@@ -2698,7 +2698,7 @@ async fn transfer_table_rows(
         // column (a date in pagila's `payment`) cannot feed `setval`.
         for column in insertable_cols.iter().filter(|c| {
             c.column_key.eq_ignore_ascii_case("pri")
-                && should_sync_transfer_sequence(source_engine, target_engine, c)
+                && should_sync_transfer_sequence(source_engine, c)
         }) {
             let column_name = target_case(source_engine, target_engine, &column.name);
             if let Some(sql) = target_dialect.sync_sequence(&tgt_table_ref, &column_name) {
@@ -2764,15 +2764,11 @@ fn column_type_of(column: &ColumnMetadata) -> String {
     }
 }
 
-fn should_sync_transfer_sequence(
-    source_engine: DbEngine,
-    target_engine: DbEngine,
-    column: &ColumnMetadata,
-) -> bool {
-    match parse_type(source_engine, &column.column_type) {
-        LogicalType::Integer | LogicalType::UnsignedBigInteger => true,
-        _ => false,
-    }
+fn should_sync_transfer_sequence(source_engine: DbEngine, column: &ColumnMetadata) -> bool {
+    matches!(
+        parse_type(source_engine, &column.column_type),
+        LogicalType::Integer | LogicalType::UnsignedBigInteger
+    )
 }
 
 /// Decodes hexadecimal bytes from a source engine without text conversion.
@@ -2863,26 +2859,7 @@ mod tests {
             collation: None,
             character_set: None,
         };
-        assert!(should_sync_transfer_sequence(
-            DbEngine::MySql,
-            DbEngine::Postgres,
-            &column
-        ));
-        assert!(should_sync_transfer_sequence(
-            DbEngine::MySql,
-            DbEngine::Firebird,
-            &column
-        ));
-        assert!(should_sync_transfer_sequence(
-            DbEngine::MySql,
-            DbEngine::Sqlite,
-            &column
-        ));
-        assert!(should_sync_transfer_sequence(
-            DbEngine::MySql,
-            DbEngine::Oracle,
-            &column
-        ));
+        assert!(should_sync_transfer_sequence(DbEngine::MySql, &column));
     }
     #[test]
     fn timestamptz_text_becomes_utc_datetime() {
