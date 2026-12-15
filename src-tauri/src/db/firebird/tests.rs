@@ -1981,3 +1981,194 @@ SET TERM ; ^";
     }
     let _ = fb.execute_query("DROP TABLE T_PYRO_SEQ", None).await;
 }
+
+/// The locks inspector lists another user's session and open transaction
+/// for an administrator, flags a normal user that only sees itself, and
+/// "kill connection" disconnects through MON$ATTACHMENTS (phase 6).
+#[tokio::test]
+async fn phase6_sessions_transactions_and_kill() {
+    use crate::db::locks::{build_kill_sql, get_active_locks_and_transactions, KillThreadMode};
+
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let mut admin_config = test_config(false).unwrap();
+    admin_config.user =
+        std::env::var("PYRO_TEST_FB_ADMIN_USER").unwrap_or_else(|_| "SYSDBA".into());
+    admin_config.password =
+        Some(std::env::var("PYRO_TEST_FB_ADMIN_PASS").unwrap_or_else(|_| "masterkey".into()));
+    let (admin, _) = connect::open_backend(&admin_config)
+        .await
+        .expect("admin connection");
+
+    let _ = fb.execute_query("DROP TABLE T_PYRO_MON", None).await;
+    fb.execute_query("CREATE TABLE T_PYRO_MON (ID INTEGER)", None)
+        .await
+        .expect("table");
+    // A normal user's transaction stays open with one inserted row.
+    let mut open = fb.begin_transaction().await.expect("transaction");
+    open.execute(&crate::db::param_query::ParamQuery::new(
+        "INSERT INTO T_PYRO_MON VALUES (1)".to_string(),
+    ))
+    .await
+    .expect("insert");
+    let own_id = fb
+        .execute_query("SELECT CURRENT_USER FROM RDB$DATABASE", None)
+        .await
+        .unwrap()
+        .rows[0][0]
+        .as_str()
+        .unwrap()
+        .trim()
+        .to_string();
+
+    let report = get_active_locks_and_transactions(&admin)
+        .await
+        .expect("admin report");
+    let pyro_trx = report
+        .transactions
+        .iter()
+        .find(|t| t.user.eq_ignore_ascii_case(&own_id) && t.rows_modified >= 1)
+        .unwrap_or_else(|| panic!("open transaction listed: {report:#?}"));
+    assert!(pyro_trx.isolation_level.is_some());
+    assert!(report.engine_label.starts_with("Firebird"));
+    assert!(!report
+        .warnings
+        .iter()
+        .any(|w| w.contains("Solo ves tus propias conexiones")));
+
+    // `pyro` owns the test database and sees every session; a plain user
+    // only sees its own and gets the warning.
+    let _ = admin.execute_query("DROP USER PYRO_PLAIN", None).await;
+    admin
+        .execute_query("CREATE USER PYRO_PLAIN PASSWORD 'Plain1'", None)
+        .await
+        .expect("plain user");
+    let mut plain_config = test_config(false).unwrap();
+    plain_config.user = "PYRO_PLAIN".into();
+    plain_config.password = Some("Plain1".into());
+    let (plain, _) = connect::open_backend(&plain_config)
+        .await
+        .expect("plain connection");
+    let user_report = get_active_locks_and_transactions(&plain)
+        .await
+        .expect("user report");
+    assert!(user_report
+        .warnings
+        .iter()
+        .any(|w| w.contains("Solo ves tus propias conexiones")));
+    assert!(user_report.transactions.is_empty(), "{user_report:#?}");
+    plain.close().await;
+    let _ = admin.execute_query("DROP USER PYRO_PLAIN", None).await;
+
+    // Kill the normal user's attachment from the admin connection.
+    let target = pyro_trx.thread_id;
+    let sql = build_kill_sql(DbEngine::Firebird, target, KillThreadMode::Connection).unwrap();
+    admin.execute_query(&sql, None).await.expect("kill");
+    assert!(
+        open.commit().await.is_err(),
+        "the killed transaction is gone"
+    );
+    // The pool replaces the dead connection.
+    fb.execute_query("SELECT 1 FROM RDB$DATABASE", None)
+        .await
+        .expect("pool recovers after the kill");
+    let count = fb
+        .execute_query("SELECT COUNT(*) FROM T_PYRO_MON", None)
+        .await
+        .unwrap();
+    assert_eq!(crate::db::query::value_to_i64(&count.rows[0][0]), Some(0));
+
+    let _ = fb.execute_query("DROP TABLE T_PYRO_MON", None).await;
+    admin.close().await;
+}
+
+/// Dashboard, live metrics, health report, current statements and table
+/// maintenance over MON$ (phase 6).
+#[tokio::test]
+async fn phase6_dashboard_health_and_maintenance() {
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let _ = fb.execute_query("DROP TABLE T_PYRO_HEALTH", None).await;
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_HEALTH (ID INTEGER NOT NULL PRIMARY KEY, NAME VARCHAR(20))",
+        None,
+    )
+    .await
+    .expect("table");
+    fb.execute_query("CREATE INDEX IX_PYRO_HEALTH ON T_PYRO_HEALTH (NAME)", None)
+        .await
+        .expect("index");
+    fb.execute_query("ALTER INDEX IX_PYRO_HEALTH INACTIVE", None)
+        .await
+        .expect("deactivate");
+
+    let dashboard = crate::db::health::get_database_dashboard(&fb, "")
+        .await
+        .expect("dashboard");
+    assert!(dashboard.tables_count >= 1);
+    assert!(dashboard.total_data_bytes > 0);
+    let summary = dashboard.server_summary.expect("summary");
+    assert!(summary.current_connections >= 1);
+    assert!(summary.innodb_buffer_pool_hit_rate > 0.0);
+
+    let live = crate::db::health::get_live_engine_metrics(&fb)
+        .await
+        .expect("live metrics");
+    assert!(live.threads_connected >= 1);
+
+    let health = crate::db::health::get_health_report(&fb, "")
+        .await
+        .expect("health");
+    let ids = health
+        .issues
+        .iter()
+        .map(|i| i.id.as_str())
+        .collect::<Vec<_>>();
+    assert!(ids.contains(&"fb-inactive-indexes"), "{ids:?}");
+    assert!(ids.contains(&"fb-database-size"), "{ids:?}");
+    assert!(health.server_version.starts_with("Firebird"));
+
+    let slow = crate::db::health::get_server_slow_queries(&fb, None)
+        .await
+        .expect("slow queries");
+    assert!(!slow.is_slow_log_enabled);
+
+    let rebuilt =
+        crate::db::operations::execute_table_operation(&fb, "", "T_PYRO_HEALTH", "REINDEX")
+            .await
+            .expect("reindex");
+    assert!(
+        rebuilt.msg_text.starts_with("1 índices reconstruidos"),
+        "{}",
+        rebuilt.msg_text
+    );
+    let inactive = fb
+        .execute_query(
+            "SELECT COALESCE(RDB$INDEX_INACTIVE, 0) FROM RDB$INDICES WHERE RDB$INDEX_NAME = 'IX_PYRO_HEALTH'",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        crate::db::query::value_to_i64(&inactive.rows[0][0]),
+        Some(0)
+    );
+    let analyzed =
+        crate::db::operations::execute_table_operation(&fb, "", "T_PYRO_HEALTH", "ANALYZE")
+            .await
+            .expect("analyze");
+    assert!(
+        analyzed.msg_text.contains("2 índices"),
+        "{}",
+        analyzed.msg_text
+    );
+    assert!(
+        crate::db::operations::execute_table_operation(&fb, "", "T_PYRO_HEALTH", "OPTIMIZE")
+            .await
+            .is_err()
+    );
+
+    let _ = fb.execute_query("DROP TABLE T_PYRO_HEALTH", None).await;
+}

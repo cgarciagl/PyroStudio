@@ -56,6 +56,12 @@ const ORACLE_OPERATIONS: OperationButton[] = [
   { op: "CHECK", label: "VALIDATE", tooltipKey: "dbOperations.checkTooltip", icon: CheckCircle2, tone: "plain" },
 ];
 
+// Firebird has no SQL for OPTIMIZE/VALIDATE (sweep and gfix need the services API).
+const FIREBIRD_OPERATIONS: OperationButton[] = [
+  { op: "ANALYZE", label: "SET STATISTICS", tooltipKey: "dbOperations.analyzeTooltip", icon: Zap, tone: "primary" },
+  { op: "REINDEX", label: "REBUILD INDEXES", tooltipKey: "dbOperations.reindexTooltip", icon: RotateCw, tone: "plain" },
+];
+
 const TONE_CLASS: Record<OperationButton["tone"], string> = {
   primary: "text-accent-fg bg-accent hover:bg-accent-hover",
   warning: "text-warning bg-warning/10 hover:bg-warning/20 border border-warning/40",
@@ -79,7 +85,14 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
   const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine);
   const isPostgres = engine === "postgres";
   const isOracle = engine === "oracle";
-  const operations = isPostgres ? POSTGRES_OPERATIONS : isOracle ? ORACLE_OPERATIONS : MYSQL_OPERATIONS;
+  const isFirebird = engine === "firebird";
+  const operations = isPostgres
+    ? POSTGRES_OPERATIONS
+    : isOracle
+      ? ORACLE_OPERATIONS
+      : isFirebird
+        ? FIREBIRD_OPERATIONS
+        : MYSQL_OPERATIONS;
   const optimizeLabel = operations.find((o) => o.op === "OPTIMIZE")?.label ?? "OPTIMIZE TABLE";
 
   // Las vistas no admiten ANALYZE/OPTIMIZE/CHECK/CHECKSUM.
@@ -221,7 +234,7 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
           </div>
 
           {/* Quick Flush Controls (MariaDB / MySQL only) */}
-          {!isPostgres && !isOracle && (
+          {!isPostgres && !isOracle && !isFirebird && (
           <div className="flex items-center space-x-2 pt-2 border-t border-line text-xs">
             <span className="text-fg-subtle font-semibold text-[11px]">Flush:</span>
             <button

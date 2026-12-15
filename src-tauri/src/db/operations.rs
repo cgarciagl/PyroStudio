@@ -17,6 +17,10 @@ pub async fn execute_table_operation(
     if backend.engine() == super::engine::DbEngine::Oracle {
         return super::oracle::server::table_operation(backend, database, table, operation).await;
     }
+    if backend.engine() == super::engine::DbEngine::Firebird {
+        return super::firebird::monitor::table_operation(backend, database, table, operation)
+            .await;
+    }
     let qualified = qualify_table(Some(database), table)?;
     let start = Instant::now();
 
@@ -105,6 +109,17 @@ pub async fn execute_kill_process(
     }
     if backend.engine() == super::engine::DbEngine::Oracle {
         return super::oracle::server::kill_process(backend, process_id, kill_type).await;
+    }
+    if backend.engine() == super::engine::DbEngine::Firebird {
+        let mode = match kill_type.to_uppercase().as_str() {
+            "QUERY" => super::locks::KillThreadMode::Query,
+            _ => super::locks::KillThreadMode::Connection,
+        };
+        let sql = super::firebird::monitor::kill_sql(process_id, mode);
+        backend.execute_query(&sql, None).await?;
+        return Ok(format!(
+            "Acción administrativa '{sql}' ejecutada con éxito sobre la conexión {process_id}."
+        ));
     }
 
     let sql = match kill_type.to_uppercase().as_str() {

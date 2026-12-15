@@ -14,5 +14,10 @@ export function killThreadSql(engine: DbEngine | null, threadId: number, mode: K
       ? `ALTER SYSTEM CANCEL SQL '${threadId},serial#'`
       : `ALTER SYSTEM KILL SESSION '${threadId},serial#' IMMEDIATE`;
   }
+  if (engine === "firebird") {
+    return mode === "query"
+      ? `DELETE FROM MON$STATEMENTS WHERE MON$ATTACHMENT_ID = ${threadId} AND MON$STATE = 1`
+      : `DELETE FROM MON$ATTACHMENTS WHERE MON$ATTACHMENT_ID = ${threadId}`;
+  }
   return mode === "query" ? `KILL QUERY ${threadId}` : `KILL ${threadId}`;
 }

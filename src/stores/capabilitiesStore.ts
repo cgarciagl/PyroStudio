@@ -29,8 +29,18 @@ const POSTGRES_FEATURES: EngineFeature[] = [
   "databaseManagement",
 ];
 
-/** Firebird currently exposes only the features enabled in phase 4. */
-const FIREBIRD_FEATURES: EngineFeature[] = ["comments"];
+/** Firebird features so far (mirrors `EngineFeature::supported_by`). */
+const FIREBIRD_FEATURES: EngineFeature[] = [
+  "comments",
+  "routines",
+  "sequences",
+  "dashboard",
+  "healthMonitor",
+  "slowQueryAnalyzer",
+  "processList",
+  "locksInspector",
+  "tableMaintenance",
+];
 
 /** Base features of Oracle (without DBA/V$ privileges); privileged tools are
  * added dynamically by `detect_oracle_capabilities` on connect. */

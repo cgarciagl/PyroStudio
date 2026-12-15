@@ -85,7 +85,8 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
   // log goes to the server log, which a client cannot read.
   const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine);
   const isPostgres = engine === "postgres";
-  const isOracle = engine === "oracle";
+  // Oracle and Firebird have no slow log to configure: snapshots of running statements only.
+  const isOracle = engine === "oracle" || engine === "firebird";
 
   const load = async (pickTab = false) => {
     setLoading(true);

@@ -114,7 +114,17 @@ impl EngineFeature {
                 DatabaseReports,
             ],
             // Grows phase by phase (docs/FIREBIRD_PLAN.md).
-            DbEngine::Firebird => vec![Comments, Routines, Sequences],
+            DbEngine::Firebird => vec![
+                Comments,
+                Routines,
+                Sequences,
+                Dashboard,
+                HealthMonitor,
+                SlowQueryAnalyzer,
+                ProcessList,
+                LocksInspector,
+                TableMaintenance,
+            ],
         }
     }
 }
