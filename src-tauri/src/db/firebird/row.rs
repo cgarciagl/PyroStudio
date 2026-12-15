@@ -125,9 +125,10 @@ fn format_zoned_timestamp(z: rsfbclient::ZonedTimestamp, raw_type: u32) -> Strin
     let abs = z.offset_minutes.unsigned_abs();
     let hh = abs / 60;
     let mm = abs % 60;
-    // SQL_TYPE_TIME_TZ (32754) / SQL_TYPE_TIME_TZ_EX (32748)
+    // SQL_TYPE_TIME_TZ is 32756; SQL_TYPE_TIMESTAMP_TZ is 32754.
+    // Keep the extended TIME_TZ code (32748) for driver compatibility.
     let base_type = raw_type & !1;
-    let is_time_only = matches!(base_type, 32748 | 32754);
+    let is_time_only = matches!(base_type, 32748 | 32756);
     let body = if is_time_only {
         format_naive_datetime(local, RAW_TYPE_TIME)
     } else {
@@ -214,6 +215,15 @@ mod tests {
         assert!(is_hex_column_alias("__pyro_hex_0"));
         assert!(is_hex_column_alias("__pyro_pk_hex_2"));
         assert!(!is_hex_column_alias("binary_data"));
+    }
+
+    #[test]
+    fn distinguishes_time_tz_from_timestamp_tz_raw_types() {
+        let is_time_only = |raw_type: u32| matches!(raw_type & !1, 32748 | 32756);
+        assert!(is_time_only(32756));
+        assert!(is_time_only(32756 + 1));
+        assert!(!is_time_only(32754));
+        assert!(!is_time_only(32754 + 1));
     }
 
     #[test]
