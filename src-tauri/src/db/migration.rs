@@ -134,8 +134,13 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                     engine.dialect().ddl().create_table_options.to_string()
                 };
 
+                let create_prefix = if engine == DbEngine::Firebird {
+                    "CREATE TABLE"
+                } else {
+                    "CREATE TABLE IF NOT EXISTS"
+                };
                 let mut sql = format!(
-                    "CREATE TABLE IF NOT EXISTS {} (\n{}\n){};",
+                    "{create_prefix} {} (\n{}\n){};",
                     quote_ident_mysql(&tbl.table_name),
                     lines.join(",\n"),
                     options
@@ -159,16 +164,18 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                     tbl.table_name
                 ));
                 statements.push(MigrationStatement {
-                    sql: if engine == DbEngine::Oracle {
-                        format!(
+                    sql: match engine {
+                        DbEngine::Oracle => format!(
                             "DROP TABLE {} CASCADE CONSTRAINTS;",
                             quote_ident_mysql(&tbl.table_name)
-                        )
-                    } else {
-                        format!(
+                        ),
+                        DbEngine::Firebird => {
+                            format!("DROP TABLE {};", quote_ident_mysql(&tbl.table_name))
+                        }
+                        _ => format!(
                             "DROP TABLE IF EXISTS {};",
                             quote_ident_mysql(&tbl.table_name)
-                        )
+                        ),
                     },
                     description: format!(
                         "Eliminar tabla obsoleta `{}` (¡PÉRDIDA DE DATOS!)",
@@ -215,11 +222,19 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                 col_diff.name, tbl.table_name
                             ));
                             statements.push(MigrationStatement {
-                                sql: format!(
-                                    "ALTER TABLE {} DROP COLUMN {};",
-                                    quote_ident_mysql(&tbl.table_name),
-                                    quote_ident_mysql(&col_diff.name)
-                                ),
+                                sql: if engine == DbEngine::Firebird {
+                                    format!(
+                                        "ALTER TABLE {} DROP {};",
+                                        quote_ident_mysql(&tbl.table_name),
+                                        quote_ident_mysql(&col_diff.name)
+                                    )
+                                } else {
+                                    format!(
+                                        "ALTER TABLE {} DROP COLUMN {};",
+                                        quote_ident_mysql(&tbl.table_name),
+                                        quote_ident_mysql(&col_diff.name)
+                                    )
+                                },
                                 description: format!(
                                     "Eliminar columna `{}` en `{}` (¡PÉRDIDA DE DATOS!)",
                                     col_diff.name, tbl.table_name
@@ -527,9 +542,14 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                     } else {
                         def.clone()
                     };
+                    let view_ddl = if engine == DbEngine::Firebird {
+                        "CREATE OR ALTER VIEW"
+                    } else {
+                        "CREATE OR REPLACE VIEW"
+                    };
                     statements.push(MigrationStatement {
                         sql: format!(
-                            "CREATE OR REPLACE VIEW {} AS {};",
+                            "{view_ddl} {} AS {};",
                             quote_ident_mysql(&v_diff.name),
                             rewritten_def
                         ),
@@ -541,8 +561,13 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                 }
             }
             DiffType::Removed => {
+                let drop_view_ddl = if engine == DbEngine::Firebird {
+                    format!("DROP VIEW {};", quote_ident_mysql(&v_diff.name))
+                } else {
+                    format!("DROP VIEW IF EXISTS {};", quote_ident_mysql(&v_diff.name))
+                };
                 statements.push(MigrationStatement {
-                    sql: format!("DROP VIEW IF EXISTS {};", quote_ident_mysql(&v_diff.name)),
+                    sql: drop_view_ddl,
                     description: format!("Eliminar vista `{}`", v_diff.name),
                     is_destructive: false,
                     danger_level: DangerLevel::Medium,

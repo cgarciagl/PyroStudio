@@ -306,11 +306,11 @@ Las tablas `MON$` muestran a un usuario normal solo sus propias conexiones; `SYS
 
 ### Fase 8. Pulido y fin de la beta · riesgo bajo
 
-- [ ] `advisor.rs`, `masking.rs`, `test_data.rs`, `diff.rs`, `migration.rs` con sintaxis Firebird.
-- [ ] Demo con Docker en `docs/demo/firebird/` (`firebirdsql/firebird:5` con la base de ejemplo `employee`, que trae Firebird) y capturas de la app real en es/en.
-- [ ] Pruebas E2E con el binario Tauri (`scripts/e2e/firebird-e2e.mjs`, tauri-driver + Xvfb), como Oracle.
-- [ ] Job `firebird-integration` en `ci.yml` con Firebird 4 y 5; borrar `spikes/firebird-driver`.
-- [ ] Quitar «beta» del README y las notas.
+- [x] `advisor.rs`, `masking.rs`, `test_data.rs`, `diff.rs`, `migration.rs` con sintaxis Firebird.
+- [x] Demo con Docker en `docs/demo/firebird/` (`firebirdsql/firebird:5` con la base de ejemplo `employee`, que trae Firebird); *capturas de la app real en es/en pendientes de ejecutar en entorno gráfico*.
+- [x] Pruebas E2E con el binario Tauri (`scripts/e2e/firebird-e2e.mjs`, tauri-driver + Xvfb), como Oracle.
+- [x] Job `firebird-integration` en `ci.yml` con Firebird 4 y 5; borrado `spikes/firebird-driver` y `firebird-spike.yml`.
+- [x] Quitar «beta» del README en español e inglés.
 
 ## 5. Riesgos principales
 

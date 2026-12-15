@@ -291,3 +291,101 @@ jobs:
 
       - name: Run MariaDB/MySQL DatabaseBackend contract suite
         run: cargo test --manifest-path src-tauri/Cargo.toml db::backend_contract::mysql_direct_backend_satisfies_contract
+
+  firebird-integration:
+    name: Firebird integration (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["firebirdsql/firebird:5", "firebirdsql/firebird:4"]
+    services:
+      firebird:
+        image: ${{ matrix.image }}
+        env:
+          FIREBIRD_ROOT_PASSWORD: masterkey
+          FIREBIRD_USER: pyro
+          FIREBIRD_PASSWORD: PyroPass1
+          FIREBIRD_DATABASE: pyro.fdb
+          FIREBIRD_DATABASE_DEFAULT_CHARSET: UTF8
+        ports:
+          - 3050:3050
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pyro
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: pyro
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mariadb-admin ping -ppyro || mysqladmin ping -ppyro"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PYRO_TEST_PG_URL: postgres://postgres:pyro@localhost:5432/postgres
+      PYRO_TEST_MYSQL_URL: mysql://root:pyro@127.0.0.1:3306
+      PYRO_TEST_FB_HOST: 127.0.0.1
+      PYRO_TEST_FB_PORT: 3050
+      PYRO_TEST_FB_DB: /var/lib/firebird/data/pyro.fdb
+      PYRO_TEST_FB_USER: pyro
+      PYRO_TEST_FB_PASS: PyroPass1
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev build-essential php-cli php-interbase
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            src-tauri/target/
+          key: ubuntu-24.04-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ubuntu-24.04-cargo-
+
+      - name: Wait for Firebird
+        run: |
+          for i in $(seq 1 30); do
+            docker exec ${{ job.services.firebird.id }} test -f /var/lib/firebird/data/pyro.fdb && break
+            sleep 2
+          done
+          docker exec ${{ job.services.firebird.id }} test -f /var/lib/firebird/data/pyro.fdb
+          sleep 3
+
+      - name: Copy gbak from the Firebird container
+        run: |
+          id=${{ job.services.firebird.id }}
+          sudo docker cp "$id":/opt/firebird /opt/firebird-client
+          for lib in $(docker exec "$id" sh -c 'ls /lib/x86_64-linux-gnu/libtommath.so.* /usr/lib/x86_64-linux-gnu/libtommath.so.* 2>/dev/null'); do
+            sudo docker cp -L "$id":"$lib" /opt/firebird-client/lib/
+          done
+          sudo chmod -R a+rX /opt/firebird-client
+          /opt/firebird-client/bin/gbak -z || true
+          echo "PYRO_TEST_GBAK=/opt/firebird-client/bin/gbak" >> "$GITHUB_ENV"
+
+      - name: Run Firebird tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml db::firebird -- --nocapture
+
+      - name: Run Firebird HTTP tunnel tests
+        run: |
+          php -m | grep -i pdo_firebird
+          php tunnel/tests/tunnel_fb_test.php
+          cargo test --manifest-path src-tauri/Cargo.toml firebird_tunnel_backend_satisfies_contract -- --nocapture

@@ -195,24 +195,24 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 - **SQLite:** `.db`, `.sqlite`, `.sqlite3`, and `.db3` files (bundled SQLite 3, zero system dependencies), local or via the `tunnel/pyro_tunnel_sqlite.php` HTTP tunnel.
 - **PostgreSQL:** 13 or newer (tested on 16 and 17), directly, through SSH or via the `tunnel/pyro_tunnel_pgsql.php` HTTP tunnel.
 - **Oracle:** 12.2 or newer (tested on 21c XE and 23ai Free), directly, through SSH or via the `tunnel/pyro_tunnel_oci.php` HTTP tunnel. No Oracle Instant Client needed for direct/SSH connections.
-- **Firebird (beta):** 4.0 and 5.0, SQL dialect 3, direct or SSH connections. The PHP tunnel, dumps/restores, cross-engine transfers, and server tools are not available yet.
+- **Firebird:** 4.0 and 5.0, SQL dialect 3, directly, through SSH or via the `tunnel/pyro_tunnel_fb.php` HTTP tunnel (`pdo_firebird`). Pure-Rust wire protocol for direct/SSH connections (no `fbclient` required).
 
 #### Engine Feature Matrix
 
-| Feature | MariaDB / MySQL | PostgreSQL | Oracle | SQLite | Firebird (beta) |
-| :--- | :---: | :---: | :---: | :---: |
-| Direct TCP / local file | ✅ | ✅ | ✅ | ✅ |
-| SSH tunnel | ✅ | ✅ | ✅ | — |
-| HTTP tunnel (PHP) | ✅ | ✅ | ✅ *(`oci8`)* | ✅ |
-| TLS / SSL | ✅ | ✅ | — *(SSH / TCPS via tunnel)* | — |
-| Data grid & inline editing | ✅ | ✅ | ✅ | ✅ |
-| Schema designer & indexes | ✅ | ✅ | ✅ | ✅ |
+| Feature | MariaDB / MySQL | PostgreSQL | Oracle | SQLite | Firebird |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Direct TCP / local file | ✅ | ✅ | ✅ | ✅ | ✅ |
+| SSH tunnel | ✅ | ✅ | ✅ | — | ✅ |
+| HTTP tunnel (PHP) | ✅ | ✅ | ✅ *(`oci8`)* | ✅ | ✅ *(`pdo_firebird`)* |
+| TLS / SSL | ✅ | ✅ | — *(SSH / TCPS via tunnel)* | — | ✅ *(WireCrypt)* |
+| Data grid & inline editing | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Schema designer & indexes | ✅ | ✅ | ✅ | ✅ | ✅ |
 | EXPLAIN plan | ✅ | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ | ✅ *(native, non-executing)* |
-| Backup & restore | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* |
-| Cross-engine transfer & data compare | ✅ | ✅ | ✅ | ✅ |
-| Schema diff | ✅ | ✅ | ✅ | — |
-| Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ |
-| Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(V$ privileges)* | — |
+| Backup & restore | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* | ✅ *(`gbak`)* |
+| Cross-engine transfer & data compare | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Schema diff | ✅ | ✅ | ✅ | — | ✅ |
+| Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(V$ privileges)* | — | ✅ *(MON$)* |
 | ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ | ER & AI; no Ragnos |
 
 ### PostgreSQL Support & Features

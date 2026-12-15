@@ -672,7 +672,10 @@ async fn prepare_sources(
                 let col = dialect.quote_identifier(column)?;
                 let table_q =
                     dialect.qualify_table(Some(schema.as_deref().unwrap_or(database)), table)?;
-                let sql = if backend.engine() == super::engine::DbEngine::Oracle {
+                let sql = if matches!(
+                    backend.engine(),
+                    super::engine::DbEngine::Oracle | super::engine::DbEngine::Firebird
+                ) {
                     format!(
                         "SELECT DISTINCT {col} FROM {table_q} WHERE {col} IS NOT NULL \
                          FETCH FIRST {FK_SAMPLE} ROWS ONLY"
@@ -707,8 +710,13 @@ fn literal(engine: super::engine::DbEngine, generator: &Generator, value: &Value
     let dialect = engine.dialect();
     match value {
         Value::Null => "NULL".into(),
-        // PostgreSQL does not cast integers to boolean.
-        Value::Bool(flag) if engine == super::engine::DbEngine::Postgres => {
+        // PostgreSQL and Firebird do not cast integers to boolean.
+        Value::Bool(flag)
+            if matches!(
+                engine,
+                super::engine::DbEngine::Postgres | super::engine::DbEngine::Firebird
+            ) =>
+        {
             if *flag { "TRUE" } else { "FALSE" }.into()
         }
         Value::Bool(flag) => if *flag { "1" } else { "0" }.into(),
@@ -752,7 +760,7 @@ pub async fn generate_test_data(
     let mut statements = Vec::with_capacity(STATEMENTS_PER_TRANSACTION);
     let mut row = 0u64;
     let mut inserted = 0u64;
-    let is_oracle = backend.engine() == super::engine::DbEngine::Oracle;
+    let engine = backend.engine();
     while row < request.rows as u64 {
         let batch_end = (row + ROWS_PER_INSERT as u64).min(request.rows as u64);
         let tuples: Vec<String> = (row..batch_end)
@@ -761,28 +769,39 @@ pub async fn generate_test_data(
                     .iter()
                     .map(|&i| {
                         let val = sources[i].value(&mut rng, r);
-                        literal(backend.engine(), &sources[i].generator, &val)
+                        literal(engine, &sources[i].generator, &val)
                     })
                     .collect();
                 format!("({})", values.join(", "))
             })
             .collect();
-        if is_oracle {
-            // Works on Oracle 12.2, 21c XE and 23ai, including tables with identity columns.
-            let body = tuples
-                .iter()
-                .map(|t| format!("INSERT INTO {table_ref} ({column_list}) VALUES {t};"))
-                .collect::<Vec<_>>()
-                .join("\n");
-            statements.push(format!("BEGIN\n{body}\nEND;"));
-        } else {
-            statements.push(format!(
-                "INSERT INTO {table_ref} ({column_list}) VALUES {};",
-                tuples.join(", ")
-            ));
+        match engine {
+            super::engine::DbEngine::Oracle => {
+                // Works on Oracle 12.2, 21c XE and 23ai, including tables with identity columns.
+                let body = tuples
+                    .iter()
+                    .map(|t| format!("INSERT INTO {table_ref} ({column_list}) VALUES {t};"))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                statements.push(format!("BEGIN\n{body}\nEND;"));
+            }
+            super::engine::DbEngine::Firebird => {
+                // Firebird does not support multi-row VALUES (...), (...).
+                for t in &tuples {
+                    statements.push(format!(
+                        "INSERT INTO {table_ref} ({column_list}) VALUES {t};"
+                    ));
+                }
+            }
+            _ => {
+                statements.push(format!(
+                    "INSERT INTO {table_ref} ({column_list}) VALUES {};",
+                    tuples.join(", ")
+                ));
+            }
         }
         row = batch_end;
-        if statements.len() == STATEMENTS_PER_TRANSACTION || row == request.rows as u64 {
+        if statements.len() >= STATEMENTS_PER_TRANSACTION || row == request.rows as u64 {
             backend
                 .execute_transaction(&statements, Some(&request.database))
                 .await?;
