@@ -118,9 +118,7 @@ async fn phase1_connect_capabilities_and_query() {
         .await
         .expect("time zone select");
     let time_tz = zoned_res.rows[0][0].as_str().expect("TIME TZ text");
-    let timestamp_tz = zoned_res.rows[0][1]
-        .as_str()
-        .expect("TIMESTAMP TZ text");
+    let timestamp_tz = zoned_res.rows[0][1].as_str().expect("TIMESTAMP TZ text");
     assert!(
         time_tz.starts_with("13:45:10") && !time_tz.starts_with("2026-"),
         "TIME WITH TIME ZONE must remain time-only: {time_tz}"
@@ -129,7 +127,10 @@ async fn phase1_connect_capabilities_and_query() {
         timestamp_tz.starts_with("2026-12-11 13:45:10"),
         "TIMESTAMP WITH TIME ZONE must retain its date: {timestamp_tz}"
     );
-    assert!(time_tz.contains("-06:00"), "TIME TZ offset missing: {time_tz}");
+    assert!(
+        time_tz.contains("-06:00"),
+        "TIME TZ offset missing: {time_tz}"
+    );
     assert!(
         timestamp_tz.contains("-06:00"),
         "TIMESTAMP TZ offset missing: {timestamp_tz}"
