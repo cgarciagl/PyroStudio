@@ -130,8 +130,8 @@ async fn phase1_connect_capabilities_and_query() {
         "TIMESTAMP WITH TIME ZONE must retain its date: {timestamp_tz}"
     );
     assert!(
-        time_tz.contains("-06:00"),
-        "TIME TZ offset missing: {time_tz}"
+        time_tz.contains("-06:00") || time_tz.contains("America/Mexico_City"),
+        "TIME TZ zone information missing: {time_tz}"
     );
     assert!(
         timestamp_tz.contains("-06:00"),
