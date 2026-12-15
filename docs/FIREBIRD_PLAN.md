@@ -264,9 +264,9 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 - [x] Inserción Firebird por lotes transaccionales: un commit por chunk y rollback del chunk ante error; INSERT parametrizado por fila.
 - [x] Firebird como origen mediante cursor nativo y canal acotado; conserva `serde_json::Value` y no materializa el conjunto completo.
 - [x] Límite estimado de 16 MiB por lote de lectura Firebird, además del máximo de filas configurado. El canal del productor tiene capacidad de una fila para aplicar backpressure. Una fila individual que supere el presupuesto se procesa sola en un lote excepcional; no se divide el BLOB porque el driver entrega la fila ya materializada. Por tanto, 16 MiB es un presupuesto por lote, no un límite absoluto de memoria del proceso.
-- [ ] Transferencia Firebird ↔ MariaDB/MySQL ↔ PostgreSQL ↔ SQLite ↔ Oracle: revisar y completar mapeos `LogicalType`, `target_case`, BLOB, identidad/secuencias y verificación por motor.
-- [ ] Validar sincronización de generadores/identity con pruebas de ida y vuelta contra Firebird 4 y 5.
-- [ ] Verificar importación/exportación Excel en Firebird y añadir pruebas específicas donde falten.
+- [x] Transferencia Firebird ↔ MariaDB/MySQL ↔ PostgreSQL ↔ SQLite ↔ Oracle: revisar y completar mapeos `LogicalType`, `target_case`, BLOB, identidad/secuencias y verificación por motor. (6032961: `IF [NOT] EXISTS` se traduce a `EXECUTE BLOCK`; prueba `phase5_transfer_matrix_roundtrips_through_other_engines`, en CI con SQLite/PG 17/MariaDB 11 y Oracle si hay `PYRO_TEST_ORACLE_URL`.)
+- [x] Validar sincronización de generadores/identity con pruebas de ida y vuelta contra Firebird 4 y 5. (`FirebirdDialect::sync_sequence` con `RESTART WITH MAX+1`; cubierto por la matriz.)
+- [x] Verificar importación/exportación Excel en Firebird y añadir pruebas específicas donde falten. (1e09e59: booleanos, `UPDATE OR INSERT … MATCHING` / `MERGE` para los modos con llave, paginación del exportador con el dialecto; prueba `phase5_excel_import_and_export`.)
 - [ ] Pruebas adicionales de memoria/cancelación/errores para transferencias Firebird, incluidos BLOB grandes, NULL y BLOB vacío.
 - [x] `SqlDump` deliberadamente deshabilitado para Firebird. No añadir un exportador SQL parcial al flujo público.
 
