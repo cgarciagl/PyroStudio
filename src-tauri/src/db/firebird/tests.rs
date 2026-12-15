@@ -1501,3 +1501,133 @@ async fn phase5_excel_import_and_export() {
     let _ = fb.execute_query("DROP TABLE XL_PEOPLE", None).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A failing chunk on a Firebird target is rolled back on its own, the
+/// error names the cause, and the connection stays usable (phase 5).
+#[tokio::test]
+async fn phase5_transfer_errors_roll_back_the_chunk_and_keep_the_connection() {
+    use crate::db::transfer::{
+        run_transfer, TableTransferItem, TableTransferMode, TransferOptions, TransferRequest,
+    };
+
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let sqlite_path =
+        std::env::temp_dir().join(format!("pyro-firebird-errors-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&sqlite_path);
+    crate::db::sqlite::connect::create_database_file(sqlite_path.to_str().unwrap())
+        .await
+        .expect("create SQLite file");
+    let (sqlite, _) =
+        crate::db::sqlite::connect::open_backend(sqlite_path.to_str().unwrap(), false)
+            .await
+            .expect("open SQLite");
+    sqlite
+        .execute_query(
+            "CREATE TABLE T_PYRO_ERRORS (ID INTEGER PRIMARY KEY, NAME TEXT);
+             INSERT INTO T_PYRO_ERRORS VALUES (1, 'uno'), (2, 'dos'), (3, 'tres'), (4, 'cuatro'), (5, 'cinco');",
+            None,
+        )
+        .await
+        .expect("SQLite source");
+
+    let _ = fb.execute_query("DROP TABLE T_PYRO_ERRORS", None).await;
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_ERRORS (ID INTEGER NOT NULL PRIMARY KEY, NAME VARCHAR(6))",
+        None,
+    )
+    .await
+    .expect("Firebird target");
+    // Row 3 already exists on the target: the second chunk (3, 4) fails.
+    fb.execute_query("INSERT INTO T_PYRO_ERRORS VALUES (3, 'pre')", None)
+        .await
+        .expect("conflicting row");
+
+    let request = |continue_on_error: bool| TransferRequest {
+        transfer_id: "fb-errors".into(),
+        source_connection: None,
+        source_database: "main".into(),
+        target_connection: None,
+        target_database: "main".into(),
+        tables: vec![TableTransferItem {
+            name: "T_PYRO_ERRORS".into(),
+            mode: TableTransferMode::DataOnly,
+        }],
+        views: vec![],
+        routines: vec![],
+        triggers: vec![],
+        events: vec![],
+        options: TransferOptions {
+            batch_size: 2,
+            disable_foreign_keys: false,
+            continue_on_error,
+            verify_after_transfer: false,
+            ..Default::default()
+        },
+    };
+
+    let result = run_transfer(&sqlite, &fb, &request(false)).await;
+    let message = match &result {
+        Ok(summary) => {
+            assert_eq!(summary.failed, 1, "{:?}", summary.items);
+            summary.items[0].message.clone()
+        }
+        Err(error) => error.to_string(),
+    };
+    assert!(
+        message.contains("23000") || message.to_ascii_uppercase().contains("PRIMARY"),
+        "the error names the key violation: {message}"
+    );
+
+    // The first chunk (1, 2) is committed; the failed chunk left nothing.
+    let rows = fb
+        .execute_query("SELECT ID, NAME FROM T_PYRO_ERRORS ORDER BY ID", None)
+        .await
+        .expect("the connection is still usable")
+        .rows;
+    let ids = rows
+        .iter()
+        .map(|row| crate::db::query::value_to_i64(&row[0]).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(ids, vec![1, 2, 3], "{rows:?}");
+    assert_eq!(rows[2][1], serde_json::json!("pre"), "row 3 untouched");
+
+    // Value too long for VARCHAR(6): SQLSTATE 22001 reaches the message.
+    fb.execute_query("DELETE FROM T_PYRO_ERRORS", None)
+        .await
+        .expect("empty target");
+    sqlite
+        .execute_query(
+            "UPDATE T_PYRO_ERRORS SET NAME = 'demasiado largo' WHERE ID = 5",
+            None,
+        )
+        .await
+        .expect("long value");
+    let result = run_transfer(&sqlite, &fb, &request(false)).await;
+    let message = match &result {
+        Ok(summary) => {
+            assert_eq!(summary.failed, 1, "{:?}", summary.items);
+            summary.items[0].message.clone()
+        }
+        Err(error) => error.to_string(),
+    };
+    assert!(
+        message.contains("22001") || message.contains("truncation"),
+        "{message}"
+    );
+    let count = fb
+        .execute_query("SELECT COUNT(*) FROM T_PYRO_ERRORS", None)
+        .await
+        .expect("count after overflow")
+        .rows;
+    assert_eq!(
+        crate::db::query::value_to_i64(&count[0][0]),
+        Some(4),
+        "chunks before the long row stay"
+    );
+
+    let _ = fb.execute_query("DROP TABLE T_PYRO_ERRORS", None).await;
+    sqlite.close().await;
+    let _ = std::fs::remove_file(&sqlite_path);
+}
