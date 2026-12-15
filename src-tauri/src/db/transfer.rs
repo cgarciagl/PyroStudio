@@ -2686,7 +2686,8 @@ fn estimate_transfer_row_bytes(row: &[Value]) -> usize {
                 .iter()
                 .fold(16usize, |size, item| size.saturating_add(value_size(item))),
             Value::Object(items) => items.iter().fold(16usize, |size, (key, item)| {
-                size.saturating_add(key.len()).saturating_add(value_size(item))
+                size.saturating_add(key.len())
+                    .saturating_add(value_size(item))
             }),
         }
     }
