@@ -264,6 +264,7 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 - [ ] Restauración con el separador de la fase 1.
 - [x] Transferencia de BLOB binario y texto Firebird ↔ SQLite con parámetros binarios, preservando bytes, valores vacíos y NULL; verificación posterior habilitada en ambos sentidos y probada contra Firebird 4/5.
 - [x] Inserción Firebird por lotes transaccionales: un solo commit por chunk, con rollback del chunk ante error, evitando una transacción/commit por cada fila. Los INSERT siguen parametrizados individualmente para no depender de límites de sentencia multi-row.
+- [x] Transferencia con Firebird como origen mediante cursor nativo y canal acotado; el consumidor acumula como máximo un lote de filas y conserva `serde_json::Value` sin convertirlo a celdas Excel. La ruta paginada existente se mantiene para los demás motores. Pendiente: presupuesto por bytes y política para un BLOB individual excepcionalmente grande.
 - [ ] `transfer.rs` / `data_compare.rs`: Firebird ↔ MariaDB ↔ PostgreSQL ↔ SQLite ↔ Oracle con `LogicalType` y `target_case`.
 - [ ] Excel: importar crea tablas con tipos Firebird, exportar igual que los demás.
 - [ ] Feature `SqlDump` activa en Firebird.

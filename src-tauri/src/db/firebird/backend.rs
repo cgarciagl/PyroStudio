@@ -27,7 +27,7 @@ use super::row::{display_column_name, export_row, resolve_legacy_encoding, row_t
 use super::sql;
 use crate::db::backend::{
     BackendTransaction, BackgroundSlotGuard, DatabaseBackend, EngineError, PinnedSession,
-    RowStream, RowStreamItem, TableTransactionality,
+    RowStream, RowStreamItem, TableTransactionality, TransferRowStream,
 };
 use crate::db::dialect::{Dialect, FIREBIRD_DIALECT};
 use crate::db::engine::DbEngine;
@@ -891,6 +891,19 @@ impl DatabaseBackend for FirebirdBackend {
         .boxed()
     }
 
+    fn stream_transfer_rows<'a>(
+        &'a self,
+        sql_text: &'a str,
+        _database: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<TransferRowStream, EngineError>> {
+        async move {
+            let lease = self.acquire().await
+                .map_err(|error| EngineError::new(error.to_string()))?;
+            Ok(spawn_transfer_row_stream(lease, sql::prepare(sql_text)))
+        }
+        .boxed()
+    }
+
     fn supports_transactions(&self) -> bool {
         true
     }
@@ -1134,6 +1147,55 @@ impl BackendTransaction for FirebirdTransaction {
     fn rollback(mut self: Box<Self>) -> BoxFuture<'static, Result<(), EngineError>> {
         async move { self.with_lease(|lease| lease.rollback()).await }.boxed()
     }
+}
+
+fn spawn_transfer_row_stream(mut lease: Lease, sql_text: String) -> TransferRowStream {
+    let (sender, receiver) = mpsc::channel::<Result<Vec<serde_json::Value>, EngineError>>(ROW_STREAM_BUFFER);
+    tokio::task::spawn_blocking(move || {
+        let send_fb_error = |error: FbError, lease: &mut Lease| {
+            let error = lease.fail(error);
+            let _ = sender.blocking_send(Err(
+                EngineError::new(error.to_string()).with_context("Error leyendo fila para transferencia")
+            ));
+        };
+        if let Err(error) = lease.begin_tx(true, false) {
+            let _ = sender.blocking_send(Err(EngineError::new(error.to_string())));
+            return;
+        }
+        let legacy_encoding = lease.shared.legacy_encoding;
+        let mut raw_columns = Vec::new();
+        let stream_outcome: Result<bool, FbError> = {
+            match lease.conn().query_iter_with_columns::<_, Row>(&sql_text, (), &mut raw_columns) {
+                Ok(iter) => {
+                    let mut finished = Ok(true);
+                    for row in iter {
+                        match row {
+                            Ok(row) => {
+                                if sender.blocking_send(Ok(row_to_json(&row, legacy_encoding))).is_err() {
+                                    finished = Ok(false);
+                                    break;
+                                }
+                            }
+                            Err(error) => {
+                                finished = Err(error);
+                                break;
+                            }
+                        }
+                    }
+                    finished
+                }
+                Err(error) => Err(error),
+            }
+        };
+        match stream_outcome {
+            Ok(true) => { let _ = lease.commit(); }
+            Ok(false) => {}
+            Err(error) => send_fb_error(error, &mut lease),
+        }
+    });
+    stream::unfold(receiver, |mut receiver| async move {
+        receiver.recv().await.map(|item| (item, receiver))
+    }).boxed()
 }
 
 fn spawn_row_stream(mut lease: Lease, sql_text: String) -> RowStream {

@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use futures_util::StreamExt;
 use tauri::Emitter;
 
 use super::backend::DatabaseBackend;
@@ -2458,16 +2459,35 @@ async fn transfer_table_rows(
     let target_dialect = target_engine.dialect();
     let mut offset = 0usize;
     let mut copied = 0u64;
+    // Firebird's native cursor avoids materializing the complete result set.
+    // Other engines retain their existing paginated query path.
+    let mut firebird_stream = if source_engine == DbEngine::Firebird {
+        let select_sql = format!("SELECT {src_select_cols} FROM {src_table_ref}{order_clause}");
+        Some(source.stream_transfer_rows(&select_sql, src_db_arg).await
+            .map_err(|error| PyroError::Database(error.to_string()))?)
+    } else {
+        None
+    };
 
     loop {
-        let select_sql = format!(
-            "SELECT {src_select_cols} FROM {src_table_ref}{order_clause}{}",
-            source_engine
-                .dialect()
-                .page_clause(batch_size as u64, offset as u64)
-        );
-        let chunk = source.execute_query(&select_sql, src_db_arg).await?;
-        let row_count = chunk.rows.len();
+        let rows = if let Some(stream) = firebird_stream.as_mut() {
+            let mut rows = Vec::with_capacity(batch_size);
+            while rows.len() < batch_size {
+                match stream.next().await {
+                    Some(Ok(row)) => rows.push(row),
+                    Some(Err(error)) => return Err(PyroError::Database(error.to_string())),
+                    None => break,
+                }
+            }
+            rows
+        } else {
+            let select_sql = format!(
+                "SELECT {src_select_cols} FROM {src_table_ref}{order_clause}{}",
+                source_engine.dialect().page_clause(batch_size as u64, offset as u64)
+            );
+            source.execute_query(&select_sql, src_db_arg).await?.rows
+        };
+        let row_count = rows.len();
         if row_count == 0 {
             break;
         }
@@ -2477,8 +2497,7 @@ async fn transfer_table_rows(
                 .iter()
                 .map(|ty| parse_type(source_engine, ty))
                 .collect();
-            let rows = chunk
-                .rows
+            let rows = rows
                 .iter()
                 .map(|row| {
                     (0..insertable_cols.len())
@@ -2510,7 +2529,7 @@ async fn transfer_table_rows(
                 .begin_transaction()
                 .await
                 .map_err(|error| PyroError::Database(error.to_string()))?;
-            for row in &chunk.rows {
+            for row in &rows {
                 let mut query = ParamQuery::new(format!(
                     "INSERT INTO {tgt_table_ref} ({tgt_insert_cols}) VALUES ("
                 ));
@@ -2554,7 +2573,7 @@ async fn transfer_table_rows(
                 .map_err(|error| PyroError::Database(error.to_string()))?;
         } else {
             let mut values_sql = Vec::with_capacity(row_count);
-            for row in &chunk.rows {
+            for row in &rows {
                 let row_literals: Vec<String> = (0..insertable_cols.len())
                     .map(|idx| {
                         let val = row.get(idx).unwrap_or(&Value::Null);
@@ -2576,7 +2595,7 @@ async fn transfer_table_rows(
         }
 
         copied += row_count as u64;
-        offset += row_count;
+        if firebird_stream.is_none() { offset += row_count; }
 
         emit_progress(TransferProgressEvent {
             transfer_id: request.transfer_id.clone(),

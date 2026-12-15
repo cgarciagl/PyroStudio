@@ -164,6 +164,22 @@ pub trait DatabaseBackend: Send + Sync {
         .boxed()
     }
 
+    /// Streams unmodified JSON rows for data migration. Unlike `stream_rows`,
+    /// this contract never converts values to spreadsheet-oriented cells.
+    /// The default implementation materializes rows; cursor-capable engines
+    /// should override it to provide bounded-memory reads.
+    fn stream_transfer_rows<'a>(
+        &'a self,
+        sql: &'a str,
+        database: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<TransferRowStream, EngineError>> {
+        async move {
+            let result = self.execute_query(sql, database).await?;
+            Ok(transfer_rows_from_result(result))
+        }
+        .boxed()
+    }
+
     /// Whether the backend supports bound parameters and real transactions
     /// with rollback (`execute_params` and `begin_transaction`).
     fn supports_transactions(&self) -> bool {
@@ -451,6 +467,14 @@ pub enum RowStreamItem {
 }
 
 pub type RowStream = BoxStream<'static, Result<RowStreamItem, EngineError>>;
+
+/// A row stream for data migration that preserves the backend's JSON values.
+pub type TransferRowStream = BoxStream<'static, Result<Vec<serde_json::Value>, EngineError>>;
+
+pub fn transfer_rows_from_result(result: QueryExecutionResult) -> TransferRowStream {
+    stream::iter(result.rows.into_iter().map(Ok)).boxed()
+}
+
 
 /// Adapts an already materialized result to a row stream. Columns are always
 /// announced, even when there are no rows.
