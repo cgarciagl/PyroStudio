@@ -554,10 +554,13 @@ fn build_table_ddl_parts(
             dc.column_type = map_column_type(source_engine, target_engine, &dc.column_type, is_idx);
             if dc.auto_increment
                 && source_logical_type == LogicalType::UnsignedBigInteger
-                && matches!(target_engine, DbEngine::Postgres | DbEngine::Sqlite)
+                && matches!(
+                    target_engine,
+                    DbEngine::Firebird | DbEngine::Postgres | DbEngine::Sqlite
+                )
             {
-                // PostgreSQL identity columns cannot be NUMERIC, and SQLite
-                // AUTOINCREMENT requires signed INTEGER PRIMARY KEY.
+                // These identity mechanisms cannot generate the full unsigned 64-bit range.
+                // Keep the decimal storage type and report the lost generator.
                 dc.auto_increment = false;
                 warnings.push(format!(
                     "Tabla `{table_name}`: se conservó el rango de `{}` como número decimal, pero se omitió su autoincremento porque {} no puede generarlo sin reducir el rango de BIGINT UNSIGNED.",
@@ -3030,6 +3033,7 @@ mod tests {
         for (target, expected_type) in [
             (DbEngine::Sqlite, "TEXT"),
             (DbEngine::Postgres, "NUMERIC(20,0)"),
+            (DbEngine::Firebird, "NUMERIC(20,0)"),
         ] {
             let (statements, warnings) = build_table_ddl(
                 DbEngine::MySql,
