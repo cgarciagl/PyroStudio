@@ -63,6 +63,12 @@ pub trait Dialect: Send + Sync {
         }
     }
 
+    /// Whether `(a, b) > (x, y)` works. Oracle and Firebird have no row-value
+    /// ordering comparisons.
+    fn row_value_comparison(&self) -> bool {
+        true
+    }
+
     /// Comparison of a quoted column with a value by text, for types
     /// without an `=` operator (PostgreSQL `json`, Oracle `CLOB`).
     fn text_equals(&self, quoted_column: &str, value: &str) -> String {
@@ -83,6 +89,12 @@ pub trait Dialect: Send + Sync {
 
     /// Upsert suffix that overwrites `columns` with the incoming row.
     fn upsert_suffix(&self, quoted_columns: &[String], quoted_key_columns: &[String]) -> String;
+
+    /// Firebird has no upsert suffix: keyed imports use one-row
+    /// `UPDATE OR INSERT … MATCHING` and `MERGE … WHEN NOT MATCHED` instead.
+    fn keyed_row_statements(&self) -> bool {
+        false
+    }
 
     fn create_index(&self, req: &CreateIndexRequest) -> Result<String, PyroError>;
 
@@ -779,6 +791,10 @@ impl Dialect for OracleDialect {
         }
     }
 
+    fn row_value_comparison(&self) -> bool {
+        false
+    }
+
     /// `CLOB`/`NCLOB` of any length.
     fn text_equals(&self, quoted_column: &str, value: &str) -> String {
         format!("DBMS_LOB.COMPARE({quoted_column}, TO_CLOB({value})) = 0")
@@ -1019,6 +1035,10 @@ impl Dialect for FirebirdDialect {
         format!("{quoted_column} = {value}")
     }
 
+    fn row_value_comparison(&self) -> bool {
+        false
+    }
+
     fn row_locator(&self) -> Option<(&'static str, &'static str)> {
         Some(("RDB$DB_KEY", " FETCH FIRST 1 ROWS ONLY"))
     }
@@ -1043,6 +1063,10 @@ impl Dialect for FirebirdDialect {
 
     fn upsert_suffix(&self, _quoted_columns: &[String], _quoted_key_columns: &[String]) -> String {
         String::new()
+    }
+
+    fn keyed_row_statements(&self) -> bool {
+        true
     }
 
     fn create_index(&self, req: &CreateIndexRequest) -> Result<String, PyroError> {

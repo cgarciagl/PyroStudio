@@ -208,6 +208,27 @@ async fn blocking<T: Send + 'static>(
     })?
 }
 
+/// Keeps the SQLSTATE and the server text of a Firebird error (see
+/// `error_text`) so callers such as the Excel importer can report them.
+fn engine_error(error: PyroError) -> EngineError {
+    let message = error.to_string();
+    let mut engine = EngineError::new(message.clone());
+    if let Some(start) = message.find("[SQLSTATE ") {
+        let rest = &message[start + "[SQLSTATE ".len()..];
+        if let Some(end) = rest.find(']') {
+            engine.code = rest[..end].split(" / ").next().map(str::to_string);
+            engine.server_message = Some(rest[end + 1..].trim().to_string());
+        }
+    } else if let Some(start) = message.find("[SQLCODE ") {
+        let rest = &message[start + "[SQLCODE ".len()..];
+        if let Some(end) = rest.find(']') {
+            engine.code = Some(rest[..end].to_string());
+            engine.server_message = Some(rest[end + 1..].trim().to_string());
+        }
+    }
+    engine
+}
+
 pub fn error_text(error: &FbError) -> String {
     match error {
         FbError::Sql {
@@ -890,10 +911,7 @@ impl DatabaseBackend for FirebirdBackend {
         _database: Option<&'a str>,
     ) -> BoxFuture<'a, Result<RowStream, EngineError>> {
         async move {
-            let lease = self
-                .acquire()
-                .await
-                .map_err(|error| EngineError::new(error.to_string()))?;
+            let lease = self.acquire().await.map_err(engine_error)?;
             Ok(spawn_row_stream(lease, sql::prepare(sql)))
         }
         .boxed()
@@ -905,10 +923,7 @@ impl DatabaseBackend for FirebirdBackend {
         _database: Option<&'a str>,
     ) -> BoxFuture<'a, Result<TransferRowStream, EngineError>> {
         async move {
-            let lease = self
-                .acquire()
-                .await
-                .map_err(|error| EngineError::new(error.to_string()))?;
+            let lease = self.acquire().await.map_err(engine_error)?;
             Ok(spawn_transfer_row_stream(lease, sql::prepare(sql_text)))
         }
         .boxed()
@@ -920,16 +935,13 @@ impl DatabaseBackend for FirebirdBackend {
 
     fn begin_transaction(&self) -> BoxFuture<'_, Result<Box<dyn BackendTransaction>, EngineError>> {
         async move {
-            let mut lease = self
-                .acquire()
-                .await
-                .map_err(|error| EngineError::new(error.to_string()))?;
+            let mut lease = self.acquire().await.map_err(engine_error)?;
             let lease = blocking(move || {
                 lease.begin_tx(false, false)?;
                 Ok(lease)
             })
             .await
-            .map_err(|error| EngineError::new(error.to_string()))?;
+            .map_err(engine_error)?;
             Ok(Box::new(FirebirdTransaction { lease: Some(lease) }) as Box<dyn BackendTransaction>)
         }
         .boxed()
@@ -940,10 +952,7 @@ impl DatabaseBackend for FirebirdBackend {
         query: &'a ParamQuery,
     ) -> BoxFuture<'a, Result<u64, EngineError>> {
         async move {
-            let mut lease = self
-                .acquire()
-                .await
-                .map_err(|error| EngineError::new(error.to_string()))?;
+            let mut lease = self.acquire().await.map_err(engine_error)?;
             let query = query.clone();
             blocking(move || {
                 let affected = execute_bound(&mut lease, &query)?;
@@ -951,7 +960,7 @@ impl DatabaseBackend for FirebirdBackend {
                 Ok(affected)
             })
             .await
-            .map_err(|error| EngineError::new(error.to_string()))
+            .map_err(engine_error)
         }
         .boxed()
     }
@@ -969,10 +978,7 @@ impl DatabaseBackend for FirebirdBackend {
                  AND RDB$VIEW_BLR IS NULL",
                 FIREBIRD_DIALECT.string_literal(table)
             );
-            let result = self
-                .execute_query(&sql, None)
-                .await
-                .map_err(|error| EngineError::new(error.to_string()))?;
+            let result = self.execute_query(&sql, None).await.map_err(engine_error)?;
             let exists = result
                 .rows
                 .first()
@@ -1134,9 +1140,9 @@ impl FirebirdTransaction {
             Ok((lease, result))
         })
         .await
-        .map_err(|error| EngineError::new(error.to_string()))?;
+        .map_err(engine_error)?;
         self.lease = Some(lease);
-        result.map_err(|error| EngineError::new(error.to_string()))
+        result.map_err(engine_error)
     }
 }
 
@@ -1165,12 +1171,11 @@ fn spawn_transfer_row_stream(mut lease: Lease, sql_text: String) -> TransferRowS
     tokio::task::spawn_blocking(move || {
         let send_fb_error = |error: FbError, lease: &mut Lease| {
             let error = lease.fail(error);
-            let message = EngineError::new(error.to_string())
-                .with_context("Error leyendo fila para transferencia");
+            let message = engine_error(error).with_context("Error leyendo fila para transferencia");
             let _ = sender.blocking_send(Err(message));
         };
         if let Err(error) = lease.begin_tx(true, false) {
-            let _ = sender.blocking_send(Err(EngineError::new(error.to_string())));
+            let _ = sender.blocking_send(Err(engine_error(error)));
             return;
         }
         let legacy_encoding = lease.shared.legacy_encoding;
@@ -1207,7 +1212,7 @@ fn spawn_transfer_row_stream(mut lease: Lease, sql_text: String) -> TransferRowS
         match stream_outcome {
             Ok(true) => {
                 if let Err(error) = lease.commit() {
-                    let message = EngineError::new(error.to_string())
+                    let message = engine_error(error)
                         .with_context("Error confirmando lectura de transferencia");
                     let _ = sender.blocking_send(Err(message));
                 }
@@ -1227,12 +1232,12 @@ fn spawn_row_stream(mut lease: Lease, sql_text: String) -> RowStream {
     tokio::task::spawn_blocking(move || {
         let send_fb_error = |error: FbError, lease: &mut Lease| {
             let error = lease.fail(error);
-            let _ = sender
-                .blocking_send(Err(EngineError::new(error.to_string())
-                    .with_context("Error leyendo fila de consulta")));
+            let _ = sender.blocking_send(Err(
+                engine_error(error).with_context("Error leyendo fila de consulta")
+            ));
         };
         if let Err(error) = lease.begin_tx(true, false) {
-            let _ = sender.blocking_send(Err(EngineError::new(error.to_string())));
+            let _ = sender.blocking_send(Err(engine_error(error)));
             return;
         }
         let legacy_encoding = lease.shared.legacy_encoding;

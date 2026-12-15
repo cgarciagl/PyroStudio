@@ -297,7 +297,8 @@ pub fn build_chunk_query_with_select_dialect(
             format!(" ORDER BY {order}")
         };
         return Ok(format!(
-            "SELECT {select_list} FROM {qualified}{order_clause} LIMIT {limit} OFFSET {offset}"
+            "SELECT {select_list} FROM {qualified}{order_clause}{}",
+            dialect.page_clause(limit as u64, offset as u64)
         ));
     }
     let quoted = pk_columns
@@ -327,15 +328,49 @@ pub fn build_chunk_query_with_select_dialect(
                 .join(", ");
             if quoted.len() == 1 {
                 format!(" WHERE {key_list} > {literals}")
-            } else {
+            } else if dialect.row_value_comparison() {
                 format!(" WHERE ({key_list}) > ({literals})")
+            } else {
+                format!(
+                    " WHERE {}",
+                    expanded_key_comparison(qualified, &quoted, values, pk_types, dialect)
+                )
             }
         }
         None => String::new(),
     };
     Ok(format!(
-        "SELECT {select_list} FROM {qualified}{where_clause} ORDER BY {key_list} LIMIT {limit}"
+        "SELECT {select_list} FROM {qualified}{where_clause} ORDER BY {key_list}{}",
+        dialect.page_clause(limit as u64, 0)
     ))
+}
+
+/// `(a, b) > (x, y)` spelled out for engines without row values (Oracle,
+/// Firebird): `a > x OR (a = x AND b > y)`.
+fn expanded_key_comparison(
+    qualified: &str,
+    quoted: &[String],
+    values: &[serde_json::Value],
+    pk_types: &[&str],
+    dialect: &dyn crate::db::dialect::Dialect,
+) -> String {
+    let literal = |i: usize| {
+        format_sql_value_typed_with_dialect(
+            values.get(i).unwrap_or(&serde_json::Value::Null),
+            pk_types.get(i).copied().unwrap_or(""),
+            dialect,
+        )
+    };
+    let branches = (0..quoted.len())
+        .map(|last| {
+            let mut terms = (0..last)
+                .map(|i| format!("{qualified}.{} = {}", quoted[i], literal(i)))
+                .collect::<Vec<_>>();
+            terms.push(format!("{qualified}.{} > {}", quoted[last], literal(last)));
+            format!("({})", terms.join(" AND "))
+        })
+        .collect::<Vec<_>>();
+    format!("({})", branches.join(" OR "))
 }
 
 /// Picks the primary key values of `row` in key order.
@@ -1353,6 +1388,53 @@ fn chrono_lite() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chunk_query_pages_with_the_engine_syntax() {
+        use crate::db::engine::DbEngine;
+        let pk = vec!["A".to_string(), "B".to_string()];
+        let key = vec![serde_json::json!(1), serde_json::json!("x")];
+        let fb = DbEngine::Firebird.dialect();
+        let sql = build_chunk_query_with_select_dialect(
+            fb,
+            "*",
+            "\"T\"",
+            &pk,
+            &["INTEGER", "VARCHAR"],
+            0,
+            Some(&key),
+            10,
+            0,
+        )
+        .unwrap();
+        assert!(sql.ends_with(" FETCH FIRST 10 ROWS ONLY"), "{sql}");
+        assert!(
+            sql.contains("((\"T\".\"A\" > 1) OR (\"T\".\"A\" = 1 AND \"T\".\"B\" > 'x'))"),
+            "{sql}"
+        );
+        let no_key =
+            build_chunk_query_with_select_dialect(fb, "*", "\"T\"", &[], &[], 2, None, 5, 20)
+                .unwrap();
+        assert!(
+            no_key.ends_with(" OFFSET 20 ROWS FETCH NEXT 5 ROWS ONLY"),
+            "{no_key}"
+        );
+        let mysql = build_chunk_query_with_select(
+            "*",
+            "`t`",
+            &pk,
+            &["INT", "VARCHAR"],
+            0,
+            Some(&key),
+            10,
+            0,
+        )
+        .unwrap();
+        assert!(
+            mysql.contains("(`t`.`A`, `t`.`B`) > (1, 'x')") && mysql.ends_with(" LIMIT 10"),
+            "{mysql}"
+        );
+    }
 
     #[test]
     fn firebird_blob_subtypes_distinguish_text_from_binary() {

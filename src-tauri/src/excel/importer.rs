@@ -143,6 +143,8 @@ struct ImportValidation {
     total_rows: usize,
     invalid_rows: HashSet<usize>,
     mapped_columns: Vec<(usize, String)>,
+    /// Spreadsheet columns that land in a BOOLEAN column (see `normalize_boolean_cells`).
+    boolean_columns: Vec<usize>,
     key_columns: Vec<(usize, String)>,
     errors: Vec<ImportErrorDetail>,
     error_count: usize,
@@ -211,6 +213,7 @@ async fn validate_import(
         total_rows: range.height().saturating_sub(1),
         invalid_rows: HashSet::new(),
         mapped_columns: Vec::new(),
+        boolean_columns: Vec::new(),
         key_columns: Vec::new(),
         errors: Vec::new(),
         error_count: 0,
@@ -261,6 +264,13 @@ async fn validate_import(
                 "La columna destino está mapeada más de una vez.".into(),
             );
             continue;
+        }
+        if is_boolean_target(
+            session.backend.engine(),
+            &target.data_type,
+            req.new_table_config.is_some(),
+        ) {
+            validation.boolean_columns.push(excel_index);
         }
         validation
             .mapped_columns
@@ -363,7 +373,11 @@ async fn validate_import(
                     cell,
                     "La columna no acepta NULL o vacío.".into(),
                 );
-            } else if is_incompatible_cell(cell, &target.data_type) {
+            } else if if validation.boolean_columns.contains(excel_index) {
+                parse_boolean_cell(cell).is_none() && !matches!(cell, Data::Bool(_))
+            } else {
+                is_incompatible_cell(cell, &target.data_type)
+            } {
                 record_row_error(
                     &mut validation,
                     row_number,
@@ -426,6 +440,74 @@ fn import_row_key(
         key.push_str(&format!("{}:{value}|", value.len()));
     }
     Ok(key)
+}
+
+/// Whether the column is BOOLEAN on the target. New tables use the type the
+/// wizard type becomes on that engine (`TINYINT(1)` is BOOLEAN in PostgreSQL
+/// and Firebird).
+fn is_boolean_target(engine: DbEngine, data_type: &str, new_table: bool) -> bool {
+    let effective = if new_table {
+        match engine {
+            DbEngine::Oracle | DbEngine::Firebird => {
+                crate::db::type_mapping::map_column_type(DbEngine::MySql, engine, data_type, false)
+            }
+            DbEngine::Postgres => postgres_import_type(data_type),
+            _ => data_type.to_string(),
+        }
+    } else {
+        data_type.to_string()
+    };
+    effective.trim().to_ascii_lowercase().starts_with("bool")
+}
+
+/// `1`/`0`, `true`/`false`, `sí`/`no`… as a boolean. Firebird rejects text
+/// such as `'1'` for a BOOLEAN parameter (SQLSTATE 22018).
+fn parse_boolean_cell(cell: &Data) -> Option<bool> {
+    match cell {
+        Data::Bool(value) => Some(*value),
+        Data::Int(0) => Some(false),
+        Data::Int(1) => Some(true),
+        Data::Float(value) if *value == 0.0 => Some(false),
+        Data::Float(value) if *value == 1.0 => Some(true),
+        Data::String(value) => match value.trim().to_lowercase().as_str() {
+            "1" | "true" | "t" | "yes" | "y" | "sí" | "si" | "s" | "verdadero" => Some(true),
+            "0" | "false" | "f" | "no" | "n" | "falso" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Turns the cells of BOOLEAN target columns into `Data::Bool` so every
+/// engine binds a real boolean. Blank cells stay blank (`NULL`).
+fn normalize_boolean_cells(
+    mut range: calamine::Range<Data>,
+    columns: &[usize],
+) -> calamine::Range<Data> {
+    let Some((start_row, start_col)) = range.start() else {
+        return range;
+    };
+    let (height, width) = range.get_size();
+    for row in 1..height {
+        for &column in columns {
+            if column >= width {
+                continue;
+            }
+            let Some(cell) = range.get((row, column)) else {
+                continue;
+            };
+            if matches!(cell, Data::Bool(_)) || import_cell_is_empty(cell) {
+                continue;
+            }
+            if let Some(value) = parse_boolean_cell(cell) {
+                range.set_value(
+                    (start_row + row as u32, start_col + column as u32),
+                    Data::Bool(value),
+                );
+            }
+        }
+    }
+    range
 }
 
 fn header_value(cell: &Data, index: usize) -> String {
@@ -988,18 +1070,22 @@ async fn import_batched(
     let batch_limit = requested_batch_size.min(parameter_limited_batch);
     let mapped_columns = validation.mapped_columns.clone();
     let key_columns = validation.key_columns.clone();
-    if matches!(req.mode, ImportMode::AppendUpdate { .. })
-        && backend.engine() == crate::db::engine::DbEngine::Sqlite
-        && key_columns.is_empty()
-    {
+    let needs_key = match req.mode {
+        ImportMode::AppendUpdate { .. } => {
+            backend.engine() == crate::db::engine::DbEngine::Sqlite
+                || backend.engine().dialect().keyed_row_statements()
+        }
+        ImportMode::AppendWithoutUpdate => backend.engine().dialect().keyed_row_statements(),
+        _ => false,
+    };
+    if needs_key && key_columns.is_empty() {
+        let message = if backend.engine() == crate::db::engine::DbEngine::Sqlite {
+            "En SQLite, el modo Agregar/Actualizar requiere al menos una columna clave (PK o UNIQUE).".to_string()
+        } else {
+            KEYED_MODE_NEEDS_KEY.to_string()
+        };
         drop(transaction.take());
-        return Err(cleanup_created_table(
-            &req,
-            &session,
-            created_new_table,
-            "En SQLite, el modo Agregar/Actualizar requiere al menos una columna clave (PK o UNIQUE).".into(),
-        )
-        .await);
+        return Err(cleanup_created_table(&req, &session, created_new_table, message).await);
     }
     let mut row_batch: Vec<(usize, &[Data])> = Vec::with_capacity(batch_limit);
     let mut batch_bytes = 0usize;
@@ -1134,6 +1220,12 @@ async fn import_batched(
             Err(error) => return format!("{original_error}; no se pudo limpiar la tabla: {error}"),
         };
         let drop_query = format!("DROP TABLE IF EXISTS {table_ref}");
+        // Firebird and Oracle 21 have no `IF EXISTS`.
+        let drop_query = match session.backend.engine() {
+            DbEngine::Firebird => crate::db::firebird::sql::portable_ddl(&drop_query),
+            DbEngine::Oracle => crate::db::oracle::sql::portable_ddl(&drop_query),
+            _ => drop_query,
+        };
         match crate::db::service::execute_query_session(session, &drop_query, database).await {
             Ok(_) => original_error,
             Err(cleanup_error) => format!(
@@ -1852,6 +1944,69 @@ async fn execute_import_batch(
     Ok(())
 }
 
+/// Firebird: `UPDATE OR INSERT … MATCHING (keys)` for Append/Update and
+/// `MERGE … WHEN NOT MATCHED` for Append without update (0 affected rows =
+/// ignored). One row per statement, like every Firebird import batch.
+fn build_keyed_row_statement(
+    dialect: &dyn Dialect,
+    req: &ImportRequest,
+    table_sql: &str,
+    quoted_columns: &[String],
+    mapped_columns: &[(usize, String)],
+    key_columns: &[(usize, String)],
+    rows: &[(usize, &[Data])],
+) -> Result<ParamQuery, String> {
+    let [(_, values)] = rows else {
+        return Err("Firebird importa una fila por sentencia en este modo.".into());
+    };
+    if key_columns.is_empty() {
+        return Err(KEYED_MODE_NEEDS_KEY.into());
+    }
+    let columns = quoted_columns.join(", ");
+    let row_params = || {
+        mapped_columns
+            .iter()
+            .map(|(excel_index, _)| import_cell_param(row_cell(values, *excel_index)))
+            .collect::<Vec<_>>()
+    };
+    let quoted_keys = key_columns
+        .iter()
+        .map(|(_, column)| {
+            dialect
+                .quote_identifier(column)
+                .map_err(|error| error.to_string())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if matches!(req.mode, ImportMode::AppendUpdate { .. }) {
+        let mut query = ParamQuery::new(format!(
+            "UPDATE OR INSERT INTO {table_sql} ({columns}) VALUES "
+        ));
+        query.push_bind_tuple(row_params());
+        query.push(&format!(" MATCHING ({})", quoted_keys.join(", ")));
+        return Ok(query);
+    }
+    let mut query = ParamQuery::new(format!(
+        "MERGE INTO {table_sql} AS PYRO_TARGET USING RDB$DATABASE ON ("
+    ));
+    for (position, ((excel_index, _), quoted_key)) in
+        key_columns.iter().zip(&quoted_keys).enumerate()
+    {
+        if position > 0 {
+            query.push(" AND ");
+        }
+        query.push(&format!("PYRO_TARGET.{quoted_key} = "));
+        query.push_bind(import_cell_param(row_cell(values, *excel_index)));
+    }
+    query.push(&format!(
+        ") WHEN NOT MATCHED THEN INSERT ({columns}) VALUES "
+    ));
+    query.push_bind_tuple(row_params());
+    Ok(query)
+}
+
+const KEYED_MODE_NEEDS_KEY: &str =
+    "En este motor, los modos Agregar/Actualizar y Agregar sin actualizar requieren al menos una columna clave (PK o UNIQUE).";
+
 /// A PL/SQL batch (Oracle, see [`build_insert_query`]) reports no row
 /// count: it inserts every row or fails as a whole.
 fn batch_rows_affected(dialect: &dyn Dialect, rows: usize, affected: u64) -> u64 {
@@ -1883,6 +2038,21 @@ fn build_insert_query(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let columns = quoted_columns.join(", ");
+    let keyed_mode = matches!(
+        req.mode,
+        ImportMode::AppendUpdate { .. } | ImportMode::AppendWithoutUpdate
+    );
+    if keyed_mode && dialect.keyed_row_statements() {
+        return build_keyed_row_statement(
+            dialect,
+            req,
+            table_sql,
+            &quoted_columns,
+            mapped_columns,
+            key_columns,
+            rows,
+        );
+    }
     // Oracle before 23ai has no multi-row VALUES, and `INSERT ALL` gives
     // every row the same identity value: one PL/SQL block with an INSERT per
     // row keeps the batch in one round trip.
@@ -2075,6 +2245,7 @@ pub async fn import_excel(
 
     reporter.reset_phase_timer();
     let validation = validate_import(&req, &session, &range, &reporter).await?;
+    let range = normalize_boolean_cells(range, &validation.boolean_columns);
     if matches!(
         &req.mode,
         ImportMode::Update { .. } | ImportMode::Delete { .. }
@@ -2905,11 +3076,36 @@ mod tests {
     }
 
     #[test]
+    fn boolean_cells_normalize_for_boolean_targets() {
+        assert_eq!(parse_boolean_cell(&Data::String(" Sí ".into())), Some(true));
+        assert_eq!(parse_boolean_cell(&Data::String("0".into())), Some(false));
+        assert_eq!(parse_boolean_cell(&Data::Float(1.0)), Some(true));
+        assert_eq!(parse_boolean_cell(&Data::String("tal vez".into())), None);
+        assert!(is_boolean_target(DbEngine::Firebird, "TINYINT(1)", true));
+        assert!(is_boolean_target(DbEngine::Postgres, "TINYINT(1)", true));
+        assert!(!is_boolean_target(DbEngine::MySql, "TINYINT(1)", true));
+        assert!(is_boolean_target(DbEngine::Firebird, "BOOLEAN", false));
+
+        let mut range = calamine::Range::new((0, 0), (2, 1));
+        range.set_value((0, 0), Data::String("name".into()));
+        range.set_value((0, 1), Data::String("active".into()));
+        range.set_value((1, 0), Data::String("1".into()));
+        range.set_value((1, 1), Data::String("1".into()));
+        range.set_value((2, 1), Data::String("no".into()));
+        let range = normalize_boolean_cells(range, &[1]);
+        assert_eq!(range.get((0, 1)), Some(&Data::String("active".into())));
+        assert_eq!(range.get((1, 0)), Some(&Data::String("1".into())));
+        assert_eq!(range.get((1, 1)), Some(&Data::Bool(true)));
+        assert_eq!(range.get((2, 1)), Some(&Data::Bool(false)));
+    }
+
+    #[test]
     fn error_details_redact_secret_columns() {
         let mut validation = ImportValidation {
             total_rows: 1,
             invalid_rows: HashSet::new(),
             mapped_columns: Vec::new(),
+            boolean_columns: Vec::new(),
             key_columns: Vec::new(),
             errors: Vec::new(),
             error_count: 0,

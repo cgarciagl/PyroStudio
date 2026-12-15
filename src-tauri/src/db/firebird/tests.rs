@@ -1321,3 +1321,183 @@ async fn phase5_transfer_matrix_roundtrips_through_other_engines() {
     }
     let _ = std::fs::remove_file(&sqlite_path);
 }
+
+/// Excel/CSV import into a new and an existing Firebird table, then export
+/// back to CSV and XLSX (phase 5).
+#[tokio::test]
+async fn phase5_excel_import_and_export() {
+    use crate::excel::models::{
+        ColumnMapping, ExportRequest, ImportErrorStrategy, ImportMode, ImportRequest,
+        NewTableColumnDef, NewTableConfig,
+    };
+
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let config = test_config(false).expect("config");
+    let _ = fb.execute_query("DROP TABLE XL_PEOPLE", None).await;
+    let dir = std::env::temp_dir().join(format!("pyro_fb_xl_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let csv = dir.join("people.csv");
+    std::fs::write(
+        &csv,
+        "NAME,SALARY,BORN,ACTIVE\nAna,1200.50,2024-02-29 10:00:00,1\nBob,,1999-12-31 00:00:00,0\nCé,3,,1\n",
+    )
+    .unwrap();
+    let state = crate::db::state::DbState::new();
+    crate::db::connection::connect(config, &state)
+        .await
+        .expect("connect state");
+    let column = |name: &str, data_type: &str, pk: bool| NewTableColumnDef {
+        name: name.into(),
+        data_type: data_type.into(),
+        is_primary_key: pk,
+        is_nullable: !pk,
+        auto_increment: pk,
+    };
+    let mapping = |name: &str| ColumnMapping {
+        excel_column: name.into(),
+        db_column: name.into(),
+        ignored: false,
+        is_key: false,
+    };
+    let request = |path: &std::path::Path, mode: ImportMode, new_table: Option<NewTableConfig>| {
+        ImportRequest {
+            file_path: path.to_string_lossy().into_owned(),
+            sheet_name: None,
+            database: String::new(),
+            table: "XL_PEOPLE".into(),
+            mappings: vec![
+                mapping("NAME"),
+                mapping("SALARY"),
+                mapping("BORN"),
+                mapping("ACTIVE"),
+            ],
+            mode,
+            batch_size: Some(2),
+            new_table_config: new_table,
+            error_strategy: ImportErrorStrategy::Strict,
+            dry_run: false,
+            truncate_before_import: false,
+        }
+    };
+
+    let created = crate::excel::importer::import_excel(
+        request(
+            &csv,
+            ImportMode::Append,
+            Some(NewTableConfig {
+                table_name: "XL_PEOPLE".into(),
+                engine: None,
+                collation: None,
+                columns: vec![
+                    column("ID", "INT", true),
+                    column("NAME", "VARCHAR(100)", false),
+                    column("SALARY", "DECIMAL(12,2)", false),
+                    column("BORN", "DATETIME", false),
+                    column("ACTIVE", "TINYINT(1)", false),
+                ],
+            }),
+        ),
+        &state,
+        None,
+        None,
+    )
+    .await
+    .expect("import into new table");
+    assert_eq!(created.successful_rows, 3, "{created:?}");
+
+    // Upsert keyed by NAME: Ana changes, Dee is new.
+    let update = dir.join("update.csv");
+    std::fs::write(
+        &update,
+        "NAME,SALARY,BORN,ACTIVE\nAna,999.99,2024-02-29 10:00:00,0\nDee,10,2001-01-01 00:00:00,1\n",
+    )
+    .unwrap();
+    let upsert = crate::excel::importer::import_excel(
+        request(
+            &update,
+            ImportMode::AppendUpdate {
+                primary_key_db: Some("NAME".into()),
+                primary_key_excel: Some("NAME".into()),
+            },
+            None,
+        ),
+        &state,
+        None,
+        None,
+    )
+    .await
+    .expect("upsert into existing table");
+    assert_eq!(upsert.successful_rows, 2, "{upsert:?}");
+
+    let rows = fb
+        .execute_query(
+            "SELECT ID, NAME, SALARY, BORN, ACTIVE FROM XL_PEOPLE ORDER BY ID",
+            None,
+        )
+        .await
+        .expect("read imported rows")
+        .rows;
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    assert_eq!(rows[0][1], serde_json::json!("Ana"));
+    assert_eq!(rows[0][2], serde_json::json!("999.99"));
+    assert_eq!(rows[1][2], serde_json::Value::Null);
+    assert_eq!(rows[2][1], serde_json::json!("Cé"));
+    assert_eq!(rows[3][1], serde_json::json!("Dee"));
+    assert_eq!(rows[3][0], serde_json::json!(4), "identity keeps counting");
+
+    // Append without update keyed by NAME: Ana is skipped, Eve is new.
+    let ignore = dir.join("ignore.csv");
+    std::fs::write(
+        &ignore,
+        "NAME,SALARY,BORN,ACTIVE\nAna,1,2024-01-01 00:00:00,si\nEve,7.5,2002-02-02 00:00:00,no\n",
+    )
+    .unwrap();
+    let mut ignore_request = request(&ignore, ImportMode::AppendWithoutUpdate, None);
+    ignore_request.mappings[0].is_key = true;
+    let ignored = crate::excel::importer::import_excel(ignore_request, &state, None, None)
+        .await
+        .expect("append without update");
+    assert_eq!(ignored.successful_rows, 1, "{ignored:?}");
+    let rows = fb
+        .execute_query(
+            "SELECT NAME, SALARY, ACTIVE FROM XL_PEOPLE WHERE NAME IN ('Ana', 'Eve') ORDER BY ID",
+            None,
+        )
+        .await
+        .expect("read ignored rows")
+        .rows;
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert_eq!(rows[0][1], serde_json::json!("999.99"), "Ana untouched");
+    assert_eq!(rows[1][2], serde_json::json!(false));
+    fb.execute_query("DELETE FROM XL_PEOPLE WHERE NAME = 'Eve'", None)
+        .await
+        .expect("remove Eve");
+
+    for extension in ["csv", "xlsx"] {
+        let out = dir.join(format!("export.{extension}"));
+        let summary = crate::excel::exporter::export_to_excel(
+            ExportRequest {
+                database: String::new(),
+                table: "XL_PEOPLE".into(),
+                file_path: Some(out.to_string_lossy().into_owned()),
+                query: None,
+                csv_part_rows: None,
+                masking: None,
+            },
+            &state,
+            None,
+            None,
+        )
+        .await
+        .unwrap_or_else(|error| panic!("export {extension}: {error}"));
+        assert_eq!(summary.total_rows, 4, "{extension}");
+        assert!(summary.file_size_bytes > 0, "{extension}");
+    }
+    let exported = std::fs::read_to_string(dir.join("export.csv")).unwrap();
+    assert!(exported.contains("Cé"), "{exported}");
+
+    let _ = fb.execute_query("DROP TABLE XL_PEOPLE", None).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
