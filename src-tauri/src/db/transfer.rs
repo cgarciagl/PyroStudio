@@ -550,7 +550,21 @@ fn build_table_ddl_parts(
         let mut dc = design_column(source_engine, col.clone(), true);
         if cross_engine {
             let is_idx = indexed_cols.contains(&col.name.to_ascii_lowercase());
+            let source_logical_type = parse_type(source_engine, &col.column_type);
             dc.column_type = map_column_type(source_engine, target_engine, &dc.column_type, is_idx);
+            if dc.auto_increment
+                && source_logical_type == LogicalType::UnsignedBigInteger
+                && matches!(target_engine, DbEngine::Postgres | DbEngine::Sqlite)
+            {
+                // PostgreSQL identity columns cannot be NUMERIC, and SQLite
+                // AUTOINCREMENT requires signed INTEGER PRIMARY KEY.
+                dc.auto_increment = false;
+                warnings.push(format!(
+                    "Tabla `{table_name}`: se conservó el rango de `{}` como número decimal, pero se omitió su autoincremento porque {} no puede generarlo sin reducir el rango de BIGINT UNSIGNED.",
+                    dc.name,
+                    target_engine.display_name()
+                ));
+            }
             let (def_val, def_expr) = translate_default(
                 source_engine,
                 target_engine,
