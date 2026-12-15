@@ -139,7 +139,9 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
                 LogicalType::Boolean
             } else if base == "bit" {
                 LogicalType::Binary
-            } else if base == "bigint" && lower.split_whitespace().any(|part| part == "unsigned") {
+            } else if base == "bigint"
+                && lower.split_whitespace().any(|part| part == "unsigned")
+            {
                 LogicalType::UnsignedBigInteger
             } else if base.contains("int") || base == "year" {
                 LogicalType::Integer
@@ -613,11 +615,15 @@ mod tests {
         assert_eq!(map("datetime"), "TEXT");
     }
 
-
     #[test]
     fn mysql_unsigned_bigint_preserves_the_full_u64_range() {
-        let map = |target| map_column_type(DbEngine::MySql, target, "bigint unsigned", false);
-        assert_eq!(parse_type(DbEngine::MySql, "bigint unsigned"), LogicalType::UnsignedBigInteger);
+        let map = |target| {
+            map_column_type(DbEngine::MySql, target, "bigint unsigned", false)
+        };
+        assert_eq!(
+            parse_type(DbEngine::MySql, "bigint unsigned"),
+            LogicalType::UnsignedBigInteger
+        );
         assert_eq!(map(DbEngine::Oracle), "NUMBER(20,0)");
         assert_eq!(map(DbEngine::MySql), "DECIMAL(20,0)");
         assert_eq!(map(DbEngine::Firebird), "NUMERIC(20,0)");
