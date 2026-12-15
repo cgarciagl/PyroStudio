@@ -2308,3 +2308,48 @@ export interface TransferResult {
 export function isViewTableType(tableType: string | undefined | null): boolean {
   return /VIEW/i.test(tableType ?? "");
 }
+
+/** Where a Firebird `.fbk` lives: this machine (gbak client mode) or the server (`-se`). */
+export type GbakFileLocation = "local" | "server";
+
+export interface GbakStatus {
+  found: boolean;
+  executable: string | null;
+  version: string | null;
+  error: string | null;
+}
+
+export interface GbakBackupRequest {
+  operationId: string;
+  filePath: string;
+  location: GbakFileLocation;
+  gbakPath?: string | null;
+  skipGarbageCollection?: boolean;
+}
+
+export interface GbakRestoreRequest {
+  operationId: string;
+  backupPath: string;
+  location: GbakFileLocation;
+  targetDatabase: string;
+  replace?: boolean;
+  pageSize?: number | null;
+  gbakPath?: string | null;
+}
+
+export interface GbakRunResult {
+  success: boolean;
+  cancelled: boolean;
+  exitCode: number | null;
+  durationMs: number;
+  fileSize: number | null;
+  error: string | null;
+  log: string[];
+  gbakVersion: string;
+}
+
+export interface GbakProgressEvent {
+  operationId: string;
+  line: string;
+  lineCount: number;
+}

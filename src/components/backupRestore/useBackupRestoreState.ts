@@ -42,7 +42,9 @@ export function useBackupRestoreState() {
   const isOracle = capabilities?.engine === "oracle";
   /** Engines whose backups are only the logical SQL dump. */
   const sqlDumpOnly = isPostgres || isOracle;
-  const hasServerBackups = !isSqlite && !sqlDumpOnly;
+  /** Firebird: native gbak backups (FirebirdGbakPanel), none of the shared flows. */
+  const isFirebird = capabilities?.engine === "firebird";
+  const hasServerBackups = !isSqlite && !sqlDumpOnly && !isFirebird;
 
   const { databases, selectedDatabase, tables, loadDatabases, loadSchemaObjects } =
     useSchemaStore();

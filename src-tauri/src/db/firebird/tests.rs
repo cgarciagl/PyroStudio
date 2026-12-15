@@ -955,3 +955,133 @@ async fn phase5_sqlite_to_firebird_transfer_roundtrips_blobs() {
     sqlite.close().await;
     let _ = std::fs::remove_file(&src_path);
 }
+
+/// gbak backup and restore (phase 5). Needs a local gbak in `PYRO_TEST_GBAK`
+/// and an administrator able to create databases (`PYRO_TEST_FB_ADMIN_USER` /
+/// `PYRO_TEST_FB_ADMIN_PASS`, default SYSDBA / masterkey).
+#[tokio::test]
+async fn phase5_gbak_backup_and_restore_roundtrip() {
+    use super::gbak::{
+        self, GbakBackupRequest, GbakConnection, GbakFileLocation, GbakRestoreRequest,
+    };
+
+    let Ok(gbak_path) = std::env::var("PYRO_TEST_GBAK") else {
+        return;
+    };
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let config = test_config(false).expect("config");
+    let database = config.database.clone().expect("database");
+    let connection = GbakConnection {
+        host: config.host.clone(),
+        port: config.port,
+        user: std::env::var("PYRO_TEST_FB_ADMIN_USER").unwrap_or_else(|_| "SYSDBA".into()),
+        password: std::env::var("PYRO_TEST_FB_ADMIN_PASS").unwrap_or_else(|_| "masterkey".into()),
+        role: None,
+    };
+    let installation = gbak::resolve_gbak(Some(&gbak_path)).await.expect("gbak");
+
+    let _ = fb.execute_query("DROP TABLE T_PYRO_GBAK", None).await;
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_GBAK (ID INTEGER NOT NULL PRIMARY KEY, NAME VARCHAR(20))",
+        None,
+    )
+    .await
+    .expect("create table");
+    fb.execute_query("INSERT INTO T_PYRO_GBAK VALUES (7, 'siete')", None)
+        .await
+        .expect("insert");
+
+    // Client mode: the .fbk lands on this machine.
+    let dir = std::env::temp_dir().join(format!("pyro-gbak-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let local_file = dir.join("pyro.fbk");
+    let mut lines = 0;
+    let backup = gbak::backup(
+        &installation,
+        &connection,
+        &database,
+        &GbakBackupRequest {
+            operation_id: "test-backup".into(),
+            file_path: local_file.to_string_lossy().to_string(),
+            location: GbakFileLocation::Local,
+            gbak_path: None,
+            skip_garbage_collection: false,
+        },
+        |_| lines += 1,
+    )
+    .await
+    .expect("backup");
+    assert!(backup.success, "{backup:?}");
+    assert!(backup.file_size.unwrap_or(0) > 0);
+    assert!(lines > 0, "gbak should report progress");
+    assert!(local_file.is_file());
+
+    let restored = std::path::Path::new(&database)
+        .with_file_name("pyro_gbak_restore.fdb")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let restore_request = |replace: bool| GbakRestoreRequest {
+        operation_id: "test-restore".into(),
+        backup_path: local_file.to_string_lossy().to_string(),
+        location: GbakFileLocation::Local,
+        target_database: restored.clone(),
+        replace,
+        page_size: None,
+        gbak_path: None,
+    };
+    let restore = gbak::restore(&installation, &connection, &restore_request(true), |_| {})
+        .await
+        .expect("restore");
+    assert!(restore.success, "{restore:?}");
+
+    // Without -rep an existing database is never overwritten.
+    let refused = gbak::restore(&installation, &connection, &restore_request(false), |_| {})
+        .await
+        .expect("restore without replace");
+    assert!(!refused.success);
+    assert!(
+        refused.error.as_deref().unwrap_or("").contains("exists"),
+        "{refused:?}"
+    );
+
+    let mut restored_config = config.clone();
+    restored_config.database = Some(restored.clone());
+    restored_config.user = connection.user.clone();
+    restored_config.password = Some(connection.password.clone());
+    let (copy, _) = connect::open_backend(&restored_config)
+        .await
+        .expect("connect to restored database");
+    let rows = copy
+        .execute_query("SELECT NAME FROM T_PYRO_GBAK WHERE ID = 7", None)
+        .await
+        .expect("query restored");
+    assert_eq!(rows.rows[0][0], serde_json::json!("siete"));
+    copy.close().await;
+
+    // Service mode: the server writes the file on its own disk.
+    let server_file = std::path::Path::new(&database)
+        .with_file_name("pyro_gbak_service.fbk")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let service = gbak::backup(
+        &installation,
+        &connection,
+        &database,
+        &GbakBackupRequest {
+            operation_id: "test-service".into(),
+            file_path: server_file,
+            location: GbakFileLocation::Server,
+            gbak_path: None,
+            skip_garbage_collection: true,
+        },
+        |_| {},
+    )
+    .await
+    .expect("service backup");
+    assert!(service.success, "{service:?}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = fb.execute_query("DROP TABLE T_PYRO_GBAK", None).await;
+}

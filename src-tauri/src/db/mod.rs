@@ -1118,6 +1118,147 @@ pub async fn backup_sqlite(file_path: String, state: State<'_, DbState>) -> Resu
     service::backup_sqlite(&file_path, &state).await
 }
 
+/// Server, credentials and database of the active Firebird session, as gbak needs them.
+async fn firebird_gbak_target(
+    state: &DbState,
+) -> Result<(firebird::gbak::GbakConnection, String, bool), PyroError> {
+    let session = session::get_session(state).await?;
+    let state::SessionTransport::Firebird { backend, .. } = &session.backend.transport else {
+        return Err(PyroError::InvalidOperation(
+            "El respaldo con gbak solo está disponible en conexiones Firebird.".into(),
+        ));
+    };
+    let config = backend.config();
+    Ok((
+        firebird::gbak::GbakConnection {
+            host: config.host.clone(),
+            port: config.port,
+            user: config.user.clone(),
+            password: config.password.clone(),
+            role: config.role.clone(),
+        },
+        config.database.clone(),
+        session.backend.read_only,
+    ))
+}
+
+fn emit_gbak_progress(
+    app: &tauri::AppHandle,
+) -> impl FnMut(firebird::gbak::GbakProgressEvent) + '_ {
+    use tauri::Emitter;
+    move |event| {
+        let _ = app.emit(firebird::gbak::PROGRESS_EVENT, event);
+    }
+}
+
+#[tauri::command]
+pub async fn firebird_gbak_status(gbak_path: Option<String>) -> firebird::gbak::GbakStatus {
+    match firebird::gbak::resolve_gbak(gbak_path.as_deref()).await {
+        Ok(installation) => firebird::gbak::GbakStatus {
+            found: true,
+            executable: Some(installation.executable.to_string_lossy().to_string()),
+            version: Some(installation.version),
+            error: None,
+        },
+        Err(error) => firebird::gbak::GbakStatus {
+            found: false,
+            executable: None,
+            version: None,
+            error: Some(error.to_string()),
+        },
+    }
+}
+
+#[tauri::command]
+pub async fn firebird_gbak_backup(
+    app: tauri::AppHandle,
+    request: firebird::gbak::GbakBackupRequest,
+    state: State<'_, DbState>,
+) -> Result<firebird::gbak::GbakRunResult, PyroError> {
+    if request.location == firebird::gbak::GbakFileLocation::Local {
+        crate::file_grants::require(&request.file_path).map_err(PyroError::InvalidOperation)?;
+    }
+    let (connection, database, _) = firebird_gbak_target(&state).await?;
+    let installation = firebird::gbak::resolve_gbak(request.gbak_path.as_deref()).await?;
+    firebird::gbak::backup(
+        &installation,
+        &connection,
+        &database,
+        &request,
+        emit_gbak_progress(&app),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn firebird_gbak_restore(
+    app: tauri::AppHandle,
+    request: firebird::gbak::GbakRestoreRequest,
+    state: State<'_, DbState>,
+) -> Result<firebird::gbak::GbakRunResult, PyroError> {
+    if request.location == firebird::gbak::GbakFileLocation::Local {
+        crate::file_grants::require(&request.backup_path).map_err(PyroError::InvalidOperation)?;
+    }
+    let (connection, database, read_only) = firebird_gbak_target(&state).await?;
+    if read_only {
+        return Err(read_only::read_only_error(
+            "La conexión es de solo lectura: no se puede restaurar un respaldo.",
+        ));
+    }
+    if request.replace && same_firebird_database(&request.target_database, &database) {
+        return Err(PyroError::InvalidOperation(
+            "No se puede reemplazar la base de datos que está abierta en esta conexión. Restaura en otro archivo o alias y conéctate a él.".into(),
+        ));
+    }
+    let installation = firebird::gbak::resolve_gbak(request.gbak_path.as_deref()).await?;
+    firebird::gbak::restore(
+        &installation,
+        &connection,
+        &request,
+        emit_gbak_progress(&app),
+    )
+    .await
+}
+
+/// Paths compare case-insensitively with either slash: Firebird runs on
+/// Windows and Linux servers, and aliases are case-insensitive.
+fn same_firebird_database(a: &str, b: &str) -> bool {
+    let normalize = |value: &str| value.trim().replace('\\', "/").to_lowercase();
+    normalize(a) == normalize(b)
+}
+
+#[tauri::command]
+pub fn cancel_firebird_gbak(operation_id: String) -> bool {
+    firebird::gbak::cancel(&operation_id)
+}
+
+#[tauri::command]
+pub async fn save_firebird_backup_dialog(
+    default_filename: Option<String>,
+) -> Result<Option<String>, String> {
+    let file = rfd::AsyncFileDialog::new()
+        .add_filter("Firebird backup (*.fbk)", &["fbk", "gbk"])
+        .set_file_name(default_filename.unwrap_or_else(|| "backup.fbk".into()))
+        .save_file()
+        .await;
+    Ok(file.map(|f| crate::file_grants::grant(f.path())))
+}
+
+#[tauri::command]
+pub async fn open_firebird_backup_dialog() -> Result<Option<String>, String> {
+    let file = rfd::AsyncFileDialog::new()
+        .add_filter("Firebird backup (*.fbk)", &["fbk", "gbk"])
+        .pick_file()
+        .await;
+    Ok(file.map(|f| crate::file_grants::grant(f.path())))
+}
+
+#[tauri::command]
+pub async fn pick_gbak_executable_dialog() -> Result<Option<String>, String> {
+    let file = rfd::AsyncFileDialog::new().pick_file().await;
+    Ok(file.map(|f| f.path().to_string_lossy().to_string()))
+}
+
 #[tauri::command]
 pub async fn open_sql_dialog() -> Result<Option<String>, String> {
     let file = rfd::AsyncFileDialog::new()

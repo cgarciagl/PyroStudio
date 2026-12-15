@@ -9,7 +9,8 @@
       "profiles": "Profiles & Schedule",
       "history": "History",
       "verify": "Verify integrity"
-    }
+    },
+    "subtitleFirebird": "Native backup and restore with gbak."
   },
   "footer": {
     "close": "Close",
@@ -342,5 +343,42 @@
     "scheduled": "Scheduled",
     "manual": "Manual",
     "rowsTablesShort": "{{rows}} r ({{tables}} t)"
+  },
+  "firebird": {
+    "gbakTitle": "Firebird gbak tool",
+    "gbakSubtitle": "PyroStudio uses the gbak installed on this computer for native backup and restore.",
+    "gbakFound": "gbak found",
+    "gbakMissing": "gbak not found",
+    "gbakPath": "gbak path",
+    "gbakPathPlaceholder": "Automatic detection (or type the gbak path)",
+    "browse": "Browse",
+    "recheck": "Look for gbak again",
+    "location": "Location of the .fbk file",
+    "locations": {
+      "local": "On this computer",
+      "localHint": "gbak copies the data over the network; the file stays here.",
+      "server": "On the server",
+      "serverHint": "The server reads or writes the file on its own disk (service manager)."
+    },
+    "backupFile": "Backup file",
+    "restoreFile": "Backup to restore",
+    "chooseFile": "Choose a file with Browse",
+    "serverPathPlaceholder": "Path on the server, e.g. /var/lib/firebird/backup/db.fbk",
+    "sourceDatabase": "Source database:",
+    "skipGc": "Skip garbage collection during backup (-g, faster on busy databases)",
+    "targetDatabase": "Target database on the server",
+    "targetPlaceholder": "Path or alias, e.g. /var/lib/firebird/data/copy.fdb",
+    "targetHint": "Created on this connection's server. It cannot be the open database.",
+    "replace": "Replace if it already exists (-rep)",
+    "pageSize": "Page size",
+    "pageSizeKeep": "Same as the backup",
+    "startBackup": "Back up",
+    "startRestore": "Restore",
+    "cancel": "Cancel",
+    "log": "gbak output",
+    "success": "Finished in {{seconds}} s",
+    "cancelled": "Operation cancelled.",
+    "replaceTitle": "Replace the database?",
+    "replaceMessage": "The current content of {{target}} will be erased and replaced with the backup. This cannot be undone."
   }
 }

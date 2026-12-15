@@ -102,5 +102,14 @@ jobs:
           done
           docker exec ${{ job.services.firebird.id }} test -f /var/lib/firebird/data/pyro.fdb
           sleep 3
+      - name: Copy gbak from the Firebird container
+        run: |
+          id=${{ job.services.firebird.id }}
+          sudo docker cp "$id":/opt/firebird /opt/firebird-client
+          lib=$(docker exec "$id" sh -c 'readlink -f /lib/x86_64-linux-gnu/libtommath.so.1 || readlink -f /usr/lib/x86_64-linux-gnu/libtommath.so.1')
+          sudo docker cp "$id":"$lib" /opt/firebird-client/lib/libtommath.so.1
+          sudo chmod -R a+rX /opt/firebird-client
+          /opt/firebird-client/bin/gbak -z || true
+          echo "PYRO_TEST_GBAK=/opt/firebird-client/bin/gbak" >> "$GITHUB_ENV"
       - name: Run PyroStudio Firebird integration tests
         run: cargo test --manifest-path src-tauri/Cargo.toml db::firebird -- --nocapture

@@ -100,6 +100,10 @@ import type {
   PointInTimeRestoreSummary,
   TableOptionsInfo,
   TableOptionsChange,
+  GbakStatus,
+  GbakBackupRequest,
+  GbakRestoreRequest,
+  GbakRunResult,
 } from "../types/database";
 
 export const isTauriEnvironment = (): boolean => {
@@ -953,6 +957,39 @@ export const dbService = {
       filePath,
       file_path: filePath,
     });
+  },
+
+  /** Locates gbak (or validates `gbakPath`) for Firebird backups. */
+  async firebirdGbakStatus(gbakPath?: string | null): Promise<GbakStatus> {
+    return await safeInvoke<GbakStatus>("firebird_gbak_status", { gbakPath: gbakPath || null });
+  },
+
+  /** Runs `gbak -b` against the active Firebird connection. */
+  async firebirdGbakBackup(request: GbakBackupRequest): Promise<GbakRunResult> {
+    return await safeInvoke<GbakRunResult>("firebird_gbak_backup", { request });
+  },
+
+  /** Runs `gbak -c` / `-rep` into a database of the connected Firebird server. */
+  async firebirdGbakRestore(request: GbakRestoreRequest): Promise<GbakRunResult> {
+    return await safeInvoke<GbakRunResult>("firebird_gbak_restore", { request });
+  },
+
+  async cancelFirebirdGbak(operationId: string): Promise<boolean> {
+    return await safeInvoke<boolean>("cancel_firebird_gbak", { operationId });
+  },
+
+  async saveFirebirdBackupDialog(defaultFilename?: string): Promise<string | null> {
+    return await safeInvoke<string | null>("save_firebird_backup_dialog", {
+      defaultFilename,
+    });
+  },
+
+  async openFirebirdBackupDialog(): Promise<string | null> {
+    return await safeInvoke<string | null>("open_firebird_backup_dialog");
+  },
+
+  async pickGbakExecutableDialog(): Promise<string | null> {
+    return await safeInvoke<string | null>("pick_gbak_executable_dialog");
   },
 
   async openSqlDialog(): Promise<string | null> {

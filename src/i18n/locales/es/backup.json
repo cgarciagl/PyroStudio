@@ -9,7 +9,8 @@
       "profiles": "Perfiles y Programación",
       "history": "Historial",
       "verify": "Verificar integridad"
-    }
+    },
+    "subtitleFirebird": "Respaldo y restauración nativos con gbak."
   },
   "footer": {
     "close": "Cerrar",
@@ -342,5 +343,42 @@
     "scheduled": "Programado",
     "manual": "Manual",
     "rowsTablesShort": "{{rows}} f ({{tables}} t)"
+  },
+  "firebird": {
+    "gbakTitle": "Herramienta gbak de Firebird",
+    "gbakSubtitle": "PyroStudio usa el gbak instalado en este equipo para el respaldo y la restauración nativos.",
+    "gbakFound": "gbak encontrado",
+    "gbakMissing": "gbak no encontrado",
+    "gbakPath": "Ruta de gbak",
+    "gbakPathPlaceholder": "Detección automática (o escribe la ruta de gbak)",
+    "browse": "Examinar",
+    "recheck": "Volver a buscar gbak",
+    "location": "Ubicación del archivo .fbk",
+    "locations": {
+      "local": "En este equipo",
+      "localHint": "gbak copia los datos por la red; el archivo queda aquí.",
+      "server": "En el servidor",
+      "serverHint": "El servidor lee o escribe el archivo en su propio disco (service manager)."
+    },
+    "backupFile": "Archivo de respaldo",
+    "restoreFile": "Respaldo a restaurar",
+    "chooseFile": "Elige un archivo con Examinar",
+    "serverPathPlaceholder": "Ruta en el servidor, p. ej. /var/lib/firebird/backup/base.fbk",
+    "sourceDatabase": "Base de datos de origen:",
+    "skipGc": "No recolectar basura durante el respaldo (-g, más rápido en bases ocupadas)",
+    "targetDatabase": "Base de datos destino en el servidor",
+    "targetPlaceholder": "Ruta o alias, p. ej. /var/lib/firebird/data/copia.fdb",
+    "targetHint": "Se crea en el servidor de esta conexión. No puede ser la base abierta.",
+    "replace": "Reemplazar si ya existe (-rep)",
+    "pageSize": "Tamaño de página",
+    "pageSizeKeep": "El del respaldo",
+    "startBackup": "Respaldar",
+    "startRestore": "Restaurar",
+    "cancel": "Cancelar",
+    "log": "Salida de gbak",
+    "success": "Terminado en {{seconds}} s",
+    "cancelled": "Operación cancelada.",
+    "replaceTitle": "¿Reemplazar la base de datos?",
+    "replaceMessage": "Se borrará el contenido actual de {{target}} y se reemplazará con el respaldo. No se puede deshacer."
   }
 }

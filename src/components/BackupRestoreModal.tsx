@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Archive,
@@ -15,16 +15,21 @@ import { VerifyTab } from "./backupRestore/VerifyTab";
 import { ProfilesTab } from "./backupRestore/ProfilesTab";
 import { HistoryTab } from "./backupRestore/HistoryTab";
 import { BackupRestoreFooter } from "./backupRestore/BackupRestoreFooter";
+import { FirebirdGbakPanel } from "./backupRestore/FirebirdGbakPanel";
+import { useCapabilitiesStore } from "../stores/capabilitiesStore";
+import { secondaryBtn } from "./ui/styles";
 
 
 export const BackupRestoreModal: React.FC = () => {
   const { t } = useTranslation("backup");
   const state = useBackupRestore();
+  const isFirebird = useCapabilitiesStore((store) => store.capabilities?.engine === "firebird");
+  const [firebirdBusy, setFirebirdBusy] = useState(false);
   const {
     activeTab,
     closeBackupRestoreModal,
     isBackupRestoreModalOpen,
-    isBusy,
+    isBusy: sharedBusy,
     isSqlite,
     isPostgres,
     isOracle,
@@ -33,7 +38,9 @@ export const BackupRestoreModal: React.FC = () => {
     loadProfiles,
     setActiveTab,
     setEditingProfile,
+    backupDb,
   } = state;
+  const isBusy = sharedBusy || firebirdBusy;
   if (!isBackupRestoreModalOpen) return null;
 
   return (
@@ -46,8 +53,8 @@ export const BackupRestoreModal: React.FC = () => {
       }}
       closeOnBackdrop={!isBusy}
       closeOnEscape={!isBusy}
-      title={<><span>{t("modal.title")}</span> <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-accent-soft text-accent-text border border-accent/30">{isSqlite ? "SQLite" : isPostgres ? "PostgreSQL" : isOracle ? "Oracle" : "MariaDB / MySQL"}</span></>}
-      subtitle={<>{isSqlite ? t("modal.subtitleSqlite") : t("modal.subtitleMysql")}</>}
+      title={<><span>{t("modal.title")}</span> <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-accent-soft text-accent-text border border-accent/30">{isSqlite ? "SQLite" : isFirebird ? "Firebird" : isPostgres ? "PostgreSQL" : isOracle ? "Oracle" : "MariaDB / MySQL"}</span></>}
+      subtitle={<>{isSqlite ? t("modal.subtitleSqlite") : isFirebird ? t("modal.subtitleFirebird") : t("modal.subtitleMysql")}</>}
       icon={<Archive className="w-5 h-5" />}
       size="lg"
       bodyClassName="pyro-operation-modal flex flex-col overflow-hidden"
@@ -87,7 +94,7 @@ export const BackupRestoreModal: React.FC = () => {
           <span>{t("modal.tabs.restore")}</span>
         </button>
 
-        {hasServerBackups && (
+        {hasServerBackups && !isFirebird && (
           <>
             <button
               type="button"
@@ -148,12 +155,15 @@ export const BackupRestoreModal: React.FC = () => {
           {/* ========================================================================= */}
           {/* TAB 1: BACKUP / RESPALDAR */}
           {/* ========================================================================= */}
-          {activeTab === "backup" && <BackupTab state={state} />}
+          {isFirebird && (activeTab === "backup" || activeTab === "restore") && (
+            <FirebirdGbakPanel tab={activeTab} database={backupDb} onBusyChange={setFirebirdBusy} />
+          )}
+          {!isFirebird && activeTab === "backup" && <BackupTab state={state} />}
 
           {/* ========================================================================= */}
           {/* TAB 2: RESTORE / RESTAURAR */}
           {/* ========================================================================= */}
-          {activeTab === "restore" && <RestoreTab state={state} />}
+          {!isFirebird && activeTab === "restore" && <RestoreTab state={state} />}
 
           {/* ========================================================================= */}
           {/* TAB 3: VERIFY INTEGRITY / VERIFICAR INTEGRIDAD */}
@@ -172,7 +182,15 @@ export const BackupRestoreModal: React.FC = () => {
         </div>
 
         {/* Modal Footer */}
-        <BackupRestoreFooter state={state} />
+        {isFirebird ? (
+          <div className="flex justify-end px-6 py-3 border-t border-line">
+            <button type="button" className={secondaryBtn} disabled={isBusy} onClick={closeBackupRestoreModal}>
+              {t("footer.close")}
+            </button>
+          </div>
+        ) : (
+          <BackupRestoreFooter state={state} />
+        )}
     </Modal>
   );
 };
