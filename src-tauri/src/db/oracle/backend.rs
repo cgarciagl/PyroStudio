@@ -474,14 +474,26 @@ fn bind_value(param: &SqlParam) -> Result<Box<dyn ToDbValue + Send>, PyroError> 
         }),
         SqlParam::Float(value) => Ok(Box::new(*value)),
         SqlParam::Text(text) => Ok(Box::new(text.clone())),
-        SqlParam::Binary(_) => Err(PyroError::InvalidOperation(
-            "Los parámetros binarios no están implementados para Oracle.".into(),
-        )),
+        // rust-oracledb accepts Vec<u8> as a binary bind and can insert it
+        // into both RAW and BLOB columns without text/hex conversion.
+        SqlParam::Binary(bytes) => Ok(Box::new(bytes.clone())),
     }
 }
 
 /// Rewrites each `?` placeholder (outside quotes) as `:1`, `:2`...
-pub fn numbered_placeholders(sql: &str, expected: usize) -> Result<String, EngineError> {
+pub #[cfg(test)]
+mod binary_bind_tests {
+    use super::*;
+
+    #[test]
+    fn binary_parameters_are_bound_as_raw_bytes() {
+        let bytes = vec![0x00, 0x7F, 0x80, 0xFF];
+        assert!(bind_value(&SqlParam::Binary(bytes)).is_ok());
+        assert!(bind_value(&SqlParam::Binary(Vec::new())).is_ok());
+    }
+}
+
+fn numbered_placeholders(sql: &str, expected: usize) -> Result<String, EngineError> {
     let mut out = String::with_capacity(sql.len() + expected * 2);
     let mut next = 0;
     let mut chars = sql.chars().peekable();
