@@ -44,6 +44,8 @@ use super::type_mapping::{parse_type, translate_default, LogicalType};
 pub const PROGRESS_EVENT: &str = "transfer-progress";
 const DEFAULT_BATCH_SIZE: usize = 250;
 const MAX_BATCH_SIZE: usize = 2000;
+/// Approximate in-memory JSON payload per Firebird transfer batch.
+const MAX_TRANSFER_BATCH_BYTES: usize = 16 * 1024 * 1024;
 
 static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 
@@ -2472,15 +2474,44 @@ async fn transfer_table_rows(
     } else {
         None
     };
+    // A one-row producer channel limits prefetching to one extra row.
+    let mut pending_firebird_row: Option<Vec<Value>> = None;
+    let mut firebird_exhausted = false;
 
     loop {
         let rows = if let Some(stream) = firebird_stream.as_mut() {
-            let mut rows = Vec::with_capacity(batch_size);
+            let mut rows = Vec::with_capacity(batch_size.min(64));
+            let mut estimated_bytes = 0usize;
             while rows.len() < batch_size {
-                match stream.next().await {
-                    Some(Ok(row)) => rows.push(row),
-                    Some(Err(error)) => return Err(PyroError::Database(error.to_string())),
-                    None => break,
+                let next_row = if let Some(row) = pending_firebird_row.take() {
+                    Some(row)
+                } else {
+                    match stream.next().await {
+                        Some(Ok(row)) => Some(row),
+                        Some(Err(error)) => {
+                            return Err(PyroError::Database(error.to_string()));
+                        }
+                        None => {
+                            firebird_exhausted = true;
+                            None
+                        }
+                    }
+                };
+                let Some(row) = next_row else {
+                    break;
+                };
+                let row_bytes = estimate_transfer_row_bytes(&row);
+                if !rows.is_empty()
+                    && estimated_bytes.saturating_add(row_bytes) > MAX_TRANSFER_BATCH_BYTES
+                {
+                    pending_firebird_row = Some(row);
+                    break;
+                }
+                estimated_bytes = estimated_bytes.saturating_add(row_bytes);
+                rows.push(row);
+                // A single oversized row is allowed, but never shares a batch.
+                if estimated_bytes >= MAX_TRANSFER_BATCH_BYTES {
+                    break;
                 }
             }
             rows
@@ -2617,7 +2648,11 @@ async fn transfer_table_rows(
             message: format!("Copiando `{table_name}` ({copied} filas)..."),
         });
 
-        if row_count < batch_size {
+        if firebird_stream.is_some() {
+            if firebird_exhausted && pending_firebird_row.is_none() {
+                break;
+            }
+        } else if row_count < batch_size {
             break;
         }
     }
@@ -2637,6 +2672,28 @@ async fn transfer_table_rows(
     }
 
     Ok(copied)
+}
+
+/// Estimates the heap footprint of a JSON transfer row. Strings include
+/// hex-encoded BLOB payloads, so their cost is counted before decoding.
+fn estimate_transfer_row_bytes(row: &[Value]) -> usize {
+    fn value_size(value: &Value) -> usize {
+        match value {
+            Value::Null | Value::Bool(_) => 1,
+            Value::Number(number) => number.to_string().len(),
+            Value::String(text) => text.len(),
+            Value::Array(items) => items
+                .iter()
+                .fold(16usize, |size, item| size.saturating_add(value_size(item))),
+            Value::Object(items) => items.iter().fold(16usize, |size, (key, item)| {
+                size.saturating_add(key.len()).saturating_add(value_size(item))
+            }),
+        }
+    }
+
+    row.iter().fold(32usize, |size, value| {
+        size.saturating_add(value_size(value))
+    })
 }
 
 /// `2024-05-01 10:00:00.5+02` (PostgreSQL `timestamptz` text) as the UTC
@@ -2755,6 +2812,17 @@ mod tests {
         );
         assert_eq!(timestamptz_to_utc("2022-02-15 09:46:16"), None);
         assert_eq!(timestamptz_to_utc("infinity"), None);
+    }
+
+    #[test]
+    fn transfer_row_size_estimate_counts_large_strings_and_nested_values() {
+        let row = vec![
+            Value::String("x".repeat(1024)),
+            serde_json::json!({"nested": ["abc", 123]}),
+        ];
+        let estimated = estimate_transfer_row_bytes(&row);
+        assert!(estimated >= 1024);
+        assert!(estimated >= "nested".len() + "abc".len());
     }
 
     #[test]
