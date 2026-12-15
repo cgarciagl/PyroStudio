@@ -151,6 +151,8 @@
     "tlsNone": "No requerida",
     "tlsSpecified": "Certificado específico",
     "pgRoleSummary": "Rol de PostgreSQL",
+    "firebirdSummary": "Firebird · autenticación {{plugin}}",
+    "fbInactive": "Inactivo (INACTIVE)",
     "pgNoLogin": "Sin inicio de sesión (NOLOGIN)",
     "accountLocked": "Cuenta bloqueada (ACCOUNT LOCK)",
     "expireNowTitle": "Obliga a cambiar la contraseña en el próximo inicio de sesión",

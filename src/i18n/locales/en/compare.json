@@ -151,6 +151,8 @@
     "tlsNone": "Not required",
     "tlsSpecified": "Specific certificate",
     "pgRoleSummary": "PostgreSQL role",
+    "firebirdSummary": "Firebird · {{plugin}} authentication",
+    "fbInactive": "Inactive (INACTIVE)",
     "pgNoLogin": "Cannot log in (NOLOGIN)",
     "accountLocked": "Account locked (ACCOUNT LOCK)",
     "expireNowTitle": "Forces password change on next login",

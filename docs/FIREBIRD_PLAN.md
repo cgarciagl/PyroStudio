@@ -291,8 +291,9 @@ Las tablas `MON$` muestran a un usuario normal solo sus propias conexiones; `SYS
 | AnalyzeExecution | estadísticas de la sentencia desde `MON$RECORD_STATS`/`MON$IO_STATS` de la propia conexión, o el profiler de Firebird 5 (`RDB$PROFILER`) | ninguno / admin |
 | No aplican | `DatabaseManagement` (D2), `Partitions`, `Events` (salvo `POST_EVENT`), `StorageEngines`, binlog, sweep (sin API de servicios) | — |
 
-- [ ] Detección de permisos al conectar y lista de features dinámica.
-- [ ] Cada fila de la tabla anterior, activada en `features.rs` cuando esté lista.
+- [x] Detección de permisos al conectar y lista de features dinámica: `Users` solo aparece con SYSDBA o `ADMIN ROLE` (`firebird::users::can_manage_users`). Procesos, bloqueos, panel y salud se activan siempre: un usuario normal ve solo sus conexiones y un aviso lo dice.
+- [x] Cada fila de la tabla anterior, activada en `features.rs` cuando esté lista: ProcessList, Dashboard, HealthMonitor, SlowQueryAnalyzer, LocksInspector, Routines, Sequences, Users y TableMaintenance (`firebird/{monitor,routines,sequences,users}.rs`; pruebas `phase6_*` en FB 4 y 5). Usuarios: privilegios DDL y `ADMIN ROLE` en el ámbito global, `SELECT/INSERT/UPDATE/DELETE/REFERENCES` por tabla, roles; los de columna, `EXECUTE` y `USAGE` se muestran sin editar; borrar un usuario hace antes `REVOKE ALL ON ALL` (DROP USER deja los permisos en la base).
+- [ ] AnalyzeExecution (opcional): pendiente.
 
 ### Fase 7. Túnel PHP con `pdo_firebird` · riesgo medio
 

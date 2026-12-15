@@ -166,9 +166,44 @@ export const ORACLE_PRIVILEGE_CATEGORIES: readonly PrivilegeCategory[] = [
   },
 ];
 
+/**
+ * Firebird users: global scope holds DDL privileges and ADMIN ROLE (may manage
+ * users), table scope holds table and view privileges (see `firebird/users.rs`).
+ */
+const FIREBIRD_DDL_OBJECTS = ["TABLE", "VIEW", "PROCEDURE", "FUNCTION", "PACKAGE", "SEQUENCE", "DOMAIN", "EXCEPTION", "ROLE"];
+
+export const FIREBIRD_PRIVILEGE_CATEGORIES: readonly PrivilegeCategory[] = [
+  {
+    id: "dml",
+    label: "Datos (DML)",
+    privileges: [
+      { name: "SELECT", scopes: ["table"] },
+      { name: "INSERT", scopes: ["table"] },
+      { name: "UPDATE", scopes: ["table"] },
+      { name: "DELETE", scopes: ["table"] },
+    ],
+  },
+  {
+    id: "ddl",
+    label: "Estructura (DDL)",
+    privileges: [
+      { name: "REFERENCES", scopes: ["table"] },
+      ...FIREBIRD_DDL_OBJECTS.flatMap((object) =>
+        ["CREATE", "ALTER ANY", "DROP ANY"].map((verb) => ({ name: `${verb} ${object}`, scopes: G })),
+      ),
+    ],
+  },
+  {
+    id: "admin",
+    label: "Administrativos",
+    privileges: [{ name: "ADMIN ROLE", scopes: G }],
+  },
+];
+
 export function privilegeCategories(engine: DbEngine | null = "mysql"): readonly PrivilegeCategory[] {
   if (engine === "postgres") return POSTGRES_PRIVILEGE_CATEGORIES;
   if (engine === "oracle") return ORACLE_PRIVILEGE_CATEGORIES;
+  if (engine === "firebird") return FIREBIRD_PRIVILEGE_CATEGORIES;
   return PRIVILEGE_CATEGORIES;
 }
 
@@ -184,6 +219,7 @@ export function readOnlyPrivileges(kind: ScopeKind, engine: DbEngine | null = "m
     if (kind === "table") return ["SELECT"];
     return [];
   }
+  if (engine === "firebird") return kind === "table" ? ["SELECT"] : [];
   return READ_ONLY_PRIVILEGES;
 }
 
@@ -343,11 +379,16 @@ export function draftFrom(p: UserPermissions): UserDraft {
   };
 }
 
+/** Engines whose accounts have no `@host` part. */
+export function hasNoHost(engine: DbEngine | null): boolean {
+  return engine === "postgres" || engine === "oracle" || engine === "firebird";
+}
+
 export function newUserDraft(engine: DbEngine | null = "mysql"): UserDraft {
   return {
     user: "",
-    // PostgreSQL roles and Oracle users have no host part.
-    host: engine === "postgres" || engine === "oracle" ? "" : "%",
+    // PostgreSQL roles, Oracle and Firebird users have no host part.
+    host: hasNoHost(engine) ? "" : "%",
     attributes: { ...DEFAULT_ATTRIBUTES },
     grants: [],
     roles: [],
@@ -394,9 +435,9 @@ export function validateNewAccount(
 ): string | null {
   const user = draft.user.trim();
   const host = draft.host.trim();
-  const noHost = engine === "postgres" || engine === "oracle";
+  const noHost = hasNoHost(engine);
   if (!user) return i18n.t("messages:hooks.userMissingName");
-  const maxLen = engine === "postgres" ? 63 : engine === "oracle" ? 128 : 80;
+  const maxLen = engine === "postgres" || engine === "firebird" ? 63 : engine === "oracle" ? 128 : 80;
   if (user.length > maxLen) return i18n.t("messages:hooks.userNameTooLong");
   if (!host && !noHost) return i18n.t("messages:hooks.userMissingHost");
   if (existing.some((u) => u.user === user && u.host === host)) {
@@ -436,6 +477,11 @@ export function dropUserSql(user: string, host: string, engine: DbEngine | null 
   if (engine === "oracle") {
     const account = `"${user.trim().replace(/"/g, '""')}"`;
     return `DROP USER ${account} CASCADE;`;
+  }
+  if (engine === "firebird") {
+    // DROP USER leaves the grants in the database: they are revoked first.
+    const account = `"${user.trim().replace(/"/g, '""')}"`;
+    return `REVOKE ALL ON ALL FROM USER ${account};\nDROP USER ${account};`;
   }
   return `DROP USER '${escapeSqlString(user)}'@'${escapeSqlString(host)}';`;
 }

@@ -156,3 +156,23 @@ describe("PostgreSQL roles", () => {
     );
   });
 });
+
+describe("Firebird users", () => {
+  it("offers DDL privileges globally and table privileges per table", () => {
+    const global = privilegesForScope("global", "firebird");
+    expect(global).toContain("ADMIN ROLE");
+    expect(global).toContain("CREATE TABLE");
+    expect(global).toContain("DROP ANY SEQUENCE");
+    expect(global).toHaveLength(28);
+    expect(privilegesForScope("table", "firebird")).toEqual(["SELECT", "INSERT", "UPDATE", "DELETE", "REFERENCES"]);
+    expect(privilegesForScope("database", "firebird")).toEqual([]);
+    expect(readOnlyPrivileges("table", "firebird")).toEqual(["SELECT"]);
+  });
+
+  it("has no host and revokes every grant before dropping", () => {
+    const draft = newUserDraft("firebird");
+    expect(draft.host).toBe("");
+    expect(validateNewAccount({ ...draft, user: "APP", create: { password: "x", plugin: "" } }, [], "firebird")).toBeNull();
+    expect(dropUserSql("ana", "", "firebird")).toBe('REVOKE ALL ON ALL FROM USER "ana";\nDROP USER "ana";');
+  });
+});

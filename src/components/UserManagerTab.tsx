@@ -36,6 +36,7 @@ import {
   readOnlyPrivileges,
   removeScope,
   roleKey,
+  hasNoHost,
   scopeKey,
   scopeLabel,
   setGrantOption,
@@ -395,9 +396,10 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
   const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine);
   const isPostgres = engine === "postgres";
   const isOracle = engine === "oracle";
-  const noHost = isPostgres || isOracle;
-  // PostgreSQL roles only have a connection limit; Oracle uses profiles.
-  const limitKeys = isOracle ? ([] as const) : isPostgres ? (["max_user_connections"] as const) : LIMIT_KEYS;
+  const isFirebird = engine === "firebird";
+  const noHost = hasNoHost(engine);
+  // PostgreSQL roles only have a connection limit; Oracle uses profiles; Firebird has none.
+  const limitKeys = isOracle || isFirebird ? ([] as const) : isPostgres ? (["max_user_connections"] as const) : LIMIT_KEYS;
   const attrs = draft.attributes;
   const [roleInput, setRoleInput] = useState("");
   const expiry = attrs.password_expiry;
@@ -422,7 +424,9 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
                 ? t("users.pgRoleSummary")
                 : isOracle
                   ? "Oracle"
-                  : t("users.authSummary", { plugin: attrs.plugin || t("users.defaultPlugin") })}
+                  : isFirebird
+                    ? t("users.firebirdSummary", { plugin: attrs.plugin || "Srp" })
+                    : t("users.authSummary", { plugin: attrs.plugin || t("users.defaultPlugin") })}
               {attrs.account_locked ? t("users.lockedSuffix") : ""}
               {attrs.password_expired ? t("users.expiredSuffix") : ""}
             </p>
@@ -555,9 +559,9 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
               checked={attrs.account_locked}
               onChange={(e) => updateAttrs({ account_locked: e.target.checked })}
             />
-            {isPostgres ? t("users.pgNoLogin") : t("users.accountLocked")}
+            {isPostgres ? t("users.pgNoLogin") : isFirebird ? t("users.fbInactive") : t("users.accountLocked")}
           </label>
-          {!draft.create && !isPostgres && (
+          {!draft.create && !isPostgres && !isFirebird && (
             <label className="flex items-center gap-2" title={t("users.expireNowTitle")}>
               <input
                 type="checkbox"

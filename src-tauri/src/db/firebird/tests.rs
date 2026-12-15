@@ -8,6 +8,7 @@ use futures_util::StreamExt;
 use super::backend::FirebirdBackend;
 use super::connect;
 use super::sql;
+use super::users;
 use crate::db::backend::{DatabaseBackend, RowStreamItem};
 use crate::db::capabilities::detect_server_capabilities;
 use crate::db::engine::DbEngine;
@@ -2171,4 +2172,186 @@ async fn phase6_dashboard_health_and_maintenance() {
     );
 
     let _ = fb.execute_query("DROP TABLE T_PYRO_HEALTH", None).await;
+}
+
+#[tokio::test]
+async fn phase6_users_roles_and_grants_roundtrip() {
+    use crate::db::user::{
+        get_user_permissions, list_database_users, AccountAttributes, NewAccount, PrivilegeScope,
+        RoleRef, ScopeGrant, UserChangeRequest,
+    };
+
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let run = |plan: Vec<crate::db::user::PlannedStatement>| {
+        let statements: Vec<String> = plan.into_iter().map(|s| s.sql).collect();
+        let fb = &fb;
+        async move {
+            let result = fb
+                .execute_script(&statements, None, None, true)
+                .await
+                .expect("script");
+            assert!(result.success, "{statements:?}: {:?}", result.error);
+        }
+    };
+    for sql in users::build_drop("PYRO_ACC").unwrap() {
+        let _ = fb.execute_query(&sql, None).await;
+    }
+    let _ = fb.execute_query("DROP ROLE PYRO_ACC_ROLE", None).await;
+    let _ = fb.execute_query("DROP TABLE T_PYRO_ACC", None).await;
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_ACC (ID INTEGER, NOMBRE VARCHAR(10))",
+        None,
+    )
+    .await
+    .expect("table");
+    fb.execute_query("CREATE ROLE PYRO_ACC_ROLE", None)
+        .await
+        .expect("role");
+    assert!(users::can_manage_users(&fb).await, "pyro has ADMIN ROLE");
+
+    let database = DbEngine::Firebird
+        .introspector()
+        .list_databases(&fb)
+        .await
+        .expect("database")
+        .remove(0)
+        .name;
+    let table_scope = PrivilegeScope::Table {
+        database: database.clone(),
+        table: "T_PYRO_ACC".into(),
+    };
+    let mut request = UserChangeRequest {
+        user: "PYRO_ACC".into(),
+        host: String::new(),
+        create: Some(NewAccount {
+            password: Some("Acc'1".into()),
+            plugin: None,
+        }),
+        new_password: None,
+        attributes: AccountAttributes::default(),
+        grants: vec![
+            ScopeGrant {
+                scope: PrivilegeScope::Global,
+                privileges: vec![
+                    "CREATE TABLE".into(),
+                    "ALTER ANY VIEW".into(),
+                    "DROP ANY SEQUENCE".into(),
+                ],
+                with_grant_option: false,
+            },
+            ScopeGrant {
+                scope: table_scope.clone(),
+                privileges: vec!["SELECT".into(), "INSERT".into()],
+                with_grant_option: true,
+            },
+        ],
+        roles: vec![RoleRef {
+            name: "PYRO_ACC_ROLE".into(),
+            host: None,
+        }],
+    };
+    run(users::build_plan(None, &request).unwrap()).await;
+    fb.execute_query("GRANT UPDATE (NOMBRE) ON T_PYRO_ACC TO USER PYRO_ACC", None)
+        .await
+        .expect("column grant");
+
+    let listed = list_database_users(&fb).await.expect("users");
+    assert!(listed
+        .iter()
+        .any(|u| u.user == "PYRO_ACC" && !u.account_locked));
+    let current = get_user_permissions(&fb, "PYRO_ACC", "")
+        .await
+        .expect("perms");
+    let global = current
+        .grants
+        .iter()
+        .find(|g| g.scope == PrivilegeScope::Global)
+        .expect("global");
+    let mut ddl = global.privileges.clone();
+    ddl.sort();
+    assert_eq!(ddl, ["ALTER ANY VIEW", "CREATE TABLE", "DROP ANY SEQUENCE"]);
+    let table = current
+        .grants
+        .iter()
+        .find(|g| g.scope == table_scope)
+        .unwrap_or_else(|| panic!("table grant: {current:#?}"));
+    assert!(table.with_grant_option);
+    assert_eq!(current.roles[0].name, "PYRO_ACC_ROLE");
+    assert_eq!(
+        current.unmanaged_grants,
+        ["GRANT UPDATE (\"NOMBRE\") ON \"T_PYRO_ACC\" TO USER \"PYRO_ACC\""]
+    );
+    // Same state again: nothing to do.
+    request.create = None;
+    assert!(users::build_plan(Some(&current), &request)
+        .unwrap()
+        .is_empty());
+
+    // Lock, admin role, new password, fewer grants, no role.
+    request.attributes.account_locked = true;
+    request.new_password = Some("Otra2".into());
+    request.grants = vec![
+        ScopeGrant {
+            scope: PrivilegeScope::Global,
+            privileges: vec!["CREATE TABLE".into(), "ADMIN ROLE".into()],
+            with_grant_option: false,
+        },
+        ScopeGrant {
+            scope: table_scope.clone(),
+            privileges: vec!["SELECT".into()],
+            with_grant_option: false,
+        },
+    ];
+    request.roles.clear();
+    run(users::build_plan(Some(&current), &request).unwrap()).await;
+    let changed = get_user_permissions(&fb, "PYRO_ACC", "")
+        .await
+        .expect("perms");
+    assert!(changed.attributes.account_locked);
+    assert!(changed.roles.is_empty());
+    let global = changed
+        .grants
+        .iter()
+        .find(|g| g.scope == PrivilegeScope::Global)
+        .unwrap();
+    let mut privileges = global.privileges.clone();
+    privileges.sort();
+    assert_eq!(privileges, ["ADMIN ROLE", "CREATE TABLE"]);
+    let table = changed
+        .grants
+        .iter()
+        .find(|g| g.scope == table_scope)
+        .unwrap();
+    assert_eq!(table.privileges, ["SELECT"]);
+    assert!(!table.with_grant_option);
+    request.new_password = None;
+    assert!(users::build_plan(Some(&changed), &request)
+        .unwrap()
+        .is_empty());
+
+    // Dropping removes the account and every grant left in the database.
+    let drop: Vec<String> = users::build_drop("PYRO_ACC").unwrap();
+    let result = fb.execute_script(&drop, None, None, true).await.unwrap();
+    assert!(result.success, "{:?}", result.error);
+    let left = fb
+        .execute_query(
+            "SELECT COUNT(*) FROM RDB$USER_PRIVILEGES WHERE RDB$USER = 'PYRO_ACC'",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(crate::db::query::value_to_i64(&left.rows[0][0]), Some(0));
+    assert!(!list_database_users(&fb)
+        .await
+        .unwrap()
+        .iter()
+        .any(|u| u.user == "PYRO_ACC"));
+    fb.execute_query("DROP ROLE PYRO_ACC_ROLE", None)
+        .await
+        .unwrap();
+    fb.execute_query("DROP TABLE T_PYRO_ACC", None)
+        .await
+        .unwrap();
 }

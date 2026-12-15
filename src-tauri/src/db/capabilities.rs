@@ -710,6 +710,10 @@ async fn detect_firebird_capabilities(
             *item = sequences.clone();
         }
     }
+    // Managing users needs SYSDBA or ADMIN ROLE in the security database.
+    if super::firebird::users::can_manage_users(backend).await {
+        capabilities.features.push(EngineFeature::Users);
+    }
     Ok(capabilities)
 }
 
