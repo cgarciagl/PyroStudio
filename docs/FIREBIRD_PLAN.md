@@ -259,7 +259,7 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 
 - [x] Detección local inicial de `gbak` en `firebird/gbak.rs`: PATH, variables `FIREBIRD_HOME`/`FIREBIRD` y rutas convencionales Windows/macOS/Linux; valida el banner con `gbak -z`. Solo detecta la herramienta: todavía no ejecuta backup/restore.
 - [ ] Implementar backup/restauración nativos con `gbak`, gestionando credenciales, rutas locales/remotas, cancelación, progreso y diagnóstico. Distinguir claramente el modo cliente (archivo local) del modo service (archivo en el servidor).
-- [x] Transferencia de BLOB binario y texto Firebird ↔ SQLite con parámetros binarios, preservando bytes, BLOB vacío y NULL; verificación posterior en ambos sentidos y pruebas contra Firebird 4/5.
+- [x] Transferencia de BLOB binario y texto Firebird ↔ SQLite con parámetros binarios nativos en destino (Firebird, SQLite); preserva bytes, BLOB vacío y NULL, con verificación posterior en ambos sentidos y pruebas contra Firebird 4/5.
 - [x] Inserción Firebird por lotes transaccionales: un commit por chunk y rollback del chunk ante error; INSERT parametrizado por fila.
 - [x] Firebird como origen mediante cursor nativo y canal acotado; conserva `serde_json::Value` y no materializa el conjunto completo.
 - [x] Límite estimado de 16 MiB por lote de lectura Firebird, además del máximo de filas configurado. El canal del productor tiene capacidad de una fila para aplicar backpressure. Una fila individual que supere el presupuesto se procesa sola en un lote excepcional; no se divide el BLOB porque el driver entrega la fila ya materializada. Por tanto, 16 MiB es un presupuesto por lote, no un límite absoluto de memoria del proceso.
