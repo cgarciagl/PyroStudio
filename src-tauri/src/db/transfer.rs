@@ -2587,6 +2587,33 @@ async fn transfer_table_rows(
                 .begin_transaction()
                 .await
                 .map_err(|error| PyroError::Database(error.to_string()))?;
+
+            // Foreign-key settings are connection-scoped. A dedicated session
+            // may be used for DDL while this transaction owns another pooled
+            // connection, so defer SQLite checks on the transaction connection
+            // itself. The pragma is reset automatically at commit/rollback.
+            if target_engine == DbEngine::Sqlite && request.options.disable_foreign_keys {
+                let defer_checks = ParamQuery::new("PRAGMA defer_foreign_keys = ON".to_string());
+                if let Err(error) = transaction.execute(&defer_checks).await {
+                    let _ = transaction.rollback().await;
+                    return Err(PyroError::Database(error.to_string()));
+                }
+            }
+
+            // MySQL's FOREIGN_KEY_CHECKS is also session-scoped. Apply it to
+            // the connection that performs the inserts, then restore it before
+            // returning that connection to the pool.
+            let disable_mysql_fk_checks =
+                target_engine == DbEngine::MySql && request.options.disable_foreign_keys;
+            if disable_mysql_fk_checks {
+                let disable_checks =
+                    ParamQuery::new("SET FOREIGN_KEY_CHECKS = 0".to_string());
+                if let Err(error) = transaction.execute(&disable_checks).await {
+                    let _ = transaction.rollback().await;
+                    return Err(PyroError::Database(error.to_string()));
+                }
+            }
+
             for row in &rows {
                 let mut query = ParamQuery::new(format!(
                     "INSERT INTO {tgt_table_ref} ({tgt_insert_cols}) VALUES ("
@@ -2601,6 +2628,11 @@ async fn transfer_table_rows(
                             Value::Null => SqlParam::Null,
                             Value::String(hex) => SqlParam::Binary(decode_transfer_hex(hex)?),
                             _ => {
+                                if disable_mysql_fk_checks {
+                                    let restore_checks =
+                                        ParamQuery::new("SET FOREIGN_KEY_CHECKS = 1".to_string());
+                                    let _ = transaction.execute(&restore_checks).await;
+                                }
                                 let _ = transaction.rollback().await;
                                 return Err(PyroError::Database(format!(
                                     "Valor binario inesperado en la columna {} durante la transferencia.",
@@ -2621,6 +2653,19 @@ async fn transfer_table_rows(
                 }
                 query.push(")");
                 if let Err(error) = transaction.execute(&query).await {
+                    if disable_mysql_fk_checks {
+                        let restore_checks =
+                            ParamQuery::new("SET FOREIGN_KEY_CHECKS = 1".to_string());
+                        let _ = transaction.execute(&restore_checks).await;
+                    }
+                    let _ = transaction.rollback().await;
+                    return Err(PyroError::Database(error.to_string()));
+                }
+            }
+            if disable_mysql_fk_checks {
+                let restore_checks =
+                    ParamQuery::new("SET FOREIGN_KEY_CHECKS = 1".to_string());
+                if let Err(error) = transaction.execute(&restore_checks).await {
                     let _ = transaction.rollback().await;
                     return Err(PyroError::Database(error.to_string()));
                 }
