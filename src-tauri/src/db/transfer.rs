@@ -865,6 +865,10 @@ fn adapt_cross_engine_default(target_engine: DbEngine, dc: &mut DesignColumn) ->
                 dc.default_value = Some("UUID_TO_CHAR(GEN_UUID())".into());
                 return None;
             }
+            DbEngine::SqlServer => {
+                dc.default_value = Some("NEWID()".into());
+                return None;
+            }
             DbEngine::Sqlite => {}
         }
     }
@@ -1186,6 +1190,28 @@ async fn fetch_views_for_engine(
                         name.to_string(),
                         format!("CREATE OR ALTER VIEW {q_name} AS\n{};", src.trim()),
                     );
+                }
+            }
+            Ok(plain(map))
+        }
+        DbEngine::SqlServer => {
+            let schema = target_database(database).unwrap_or("dbo");
+            let sql = format!(
+                "SELECT o.name, m.definition \
+                 FROM sys.objects o \
+                 JOIN sys.schemas s ON s.schema_id = o.schema_id \
+                 JOIN sys.sql_modules m ON m.object_id = o.object_id \
+                 WHERE s.name = {} AND o.type = 'V' AND m.definition IS NOT NULL",
+                crate::db::dialect::SQLSERVER_DIALECT.string_literal(schema)
+            );
+            let res = backend.execute_query(&sql, Some(schema)).await?;
+            let mut map = HashMap::new();
+            for row in res.rows {
+                if let (Some(name), Some(def)) = (
+                    row.first().and_then(|v| v.as_str()),
+                    row.get(1).and_then(|v| v.as_str()),
+                ) {
+                    map.insert(name.to_string(), def.trim().to_string());
                 }
             }
             Ok(plain(map))

@@ -125,6 +125,8 @@ impl EngineFeature {
                 LocksInspector,
                 TableMaintenance,
             ],
+            // Grows phase by phase (docs/SQLSERVER_PLAN.md).
+            DbEngine::SqlServer => vec![Comments],
         }
     }
 }
@@ -159,6 +161,7 @@ mod tests {
             DbEngine::Postgres,
             DbEngine::Oracle,
             DbEngine::Firebird,
+            DbEngine::SqlServer,
         ] {
             let features = EngineFeature::supported_by(engine);
             let unique: std::collections::HashSet<_> = features.iter().collect();

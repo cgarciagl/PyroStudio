@@ -55,6 +55,7 @@ pub mod session;
 pub mod sql_dump;
 pub mod sql_utils;
 pub mod sqlite;
+pub mod sqlserver;
 pub mod sqlx_support;
 pub mod ssh;
 pub mod state;

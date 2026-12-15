@@ -93,6 +93,14 @@ export const SQL_LITERALS: Record<DbEngine, SqlLiteralRules> = {
     singleRowLimit: " ROWS 1",
     booleanLiteral: (value) => (value ? "TRUE" : "FALSE"),
   },
+  sqlserver: {
+    quoteIdentifier: (name) => `[${name.replace(/\]/g, "]]")}]`,
+    stringLiteral: (text) => `N'${text.replace(/\0/g, "").replace(/'/g, "''")}'`,
+    singleRowLimit: "",
+    booleanLiteral: (value) => (value ? "1" : "0"),
+    singleRowStatement: (head, _target, filter) =>
+      `${head.replace(/^(UPDATE|DELETE)\s+/i, "$1 TOP (1) ")}${filter}`,
+  },
 };
 
 /** `schema.table`, or just `table` without a schema. */

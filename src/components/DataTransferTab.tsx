@@ -70,6 +70,7 @@ const ENGINE_LABEL: Record<DbEngine, string> = {
   postgres: "PostgreSQL",
   oracle: "Oracle",
   firebird: "Firebird",
+  sqlserver: "SQL Server",
 };
 
 function profileToConfig(profile: SavedConnection, database: string): ConnectionConfig {

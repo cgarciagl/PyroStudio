@@ -614,12 +614,12 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     if (next === "sqlite") setUseSshTunnel(false);
     // Default ports follow the engine while the user has not typed another one.
     const defaultPort = (e: DbEngine) =>
-      e === "postgres" ? 5432 : e === "oracle" ? 1521 : e === "firebird" ? 3050 : 3306;
+      e === "postgres" ? 5432 : e === "oracle" ? 1521 : e === "firebird" ? 3050 : e === "sqlserver" ? 1433 : 3306;
     if (port === defaultPort(engine)) setPort(defaultPort(next));
     if (sshRemotePort === defaultPort(engine)) setSshRemotePort(defaultPort(next));
     // Same for the administrator account each server ships with.
     const defaultUser = (e: DbEngine) =>
-      e === "postgres" ? "postgres" : e === "oracle" ? "system" : e === "firebird" ? "SYSDBA" : "root";
+      e === "postgres" ? "postgres" : e === "oracle" ? "system" : e === "firebird" ? "SYSDBA" : e === "sqlserver" ? "sa" : "root";
     if (next !== "sqlite" && user === defaultUser(engine)) setUser(defaultUser(next));
     // Ajusta el nombre sugerido mientras el usuario no lo haya personalizado.
     const defaultNames: Record<DbEngine, string> = {
@@ -628,6 +628,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
       postgres: i18n.t("connection:form.defaultPostgresName"),
       oracle: i18n.t("connection:form.defaultOracleName"),
       firebird: i18n.t("connection:form.defaultFirebirdName"),
+      sqlserver: i18n.t("connection:form.defaultSqlServerName"),
     };
     const isDefaultName =
       Object.values(defaultNames).includes(profileName) || profileName === "Servidor MariaDB" || profileName === "Base SQLite";

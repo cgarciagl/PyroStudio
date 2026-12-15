@@ -40,6 +40,7 @@ base64 = "0.22"
 futures-util = "0.3"
 oracledb = "=26.0.0-beta.6"
 rsfbclient = { version = "=0.30.0", default-features = false, features = ["pure_rust"] }
+mssql-tds = "=0.5.0"
 encoding_rs = "0.8"
 aes-gcm = "0.11.1"
 getrandom = "0.4.3"

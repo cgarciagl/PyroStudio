@@ -2908,6 +2908,8 @@ fn max_bound_parameters(engine: crate::db::engine::DbEngine) -> usize {
         // statement to one row; unlike Oracle, Firebird cannot use a bare
         // BEGIN...END wrapper for a batch of INSERT statements.
         crate::db::engine::DbEngine::Firebird => 1,
+        // SQL Server RPC allows at most 2,100 parameters per statement.
+        crate::db::engine::DbEngine::SqlServer => 2_000,
     }
 }
 

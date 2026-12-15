@@ -1331,6 +1331,9 @@ pub fn parse_query_outcomes(
                                 ftype,
                                 String::from_utf8_lossy(cell_bytes).into_owned(),
                             ),
+                            DbEngine::SqlServer => {
+                                Value::String(String::from_utf8_lossy(cell_bytes).into_owned())
+                            }
                         });
                     }
                 }

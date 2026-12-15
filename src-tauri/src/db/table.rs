@@ -52,7 +52,9 @@ pub async fn get_column_enum_values(
                 parse_mysql_enum(&column.column_type).map(|values| (column.name, values))
             })
             .collect()),
-        DbEngine::Sqlite | DbEngine::Oracle | DbEngine::Firebird => Ok(HashMap::new()),
+        DbEngine::Sqlite | DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer => {
+            Ok(HashMap::new())
+        }
     }
 }
 
@@ -124,7 +126,11 @@ pub async fn query_table_data(
     // overlap and an edited row jumps to the last page (an UPDATE writes a
     // new row version). MariaDB already reads InnoDB tables in key order.
     // Oracle heap order is not stable either.
-    if order_clause.is_empty() && matches!(backend.engine(), DbEngine::Postgres | DbEngine::Oracle)
+    if order_clause.is_empty()
+        && matches!(
+            backend.engine(),
+            DbEngine::Postgres | DbEngine::Oracle | DbEngine::SqlServer
+        )
     {
         if let Ok(pk) = get_table_primary_key(backend, &req.database, &req.table).await {
             let terms = pk
@@ -135,6 +141,9 @@ pub async fn query_table_data(
             if !terms.is_empty() {
                 order_clause = format!(" ORDER BY {}", terms.join(", "));
             }
+        }
+        if order_clause.is_empty() && backend.engine() == DbEngine::SqlServer {
+            order_clause = " ORDER BY (SELECT NULL)".to_string();
         }
     }
     let select_list = introspector(backend)
@@ -337,6 +346,14 @@ async fn estimate_table_rows(
             super::oracle::introspector::owner_sql(target_database(database).unwrap_or("")),
             sql_string_literal(dialect, table)
         ),
+        DbEngine::SqlServer => format!(
+            "SELECT ISNULL(SUM(p.row_count), 0) FROM sys.dm_db_partition_stats p \
+             JOIN sys.objects o ON o.object_id = p.object_id \
+             JOIN sys.schemas s ON s.schema_id = o.schema_id \
+             WHERE s.name = {} AND o.name = {} AND p.index_id IN (0, 1)",
+            sql_string_literal(dialect, target_database(database).unwrap_or("dbo")),
+            sql_string_literal(dialect, table)
+        ),
         DbEngine::Sqlite | DbEngine::Firebird => return None,
     };
     let result = backend.execute_query(&sql, None).await.ok()?;
@@ -410,6 +427,7 @@ pub async fn duplicate_table(
         DbEngine::Postgres => format!("CREATE TABLE {target} (LIKE {source} INCLUDING ALL);"),
         // Columns and NOT NULL only; keys and indexes are not copied.
         DbEngine::Oracle => format!("CREATE TABLE {target} AS SELECT * FROM {source} WHERE 1 = 0"),
+        DbEngine::SqlServer => format!("SELECT * INTO {target} FROM {source} WHERE 1 = 0"),
         DbEngine::Firebird => {
             let ddl: String =
                 super::firebird::introspector::build_table_ddl(backend, table, false).await?;

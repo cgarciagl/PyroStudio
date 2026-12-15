@@ -429,6 +429,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
         postgres: engine === "postgres",
         oracle: engine === "oracle",
         firebird: engine === "firebird",
+        sqlserver: engine === "sqlserver",
       });
     },
     [query, executionMode, connectionStatus.config?.engine],
@@ -444,6 +445,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
         postgres: engine === "postgres",
         oracle: engine === "oracle",
         firebird: engine === "firebird",
+        sqlserver: engine === "sqlserver",
       })[index];
       const view = editorViewRef.current;
       if (!segment || !view) return;

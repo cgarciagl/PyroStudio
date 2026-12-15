@@ -26,6 +26,7 @@ use super::firebird::backend::FirebirdBackend;
 use super::oracle::OracleBackend;
 use super::postgres::PostgresBackend;
 use super::sqlite::SqliteBackend;
+use super::sqlserver::SqlServerBackend;
 use super::ssh::SshTunnel;
 
 #[derive(Clone)]
@@ -52,6 +53,11 @@ pub enum SessionTransport {
         backend: FirebirdBackend,
         tunnel: Option<SshTunnel>,
     },
+    /// SQL Server connections, optionally behind an SSH tunnel kept alive with them.
+    SqlServer {
+        backend: SqlServerBackend,
+        tunnel: Option<SshTunnel>,
+    },
 }
 
 impl SessionTransport {
@@ -65,6 +71,7 @@ impl SessionTransport {
             Self::Postgres { backend, .. } => backend,
             Self::Oracle { backend, .. } => backend,
             Self::Firebird { backend, .. } => backend,
+            Self::SqlServer { backend, .. } => backend,
         }
     }
 }

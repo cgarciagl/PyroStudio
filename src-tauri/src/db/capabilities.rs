@@ -11,6 +11,7 @@ pub enum ServerEngineVariant {
     Sqlite,
     PostgreSql,
     Oracle,
+    SqlServer,
     Unknown,
 }
 
@@ -28,12 +29,15 @@ pub struct ServerVersionInfo {
 impl ServerVersionInfo {
     pub fn parse(raw: &str) -> Self {
         let is_mariadb = raw.contains("MariaDB") || raw.contains("mariadb");
-        let variant = if raw.to_ascii_lowercase().contains("sqlite") {
+        let lower = raw.to_ascii_lowercase();
+        let variant = if lower.contains("sqlite") {
             ServerEngineVariant::Sqlite
-        } else if raw.to_ascii_lowercase().contains("postgresql") {
+        } else if lower.contains("postgresql") {
             ServerEngineVariant::PostgreSql
-        } else if raw.to_ascii_lowercase().contains("oracle") {
+        } else if lower.contains("oracle") {
             ServerEngineVariant::Oracle
+        } else if lower.contains("sql server") || lower.contains("mssql") {
+            ServerEngineVariant::SqlServer
         } else if is_mariadb {
             ServerEngineVariant::MariaDb
         } else if raw.contains("MySQL")
@@ -82,6 +86,7 @@ impl ServerVersionInfo {
             ServerEngineVariant::Sqlite => "SQLite",
             ServerEngineVariant::PostgreSql => "PostgreSQL",
             ServerEngineVariant::Oracle => "Oracle",
+            ServerEngineVariant::SqlServer => "SQL Server",
             ServerEngineVariant::Unknown => "Database",
         };
 
@@ -558,7 +563,35 @@ pub async fn detect_server_capabilities(
         DbEngine::Postgres => detect_postgres_capabilities(backend).await,
         DbEngine::Oracle => detect_oracle_capabilities(backend).await,
         DbEngine::Firebird => detect_firebird_capabilities(backend).await,
+        DbEngine::SqlServer => detect_sqlserver_capabilities(backend).await,
     }
+}
+
+async fn detect_sqlserver_capabilities(
+    backend: &dyn DatabaseBackend,
+) -> Result<ServerCapabilities, PyroError> {
+    let result = backend
+        .execute_query(
+            "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)), \
+             SUSER_SNAME(), SCHEMA_NAME()",
+            None,
+        )
+        .await?;
+    let row = result.rows.first();
+    let text = |index: usize| {
+        row.and_then(|row| row.get(index))
+            .and_then(|value| value.as_str())
+            .map(|s| s.trim().to_string())
+    };
+    let version = text(0).unwrap_or_default();
+    let user = text(1).unwrap_or_default();
+    let schema = text(2).or_else(|| Some("dbo".to_string()));
+    Ok(ServerCapabilities::without_mariadb_features(
+        DbEngine::SqlServer,
+        ServerVersionInfo::parse(&format!("Microsoft SQL Server {version}")),
+        user,
+        schema,
+    ))
 }
 
 async fn detect_postgres_capabilities(

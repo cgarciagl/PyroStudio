@@ -130,6 +130,42 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
                 LogicalType::Text
             }
         }
+        DbEngine::SqlServer => {
+            if base == "bit" {
+                LogicalType::Boolean
+            } else if matches!(base, "tinyint" | "smallint" | "int" | "bigint") {
+                LogicalType::Integer
+            } else if matches!(base, "real" | "float") {
+                LogicalType::Float
+            } else if matches!(base, "decimal" | "numeric") {
+                LogicalType::Decimal(declared_precision(&lower))
+            } else if matches!(base, "money" | "smallmoney") {
+                LogicalType::Decimal(Some("(19,4)".into()))
+            } else if matches!(
+                base,
+                "binary" | "varbinary" | "image" | "rowversion" | "timestamp"
+            ) {
+                LogicalType::Binary
+            } else if base == "uniqueidentifier" {
+                LogicalType::Uuid
+            } else if base == "json" {
+                LogicalType::Json
+            } else if base == "datetimeoffset" {
+                LogicalType::TimestampTz
+            } else if matches!(base, "datetime" | "datetime2" | "smalldatetime") {
+                LogicalType::DateTime
+            } else if base == "date" {
+                LogicalType::Date
+            } else if base == "time" {
+                LogicalType::Time
+            } else if lower.contains("(max)") || matches!(base, "text" | "ntext" | "xml") {
+                LogicalType::Text
+            } else if base.contains("char") {
+                sized_char()
+            } else {
+                LogicalType::Text
+            }
+        }
         DbEngine::MySql => {
             if lower.starts_with("tinyint(1)")
                 || matches!(base, "bool" | "boolean")
@@ -384,6 +420,33 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::TimestampTz => "TIMESTAMP WITH TIME ZONE".into(),
             LogicalType::Uuid => "CHAR(36)".into(),
         },
+        DbEngine::SqlServer => match logical {
+            LogicalType::Boolean => "BIT".into(),
+            LogicalType::Integer | LogicalType::UnsignedBigInteger => "BIGINT".into(),
+            LogicalType::Float => "FLOAT".into(),
+            LogicalType::Decimal(Some(precision)) => format!("DECIMAL{precision}"),
+            LogicalType::Decimal(None) => "DECIMAL(18,4)".into(),
+            LogicalType::Binary => "VARBINARY(MAX)".into(),
+            LogicalType::Char(Some(declared)) => {
+                let upper = declared.to_ascii_uppercase();
+                if upper.starts_with("N") {
+                    upper
+                } else {
+                    format!("N{upper}")
+                }
+            }
+            LogicalType::Char(None) | LogicalType::Text | LogicalType::Json if is_indexed_or_pk => {
+                "NVARCHAR(255)".into()
+            }
+            LogicalType::Char(None) | LogicalType::Text | LogicalType::Json => {
+                "NVARCHAR(MAX)".into()
+            }
+            LogicalType::Date => "DATE".into(),
+            LogicalType::Time | LogicalType::TimeTz => "TIME".into(),
+            LogicalType::DateTime => "DATETIME2".into(),
+            LogicalType::TimestampTz => "DATETIMEOFFSET".into(),
+            LogicalType::Uuid => "UNIQUEIDENTIFIER".into(),
+        },
         DbEngine::Postgres => match logical {
             LogicalType::Boolean => "BOOLEAN".into(),
             LogicalType::Integer | LogicalType::UnsignedBigInteger => "BIGINT".into(),
@@ -525,6 +588,47 @@ pub fn parse_default(engine: DbEngine, value: String, is_expression: bool) -> Lo
                 }
             }
         }
+        DbEngine::SqlServer => {
+            // SQL Server stores defaults wrapped in parentheses, e.g. `(getdate())` or `(N'abc')`.
+            let mut inner = value.trim();
+            while inner.len() >= 2 && inner.starts_with('(') && inner.ends_with(')') {
+                inner = inner[1..inner.len() - 1].trim();
+            }
+            let inner_lower = inner.to_ascii_lowercase();
+            if matches!(
+                inner_lower.as_str(),
+                "getdate()"
+                    | "sysdatetime()"
+                    | "sysutcdatetime()"
+                    | "getutcdate()"
+                    | "current_timestamp"
+            ) {
+                LogicalDefault::CurrentTimestamp
+            } else if inner_lower == "1" {
+                LogicalDefault::Bit(true)
+            } else if inner_lower == "0" {
+                LogicalDefault::Bit(false)
+            } else if let Some(rest) = inner
+                .strip_prefix("N'")
+                .or_else(|| inner.strip_prefix("n'"))
+            {
+                if let Some(body) = rest.strip_suffix('\'') {
+                    LogicalDefault::Literal(body.replace("''", "'"))
+                } else {
+                    LogicalDefault::Raw {
+                        value: inner.to_string(),
+                        is_expression,
+                    }
+                }
+            } else if inner.len() >= 2 && inner.starts_with('\'') && inner.ends_with('\'') {
+                LogicalDefault::Literal(inner[1..inner.len() - 1].replace("''", "'"))
+            } else {
+                LogicalDefault::Raw {
+                    value: inner.to_string(),
+                    is_expression,
+                }
+            }
+        }
     }
 }
 
@@ -556,6 +660,11 @@ pub fn render_default(engine: DbEngine, logical: LogicalDefault) -> (String, boo
         (DbEngine::Firebird, LogicalDefault::Bit(on)) => {
             (if on { "TRUE" } else { "FALSE" }.into(), true)
         }
+        (DbEngine::SqlServer, LogicalDefault::CurrentTimestamp) => ("GETDATE()".into(), true),
+        (DbEngine::SqlServer, LogicalDefault::CurrentDate) => {
+            ("CAST(GETDATE() AS DATE)".into(), true)
+        }
+        (DbEngine::SqlServer, LogicalDefault::Bit(on)) => (if on { "1" } else { "0" }.into(), true),
         (DbEngine::Sqlite, LogicalDefault::Bit(on)) => (if on { "1" } else { "0" }.into(), false),
         (_, LogicalDefault::Literal(text)) => (text, false),
         (

@@ -21,7 +21,8 @@
     "defaultPostgresName": "PostgreSQL Server",
     "thisProfileFallback": "this profile",
     "defaultOracleName": "Oracle Server",
-    "defaultFirebirdName": "Firebird Server"
+    "defaultFirebirdName": "Firebird Server",
+    "defaultSqlServerName": "SQL Server"
   },
   "deleteModal": {
     "title": "Delete Connection Profile",
@@ -117,7 +118,8 @@
       "oracleDirectHint": "Direct TCP to the Oracle listener (no Instant Client needed).",
       "oracleHttpHint": "Through the pyro_tunnel_oci.php script hosted on the web server (requires PHP's oci8 extension and Instant Client on the server).",
       "firebirdDirectHint": "Direct TCP to Firebird 4+ server (no fbclient needed, WireCrypt/ChaCha supported).",
-      "firebirdHttpHint": "Through the pyro_tunnel_fb.php script hosted on the web server (requires pdo_firebird and fbclient on the server)."
+      "firebirdHttpHint": "Through the pyro_tunnel_fb.php script hosted on the web server (requires pdo_firebird and fbclient on the server).",
+      "sqlServerDirectHint": "Direct TCP to SQL Server 2017–2025 / Azure SQL / LocalDB (no ODBC or FreeTDS; leave user blank for Windows Integrated Authentication)."
     },
     "meta": {
       "directLabel": "Direct",

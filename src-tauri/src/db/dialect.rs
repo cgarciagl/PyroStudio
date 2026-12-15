@@ -354,17 +354,44 @@ pub static FIREBIRD_DDL: DdlRules = DdlRules {
     multi_row_values: false,
 };
 
+pub static SQLSERVER_DDL: DdlRules = DdlRules {
+    column_charset: false,
+    on_update: false,
+    inline_column_comments: false,
+    generated_columns: true,
+    auto_increment: " IDENTITY(1,1)",
+    auto_increment_is_primary_key: false,
+    create_table_options: "",
+    alter_strategy: AlterStrategy::InPlace,
+    column_rename: ColumnRename::RenameColumn,
+    defaults_verbatim: true,
+    index_names_per_schema: false,
+    create_or_replace_view: true,
+    column_position: false,
+    modify_column: ModifyColumn::AlterParts,
+    drop_foreign_key: "DROP CONSTRAINT",
+    transactional_ddl: true,
+    add_column: "ADD",
+    null_after_default: false,
+    foreign_key_on_update: true,
+    combined_alter_clauses: false,
+    drop_table_suffix: "",
+    multi_row_values: true,
+};
+
 pub struct MySqlDialect;
 pub struct SqliteDialect;
 pub struct PostgresDialect;
 pub struct OracleDialect;
 pub struct FirebirdDialect;
+pub struct SqlServerDialect;
 
 pub static MYSQL_DIALECT: MySqlDialect = MySqlDialect;
 pub static SQLITE_DIALECT: SqliteDialect = SqliteDialect;
 pub static POSTGRES_DIALECT: PostgresDialect = PostgresDialect;
 pub static ORACLE_DIALECT: OracleDialect = OracleDialect;
 pub static FIREBIRD_DIALECT: FirebirdDialect = FirebirdDialect;
+pub static SQLSERVER_DIALECT: SqlServerDialect = SqlServerDialect;
 
 impl Dialect for MySqlDialect {
     fn quote_name(&self, name: &str) -> String {
@@ -1144,6 +1171,127 @@ impl Dialect for FirebirdDialect {
             Value::String(text) => self.string_literal(text),
             other => self.string_literal(&other.to_string()),
         }
+    }
+}
+
+impl Dialect for SqlServerDialect {
+    fn quote_name(&self, name: &str) -> String {
+        format!("[{}]", name.replace(']', "]]"))
+    }
+
+    fn ddl(&self) -> &'static DdlRules {
+        &SQLSERVER_DDL
+    }
+
+    fn identifier_quote(&self) -> char {
+        '['
+    }
+
+    fn foreign_key_checks(&self, _enabled: bool) -> &'static str {
+        ""
+    }
+
+    fn quote_identifier(&self, name: &str) -> Result<String, PyroError> {
+        validate_identifier(name)?;
+        Ok(format!("[{}]", name.trim().replace(']', "]]")))
+    }
+
+    /// Unicode T-SQL string literal (`N'...'`); backslashes are literal and
+    /// single quotes are doubled.
+    fn string_literal(&self, text: &str) -> String {
+        format!("N'{}'", text.replace('\0', "").replace('\'', "''"))
+    }
+
+    fn hex_literal(&self, hex: &str) -> String {
+        if hex.is_empty() {
+            "0x".to_string()
+        } else {
+            format!("0x{hex}")
+        }
+    }
+
+    fn hex_expression(&self, quoted_column: &str) -> String {
+        format!("CONVERT(varchar(max), {quoted_column}, 2)")
+    }
+
+    fn begin_transaction(&self) -> &'static str {
+        "BEGIN TRANSACTION"
+    }
+
+    fn page_clause(&self, limit: u64, offset: u64) -> String {
+        format!(" OFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY")
+    }
+
+    fn row_value_comparison(&self) -> bool {
+        false
+    }
+
+    fn text_equals(&self, quoted_column: &str, value: &str) -> String {
+        format!("CAST({quoted_column} AS nvarchar(max)) = {value}")
+    }
+
+    fn single_row_limit(&self) -> &'static str {
+        ""
+    }
+
+    fn truncate_table(&self, table_ref: &str) -> String {
+        format!("TRUNCATE TABLE {table_ref}")
+    }
+
+    fn insert_ignore(&self) -> &'static str {
+        "INSERT INTO"
+    }
+
+    fn upsert_suffix(&self, _quoted_columns: &[String], _quoted_key_columns: &[String]) -> String {
+        String::new()
+    }
+
+    fn create_index(&self, req: &CreateIndexRequest) -> Result<String, PyroError> {
+        let table_ref = self.qualify_table(Some(&req.database), &req.table)?;
+        let index_name = self.quote_identifier(&req.index_name)?;
+        let columns = quoted_index_columns(self, &req.columns)?;
+        let keyword = match req.index_type.to_ascii_uppercase().as_str() {
+            "UNIQUE" => "UNIQUE NONCLUSTERED INDEX",
+            "CLUSTERED" => "CLUSTERED INDEX",
+            "UNIQUE CLUSTERED" => "UNIQUE CLUSTERED INDEX",
+            "NONCLUSTERED" | "INDEX" | "" => "NONCLUSTERED INDEX",
+            other => {
+                return Err(PyroError::InvalidOperation(format!(
+                    "Tipo de índice '{other}' no soportado en SQL Server."
+                )));
+            }
+        };
+        Ok(format!(
+            "CREATE {keyword} {index_name} ON {table_ref} ({columns});"
+        ))
+    }
+
+    fn drop_index(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        index: &str,
+    ) -> Result<String, PyroError> {
+        let table_ref = self.qualify_table(schema, table)?;
+        let index_name = self.quote_identifier(index)?;
+        Ok(format!("DROP INDEX {index_name} ON {table_ref};"))
+    }
+
+    fn rename_table(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        new_name: &str,
+    ) -> Result<String, PyroError> {
+        let qualified = match non_blank(schema) {
+            Some(s) => format!("{}.{table}", s),
+            None => table.to_string(),
+        };
+        Ok(format!(
+            "EXEC sp_rename {}, {};",
+            self.string_literal(&qualified),
+            self.string_literal(new_name)
+        ))
     }
 }
 

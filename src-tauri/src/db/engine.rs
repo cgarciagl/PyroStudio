@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::dialect::{
     Dialect, FIREBIRD_DIALECT, MYSQL_DIALECT, ORACLE_DIALECT, POSTGRES_DIALECT, SQLITE_DIALECT,
+    SQLSERVER_DIALECT,
 };
 use super::firebird::introspector::FIREBIRD_INTROSPECTOR;
 use super::introspect::SchemaIntrospector;
@@ -9,6 +10,7 @@ use super::mysql::introspector::MYSQL_INTROSPECTOR;
 use super::oracle::introspector::ORACLE_INTROSPECTOR;
 use super::postgres::introspector::POSTGRES_INTROSPECTOR;
 use super::sqlite::introspector::SQLITE_INTROSPECTOR;
+use super::sqlserver::introspector::SQLSERVER_INTROSPECTOR;
 
 /// Database engine of a connection, independent of the transport (direct
 /// connection, SSH or HTTP tunnel). Profiles saved before SQLite support have
@@ -26,6 +28,8 @@ pub enum DbEngine {
     Oracle,
     /// Firebird 4.0 or later, SQL dialect 3 (see docs/FIREBIRD_PLAN.md).
     Firebird,
+    /// Microsoft SQL Server 2017–2025 / Azure SQL / LocalDB (see docs/SQLSERVER_PLAN.md).
+    SqlServer,
 }
 
 impl DbEngine {
@@ -36,6 +40,7 @@ impl DbEngine {
             Self::Postgres => &POSTGRES_DIALECT,
             Self::Oracle => &ORACLE_DIALECT,
             Self::Firebird => &FIREBIRD_DIALECT,
+            Self::SqlServer => &SQLSERVER_DIALECT,
         }
     }
 
@@ -46,6 +51,7 @@ impl DbEngine {
             Self::Postgres => &POSTGRES_INTROSPECTOR,
             Self::Oracle => &ORACLE_INTROSPECTOR,
             Self::Firebird => &FIREBIRD_INTROSPECTOR,
+            Self::SqlServer => &SQLSERVER_INTROSPECTOR,
         }
     }
 
@@ -57,6 +63,7 @@ impl DbEngine {
             Self::Postgres => "SELECT version();",
             Self::Oracle => "SELECT banner FROM v$version WHERE ROWNUM = 1",
             Self::Firebird => "SELECT rdb$get_context('SYSTEM','ENGINE_VERSION') FROM RDB$DATABASE",
+            Self::SqlServer => "SELECT @@VERSION",
         }
     }
 
@@ -67,6 +74,7 @@ impl DbEngine {
             Self::Postgres => "PostgreSQL",
             Self::Oracle => "Oracle",
             Self::Firebird => "Firebird",
+            Self::SqlServer => "SQL Server",
         }
     }
 }
@@ -104,6 +112,14 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<DbEngine>("\"firebird\"").unwrap(),
             DbEngine::Firebird
+        );
+        assert_eq!(
+            serde_json::to_string(&DbEngine::SqlServer).unwrap(),
+            "\"sqlserver\""
+        );
+        assert_eq!(
+            serde_json::from_str::<DbEngine>("\"sqlserver\"").unwrap(),
+            DbEngine::SqlServer
         );
     }
 }

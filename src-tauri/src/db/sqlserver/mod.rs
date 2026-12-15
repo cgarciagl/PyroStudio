@@ -1,0 +1,13 @@
+//! Microsoft SQL Server (2017–2025, Azure SQL, LocalDB) backend, T-SQL batch
+//! splitter, value conversion, and `sys.*` catalog introspector over Microsoft's
+//! pure-Rust `mssql-tds` driver (docs/SQLSERVER_PLAN.md).
+
+pub mod backend;
+pub mod connect;
+pub mod introspector;
+pub mod row;
+pub mod sql;
+#[cfg(test)]
+mod tests;
+
+pub use backend::SqlServerBackend;

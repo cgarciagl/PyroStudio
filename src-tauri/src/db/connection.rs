@@ -90,6 +90,12 @@ pub async fn test_connection(mut config: ConnectionConfig) -> Result<ServerInfo,
             drop(ssh_tunnel);
             server_info
         }
+        DbEngine::SqlServer => {
+            let ssh_tunnel = open_ssh_if_configured(&mut config).await?;
+            let server_info = super::sqlserver::connect::probe_server(&config).await;
+            drop(ssh_tunnel);
+            server_info
+        }
         DbEngine::Sqlite => sqlite::connect::probe_file(sqlite_file(&config)?).await,
         DbEngine::MySql => {
             let ssh_tunnel = open_ssh_if_configured(&mut config).await?;
@@ -281,6 +287,21 @@ pub async fn create_standalone_session(
         return Ok(ActiveSession {
             backend: SessionBackend::new(
                 SessionTransport::Firebird { backend, tunnel },
+                saved_config.read_only,
+                audit_label(&saved_config),
+            ),
+            config: saved_config,
+            server_info,
+        });
+    }
+
+    if config.engine == DbEngine::SqlServer {
+        let saved_config = config.clone();
+        let tunnel = open_ssh_if_configured(&mut config).await?;
+        let (backend, server_info) = super::sqlserver::connect::open_backend(&config).await?;
+        return Ok(ActiveSession {
+            backend: SessionBackend::new(
+                SessionTransport::SqlServer { backend, tunnel },
                 saved_config.read_only,
                 audit_label(&saved_config),
             ),

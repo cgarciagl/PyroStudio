@@ -6,6 +6,7 @@
 
 import { extractFirebirdStatements } from "./firebirdStatements";
 import { extractOracleStatements } from "./oracleStatements";
+import { extractSqlServerStatements } from "./sqlServerStatements";
 
 export interface SqlStatementSegment {
   text: string;
@@ -49,12 +50,20 @@ function stripComments(text: string): string {
  */
 export function extractSqlStatements(
   sql: string,
-  options?: { backslashEscapes?: boolean; postgres?: boolean; oracle?: boolean; firebird?: boolean },
+  options?: {
+    backslashEscapes?: boolean;
+    postgres?: boolean;
+    oracle?: boolean;
+    firebird?: boolean;
+    sqlserver?: boolean;
+  },
 ): SqlStatementSegment[] {
   // Oracle: `/` terminators and PL/SQL units (see oracleStatements.ts).
   if (options?.oracle) return extractOracleStatements(sql);
   // Firebird: `SET TERM` and PSQL units (see firebirdStatements.ts).
   if (options?.firebird) return extractFirebirdStatements(sql);
+  // SQL Server: `GO [n]` batch separators (see sqlServerStatements.ts).
+  if (options?.sqlserver) return extractSqlServerStatements(sql);
   // PostgreSQL: `$$`/`$tag$` bodies, backslash escapes only in E'...', no `#`
   // comments, backticks or DELIMITER directives.
   const postgres = options?.postgres ?? false;
@@ -283,6 +292,7 @@ export function resolveExecutionTarget({
   postgres = false,
   oracle = false,
   firebird = false,
+  sqlserver = false,
 }: {
   fullText: string;
   selectionText?: string | null;
@@ -292,6 +302,7 @@ export function resolveExecutionTarget({
   postgres?: boolean;
   oracle?: boolean;
   firebird?: boolean;
+  sqlserver?: boolean;
 }): ExecutionTargetResult {
   const trimmedFull = (fullText || "").trim();
   const trimmedSelection = (selectionText || "").trim();
@@ -310,7 +321,13 @@ export function resolveExecutionTarget({
 
   // 2. Explicit "all" mode
   if (preferredMode === "all") {
-    const statements = extractSqlStatements(trimmedFull, { backslashEscapes, postgres, oracle, firebird });
+    const statements = extractSqlStatements(trimmedFull, {
+      backslashEscapes,
+      postgres,
+      oracle,
+      firebird,
+      sqlserver,
+    });
     return {
       sql: trimmedFull,
       mode: "all",
@@ -321,7 +338,13 @@ export function resolveExecutionTarget({
   }
 
   // 3. Statement mode (or auto without selection)
-  const statements = extractSqlStatements(fullText, { backslashEscapes, postgres, oracle, firebird });
+  const statements = extractSqlStatements(fullText, {
+    backslashEscapes,
+    postgres,
+    oracle,
+    firebird,
+    sqlserver,
+  });
 
   if (statements.length === 0) {
     return {

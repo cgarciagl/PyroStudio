@@ -2,7 +2,7 @@ import { format, type ParamTypes } from "sql-formatter";
 import type { SqlFormatOptions } from "../stores/preferenceStore";
 
 /** `sql-formatter` grammar of each supported engine. */
-export type SqlFormatLanguage = "mariadb" | "sqlite" | "postgresql" | "plsql" | "sql";
+export type SqlFormatLanguage = "mariadb" | "sqlite" | "postgresql" | "plsql" | "sql" | "transactsql";
 
 /**
  * Placeholders kept intact: `:name` SQL variables everywhere, plus SQLite's
@@ -14,6 +14,7 @@ const PARAM_TYPES: Record<SqlFormatLanguage, ParamTypes> = {
   postgresql: { numbered: ["$"], named: [":"] },
   plsql: { numbered: [":"], named: [":"] },
   sql: { positional: true, named: [":"] },
+  transactsql: { named: ["@", ":"] },
 };
 
 /**
