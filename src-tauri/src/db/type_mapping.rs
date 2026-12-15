@@ -10,6 +10,8 @@ use super::engine::DbEngine;
 pub enum LogicalType {
     Boolean,
     Integer,
+    /// MySQL BIGINT UNSIGNED exceeds signed 64-bit integer ranges.
+    UnsignedBigInteger,
     Float,
     /// Exact number; keeps the declared `(precision,scale)`.
     Decimal(Option<String>),
@@ -137,6 +139,8 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
                 LogicalType::Boolean
             } else if base == "bit" {
                 LogicalType::Binary
+            } else if base == "bigint" && lower.split_whitespace().any(|part| part == "unsigned") {
+                LogicalType::UnsignedBigInteger
             } else if base.contains("int") || base == "year" {
                 LogicalType::Integer
             } else if matches!(base, "float" | "double" | "real") {
@@ -306,6 +310,7 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
         DbEngine::Oracle => match logical {
             LogicalType::Boolean => "NUMBER(1)".into(),
             LogicalType::Integer => "NUMBER(19)".into(),
+            LogicalType::UnsignedBigInteger => "NUMBER(20,0)".into(),
             LogicalType::Float => "BINARY_DOUBLE".into(),
             LogicalType::Decimal(Some(precision)) if precision_fits_oracle(precision) => {
                 format!("NUMBER{precision}")
@@ -333,6 +338,7 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
         DbEngine::MySql => match logical {
             LogicalType::Boolean => "TINYINT(1)".into(),
             LogicalType::Integer => "BIGINT".into(),
+            LogicalType::UnsignedBigInteger => "DECIMAL(20,0)".into(),
             LogicalType::Float => "DOUBLE".into(),
             LogicalType::Decimal(Some(precision)) if precision_fits_mysql(precision) => {
                 format!("DECIMAL{precision}")
@@ -358,6 +364,7 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
         DbEngine::Firebird => match logical {
             LogicalType::Boolean => "BOOLEAN".into(),
             LogicalType::Integer => "BIGINT".into(),
+            LogicalType::UnsignedBigInteger => "NUMERIC(20,0)".into(),
             LogicalType::Float => "DOUBLE PRECISION".into(),
             LogicalType::Decimal(Some(precision)) => format!("NUMERIC{precision}"),
             LogicalType::Decimal(None) => "NUMERIC(18,4)".into(),
@@ -379,6 +386,7 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
         DbEngine::Postgres => match logical {
             LogicalType::Boolean => "BOOLEAN".into(),
             LogicalType::Integer => "BIGINT".into(),
+            LogicalType::UnsignedBigInteger => "NUMERIC(20,0)".into(),
             LogicalType::Float => "DOUBLE PRECISION".into(),
             LogicalType::Decimal(Some(precision)) => format!("NUMERIC{precision}"),
             LogicalType::Decimal(None) => "NUMERIC".into(),
@@ -395,6 +403,8 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
         },
         DbEngine::Sqlite => match logical {
             LogicalType::Boolean | LogicalType::Integer => "INTEGER".into(),
+            // SQLite INTEGER is signed 64-bit; TEXT preserves all 20 digits.
+            LogicalType::UnsignedBigInteger => "TEXT".into(),
             LogicalType::Float => "REAL".into(),
             LogicalType::Decimal(_) => "NUMERIC".into(),
             LogicalType::Binary => "BLOB".into(),
@@ -595,12 +605,28 @@ mod tests {
     fn mysql_types_map_to_sqlite_affinities() {
         let map = |t| map_column_type(DbEngine::MySql, DbEngine::Sqlite, t, false);
         assert_eq!(map("tinyint(1)"), "INTEGER");
-        assert_eq!(map("bigint unsigned"), "INTEGER");
+        assert_eq!(map("bigint unsigned"), "TEXT");
         assert_eq!(map("double"), "REAL");
         assert_eq!(map("decimal(10,2)"), "NUMERIC");
         assert_eq!(map("varbinary(16)"), "BLOB");
         assert_eq!(map("varchar(40)"), "TEXT");
         assert_eq!(map("datetime"), "TEXT");
+    }
+
+
+    #[test]
+    fn mysql_unsigned_bigint_preserves_the_full_u64_range() {
+        let map = |target| map_column_type(DbEngine::MySql, target, "bigint unsigned", false);
+        assert_eq!(parse_type(DbEngine::MySql, "bigint unsigned"), LogicalType::UnsignedBigInteger);
+        assert_eq!(map(DbEngine::Oracle), "NUMBER(20,0)");
+        assert_eq!(map(DbEngine::MySql), "DECIMAL(20,0)");
+        assert_eq!(map(DbEngine::Firebird), "NUMERIC(20,0)");
+        assert_eq!(map(DbEngine::Postgres), "NUMERIC(20,0)");
+        assert_eq!(map(DbEngine::Sqlite), "TEXT");
+        assert_eq!(
+            map_column_type(DbEngine::MySql, DbEngine::Postgres, "int unsigned", false),
+            "BIGINT"
+        );
     }
 
     #[test]
