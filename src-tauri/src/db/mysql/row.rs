@@ -110,7 +110,8 @@ fn cell_to_json_typed(row: &MySqlRow, index: usize, kind: MySqlCellKind) -> Valu
         MySqlCellKind::BigInt => integer_json::<i64, u64>(row, index),
         // Keep unsigned 64-bit values as decimal text for targets with signed integer limits.
         MySqlCellKind::UnsignedBigInt => string_json(
-            decode::<u64>(row, index).map(|value| value.to_string())
+            decode::<u64>(row, index)
+                .map(|value| value.to_string())
                 .or_else(|| decode::<String>(row, index)),
         ),
         MySqlCellKind::Float => float_json(decode::<f32>(row, index).map(f64::from)),
