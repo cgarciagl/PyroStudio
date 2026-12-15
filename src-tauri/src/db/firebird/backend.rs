@@ -897,7 +897,9 @@ impl DatabaseBackend for FirebirdBackend {
         _database: Option<&'a str>,
     ) -> BoxFuture<'a, Result<TransferRowStream, EngineError>> {
         async move {
-            let lease = self.acquire().await
+            let lease = self
+                .acquire()
+                .await
                 .map_err(|error| EngineError::new(error.to_string()))?;
             Ok(spawn_transfer_row_stream(lease, sql::prepare(sql_text)))
         }
@@ -1166,7 +1168,10 @@ fn spawn_transfer_row_stream(mut lease: Lease, sql_text: String) -> TransferRowS
         let legacy_encoding = lease.shared.legacy_encoding;
         let mut raw_columns = Vec::new();
         let stream_outcome: Result<bool, FbError> = {
-            match lease.conn().query_iter_with_columns::<_, Row>(&sql_text, (), &mut raw_columns) {
+            match lease
+                .conn()
+                .query_iter_with_columns::<_, Row>(&sql_text, (), &mut raw_columns)
+            {
                 Ok(iter) => {
                     let mut finished = Ok(true);
                     for row in iter {

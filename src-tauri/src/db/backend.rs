@@ -475,7 +475,6 @@ pub fn transfer_rows_from_result(result: QueryExecutionResult) -> TransferRowStr
     stream::iter(result.rows.into_iter().map(Ok)).boxed()
 }
 
-
 /// Adapts an already materialized result to a row stream. Columns are always
 /// announced, even when there are no rows.
 pub fn rows_from_result(result: QueryExecutionResult) -> RowStream {
