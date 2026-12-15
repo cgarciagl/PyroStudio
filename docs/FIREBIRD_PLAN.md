@@ -271,7 +271,7 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 
 **Fuera de alcance por decisión actual:** literales BLOB reconstruidos con `BLOB_APPEND`, bloques `EXECUTE BLOCK` para cargas masivas y restauración SQL portable. El código experimental no debe activarse ni ampliarse como sustituto de `gbak`. Los BLOB entre motores se transfieren mediante parámetros binarios; no se convierten a SQL hexadecimal para el destino Firebird.
 
-**Estado:** la fase 5 sigue abierta. El trabajo inmediato es validar la CI del streaming y el presupuesto de memoria; después, completar transferencias cross-engine y abordar `gbak`. La detección de `gbak` no equivale a tener backup/restauración implementados.
+**Estado:** la fase 5 sigue abierta. La CI de Firebird 4/5 ya valida el cursor de origen, el presupuesto estimado por lote y la transferencia Firebird ↔ SQLite, incluidos BLOB grandes, vacíos y `NULL`. La inserción por parámetros binarios nativos se amplió también a destinos MariaDB/MySQL; falta añadir y ejecutar cobertura E2E específica para ese destino. Después se completa la matriz con PostgreSQL y Oracle, se validan generadores/identity y Excel, y se implementa backup/restauración con `gbak`. La detección de `gbak` no equivale a tener backup/restauración implementados.
 
 ### Fase 6. Herramientas de servidor · riesgo medio (depende de permisos)
 
