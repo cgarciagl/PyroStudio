@@ -126,21 +126,35 @@ impl Lease {
         if !self.tx_open {
             return Ok(());
         }
-        let res = if self.shared.read_only {
+        let result = if self.shared.read_only {
             self.conn().rollback()
         } else {
             self.conn().commit()
         };
-        self.tx_open = false;
-        res.map_err(|e| self.fail(e))
+        match result {
+            Ok(()) => {
+                self.tx_open = false;
+                Ok(())
+            }
+            // Keep the transaction marked open so Drop attempts a rollback
+            // before returning a connection whose commit failed to the pool.
+            Err(error) => Err(self.fail(error)),
+        }
     }
 
     fn rollback(&mut self) -> Result<(), PyroError> {
         if !self.tx_open {
             return Ok(());
         }
-        self.tx_open = false;
-        self.conn().rollback().map_err(|e| self.fail(e))
+        match self.conn().rollback() {
+            Ok(()) => {
+                self.tx_open = false;
+                Ok(())
+            }
+            // Drop gets one final cleanup attempt; a failed rollback must not
+            // silently make this connection look transaction-clean.
+            Err(error) => Err(self.fail(error)),
+        }
     }
 
     fn fail(&mut self, error: FbError) -> PyroError {
