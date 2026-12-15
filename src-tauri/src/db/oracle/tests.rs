@@ -15,7 +15,7 @@ use crate::db::models::{
     CellUpdateRequest, ConnectionConfig, DeleteRowRequest, PrimaryKeyCondition,
 };
 
-fn test_config(read_only: bool) -> Option<ConnectionConfig> {
+pub(crate) fn test_config(read_only: bool) -> Option<ConnectionConfig> {
     config_from_url(&std::env::var("PYRO_TEST_ORACLE_URL").ok()?, read_only)
 }
 

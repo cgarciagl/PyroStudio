@@ -1086,9 +1086,10 @@ async fn phase5_gbak_backup_and_restore_roundtrip() {
     let _ = fb.execute_query("DROP TABLE T_PYRO_GBAK", None).await;
 }
 
-/// Firebird -> SQLite / PostgreSQL / MariaDB -> Firebird with structure, data, BLOBs and
-/// identity (phase 5 transfer matrix). SQLite always runs; PostgreSQL and
-/// MariaDB when their test URL is set (`PYRO_TEST_PG_URL`, `PYRO_TEST_MYSQL_URL`).
+/// Firebird -> SQLite / PostgreSQL / MariaDB / Oracle -> Firebird with structure, data, BLOBs and
+/// identity (phase 5 transfer matrix). SQLite always runs; PostgreSQL, MariaDB
+/// and Oracle when their test URL is set (`PYRO_TEST_PG_URL`,
+/// `PYRO_TEST_MYSQL_URL`, `PYRO_TEST_ORACLE_URL`).
 #[tokio::test]
 async fn phase5_transfer_matrix_roundtrips_through_other_engines() {
     use crate::db::transfer::{
@@ -1125,6 +1126,16 @@ async fn phase5_transfer_matrix_roundtrips_through_other_engines() {
             .await
             .expect("MariaDB database");
         targets.push(("mysql", Box::new(maria), "pyro_fb_matrix".into()));
+    }
+    if let Some(config) = crate::db::oracle::tests::test_config(false) {
+        let (oracle, _) = crate::db::oracle::connect::open_backend(&config)
+            .await
+            .expect("connect Oracle");
+        let _ = oracle
+            .execute_query("DROP TABLE T_PYRO_MATRIX PURGE", None)
+            .await;
+        let schema = config.user.to_ascii_uppercase();
+        targets.push(("oracle", Box::new(oracle), schema));
     }
     let sqlite_path =
         std::env::temp_dir().join(format!("pyro-firebird-matrix-{}.db", std::process::id()));
@@ -1232,7 +1243,13 @@ async fn phase5_transfer_matrix_roundtrips_through_other_engines() {
         assert_eq!(out.total_rows_transferred, 3, "{label}");
 
         // ALL-UPPERCASE Firebird names arrive in lowercase (transfer::target_case).
-        let qualified = format!("{}.{}", target_db, "t_pyro_matrix");
+        // Oracle keeps them in uppercase.
+        let target_table = if *label == "oracle" {
+            "T_PYRO_MATRIX"
+        } else {
+            "t_pyro_matrix"
+        };
+        let qualified = format!("{target_db}.{target_table}");
         let copied = target
             .execute_query(&format!("SELECT name FROM {qualified} ORDER BY id"), None)
             .await
@@ -1270,7 +1287,7 @@ async fn phase5_transfer_matrix_roundtrips_through_other_engines() {
         let back = run_transfer(
             target.as_ref(),
             &fb,
-            &request("fb-matrix-back", target_db, "main", "t_pyro_matrix"),
+            &request("fb-matrix-back", target_db, "main", target_table),
         )
         .await
         .unwrap_or_else(|error| panic!("{label}: target -> Firebird: {error}"));
@@ -1296,6 +1313,7 @@ async fn phase5_transfer_matrix_roundtrips_through_other_engines() {
         let cleanup = match *label {
             "postgres" => "DROP SCHEMA IF EXISTS pyro_fb_matrix CASCADE",
             "mysql" => "DROP DATABASE IF EXISTS pyro_fb_matrix",
+            "oracle" => "DROP TABLE T_PYRO_MATRIX PURGE",
             _ => "SELECT 1",
         };
         let _ = target.execute_query(cleanup, None).await;
