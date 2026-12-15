@@ -18,7 +18,15 @@ import type { ConnectionForm } from "./useConnectionForm";
 export function TransportSection({ tunnelUrl, setTunnelUrl, tunnelUser, setTunnelUser, tunnelPassword, setTunnelPassword, tunnelToken, setTunnelToken, tunnelEncodeBase64, setTunnelEncodeBase64, tunnelTimeoutSec, setTunnelTimeoutSec, generatedTokenSnippet, setGeneratedTokenSnippet, copiedItem, handleGenerateTunnelToken, copyToClipboard, sshHost, setSshHost, sshPort, setSshPort, sshUser, setSshUser, sshAuthentication, setSshAuthentication, sshPrivateKeyPath, setSshPrivateKeyPath, showTunnelPassword, setShowTunnelPassword, hasSavedTunnelToken, isSqlite, engine, transport, setTransport, TRANSPORT_OPTIONS }: Pick<ConnectionForm, "tunnelUrl" | "setTunnelUrl" | "tunnelUser" | "setTunnelUser" | "tunnelPassword" | "setTunnelPassword" | "tunnelToken" | "setTunnelToken" | "tunnelEncodeBase64" | "setTunnelEncodeBase64" | "tunnelTimeoutSec" | "setTunnelTimeoutSec" | "generatedTokenSnippet" | "setGeneratedTokenSnippet" | "copiedItem" | "handleGenerateTunnelToken" | "copyToClipboard" | "sshHost" | "setSshHost" | "sshPort" | "setSshPort" | "sshUser" | "setSshUser" | "sshAuthentication" | "setSshAuthentication" | "sshPrivateKeyPath" | "setSshPrivateKeyPath" | "showTunnelPassword" | "setShowTunnelPassword" | "hasSavedTunnelToken" | "isSqlite" | "engine" | "transport" | "setTransport" | "TRANSPORT_OPTIONS">) {
   const isPostgres = engine === "postgres";
   const isOracle = engine === "oracle";
-  const scriptKind: TunnelScriptKind = isSqlite ? "sqlite" : isPostgres ? "postgres" : isOracle ? "oracle" : "mysql";
+  const scriptKind: TunnelScriptKind = isSqlite
+    ? "sqlite"
+    : isPostgres
+      ? "postgres"
+      : isOracle
+        ? "oracle"
+        : engine === "firebird"
+          ? "firebird"
+          : "mysql";
   const scriptName = TUNNEL_SCRIPT_NAMES[scriptKind];
   const { t } = useTranslation("connection");
   const [showSaveScriptModal, setShowSaveScriptModal] = useState(false);

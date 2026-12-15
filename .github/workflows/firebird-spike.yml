@@ -115,6 +115,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev build-essential
+          # pdo_firebird + fbclient for the PHP tunnel (pyro_tunnel_fb.php).
+          sudo apt-get install -y php-cli php-interbase
       - name: Wait for Firebird
         run: |
           for i in $(seq 1 30); do
@@ -136,3 +138,8 @@ jobs:
           echo "PYRO_TEST_GBAK=/opt/firebird-client/bin/gbak" >> "$GITHUB_ENV"
       - name: Run PyroStudio Firebird integration tests
         run: cargo test --manifest-path src-tauri/Cargo.toml db::firebird -- --nocapture
+      - name: Run the Firebird HTTP tunnel tests (pdo_firebird)
+        run: |
+          php -m | grep -i pdo_firebird
+          php tunnel/tests/tunnel_fb_test.php
+          cargo test --manifest-path src-tauri/Cargo.toml firebird_tunnel_backend_satisfies_contract -- --nocapture

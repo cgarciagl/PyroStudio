@@ -26,7 +26,7 @@ flowchart TB
     BK --> ORA[oracle/ · oracledb]
     BK --> FB[<b>firebird/ backend</b><br/>rsfbclient pure_rust<br/>sin fbclient]
     BK --> TUN[tunnel.rs → PHP]
-    TUN -.fase 7.-> P5[<b>pyro_tunnel_firebird.php · pdo_firebird</b>]
+    TUN -.fase 7.-> P5[<b>pyro_tunnel_fb.php · pdo_firebird</b>]
     FB --> DB[(Firebird 4 / 5)]
     style FB fill:#fde2c8,stroke:#e8590c
     style P5 fill:#fde2c8,stroke:#e8590c
@@ -297,11 +297,11 @@ Las tablas `MON$` muestran a un usuario normal solo sus propias conexiones; `SYS
 
 ### Fase 7. Túnel PHP con `pdo_firebird` · riesgo medio
 
-- [ ] `tunnel/pyro_tunnel_firebird.php` con `pdo_firebird`, las mismas funciones de seguridad que `pyro_tunnel.php` (verificadas por prueba) y el mismo formato de respuesta.
-- [ ] `PYRO_DEFAULT_ALLOWED_DB_PORTS = ['3050']`; otros con `PYRO_TUNNEL_ALLOWED_DB_PORTS` o `$allowedDbPorts`.
-- [ ] PHP < 8.4: `SET BIND` a tipos clásicos al abrir la sesión (D8). `readOnly=1` con `SET TRANSACTION READ ONLY`.
-- [ ] `tunnel.rs`, `tunnel_script.rs` y `SaveTunnelScriptModal`.
-- [ ] Mensaje claro si falta `pdo_firebird` o `fbclient`, antes de cualquier otra cosa.
+- [x] `tunnel/pyro_tunnel_fb.php` (nombre que ya usaba el formulario de conexión) con `pdo_firebird`, las mismas funciones de seguridad que `pyro_tunnel.php` (verificadas por `tunnel/tests/tunnel_fb_test.php`) y el mismo formato de respuesta. `db` = ruta o alias de la base (sin `;`), `role` opcional.
+- [x] `PYRO_DEFAULT_ALLOWED_DB_PORTS = ['3050']`; otros con `PYRO_TUNNEL_ALLOWED_DB_PORTS` o `$allowedDbPorts`. `PYRO_TUNNEL_DB_TLS=required` se rechaza con 217: Firebird cifra con WireCrypt, no TLS.
+- [x] `SET BIND` siempre (no solo PHP < 8.4, porque también depende de la versión de fbclient): INT128, NUMERIC(38), DECFLOAT, zonas horarias, fechas y horas a texto (las fracciones se conservan). Transacciones siempre explícitas: pdo_firebird de PHP 8.3 confirma cada sentencia aunque se llame `beginTransaction()`, así que el script apaga el autocommit y confirma él mismo cada sentencia que sale bien; con `COMMIT`/`ROLLBACK` en el lote, lo no confirmado se revierte al final; `readOnly=1` nunca confirma. Diferencias conocidas frente a la conexión directa: los DOUBLE llegan como texto y las fracciones de segundo traen 4 dígitos.
+- [x] `tunnel.rs` (puerto 3050, ruta de la base, rol, solo lectura, cancelación con `DELETE FROM MON$STATEMENTS`, nombre de la base y celdas decodificadas como en la conexión directa: booleanos, binarios, alias hex y charset heredado), `tunnel_script.rs`, `SaveTunnelScriptModal` y botón en Preferencias. Prueba `firebird_tunnel_backend_satisfies_contract` (contrato del backend + mismos valores que la conexión directa, FB 4 y 5) en el workflow de Firebird.
+- [x] Mensaje claro si falta `pdo_firebird` o `fbclient` (error 203), antes de cualquier otra cosa.
 - [ ] Copiar el script idéntico a `cgarciagl/Tunel-For-Python` y revisar que los cinco scripts sigan iguales.
 
 ### Fase 8. Pulido y fin de la beta · riesgo bajo

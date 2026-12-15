@@ -224,6 +224,7 @@
     "subtitleSqlite": "Script PHP del túnel HTTP para SQLite",
     "subtitlePostgres": "Script PHP del túnel HTTP para PostgreSQL",
     "subtitleOracle": "Script PHP del túnel HTTP para Oracle (oci8)",
+    "subtitleFirebird": "Script PHP del túnel HTTP para Firebird 4+ (pdo_firebird)",
     "dialogTitle": "Guardar {{script}}",
     "description": "Guarda la versión de {{script}} incluida con este PyroStudio para subirla a tu servidor PHP.",
     "tokenLabel": "Token del túnel (opcional)",

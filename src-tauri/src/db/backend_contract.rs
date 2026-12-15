@@ -950,3 +950,222 @@ async fn oracle_tunnel_backend_satisfies_contract() {
         .expect("drop types table");
     backend.close().await;
 }
+
+fn php_has_pdo_firebird() -> bool {
+    std::process::Command::new("php")
+        .args([
+            "-r",
+            "exit(in_array('firebird', PDO::getAvailableDrivers(), true) ? 0 : 1);",
+        ])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[tokio::test]
+async fn firebird_tunnel_backend_satisfies_contract() {
+    let Ok(host) = std::env::var("PYRO_TEST_FB_HOST") else {
+        eprintln!("PYRO_TEST_FB_HOST no definida: se omite el contrato del túnel de Firebird");
+        return;
+    };
+    if !php_has_pdo_firebird() {
+        eprintln!("php sin pdo_firebird: se omite el contrato del túnel de Firebird");
+        return;
+    }
+    let port: u16 = std::env::var("PYRO_TEST_FB_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(3050);
+    let database = std::env::var("PYRO_TEST_FB_DB")
+        .unwrap_or_else(|_| "/var/lib/firebird/data/pyro.fdb".to_string());
+    let user = std::env::var("PYRO_TEST_FB_USER").unwrap_or_else(|_| "pyro".to_string());
+    let password = std::env::var("PYRO_TEST_FB_PASS").unwrap_or_else(|_| "PyroPass1".to_string());
+
+    let token = "firebird-tunnel-token-0123456789abcdef";
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let http_port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let tunnel_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("tunnel");
+    let child = std::process::Command::new("php")
+        .arg("-S")
+        .arg(format!("127.0.0.1:{http_port}"))
+        .arg("-t")
+        .arg(&tunnel_dir)
+        .env("PYRO_TUNNEL_TOKEN", token)
+        .env("PYRO_TUNNEL_RATE_LIMIT", "off")
+        .env("PYRO_TUNNEL_ALLOWED_DB_PORTS", port.to_string())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("start php -S");
+    let _server = PhpServer(child);
+    for _ in 0..50 {
+        if tokio::net::TcpStream::connect(("127.0.0.1", http_port))
+            .await
+            .is_ok()
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+
+    let config = ConnectionConfig {
+        engine: DbEngine::Firebird,
+        file_path: None,
+        host,
+        port,
+        user,
+        password: Some(password),
+        credential_id: None,
+        database: Some(database),
+        tunnel: None,
+        tls: None,
+        ssh_tunnel: None,
+        saved_connection_id: None,
+        saved_connection_name: None,
+        environment: None,
+        read_only: false,
+        role: None,
+        legacy_charset: Some("WIN1252".into()),
+    };
+    let tunnel = HttpTunnelConfig {
+        enabled: true,
+        url: format!("http://127.0.0.1:{http_port}/pyro_tunnel_fb.php"),
+        http_user: None,
+        http_password: None,
+        auth_token: Some(token.into()),
+        tunnel_credential_id: None,
+        token_credential_id: None,
+        encode_base64: Some(true),
+        timeout_seconds: Some(30),
+        max_response_bytes: None,
+    };
+    let client = super::tunnel::TunnelClient::new(config.clone(), tunnel.clone()).unwrap();
+    let info = client
+        .test_connection()
+        .await
+        .expect("connect through pyro_tunnel_fb.php");
+    assert!(info.version.starts_with("Firebird "), "{}", info.version);
+    assert_eq!(info.current_database.as_deref(), Some("pyro.fdb"));
+    let backend = TunnelBackend::new(client);
+
+    let table = "PYRO_TUNNEL_CONTRACT";
+    let spec = ContractSpec {
+        engine: DbEngine::Firebird,
+        database: None,
+        table: table.into(),
+        create_table_sql: format!(
+            "CREATE TABLE \"{table}\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"label\" VARCHAR(100) NOT NULL)"
+        ),
+        drop_table_sql: format!("DROP TABLE \"{table}\""),
+        insert_row_sql: |t, id, label| {
+            format!("INSERT INTO \"{t}\" (\"id\", \"label\") VALUES ({id}, '{label}')")
+        },
+        param_insert_prefix: format!("INSERT INTO \"{table}\" (\"id\", \"label\") VALUES ("),
+        select_all_sql: format!("SELECT \"id\", \"label\" FROM \"{table}\" ORDER BY \"id\""),
+        select_empty_sql: format!("SELECT \"id\", \"label\" FROM \"{table}\" WHERE 1 = 0"),
+        supports_transactions: false,
+        supports_pinned_session: false,
+        supports_snapshot_session: false,
+        supports_dedicated_session: false,
+        slow_query_sql: None,
+    };
+    let _ = backend.execute_query(&spec.drop_table_sql, None).await;
+    run_database_backend_contract(&backend, &spec).await;
+
+    // Same values through the tunnel and through the direct driver.
+    let values = "SELECT CAST(42 AS INTEGER) AS I, CAST(9007199254740993 AS BIGINT) AS BIG, \
+         CAST(170141183460469231731687303715884105727 AS INT128) AS HUGE, \
+         CAST(12.30 AS NUMERIC(9,2)) AS N, CAST(123.45 AS NUMERIC(30,2)) AS N30, \
+         CAST(1.5 AS DOUBLE PRECISION) AS D, TRUE AS B, CAST('2026-12-11' AS DATE) AS DT, \
+         CAST('10:20:30.125' AS TIME) AS T, CAST('2026-12-11 10:20:30.125' AS TIMESTAMP) AS TS, \
+         CAST('texto ñ' AS VARCHAR(20)) AS TXT, x'CAFE' AS BIN, \
+         CAST('nota larga' AS BLOB SUB_TYPE TEXT) AS NOTE, CAST(NULL AS INTEGER) AS NUL, \
+         CAST(x'41F1' AS VARCHAR(2) CHARACTER SET OCTETS) AS \"__pyro_legacy_LEGADO\", \
+         CAST('AB' AS VARCHAR(2) CHARACTER SET OCTETS) AS \"__pyro_hex_0\" \
+         FROM RDB$DATABASE";
+    let tunneled = backend
+        .execute_query(values, None)
+        .await
+        .expect("tunnel row");
+    let (direct, _) = super::firebird::connect::open_backend(&config)
+        .await
+        .expect("direct connection");
+    let direct_result = direct
+        .execute_query(values, None)
+        .await
+        .expect("direct row");
+    assert_eq!(tunneled.columns, direct_result.columns);
+    // Known differences of pdo_firebird: doubles arrive as text and dates
+    // and times keep Firebird's four fraction digits.
+    let mut expected = direct_result.rows[0].clone();
+    expected[5] = json!("1.5");
+    expected[8] = json!("10:20:30.1250");
+    expected[9] = json!("2026-12-11 10:20:30.1250");
+    assert_eq!(tunneled.rows[0], expected);
+    assert_eq!(tunneled.columns[14], "LEGADO");
+    assert_eq!(tunneled.rows[0][14], json!("Añ"));
+
+    // EXECUTE BLOCK, errors and a statement after an error.
+    let block = backend
+        .execute_query(
+            "EXECUTE BLOCK RETURNS (N INTEGER) AS BEGIN N = 7; SUSPEND; END",
+            None,
+        )
+        .await
+        .expect("execute block");
+    assert_eq!(block.rows, vec![vec![json!(7)]]);
+    let error = backend
+        .execute_query("SELECT * FROM NO_SUCH_TABLE_PYRO", None)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("NO_SUCH_TABLE_PYRO"), "{error}");
+
+    // A read-only session never keeps a write.
+    let mut read_only = config.clone();
+    read_only.read_only = true;
+    let ro_backend =
+        TunnelBackend::new(super::tunnel::TunnelClient::new(read_only, tunnel).unwrap());
+    let _ = backend
+        .execute_query("DROP TABLE PYRO_TUNNEL_RO", None)
+        .await;
+    backend
+        .execute_query("CREATE TABLE PYRO_TUNNEL_RO (ID INTEGER)", None)
+        .await
+        .expect("create ro table");
+    let _ = ro_backend
+        .execute_query("INSERT INTO PYRO_TUNNEL_RO VALUES (1)", None)
+        .await;
+    // The tree and the capabilities work through the tunnel too.
+    let introspector = DbEngine::Firebird.introspector();
+    let databases = introspector.list_databases(&backend).await.unwrap();
+    assert_eq!(databases[0].name, "pyro.fdb");
+    let tables = introspector
+        .list_tables(&backend, &databases[0].name)
+        .await
+        .unwrap();
+    assert!(tables.iter().any(|t| t.name == "PYRO_TUNNEL_RO"));
+    let capabilities = super::capabilities::detect_server_capabilities(&backend)
+        .await
+        .unwrap();
+    assert_eq!(capabilities.engine, DbEngine::Firebird);
+    assert!(capabilities
+        .features
+        .contains(&super::features::EngineFeature::Users));
+    let count = backend
+        .execute_query("SELECT COUNT(*) FROM PYRO_TUNNEL_RO", None)
+        .await
+        .unwrap();
+    assert_eq!(count.rows[0][0], json!(0));
+    backend
+        .execute_query("DROP TABLE PYRO_TUNNEL_RO", None)
+        .await
+        .unwrap();
+    direct.close().await;
+    backend.close().await;
+}

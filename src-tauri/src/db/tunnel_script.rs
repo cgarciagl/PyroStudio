@@ -4,6 +4,7 @@ const MYSQL_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel.php"
 const SQLITE_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel_sqlite.php");
 const POSTGRES_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel_pgsql.php");
 const ORACLE_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel_oci.php");
+const FIREBIRD_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel_fb.php");
 
 const TOKEN_PLACEHOLDER: &str = "$tunnelToken = '';";
 const MIN_TOKEN_LENGTH: usize = 16;
@@ -14,6 +15,7 @@ pub enum TunnelScriptKind {
     Sqlite,
     Postgres,
     Oracle,
+    Firebird,
 }
 
 impl TunnelScriptKind {
@@ -23,6 +25,7 @@ impl TunnelScriptKind {
             "sqlite" => Ok(Self::Sqlite),
             "postgres" | "postgresql" | "pgsql" => Ok(Self::Postgres),
             "oracle" | "oci" | "oci8" => Ok(Self::Oracle),
+            "firebird" | "fb" | "pdo_firebird" => Ok(Self::Firebird),
             other => Err(PyroError::InvalidOperation(format!(
                 "Tipo de script de túnel no soportado: {other}"
             ))),
@@ -35,6 +38,7 @@ impl TunnelScriptKind {
             Self::Sqlite => "pyro_tunnel_sqlite.php",
             Self::Postgres => "pyro_tunnel_pgsql.php",
             Self::Oracle => "pyro_tunnel_oci.php",
+            Self::Firebird => "pyro_tunnel_fb.php",
         }
     }
 
@@ -44,6 +48,7 @@ impl TunnelScriptKind {
             Self::Sqlite => SQLITE_TUNNEL_SCRIPT,
             Self::Postgres => POSTGRES_TUNNEL_SCRIPT,
             Self::Oracle => ORACLE_TUNNEL_SCRIPT,
+            Self::Firebird => FIREBIRD_TUNNEL_SCRIPT,
         }
     }
 }
@@ -105,6 +110,7 @@ mod tests {
             TunnelScriptKind::Sqlite,
             TunnelScriptKind::Postgres,
             TunnelScriptKind::Oracle,
+            TunnelScriptKind::Firebird,
         ] {
             let src = kind.raw_source();
             assert!(!src.is_empty());

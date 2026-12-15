@@ -224,6 +224,7 @@
     "subtitleSqlite": "PHP HTTP tunnel script for SQLite",
     "subtitlePostgres": "PHP HTTP tunnel script for PostgreSQL",
     "subtitleOracle": "PHP HTTP tunnel script for Oracle (oci8)",
+    "subtitleFirebird": "PHP HTTP tunnel script for Firebird 4+ (pdo_firebird)",
     "dialogTitle": "Save {{script}}",
     "description": "Save the {{script}} version bundled with this PyroStudio build to upload it to your PHP server.",
     "tokenLabel": "Tunnel token (optional)",

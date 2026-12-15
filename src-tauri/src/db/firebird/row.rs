@@ -179,6 +179,37 @@ pub fn column_to_json(col: &Column, legacy_encoding: &'static Encoding) -> Value
     }
 }
 
+/// Decodes a cell of `pyro_tunnel_fb.php`: the script sends PHP's type
+/// (16 boolean, 2 integer, 4 float, 1 text) and raw bytes, so legacy-charset,
+/// hex-alias and binary columns are handled here as on direct connections.
+pub fn tunnel_cell(
+    type_code: u16,
+    column: &str,
+    bytes: &[u8],
+    legacy_encoding: &'static Encoding,
+) -> Value {
+    let lower_name = column.to_ascii_lowercase();
+    if lower_name.starts_with(LEGACY_COLUMN_PREFIX) {
+        return Value::String(decode_legacy_bytes(bytes, legacy_encoding));
+    }
+    if is_hex_column_alias(&lower_name) {
+        return Value::String(bytes.iter().map(|b| format!("{b:02X}")).collect());
+    }
+    let text = display_bytes(bytes);
+    match type_code {
+        16 => Value::Bool(text == "1"),
+        2 => match text.parse::<i64>() {
+            Ok(n) if n.unsigned_abs() <= MAX_SAFE_INTEGER => Value::from(n),
+            _ => Value::String(text),
+        },
+        4 => text
+            .parse::<f64>()
+            .map(float_json)
+            .unwrap_or(Value::String(text)),
+        _ => Value::String(text),
+    }
+}
+
 pub fn row_to_json(row: &Row, legacy_encoding: &'static Encoding) -> Vec<Value> {
     row.cols
         .iter()
@@ -293,6 +324,35 @@ mod tests {
         assert_eq!(
             column_to_json(&excel, encoding),
             Value::String("01ABCD".into())
+        );
+    }
+
+    #[test]
+    fn decodes_tunnel_cells_like_direct_rows() {
+        let win = resolve_legacy_encoding(None);
+        assert_eq!(tunnel_cell(16, "ACTIVO", b"1", win), Value::Bool(true));
+        assert_eq!(tunnel_cell(16, "ACTIVO", b"0", win), Value::Bool(false));
+        assert_eq!(tunnel_cell(2, "ID", b"42", win), Value::from(42));
+        assert_eq!(
+            tunnel_cell(2, "ID", b"9007199254740993", win),
+            Value::String("9007199254740993".into())
+        );
+        assert_eq!(tunnel_cell(4, "F", b"1.5", win), serde_json::json!(1.5));
+        assert_eq!(
+            tunnel_cell(1, "N", b"12.30", win),
+            Value::String("12.30".into())
+        );
+        assert_eq!(
+            tunnel_cell(1, "B", &[0xCA, 0xFE], win),
+            Value::String("0xCAFE".into())
+        );
+        assert_eq!(
+            tunnel_cell(1, "__pyro_hex_0", b"AB", win),
+            Value::String("4142".into())
+        );
+        assert_eq!(
+            tunnel_cell(1, "__pyro_legacy_NOMBRE", &[0x41, 0xF1], win),
+            Value::String("Añ".into())
         );
     }
 

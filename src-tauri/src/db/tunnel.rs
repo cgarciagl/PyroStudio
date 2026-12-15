@@ -130,6 +130,10 @@ impl TunnelClient {
                 let (user, schema) = self.oracle_session_names().await?;
                 (format!("{user} ({host_info})"), schema)
             }
+            None if self.config.engine == DbEngine::Firebird => {
+                let (user, database) = self.firebird_session_names().await?;
+                (format!("{user} ({host_info})"), database)
+            }
             None => (
                 format!("{} ({})", self.config.user, host_info),
                 self.config.database.clone(),
@@ -180,9 +184,44 @@ impl TunnelClient {
         Ok((cell(0).unwrap_or_else(|| self.config.user.clone()), cell(1)))
     }
 
-    /// Port sent to the tunnel; PostgreSQL defaults to 5432, Oracle to 1521.
+    fn decode_context(&self) -> DecodeContext {
+        DecodeContext {
+            engine: self.config.engine,
+            legacy_encoding: crate::db::firebird::row::resolve_legacy_encoding(
+                self.config.legacy_charset.as_deref(),
+            ),
+        }
+    }
+
+    /// Current user and database name of a Firebird tunnel session.
+    async fn firebird_session_names(&self) -> Result<(String, Option<String>), PyroError> {
+        let result = self
+            .execute_query(
+                "SELECT TRIM(CURRENT_USER), TRIM(MON$DATABASE_NAME) FROM MON$DATABASE",
+                None,
+            )
+            .await?;
+        let cell = |index: usize| {
+            result
+                .rows
+                .first()
+                .and_then(|row| row.get(index))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        };
+        Ok((
+            cell(0).unwrap_or_else(|| self.config.user.clone()),
+            cell(1).map(|path| crate::db::firebird::connect::display_database_name(&path)),
+        ))
+    }
+
+    /// Port sent to the tunnel; PostgreSQL defaults to 5432, Oracle to 1521,
+    /// Firebird to 3050.
     fn port_field(&self) -> String {
         if self.config.port == 0 {
+            if self.config.engine == DbEngine::Firebird {
+                return crate::db::firebird::connect::DEFAULT_PORT.to_string();
+            }
             if self.config.engine == DbEngine::Postgres {
                 return crate::db::postgres::connect::DEFAULT_PORT.to_string();
             }
@@ -234,6 +273,28 @@ impl TunnelClient {
                     database.map(str::trim).unwrap_or_default().to_string(),
                 ),
             ];
+            if self.config.read_only {
+                fields.push(("readOnly".to_string(), "1".to_string()));
+            }
+            return fields;
+        }
+        if self.config.engine == DbEngine::Firebird {
+            // One database per connection: the profile's path or alias, never
+            // the tree's display name.
+            let path = self
+                .config
+                .database
+                .as_deref()
+                .or(self.config.file_path.as_deref())
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            let mut fields = vec![("db".to_string(), path)];
+            if let Some(role) = self.config.role.as_deref().map(str::trim) {
+                if !role.is_empty() {
+                    fields.push(("role".to_string(), role.to_string()));
+                }
+            }
             if self.config.read_only {
                 fields.push(("readOnly".to_string(), "1".to_string()));
             }
@@ -300,7 +361,7 @@ impl TunnelClient {
             .collect();
         let queries: Vec<&str> = tagged.iter().map(String::as_str).collect();
         let (bytes, elapsed) = self.send_queries(&queries, database).await?;
-        let (results, failure) = parse_query_batch(&bytes, elapsed, self.config.engine)?;
+        let (results, failure) = parse_query_batch(&bytes, elapsed, self.decode_context())?;
         merge_script_results(results, failure, elapsed)
     }
 
@@ -340,7 +401,7 @@ impl TunnelClient {
         check_request_size(&form)?;
         let bytes = self.send_form(&form).await?;
         let elapsed = start.elapsed().as_millis() as u64;
-        let outcomes = parse_query_outcomes(&bytes, elapsed, self.config.engine)?;
+        let outcomes = parse_query_outcomes(&bytes, elapsed, self.decode_context())?;
         Ok(script_result(statements, outcomes, None, start))
     }
 
@@ -377,7 +438,7 @@ impl TunnelClient {
         let elapsed = start.elapsed().as_millis() as u64;
 
         let Some(interruption) = response.interrupted else {
-            let outcomes = parse_query_outcomes(&response.body, elapsed, self.config.engine)?;
+            let outcomes = parse_query_outcomes(&response.body, elapsed, self.decode_context())?;
             return Ok(script_result(
                 statements,
                 outcomes,
@@ -395,7 +456,7 @@ impl TunnelClient {
             }
         }
         let complete = &response.body[..scanner.complete_len()];
-        let mut outcomes = parse_query_outcomes(complete, elapsed, self.config.engine)?;
+        let mut outcomes = parse_query_outcomes(complete, elapsed, self.decode_context())?;
         // In stop-on-error mode the server stopped at the failing statement itself.
         if stop_on_error && outcomes.iter().any(Result::is_err) {
             return Ok(script_result(
@@ -506,7 +567,10 @@ impl TunnelClient {
             ),
             ("qid".to_string(), query_id.to_string()),
         ];
-        if matches!(self.config.engine, DbEngine::Postgres | DbEngine::Oracle) {
+        if matches!(
+            self.config.engine,
+            DbEngine::Postgres | DbEngine::Oracle | DbEngine::Firebird
+        ) {
             form.extend(self.database_fields(None));
         }
 
@@ -523,7 +587,7 @@ impl TunnelClient {
         database: Option<&str>,
     ) -> Result<Vec<QueryExecutionResult>, PyroError> {
         let (bytes, elapsed) = self.send_queries(queries, database).await?;
-        parse_query_response(&bytes, elapsed, self.config.engine)
+        parse_query_response(&bytes, elapsed, self.decode_context())
     }
 
     /// Sends a query batch and returns the raw response plus elapsed ms.
@@ -1097,10 +1161,27 @@ pub fn parse_connect_response(data: &[u8]) -> Result<(String, String), PyroError
     Ok((server_info, host_info))
 }
 
+/// How cells are decoded: by engine and, on Firebird, with the profile's
+/// legacy charset for `CHARACTER SET NONE` columns.
+#[derive(Debug, Clone, Copy)]
+pub struct DecodeContext {
+    pub engine: DbEngine,
+    pub legacy_encoding: &'static encoding_rs::Encoding,
+}
+
+impl From<DbEngine> for DecodeContext {
+    fn from(engine: DbEngine) -> Self {
+        Self {
+            engine,
+            legacy_encoding: crate::db::firebird::row::resolve_legacy_encoding(None),
+        }
+    }
+}
+
 pub fn parse_query_response(
     data: &[u8],
     total_elapsed: u64,
-    engine: DbEngine,
+    engine: impl Into<DecodeContext>,
 ) -> Result<Vec<QueryExecutionResult>, PyroError> {
     match parse_query_batch(data, total_elapsed, engine)? {
         (_, Some(failure)) => Err(failure.into_error()),
@@ -1130,7 +1211,7 @@ impl QueryFailure {
 pub fn parse_query_batch(
     data: &[u8],
     total_elapsed: u64,
-    engine: DbEngine,
+    engine: impl Into<DecodeContext>,
 ) -> Result<(Vec<QueryExecutionResult>, Option<QueryFailure>), PyroError> {
     let mut results = Vec::new();
     for outcome in parse_query_outcomes(data, total_elapsed, engine)? {
@@ -1147,8 +1228,10 @@ pub fn parse_query_batch(
 pub fn parse_query_outcomes(
     data: &[u8],
     total_elapsed: u64,
-    engine: DbEngine,
+    engine: impl Into<DecodeContext>,
 ) -> Result<Vec<Result<QueryExecutionResult, QueryFailure>>, PyroError> {
+    let context: DecodeContext = engine.into();
+    let engine = context.engine;
     let mut offset = 0;
     parse_header(data, &mut offset)?;
 
@@ -1219,7 +1302,13 @@ pub fn parse_query_outcomes(
                         row.push(match engine {
                             DbEngine::MySql => decode_mysql_cell(ftype, flags, cell_bytes),
                             DbEngine::Sqlite => decode_sqlite_cell(ftype, cell_bytes),
-                            DbEngine::Oracle | DbEngine::Firebird => {
+                            DbEngine::Firebird => crate::db::firebird::row::tunnel_cell(
+                                ftype,
+                                col_names.get(col_idx).map_or("", String::as_str),
+                                cell_bytes,
+                                context.legacy_encoding,
+                            ),
+                            DbEngine::Oracle => {
                                 let text = String::from_utf8_lossy(cell_bytes).into_owned();
                                 if ftype == 2 {
                                     // Safe JS integers as Number; large integers and decimals stay String for exact precision.
@@ -1248,6 +1337,12 @@ pub fn parse_query_outcomes(
                 rows.push(row);
             }
 
+            if engine == DbEngine::Firebird {
+                col_names = col_names
+                    .iter()
+                    .map(|name| crate::db::firebird::row::display_column_name(name))
+                    .collect();
+            }
             results.push(Ok(QueryExecutionResult {
                 columns: col_names,
                 rows,
