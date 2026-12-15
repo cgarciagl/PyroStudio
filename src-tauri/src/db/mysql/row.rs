@@ -16,7 +16,6 @@ pub enum MySqlCellKind {
     SmallInt,
     Int,
     BigInt,
-    UnsignedBigInt,
     Float,
     Double,
     Decimal,
@@ -29,9 +28,6 @@ pub enum MySqlCellKind {
 
 impl MySqlCellKind {
     pub fn from_type_name(raw_name: &str) -> Self {
-        if raw_name == "BIGINT UNSIGNED" {
-            return Self::UnsignedBigInt;
-        }
         let type_name = raw_name.strip_suffix(" UNSIGNED").unwrap_or(raw_name);
         match type_name {
             "BOOLEAN" | "TINYINT(1)" => Self::Boolean,
@@ -109,11 +105,6 @@ fn cell_to_json_typed(row: &MySqlRow, index: usize, kind: MySqlCellKind) -> Valu
         MySqlCellKind::Int => integer_json::<i32, u32>(row, index),
         MySqlCellKind::BigInt => integer_json::<i64, u64>(row, index),
         // Keep unsigned 64-bit values as decimal text for targets with signed integer limits.
-        MySqlCellKind::UnsignedBigInt => string_json(
-            decode::<u64>(row, index)
-                .map(|value| value.to_string())
-                .or_else(|| decode::<String>(row, index)),
-        ),
         MySqlCellKind::Float => float_json(decode::<f32>(row, index).map(f64::from)),
         MySqlCellKind::Double => float_json(decode::<f64>(row, index)),
         MySqlCellKind::Decimal => string_json(
@@ -281,7 +272,7 @@ mod tests {
         );
         assert_eq!(
             MySqlCellKind::from_type_name("BIGINT UNSIGNED"),
-            MySqlCellKind::UnsignedBigInt
+            MySqlCellKind::BigInt
         );
         assert_eq!(
             MySqlCellKind::from_type_name("DECIMAL"),

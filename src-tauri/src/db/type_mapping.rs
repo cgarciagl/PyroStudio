@@ -363,8 +363,9 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
         },
         DbEngine::Firebird => match logical {
             LogicalType::Boolean => "BOOLEAN".into(),
-            LogicalType::Integer => "BIGINT".into(),
-            LogicalType::UnsignedBigInteger => "NUMERIC(20,0)".into(),
+            // BIGINT UNSIGNED becomes signed BIGINT so identity columns keep
+            // working; values above 2^63-1 make the insert fail visibly.
+            LogicalType::Integer | LogicalType::UnsignedBigInteger => "BIGINT".into(),
             LogicalType::Float => "DOUBLE PRECISION".into(),
             LogicalType::Decimal(Some(precision)) => format!("NUMERIC{precision}"),
             LogicalType::Decimal(None) => "NUMERIC(18,4)".into(),
@@ -385,8 +386,7 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
         },
         DbEngine::Postgres => match logical {
             LogicalType::Boolean => "BOOLEAN".into(),
-            LogicalType::Integer => "BIGINT".into(),
-            LogicalType::UnsignedBigInteger => "NUMERIC(20,0)".into(),
+            LogicalType::Integer | LogicalType::UnsignedBigInteger => "BIGINT".into(),
             LogicalType::Float => "DOUBLE PRECISION".into(),
             LogicalType::Decimal(Some(precision)) => format!("NUMERIC{precision}"),
             LogicalType::Decimal(None) => "NUMERIC".into(),
@@ -402,9 +402,10 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Uuid => "UUID".into(),
         },
         DbEngine::Sqlite => match logical {
-            LogicalType::Boolean | LogicalType::Integer => "INTEGER".into(),
-            // SQLite INTEGER is signed 64-bit; TEXT preserves all 20 digits.
-            LogicalType::UnsignedBigInteger => "TEXT".into(),
+            // SQLite INTEGER is signed 64-bit, like BIGINT in PG/Firebird.
+            LogicalType::Boolean | LogicalType::Integer | LogicalType::UnsignedBigInteger => {
+                "INTEGER".into()
+            }
             LogicalType::Float => "REAL".into(),
             LogicalType::Decimal(_) => "NUMERIC".into(),
             LogicalType::Binary => "BLOB".into(),
@@ -623,9 +624,9 @@ mod tests {
         assert_eq!(map(DbEngine::Oracle), "NUMBER(20,0)");
         // Same-engine mappings preserve the original MySQL declaration.
         assert_eq!(map(DbEngine::MySql), "bigint unsigned");
-        assert_eq!(map(DbEngine::Firebird), "NUMERIC(20,0)");
-        assert_eq!(map(DbEngine::Postgres), "NUMERIC(20,0)");
-        assert_eq!(map(DbEngine::Sqlite), "TEXT");
+        assert_eq!(map(DbEngine::Firebird), "BIGINT");
+        assert_eq!(map(DbEngine::Postgres), "BIGINT");
+        assert_eq!(map(DbEngine::Sqlite), "INTEGER");
         assert_eq!(
             map_column_type(DbEngine::MySql, DbEngine::Postgres, "int unsigned", false),
             "BIGINT"
