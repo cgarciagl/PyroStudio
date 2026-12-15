@@ -1150,13 +1150,14 @@ impl BackendTransaction for FirebirdTransaction {
 }
 
 fn spawn_transfer_row_stream(mut lease: Lease, sql_text: String) -> TransferRowStream {
-    let (sender, receiver) = mpsc::channel::<Result<Vec<serde_json::Value>, EngineError>>(ROW_STREAM_BUFFER);
+    let (sender, receiver) =
+        mpsc::channel::<Result<Vec<serde_json::Value>, EngineError>>(ROW_STREAM_BUFFER);
     tokio::task::spawn_blocking(move || {
         let send_fb_error = |error: FbError, lease: &mut Lease| {
             let error = lease.fail(error);
-            let _ = sender.blocking_send(Err(
-                EngineError::new(error.to_string()).with_context("Error leyendo fila para transferencia")
-            ));
+            let message = EngineError::new(error.to_string())
+                .with_context("Error leyendo fila para transferencia");
+            let _ = sender.blocking_send(Err(message));
         };
         if let Err(error) = lease.begin_tx(true, false) {
             let _ = sender.blocking_send(Err(EngineError::new(error.to_string())));
@@ -1171,7 +1172,10 @@ fn spawn_transfer_row_stream(mut lease: Lease, sql_text: String) -> TransferRowS
                     for row in iter {
                         match row {
                             Ok(row) => {
-                                if sender.blocking_send(Ok(row_to_json(&row, legacy_encoding))).is_err() {
+                                if sender
+                                    .blocking_send(Ok(row_to_json(&row, legacy_encoding)))
+                                    .is_err()
+                                {
                                     finished = Ok(false);
                                     break;
                                 }
@@ -1188,14 +1192,21 @@ fn spawn_transfer_row_stream(mut lease: Lease, sql_text: String) -> TransferRowS
             }
         };
         match stream_outcome {
-            Ok(true) => { let _ = lease.commit(); }
+            Ok(true) => {
+                if let Err(error) = lease.commit() {
+                    let message = EngineError::new(error.to_string())
+                        .with_context("Error confirmando lectura de transferencia");
+                    let _ = sender.blocking_send(Err(message));
+                }
+            }
             Ok(false) => {}
             Err(error) => send_fb_error(error, &mut lease),
         }
     });
     stream::unfold(receiver, |mut receiver| async move {
         receiver.recv().await.map(|item| (item, receiver))
-    }).boxed()
+    })
+    .boxed()
 }
 
 fn spawn_row_stream(mut lease: Lease, sql_text: String) -> RowStream {

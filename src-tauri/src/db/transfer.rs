@@ -8,9 +8,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 use std::time::Instant;
 
+use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use futures_util::StreamExt;
 use tauri::Emitter;
 
 use super::backend::DatabaseBackend;
@@ -2463,8 +2463,12 @@ async fn transfer_table_rows(
     // Other engines retain their existing paginated query path.
     let mut firebird_stream = if source_engine == DbEngine::Firebird {
         let select_sql = format!("SELECT {src_select_cols} FROM {src_table_ref}{order_clause}");
-        Some(source.stream_transfer_rows(&select_sql, src_db_arg).await
-            .map_err(|error| PyroError::Database(error.to_string()))?)
+        Some(
+            source
+                .stream_transfer_rows(&select_sql, src_db_arg)
+                .await
+                .map_err(|error| PyroError::Database(error.to_string()))?,
+        )
     } else {
         None
     };
@@ -2483,7 +2487,9 @@ async fn transfer_table_rows(
         } else {
             let select_sql = format!(
                 "SELECT {src_select_cols} FROM {src_table_ref}{order_clause}{}",
-                source_engine.dialect().page_clause(batch_size as u64, offset as u64)
+                source_engine
+                    .dialect()
+                    .page_clause(batch_size as u64, offset as u64)
             );
             source.execute_query(&select_sql, src_db_arg).await?.rows
         };
@@ -2595,7 +2601,9 @@ async fn transfer_table_rows(
         }
 
         copied += row_count as u64;
-        if firebird_stream.is_none() { offset += row_count; }
+        if firebird_stream.is_none() {
+            offset += row_count;
+        }
 
         emit_progress(TransferProgressEvent {
             transfer_id: request.transfer_id.clone(),
