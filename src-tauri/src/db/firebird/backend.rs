@@ -44,6 +44,7 @@ use crate::db::sqlx_support::{result_set_message, statement_result};
 pub const DEFAULT_MAX_POOL_CONNECTIONS: usize = 8;
 const BACKGROUND_SLOTS: usize = 2;
 const ROW_STREAM_BUFFER: usize = 256;
+const TRANSFER_ROW_STREAM_BUFFER: usize = 1;
 
 #[derive(Debug, Clone)]
 pub struct FirebirdConfig {
@@ -1153,7 +1154,7 @@ impl BackendTransaction for FirebirdTransaction {
 
 fn spawn_transfer_row_stream(mut lease: Lease, sql_text: String) -> TransferRowStream {
     let (sender, receiver) =
-        mpsc::channel::<Result<Vec<serde_json::Value>, EngineError>>(ROW_STREAM_BUFFER);
+        mpsc::channel::<Result<Vec<serde_json::Value>, EngineError>>(TRANSFER_ROW_STREAM_BUFFER);
     tokio::task::spawn_blocking(move || {
         let send_fb_error = |error: FbError, lease: &mut Lease| {
             let error = lease.fail(error);
