@@ -2662,7 +2662,8 @@ async fn transfer_table_rows(
         // column (a date in pagila's `payment`) cannot feed `setval`.
         for column in insertable_cols.iter().filter(|c| {
             c.column_key.eq_ignore_ascii_case("pri")
-                && parse_type(source_engine, &column_type_of(c)) == LogicalType::Integer
+                // data_type omits modifiers such as MySQL UNSIGNED; inspect the full declaration.
+                && parse_type(source_engine, &c.column_type) == LogicalType::Integer
         }) {
             let column_name = target_case(source_engine, target_engine, &column.name);
             if let Some(sql) = target_dialect.sync_sequence(&tgt_table_ref, &column_name) {
