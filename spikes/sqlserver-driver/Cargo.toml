@@ -1,0 +1,18 @@
+[package]
+name = "sqlserver-driver-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Fase 0 de docs/SQLSERVER_PLAN.md: prueba de drivers de SQL Server en Rust
+# puro (sin ODBC ni FreeTDS). No forma parte de la app.
+
+[dependencies]
+tiberius = { version = "=0.13.0", default-features = false, features = ["tds73", "tds80", "rustls", "chrono", "bigdecimal", "winauth", "sql-browser-tokio"] }
+mssql-tds = "=0.5.0"
+chrono = "0.4"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+futures-util = "0.3"
+
+[workspace]
