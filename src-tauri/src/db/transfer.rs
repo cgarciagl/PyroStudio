@@ -3086,7 +3086,11 @@ mod tests {
             let (statements, warnings) = build_table_ddl(
                 DbEngine::MySql,
                 target,
-                if target == DbEngine::Sqlite { "main" } else { "public" },
+                if target == DbEngine::Sqlite {
+                    "main"
+                } else {
+                    "public"
+                },
                 "wide_ids",
                 &cols,
                 &[],
