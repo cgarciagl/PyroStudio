@@ -339,6 +339,31 @@ impl<'a> DatabaseBackend for DedicatedSessionBackend<'a> {
         self.inner.execute_transaction(statements, database)
     }
 
+    fn supports_transactions(&self) -> bool {
+        self.inner.supports_transactions()
+    }
+
+    fn begin_transaction(
+        &self,
+    ) -> BoxFuture<'_, Result<Box<dyn BackendTransaction>, EngineError>> {
+        self.inner.begin_transaction()
+    }
+
+    fn execute_params<'b>(
+        &'b self,
+        query: &'b ParamQuery,
+    ) -> BoxFuture<'b, Result<u64, EngineError>> {
+        self.inner.execute_params(query)
+    }
+
+    fn table_transactionality<'b>(
+        &'b self,
+        database: &'b str,
+        table: &'b str,
+    ) -> BoxFuture<'b, Result<TableTransactionality, EngineError>> {
+        self.inner.table_transactionality(database, table)
+    }
+
     fn close<'b>(&'b self) -> BoxFuture<'b, ()> {
         async move {}.boxed()
     }
