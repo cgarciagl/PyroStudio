@@ -107,6 +107,34 @@ async fn phase1_connect_capabilities_and_query() {
     assert_eq!(dt_res.rows[0][1], serde_json::json!("13:45:10"));
     assert_eq!(dt_res.rows[0][2], serde_json::json!("2026-12-11 13:45:10"));
 
+    // TIME WITH TIME ZONE (raw_type 32756) must not acquire a date;
+    // TIMESTAMP WITH TIME ZONE (raw_type 32754) must retain its date.
+    let zoned_res = fb
+        .execute_query(
+            "SELECT TIME '13:45:10 America/Mexico_City' AS TMZ, \\
+             TIMESTAMP '2026-12-11 13:45:10 -06:00' AS TSZ FROM RDB$DATABASE",
+            None,
+        )
+        .await
+        .expect("time zone select");
+    let time_tz = zoned_res.rows[0][0].as_str().expect("TIME TZ text");
+    let timestamp_tz = zoned_res.rows[0][1]
+        .as_str()
+        .expect("TIMESTAMP TZ text");
+    assert!(
+        time_tz.starts_with("13:45:10") && !time_tz.starts_with("2026-"),
+        "TIME WITH TIME ZONE must remain time-only: {time_tz}"
+    );
+    assert!(
+        timestamp_tz.starts_with("2026-12-11 13:45:10"),
+        "TIMESTAMP WITH TIME ZONE must retain its date: {timestamp_tz}"
+    );
+    assert!(time_tz.contains("-06:00"), "TIME TZ offset missing: {time_tz}");
+    assert!(
+        timestamp_tz.contains("-06:00"),
+        "TIMESTAMP TZ offset missing: {timestamp_tz}"
+    );
+
     // Single database node (D2)
     let dbs = DbEngine::Firebird
         .introspector()
