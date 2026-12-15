@@ -173,6 +173,9 @@ pub fn column_to_json(col: &Column, legacy_encoding: &'static Encoding) -> Value
             }
         }
         SqlType::Array(_) => Value::String("<ARRAY>".into()),
+        // Only produced with `BlobFetchMode::Deferred`, which Pyro never
+        // enables; BLOBs arrive eagerly as `Binary`/`Text`.
+        SqlType::BlobRef(_) => Value::String("<BLOB>".into()),
     }
 }
 

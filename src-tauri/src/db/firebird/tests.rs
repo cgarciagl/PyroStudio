@@ -150,6 +150,22 @@ async fn phase1_connect_capabilities_and_query() {
 }
 
 #[tokio::test]
+async fn explain_plan_returns_legacy_and_explained_forms() {
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let (brief, detailed) = fb
+        .explain_plan("SELECT RDB$RELATION_NAME FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = 'X'")
+        .await
+        .expect("explain_plan");
+    let brief = brief.expect("legacy plan");
+    assert!(brief.contains("PLAN"), "{brief}");
+    assert!(brief.contains("RDB$RELATIONS"), "{brief}");
+    let detailed = detailed.expect("explained plan");
+    assert!(detailed.contains("Select Expression"), "{detailed}");
+}
+
+#[tokio::test]
 async fn phase1_script_set_term_and_streaming() {
     let Some((fb, _guard)) = backend().await else {
         return;

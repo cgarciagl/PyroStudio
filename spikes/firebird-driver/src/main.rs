@@ -481,11 +481,13 @@ fn rsfbclient_suite(c: &Cfg, rep: &mut Report) {
         "plan de ejecución",
         (|| {
             let sql = "SELECT TXT FROM T_BIG WHERE ID = 5";
-            let brief = conn.statement_plan(sql, rsfbclient::PlanFormat::Brief)?;
-            let detailed = conn.statement_plan(sql, rsfbclient::PlanFormat::Detailed)?;
+            let plan = conn.statement_plan(sql, false)?;
             Ok(format!(
-                "{brief:?}\n          {}",
-                detailed.unwrap_or_default().replace('\n', "\n          ")
+                "{:?}\n          {}",
+                plan.plan,
+                plan.explained
+                    .unwrap_or_default()
+                    .replace('\n', "\n          ")
             ))
         })(),
     );

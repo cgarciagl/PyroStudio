@@ -23,7 +23,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 # conexión usable tras un error de decodificación, cifrado ChaCha y plan de
 # ejecución. Se quita cuando se publiquen en crates.io.
 [patch.crates-io]
-rsfbclient = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
-rsfbclient-core = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
-rsfbclient-rust = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
-rsfbclient-derive = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
+rsfbclient = { git = "https://github.com/cgarciagl/rsfbclient", rev = "3ef479675e40c6ff84e329edf3f74ce1ec277022" }
+rsfbclient-core = { git = "https://github.com/cgarciagl/rsfbclient", rev = "3ef479675e40c6ff84e329edf3f74ce1ec277022" }
+rsfbclient-rust = { git = "https://github.com/cgarciagl/rsfbclient", rev = "3ef479675e40c6ff84e329edf3f74ce1ec277022" }
+rsfbclient-derive = { git = "https://github.com/cgarciagl/rsfbclient", rev = "3ef479675e40c6ff84e329edf3f74ce1ec277022" }

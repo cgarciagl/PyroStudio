@@ -58,15 +58,17 @@ flowchart TB
 
 Ver la nota «Hecho» de la fase 0 para el detalle.
 
-**Parche (DECIDIDO por Carlos, 2026-12-11):** los huecos se proponen al proyecto `rsfbclient` y, mientras se aceptan, PyroStudio usa el fork [`cgarciagl/rsfbclient`](https://github.com/cgarciagl/rsfbclient) con `[patch.crates-io]` fijado a un commit de la rama `pyrostudio` (ver `spikes/firebird-driver/Cargo.toml`). La rama parte de `master` de rsfbclient (posterior a 0.30.0) y junta tres ramas, una por PR:
+**Parche (DECIDIDO por Carlos, 2026-12-11):** los huecos se proponen al proyecto `rsfbclient` y, mientras se aceptan, PyroStudio usa el fork [`cgarciagl/rsfbclient`](https://github.com/cgarciagl/rsfbclient) con `[patch.crates-io]` fijado a un commit de la rama `pyrostudio-master` (ver `src-tauri/Cargo.toml`). Esa rama es `master` de rsfbclient más el PR que falta por integrar.
 
-| Rama del fork | Arreglo |
-|---|---|
-| `fix/decode-error-keeps-connection` | Un texto que no decodifica devuelve el error pero ya no rompe la conexión |
-| `feat/chacha-wire-crypt` | Cifrado ChaCha64 / ChaCha (elige el más fuerte que ofrece el servidor, como fbclient) |
-| `feat/statement-plan` | `statement_plan(sql, PlanFormat::Brief / Detailed)`: plan sin ejecutar |
+| Arreglo | PR | Estado (2026-12-15) |
+|---|---|---|
+| Un texto que no decodifica devuelve el error pero ya no rompe la conexión | [#250](https://github.com/fernandobatels/rsfbclient/pull/250) | Integrado en `master` |
+| Cifrado ChaCha64 / ChaCha (elige el más fuerte que ofrece el servidor, como fbclient) | [#251](https://github.com/fernandobatels/rsfbclient/pull/251) | Aprobado, pendiente de integrar (incluido en `pyrostudio-master`) |
+| Plan sin ejecutar: `statement_plan(sql, named_params) -> StmtPlan { plan, explained }` | [#243](https://github.com/fernandobatels/rsfbclient/pull/243) (de otro autor) | Integrado en `master`; nuestro #252 queda superado y se cierra en su favor |
 
-Los BLOB con subtipo propio no se proponen: los mantenedores los dejan sin soporte a propósito (hay una prueba que lo exige). PyroStudio los lee con `CAST(… AS BLOB SUB_TYPE BINARY)`. Cuando los PR se publiquen en crates.io, se quita el `[patch]` y se fija la versión nueva.
+PyroStudio ya usa solo la API de `master` (`StmtPlan`), así que cuando salga en crates.io una versión con #251 basta con quitar el `[patch.crates-io]` y fijar esa versión. La rama vieja `pyrostudio` (con `PlanFormat`) ya no se usa.
+
+Los BLOB con subtipo propio no se proponen: los mantenedores los dejan sin soporte a propósito (hay una prueba que lo exige). PyroStudio los lee con `CAST(… AS BLOB SUB_TYPE BINARY)`.
 
 ### D2. Una conexión = una base de datos (sin esquemas)
 
@@ -247,7 +249,7 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 
 - [x] Diagrama ER: usa el introspector común; Firebird no tiene esquemas, por lo que el diagrama corresponde a la única base de la conexión.
 - [x] IA: prompt específico de Firebird con `FIRST`/`SKIP` u `OFFSET … FETCH`, `RDB$DATABASE`, nombres en mayúsculas y reglas PSQL de solo lectura.
-- [x] `EXPLAIN`: obtiene `PlanFormat::Brief` y `PlanFormat::Detailed` mediante `statement_plan` al preparar la sentencia; no ejecuta la consulta ni ofrece `ANALYZE`.
+- [x] `EXPLAIN`: obtiene el plan clásico (`StmtPlan.plan`) y el detallado (`StmtPlan.explained`) con una sola llamada a `statement_plan` al preparar la sentencia; no ejecuta la consulta ni ofrece `ANALYZE`.
 - [x] «Generar dataset Ragnos» oculto para Firebird.
 - [x] README en español e inglés actualizado con «Firebird (beta)» y sus límites.
 

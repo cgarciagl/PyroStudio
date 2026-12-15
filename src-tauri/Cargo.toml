@@ -55,13 +55,14 @@ tauri-plugin-window-state = "2"
 [dev-dependencies]
 tempfile = "3"
 
-# rsfbclient patched fork (docs/FIREBIRD_PLAN.md, D1): ChaCha wire crypt,
-# statement_plan, and connection survival after decode error.
+# rsfbclient fork, branch pyrostudio-master (docs/FIREBIRD_PLAN.md, D1):
+# upstream master + ChaCha wire crypt (rsfbclient#251). Remove this section
+# once a crates.io release includes #251; the code already uses upstream APIs.
 [patch.crates-io]
-rsfbclient = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
-rsfbclient-core = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
-rsfbclient-rust = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
-rsfbclient-derive = { git = "https://github.com/cgarciagl/rsfbclient", rev = "310264287250b1392e3a6625e8ff058d0f4d6096" }
+rsfbclient = { git = "https://github.com/cgarciagl/rsfbclient", rev = "3ef479675e40c6ff84e329edf3f74ce1ec277022" }
+rsfbclient-core = { git = "https://github.com/cgarciagl/rsfbclient", rev = "3ef479675e40c6ff84e329edf3f74ce1ec277022" }
+rsfbclient-rust = { git = "https://github.com/cgarciagl/rsfbclient", rev = "3ef479675e40c6ff84e329edf3f74ce1ec277022" }
+rsfbclient-derive = { git = "https://github.com/cgarciagl/rsfbclient", rev = "3ef479675e40c6ff84e329edf3f74ce1ec277022" }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

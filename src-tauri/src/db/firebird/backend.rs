@@ -353,18 +353,14 @@ impl FirebirdBackend {
     }
 
     /// Returns the execution plan of `sql` without executing it (D1 patch).
-    pub async fn statement_plan(
-        &self,
-        sql_text: &str,
-        format: rsfbclient::PlanFormat,
-    ) -> Result<Option<String>, PyroError> {
+    pub async fn statement_plan(&self, sql_text: &str) -> Result<rsfbclient::StmtPlan, PyroError> {
         let mut lease = self.acquire().await?;
         let sql_text = sql::prepare(sql_text);
         blocking(move || {
             lease.begin_tx(true, false)?;
             let plan = lease
                 .conn()
-                .statement_plan(&sql_text, format)
+                .statement_plan(&sql_text, false)
                 .map_err(|e| lease.fail(e))?;
             let _ = lease.rollback();
             Ok(plan)
@@ -719,13 +715,10 @@ impl DatabaseBackend for FirebirdBackend {
         sql_text: &'a str,
     ) -> BoxFuture<'a, Result<(Option<String>, Option<String>), PyroError>> {
         async move {
-            let brief = self
-                .statement_plan(sql_text, rsfbclient::PlanFormat::Brief)
-                .await?;
-            let detailed = self
-                .statement_plan(sql_text, rsfbclient::PlanFormat::Detailed)
-                .await?;
-            Ok((brief, detailed))
+            // One round trip returns both the legacy PLAN line and the
+            // explained tree (rsfbclient#243).
+            let plan = self.statement_plan(sql_text).await?;
+            Ok((plan.plan, plan.explained))
         }
         .boxed()
     }
