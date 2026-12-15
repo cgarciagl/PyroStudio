@@ -1067,15 +1067,25 @@ async fn import_batched(
     let requested_batch_size = req.batch_size.unwrap_or(500).clamp(1, 1000);
     let parameter_limited_batch =
         (max_bound_parameters(backend.engine()) / validation.mapped_columns.len().max(1)).max(1);
-    let batch_limit = requested_batch_size.min(parameter_limited_batch);
+    let keyed_merge = matches!(
+        req.mode,
+        ImportMode::AppendUpdate { .. } | ImportMode::AppendWithoutUpdate
+    ) && backend.engine().dialect().keyed_merge_source().is_some();
+    let batch_limit = if keyed_merge {
+        1
+    } else {
+        requested_batch_size.min(parameter_limited_batch)
+    };
     let mapped_columns = validation.mapped_columns.clone();
     let key_columns = validation.key_columns.clone();
     let needs_key = match req.mode {
         ImportMode::AppendUpdate { .. } => {
             backend.engine() == crate::db::engine::DbEngine::Sqlite
-                || backend.engine().dialect().keyed_row_statements()
+                || backend.engine().dialect().keyed_merge_source().is_some()
         }
-        ImportMode::AppendWithoutUpdate => backend.engine().dialect().keyed_row_statements(),
+        ImportMode::AppendWithoutUpdate => {
+            backend.engine().dialect().keyed_merge_source().is_some()
+        }
         _ => false,
     };
     if needs_key && key_columns.is_empty() {
@@ -1944,10 +1954,13 @@ async fn execute_import_batch(
     Ok(())
 }
 
-/// Firebird: `UPDATE OR INSERT … MATCHING (keys)` for Append/Update and
-/// `MERGE … WHEN NOT MATCHED` for Append without update (0 affected rows =
-/// ignored). One row per statement, like every Firebird import batch.
+/// Firebird and Oracle: one-row `MERGE INTO t USING <source> ON (keys = ?)`
+/// with `WHEN MATCHED THEN UPDATE` (Append/Update, non-key columns) and
+/// `WHEN NOT MATCHED THEN INSERT`. Append without update leaves out the
+/// UPDATE branch, so a matched row reports 0 affected rows (= ignored).
+/// Binds only appear where the target column gives them a type.
 fn build_keyed_row_statement(
+    source: &str,
     dialect: &dyn Dialect,
     req: &ImportRequest,
     table_sql: &str,
@@ -1957,18 +1970,12 @@ fn build_keyed_row_statement(
     rows: &[(usize, &[Data])],
 ) -> Result<ParamQuery, String> {
     let [(_, values)] = rows else {
-        return Err("Firebird importa una fila por sentencia en este modo.".into());
+        return Err("Este motor importa una fila por sentencia en este modo.".into());
     };
     if key_columns.is_empty() {
         return Err(KEYED_MODE_NEEDS_KEY.into());
     }
-    let columns = quoted_columns.join(", ");
-    let row_params = || {
-        mapped_columns
-            .iter()
-            .map(|(excel_index, _)| import_cell_param(row_cell(values, *excel_index)))
-            .collect::<Vec<_>>()
-    };
+    let param = |excel_index: usize| import_cell_param(row_cell(values, excel_index));
     let quoted_keys = key_columns
         .iter()
         .map(|(_, column)| {
@@ -1977,16 +1984,8 @@ fn build_keyed_row_statement(
                 .map_err(|error| error.to_string())
         })
         .collect::<Result<Vec<_>, _>>()?;
-    if matches!(req.mode, ImportMode::AppendUpdate { .. }) {
-        let mut query = ParamQuery::new(format!(
-            "UPDATE OR INSERT INTO {table_sql} ({columns}) VALUES "
-        ));
-        query.push_bind_tuple(row_params());
-        query.push(&format!(" MATCHING ({})", quoted_keys.join(", ")));
-        return Ok(query);
-    }
     let mut query = ParamQuery::new(format!(
-        "MERGE INTO {table_sql} AS PYRO_TARGET USING RDB$DATABASE ON ("
+        "MERGE INTO {table_sql} PYRO_TARGET USING {source} ON ("
     ));
     for (position, ((excel_index, _), quoted_key)) in
         key_columns.iter().zip(&quoted_keys).enumerate()
@@ -1995,12 +1994,35 @@ fn build_keyed_row_statement(
             query.push(" AND ");
         }
         query.push(&format!("PYRO_TARGET.{quoted_key} = "));
-        query.push_bind(import_cell_param(row_cell(values, *excel_index)));
+        query.push_bind(param(*excel_index));
+    }
+    query.push(")");
+    if matches!(req.mode, ImportMode::AppendUpdate { .. }) {
+        let updates = mapped_columns
+            .iter()
+            .zip(quoted_columns)
+            .filter(|(_, quoted)| !quoted_keys.contains(quoted))
+            .collect::<Vec<_>>();
+        if !updates.is_empty() {
+            query.push(" WHEN MATCHED THEN UPDATE SET ");
+            for (position, ((excel_index, _), quoted)) in updates.into_iter().enumerate() {
+                if position > 0 {
+                    query.push(", ");
+                }
+                query.push(&format!("PYRO_TARGET.{quoted} = "));
+                query.push_bind(param(*excel_index));
+            }
+        }
     }
     query.push(&format!(
-        ") WHEN NOT MATCHED THEN INSERT ({columns}) VALUES "
+        " WHEN NOT MATCHED THEN INSERT ({}) VALUES ",
+        quoted_columns.join(", ")
     ));
-    query.push_bind_tuple(row_params());
+    query.push_bind_tuple(
+        mapped_columns
+            .iter()
+            .map(|(excel_index, _)| param(*excel_index)),
+    );
     Ok(query)
 }
 
@@ -2042,8 +2064,9 @@ fn build_insert_query(
         req.mode,
         ImportMode::AppendUpdate { .. } | ImportMode::AppendWithoutUpdate
     );
-    if keyed_mode && dialect.keyed_row_statements() {
+    if let (true, Some(source)) = (keyed_mode, dialect.keyed_merge_source()) {
         return build_keyed_row_statement(
+            source,
             dialect,
             req,
             table_sql,

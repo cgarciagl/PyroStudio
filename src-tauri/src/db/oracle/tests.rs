@@ -1849,6 +1849,74 @@ async fn imports_a_sheet_into_a_new_table() {
             vec![json!(3), json!("Cé"), json!(3), Value::Null, json!(1)],
         ]
     );
+
+    // Keyed modes use a one-row MERGE (Oracle has no upsert suffix).
+    let keyed = |file: &str, csv: &str, mode: ImportMode| {
+        let path = dir.join(file);
+        std::fs::write(&path, csv).unwrap();
+        let mut name = mapping("name");
+        name.is_key = true;
+        ImportRequest {
+            file_path: path.to_string_lossy().into_owned(),
+            sheet_name: None,
+            database: String::new(),
+            table: "xl_people".into(),
+            mappings: vec![name, mapping("salary"), mapping("born"), mapping("active")],
+            mode,
+            batch_size: Some(2),
+            new_table_config: None,
+            error_strategy: ImportErrorStrategy::Strict,
+            dry_run: false,
+            truncate_before_import: false,
+        }
+    };
+    let upsert = crate::excel::importer::import_excel(
+        keyed(
+            "upsert.csv",
+            "name,salary,born,active\nAna,999.99,2024-02-29 10:00:00,0\nDee,10,2001-01-01 00:00:00,1\n",
+            ImportMode::AppendUpdate {
+                primary_key_db: None,
+                primary_key_excel: None,
+            },
+        ),
+        &state,
+        None,
+        None,
+    )
+    .await
+    .expect("append/update");
+    assert_eq!(upsert.successful_rows, 2, "{upsert:?}");
+    let ignored = crate::excel::importer::import_excel(
+        keyed(
+            "ignore.csv",
+            "name,salary,born,active\nAna,1,2024-01-01 00:00:00,1\nEve,7.5,2002-02-02 00:00:00,0\n",
+            ImportMode::AppendWithoutUpdate,
+        ),
+        &state,
+        None,
+        None,
+    )
+    .await
+    .expect("append without update");
+    assert_eq!(ignored.successful_rows, 1, "{ignored:?}");
+    let rows = run(
+        &oracle,
+        // MERGE draws an identity value even when it does not insert, so
+        // ids may have gaps.
+        "SELECT \"name\", \"salary\", \"active\" FROM \"xl_people\" ORDER BY \"id\"",
+    )
+    .await;
+    assert_eq!(
+        rows.rows,
+        vec![
+            vec![json!("Ana"), json!("999.99"), json!(0)],
+            vec![json!("Bob"), Value::Null, json!(0)],
+            vec![json!("Cé"), json!(3), json!(1)],
+            vec![json!("Dee"), json!(10), json!(1)],
+            vec![json!("Eve"), json!("7.5"), json!(0)],
+        ],
+        "Ana updated once, then left alone"
+    );
     drop_table(&oracle, "\"xl_people\"").await;
     let _ = std::fs::remove_dir_all(&dir);
 }

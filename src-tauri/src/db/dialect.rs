@@ -90,10 +90,11 @@ pub trait Dialect: Send + Sync {
     /// Upsert suffix that overwrites `columns` with the incoming row.
     fn upsert_suffix(&self, quoted_columns: &[String], quoted_key_columns: &[String]) -> String;
 
-    /// Firebird has no upsert suffix: keyed imports use one-row
-    /// `UPDATE OR INSERT … MATCHING` and `MERGE … WHEN NOT MATCHED` instead.
-    fn keyed_row_statements(&self) -> bool {
-        false
+    /// Engines without an upsert suffix (Firebird, Oracle) import keyed rows
+    /// with a one-row `MERGE … USING <this table>`: the one-row table to
+    /// merge from (`RDB$DATABASE`, `dual`).
+    fn keyed_merge_source(&self) -> Option<&'static str> {
+        None
     }
 
     fn create_index(&self, req: &CreateIndexRequest) -> Result<String, PyroError>;
@@ -795,6 +796,10 @@ impl Dialect for OracleDialect {
         false
     }
 
+    fn keyed_merge_source(&self) -> Option<&'static str> {
+        Some("dual")
+    }
+
     /// `CLOB`/`NCLOB` of any length.
     fn text_equals(&self, quoted_column: &str, value: &str) -> String {
         format!("DBMS_LOB.COMPARE({quoted_column}, TO_CLOB({value})) = 0")
@@ -1065,8 +1070,8 @@ impl Dialect for FirebirdDialect {
         String::new()
     }
 
-    fn keyed_row_statements(&self) -> bool {
-        true
+    fn keyed_merge_source(&self) -> Option<&'static str> {
+        Some("RDB$DATABASE")
     }
 
     fn create_index(&self, req: &CreateIndexRequest) -> Result<String, PyroError> {
