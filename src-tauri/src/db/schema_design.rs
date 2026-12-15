@@ -1079,6 +1079,88 @@ pub(crate) fn normalized_type(column_type: &str) -> String {
 }
 
 /// Why changing `from` into `to` can lose, truncate or reject existing data.
+/// Storage class of a Firebird type, for `ALTER COLUMN TYPE` checks.
+#[derive(Debug, PartialEq)]
+enum FirebirdTypeClass {
+    Blob,
+    Text(u32),
+    /// Integer storage in bytes (NUMERIC/DECIMAL by precision).
+    Integer(u8),
+    Other,
+}
+
+fn firebird_type_class(column_type: &str) -> FirebirdTypeClass {
+    let upper = column_type.trim().to_ascii_uppercase();
+    let base = upper.split('(').next().unwrap_or("").trim().to_string();
+    let numbers = upper
+        .split_once('(')
+        .map(|(_, rest)| {
+            rest.split(|c: char| c == ',' || c == ')')
+                .filter_map(|part| part.trim().parse::<u32>().ok())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    if base.contains("BLOB") || upper.contains('[') {
+        return FirebirdTypeClass::Blob;
+    }
+    let base = base
+        .split(" CHARACTER SET")
+        .next()
+        .unwrap_or(&base)
+        .trim()
+        .to_string();
+    match base.as_str() {
+        "CHAR"
+        | "CHARACTER"
+        | "VARCHAR"
+        | "CHARACTER VARYING"
+        | "CHAR VARYING"
+        | "NCHAR"
+        | "NATIONAL CHARACTER"
+        | "NATIONAL CHAR"
+        | "NATIONAL CHARACTER VARYING"
+        | "NATIONAL CHAR VARYING"
+        | "NCHAR VARYING" => FirebirdTypeClass::Text(numbers.first().copied().unwrap_or(1)),
+        "SMALLINT" => FirebirdTypeClass::Integer(2),
+        "INTEGER" | "INT" => FirebirdTypeClass::Integer(4),
+        "BIGINT" => FirebirdTypeClass::Integer(8),
+        "INT128" => FirebirdTypeClass::Integer(16),
+        "NUMERIC" | "DECIMAL" | "DEC" => match numbers.first() {
+            Some(p) if *p <= 4 && base == "NUMERIC" => FirebirdTypeClass::Integer(2),
+            Some(p) if *p <= 9 => FirebirdTypeClass::Integer(4),
+            Some(p) if *p <= 18 => FirebirdTypeClass::Integer(8),
+            Some(_) => FirebirdTypeClass::Integer(16),
+            None => FirebirdTypeClass::Other,
+        },
+        _ => FirebirdTypeClass::Other,
+    }
+}
+
+/// Why Firebird 4/5 refuses `ALTER COLUMN … TYPE` from `from` to `to`, if it
+/// does: BLOB columns, text to a non-text type, shorter text, and narrower
+/// integer storage (verified on Firebird 4 and 5).
+fn firebird_type_change_refusal(from: &str, to: &str) -> Option<&'static str> {
+    use FirebirdTypeClass::*;
+    if from.trim().eq_ignore_ascii_case(to.trim()) {
+        return None;
+    }
+    match (firebird_type_class(from), firebird_type_class(to)) {
+        (Blob, _) | (_, Blob) => {
+            Some("no permite cambiar el tipo de una columna BLOB ni convertir a BLOB.")
+        }
+        (Text(_), Integer(_) | Other) => {
+            Some("no permite convertir texto a un tipo que no sea texto.")
+        }
+        (Text(old), Text(new)) if new < old => {
+            Some("no permite que un texto sea más corto que su tamaño actual.")
+        }
+        (Integer(old), Integer(new)) if new < old => {
+            Some("no permite reducir el tamaño de almacenamiento de un número entero.")
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn data_loss_risks(from: &DesignColumn, to: &DesignColumn) -> Vec<String> {
     let mut risks = Vec::new();
     let (from_base, from_len) = type_parts(&from.column_type);
@@ -1544,6 +1626,24 @@ fn table_column_ops(
         };
         if !changed {
             continue;
+        }
+        if engine == DbEngine::Firebird {
+            if let Some(old) = from_columns.get(&column_key) {
+                if let Some(reason) =
+                    firebird_type_change_refusal(&old.column_type, &column.column_type)
+                {
+                    return Err(invalid(format!(
+                        "Firebird no puede cambiar `{}.{}` de {} a {}: {reason} Para hacerlo, agrega una columna nueva con el tipo deseado, copia los datos (UPDATE … SET nueva = CAST({} AS {})), borra la columna vieja y renombra la nueva (ALTER COLUMN nueva TO {}).",
+                        to.name,
+                        column.name,
+                        old.column_type,
+                        column.column_type,
+                        qi(engine, &old.name),
+                        column.column_type,
+                        qi(engine, &column.name),
+                    )));
+                }
+            }
         }
         let risks = from_columns
             .get(&column_key)
@@ -2600,6 +2700,25 @@ pub fn build_migration(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn firebird_refused_type_changes_are_caught_before_running() {
+        let refused = |from: &str, to: &str| firebird_type_change_refusal(from, to).is_some();
+        assert!(refused("VARCHAR(10)", "VARCHAR(5)"));
+        assert!(refused("BIGINT", "INTEGER"));
+        assert!(refused("NUMERIC(10,2)", "NUMERIC(8,2)"));
+        assert!(refused("VARCHAR(10)", "INTEGER"));
+        assert!(refused("BLOB SUB_TYPE TEXT", "VARCHAR(100)"));
+        assert!(refused("VARCHAR(10)", "BLOB SUB_TYPE TEXT"));
+        assert!(!refused("VARCHAR(10)", "VARCHAR(20)"));
+        assert!(!refused("INTEGER", "BIGINT"));
+        assert!(!refused("NUMERIC(10,2)", "NUMERIC(18,4)"));
+        assert!(!refused("INTEGER", "VARCHAR(20)"));
+        assert!(!refused("CHAR(5)", "VARCHAR(10)"));
+        assert!(!refused("SMALLINT", "INTEGER"));
+        assert!(!refused("TIMESTAMP", "DATE"));
+        assert!(!refused("INTEGER", "NUMERIC(18,2)"));
+    }
 
     fn col(name: &str, column_type: &str) -> DesignColumn {
         DesignColumn {

@@ -1127,7 +1127,7 @@ impl Dialect for FirebirdDialect {
         _new_name: &str,
     ) -> Result<String, PyroError> {
         Err(PyroError::InvalidOperation(
-            "Firebird no admite RENAME TABLE directamente.".into(),
+            "Firebird no tiene RENAME TABLE: para cambiar el nombre, duplica la tabla con el nombre nuevo (estructura y datos) y luego borra la original.".into(),
         ))
     }
 

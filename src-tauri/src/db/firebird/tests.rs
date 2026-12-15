@@ -1631,3 +1631,84 @@ async fn phase5_transfer_errors_roll_back_the_chunk_and_keep_the_connection() {
     sqlite.close().await;
     let _ = std::fs::remove_file(&sqlite_path);
 }
+
+/// Domain-based columns show their domain, and type changes Firebird refuses
+/// are caught by the designer before anything runs (phase 3).
+#[tokio::test]
+async fn phase3_domains_and_refused_type_changes() {
+    let Some((fb, _guard)) = backend().await else {
+        return;
+    };
+    let _ = fb.execute_query("DROP TABLE T_PYRO_DOM", None).await;
+    let _ = fb.execute_query("DROP DOMAIN D_PYRO_NAME", None).await;
+    fb.execute_query("CREATE DOMAIN D_PYRO_NAME AS VARCHAR(30) NOT NULL", None)
+        .await
+        .expect("domain");
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_DOM (ID INTEGER NOT NULL PRIMARY KEY, NAME D_PYRO_NAME, CODE VARCHAR(10))",
+        None,
+    )
+    .await
+    .expect("table");
+
+    let intro = DbEngine::Firebird.introspector();
+    let columns = intro
+        .table_columns(&fb, "", "T_PYRO_DOM")
+        .await
+        .expect("columns");
+    let name = columns.iter().find(|c| c.name == "NAME").expect("NAME");
+    assert!(name.extra.contains("DOMAIN D_PYRO_NAME"), "{name:?}");
+    assert_eq!(name.column_type, "VARCHAR(30)");
+    let storage = intro
+        .table_storage(&fb, "", "T_PYRO_DOM")
+        .await
+        .expect("DDL");
+    assert!(storage.ddl.contains("\"D_PYRO_NAME\""), "{}", storage.ddl);
+
+    let current = crate::db::schema_design::fetch_design_schema(&fb, "")
+        .await
+        .expect("design");
+    let mut desired = current.clone();
+    let table = desired
+        .tables
+        .iter_mut()
+        .find(|t| t.name == "T_PYRO_DOM")
+        .expect("design table");
+    table
+        .columns
+        .iter_mut()
+        .find(|c| c.name == "CODE")
+        .unwrap()
+        .column_type = "INTEGER".into();
+    let error =
+        crate::db::schema_design::build_migration("", DbEngine::Firebird, &current, &desired)
+            .expect_err("text to integer is refused before running");
+    assert!(
+        error.to_string().contains("CAST(\"CODE\" AS INTEGER)"),
+        "{error}"
+    );
+
+    // A wider text is fine and runs.
+    let mut desired = current.clone();
+    desired
+        .tables
+        .iter_mut()
+        .find(|t| t.name == "T_PYRO_DOM")
+        .unwrap()
+        .columns
+        .iter_mut()
+        .find(|c| c.name == "CODE")
+        .unwrap()
+        .column_type = "VARCHAR(20)".into();
+    let migration =
+        crate::db::schema_design::build_migration("", DbEngine::Firebird, &current, &desired)
+            .expect("widen");
+    for statement in &migration.up {
+        fb.execute_query(&statement.sql, None)
+            .await
+            .unwrap_or_else(|error| panic!("{}: {error}", statement.sql));
+    }
+
+    let _ = fb.execute_query("DROP TABLE T_PYRO_DOM", None).await;
+    let _ = fb.execute_query("DROP DOMAIN D_PYRO_NAME", None).await;
+}

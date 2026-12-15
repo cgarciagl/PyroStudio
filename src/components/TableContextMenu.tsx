@@ -3,6 +3,7 @@ import { MENU_MARGIN, useFittedMenu } from "./ui/useFittedMenu";
 import { useTranslation } from "react-i18next";
 import { Blocks, CopyPlus, Copy, Edit3, Eraser, FileCode2, FileSpreadsheet, History, Layers, Table as TableIcon, Trash2, Zap } from "lucide-react";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
+import { activeSqlDialect } from "../services/sqlDialect";
 
 /** Actions offered for a table, shared by the explorer and the object browser. */
 export interface TableMenuActions {
@@ -182,10 +183,22 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
       )}
 
       {!isView && onRename && (
-        <button onClick={run(onRename)} className={itemClass}>
-          <Edit3 className="w-3.5 h-3.5 text-fg-muted" />
-          <span>{t("contextMenu.rename")}</span>
-        </button>
+        // Firebird has no RENAME TABLE: the option stays visible but disabled, with the reason.
+        activeSqlDialect().engine === "firebird" ? (
+          <button
+            disabled
+            title={t("contextMenu.renameFirebirdTitle")}
+            className={`${itemClass} opacity-50 cursor-not-allowed hover:bg-transparent hover:text-inherit`}
+          >
+            <Edit3 className="w-3.5 h-3.5 text-fg-muted" />
+            <span>{t("contextMenu.rename")}</span>
+          </button>
+        ) : (
+          <button onClick={run(onRename)} className={itemClass}>
+            <Edit3 className="w-3.5 h-3.5 text-fg-muted" />
+            <span>{t("contextMenu.rename")}</span>
+          </button>
+        )
       )}
 
       {!isView && (onTruncate || onDrop) && <div className="my-1 border-t border-line" />}

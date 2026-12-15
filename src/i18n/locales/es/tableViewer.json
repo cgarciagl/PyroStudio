@@ -63,6 +63,7 @@
     "generateRagnosTitle": "Crea la spec JSON para php spark ragnos:make --from-spec",
     "duplicate": "Duplicar Tabla...",
     "rename": "Renombrar Tabla...",
+    "renameFirebirdTitle": "Firebird no tiene RENAME TABLE. Para cambiar el nombre, duplica la tabla con el nombre nuevo (estructura y datos) y luego borra la original.",
     "drop": "Eliminar Tabla (DROP)",
     "truncate": "Vaciar Tabla (TRUNCATE)...",
     "truncateConfirmTitle": "Vaciar tabla",
