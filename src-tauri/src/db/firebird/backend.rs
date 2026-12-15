@@ -585,7 +585,31 @@ fn run_statement(
         }
     };
 
-    let outcome = if returns_rows {
+    // EXECUTE PROCEDURE, EXECUTE BLOCK without SUSPEND and singleton DML
+    // RETURNING hand back one row from execute2: there is no cursor to fetch.
+    let singleton = returns_rows && stmt_type == StmtType::ExecProcedure;
+    let outcome = if singleton {
+        let legacy_encoding = lease.shared.legacy_encoding;
+        lease
+            .conn()
+            .execute_returnable::<_, Row>(&sql_text, ())
+            .map(|row| {
+                let elapsed = start.elapsed().as_millis() as u64;
+                QueryExecutionResult {
+                    message: result_set_message(1, elapsed, false),
+                    columns: row
+                        .cols
+                        .iter()
+                        .map(|column| display_column_name(&column.name))
+                        .collect(),
+                    rows: vec![row_to_json(&row, legacy_encoding)],
+                    affected_rows: 0,
+                    execution_time_ms: elapsed,
+                    warning: None,
+                }
+            })
+            .map_err(|e| lease.fail(e))
+    } else if returns_rows {
         let legacy_encoding = lease.shared.legacy_encoding;
         let mut raw_columns = Vec::new();
         let mut rows = Vec::new();

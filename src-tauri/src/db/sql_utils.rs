@@ -133,9 +133,42 @@ fn tokens_alter_session_state(tokens: &[crate::db::safe_mode::Token]) -> bool {
     }
 }
 
+/// Whether `sql` names `identifier` as a whole word, case-insensitive:
+/// `TR_A2` does not mention `TR_A`. Used to tell a renamed routine or
+/// trigger from one saved under the same name.
+pub fn mentions_identifier(sql: &str, identifier: &str) -> bool {
+    let haystack = sql.to_uppercase();
+    let needle = identifier.trim().to_uppercase();
+    if needle.is_empty() {
+        return false;
+    }
+    let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let mut start = 0;
+    while let Some(found) = haystack[start..].find(&needle) {
+        let begin = start + found;
+        let end = begin + needle.len();
+        let before = haystack[..begin].chars().next_back();
+        let after = haystack[end..].chars().next();
+        if !before.is_some_and(is_word) && !after.is_some_and(is_word) {
+            return true;
+        }
+        start = begin + haystack[begin..].chars().next().map_or(1, char::len_utf8);
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mentions_identifier_matches_whole_words() {
+        assert!(mentions_identifier("CREATE TRIGGER tr_a FOR t", "TR_A"));
+        assert!(mentions_identifier("CREATE TRIGGER \"TR_A\" FOR t", "TR_A"));
+        assert!(!mentions_identifier("CREATE TRIGGER TR_A2 FOR t", "TR_A"));
+        assert!(!mentions_identifier("CREATE TRIGGER X_TR_A FOR t", "TR_A"));
+        assert!(mentions_identifier("TR_A2 y TR_A", "TR_A"));
+    }
 
     #[test]
     fn test_quote_identifier_valid() {

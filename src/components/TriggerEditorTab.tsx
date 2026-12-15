@@ -83,6 +83,14 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
         );
         return;
       }
+      if (engine === "firebird") {
+        const nameQ = `"${name.replace(/"/g, '""')}"`;
+        const tableQ = `"${tableName.replace(/"/g, '""')}"`;
+        setCode(
+          `SET TERM ^ ;\n\nCREATE OR ALTER TRIGGER ${nameQ} FOR ${tableQ}\nACTIVE ${timing} ${event} POSITION 0\nAS\nBEGIN\n  -- Ejemplo de lógica con triggers\n  -- IF (NEW.FECHA_CREACION IS NULL) THEN\n  --   NEW.FECHA_CREACION = CURRENT_TIMESTAMP;\nEND^\n\nSET TERM ; ^`
+        );
+        return;
+      }
       if (engine === "oracle") {
         const dbQ = `"${database.replace(/"/g, '""')}"`;
         const nameQ = `"${name.replace(/"/g, '""')}"`;

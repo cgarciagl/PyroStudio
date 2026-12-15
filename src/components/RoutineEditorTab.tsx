@@ -46,6 +46,9 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
   const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine);
   const isPostgres = engine === "postgres";
   const isOracle = engine === "oracle";
+  const isFirebird = engine === "firebird";
+  // Oracle and Firebird fold unquoted names to uppercase.
+  const upperNames = isOracle || isFirebird;
   const engineLabel = engine === "oracle" ? "Oracle" : (ENGINE_OPTIONS.find((o) => o.id === engine)?.label ?? "SQL");
   const isLight = useIsLightTheme();
   const isNew =
@@ -57,10 +60,10 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
     routineName === "pkg_nuevo_paquete";
   const defaultNewName =
     routineType === "PROCEDURE"
-      ? isOracle ? "SP_NUEVO_PROCEDIMIENTO" : "sp_nuevo_procedimiento"
+      ? upperNames ? "SP_NUEVO_PROCEDIMIENTO" : "sp_nuevo_procedimiento"
       : routineType === "PACKAGE"
         ? "PKG_NUEVO_PAQUETE"
-        : isOracle ? "FN_NUEVA_FUNCION" : "fn_nueva_funcion";
+        : upperNames ? "FN_NUEVA_FUNCION" : "fn_nueva_funcion";
   const [name, setName] = useState(isNew ? defaultNewName : routineName);
   const [originalName, setOriginalName] = useState(isNew ? null : routineName);
   const currentType = routineType;
@@ -98,6 +101,31 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
         );
         setParams([{ mode: "IN", name: "P_PARAM1", data_type: "NUMBER" }]);
         setReturnType("VARCHAR2");
+      }
+      return;
+    }
+    if (isNew && isFirebird) {
+      // Firebird PSQL: one database per connection, so the name is not qualified.
+      const target = `"${name.replace(/"/g, '""')}"`;
+      if (currentType === "PROCEDURE") {
+        setCode(
+          `SET TERM ^ ;\n\nCREATE OR ALTER PROCEDURE ${target} (\n  P_PARAM1 INTEGER\n)\nRETURNS (\n  RESULTADO VARCHAR(100)\n)\nAS\nBEGIN\n  RESULTADO = 'PyroStudio: ' || P_PARAM1;\n  SUSPEND;\nEND^\n\nSET TERM ; ^`
+        );
+        setParams([
+          { mode: "IN", name: "P_PARAM1", data_type: "INTEGER" },
+          { mode: "OUT", name: "RESULTADO", data_type: "VARCHAR(100)" },
+        ]);
+      } else if (currentType === "PACKAGE") {
+        setCode(
+          `SET TERM ^ ;\n\nCREATE OR ALTER PACKAGE ${target}\nAS\nBEGIN\n  FUNCTION SALUDO(P_NOMBRE VARCHAR(50)) RETURNS VARCHAR(60);\nEND^\n\nRECREATE PACKAGE BODY ${target}\nAS\nBEGIN\n  FUNCTION SALUDO(P_NOMBRE VARCHAR(50)) RETURNS VARCHAR(60)\n  AS\n  BEGIN\n    RETURN 'Hola ' || P_NOMBRE;\n  END\nEND^\n\nSET TERM ; ^`
+        );
+        setParams([]);
+      } else {
+        setCode(
+          `SET TERM ^ ;\n\nCREATE OR ALTER FUNCTION ${target} (\n  P_PARAM1 INTEGER\n)\nRETURNS VARCHAR(100)\nAS\nBEGIN\n  RETURN 'Valor: ' || P_PARAM1;\nEND^\n\nSET TERM ; ^`
+        );
+        setParams([{ mode: "IN", name: "P_PARAM1", data_type: "INTEGER" }]);
+        setReturnType("VARCHAR(100)");
       }
       return;
     }
@@ -157,7 +185,7 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [database, routineName, currentType, isNew, isPostgres, isOracle, name, t]);
+  }, [database, routineName, currentType, isNew, isPostgres, isOracle, isFirebird, name, t]);
 
   useEffect(() => {
     loadRoutine();
@@ -464,8 +492,8 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
                 <li>{t("routineEditor.tipPackage")} <code className="text-accent-text font-mono">{name}.member(...)</code>.</li>
               ) : (
                 <>
-                  <li>{t("routineEditor.tipCall")} <code className="text-accent-text font-mono">{isOracle ? `BEGIN ${name}; END;` : `CALL ${name}()`}</code>.</li>
-                  <li>{t("routineEditor.tipSelect")} <code className="text-accent-text font-mono">{isOracle ? `SELECT ${name} FROM dual` : `SELECT ${name}()`}</code>.</li>
+                  <li>{t("routineEditor.tipCall")} <code className="text-accent-text font-mono">{isOracle ? `BEGIN ${name}; END;` : isFirebird ? `EXECUTE PROCEDURE ${name}(...)` : `CALL ${name}()`}</code>.</li>
+                  <li>{t("routineEditor.tipSelect")} <code className="text-accent-text font-mono">{isOracle ? `SELECT ${name} FROM dual` : isFirebird ? `SELECT * FROM ${name}(...)` : `SELECT ${name}()`}</code>.</li>
                 </>
               )}
               <li>{t("routineEditor.tipTunnel")}</li>

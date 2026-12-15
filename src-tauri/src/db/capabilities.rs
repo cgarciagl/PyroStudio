@@ -696,12 +696,20 @@ async fn detect_firebird_capabilities(
     super::firebird::connect::validate_server_compatibility(&version, dialect)?;
 
     let display_db = super::firebird::connect::display_database_name(&db_name);
-    let capabilities = ServerCapabilities::without_mariadb_features(
+    let mut capabilities = ServerCapabilities::without_mariadb_features(
         DbEngine::Firebird,
         ServerVersionInfo::parse(&format!("Firebird {version}")),
         user,
         Some(display_db),
     );
+    capabilities.sequences.status = CapabilityAvailability::Compatible;
+    capabilities.sequences.name = "Generadores (CREATE SEQUENCE)".into();
+    let sequences = capabilities.sequences.clone();
+    for item in capabilities.items.iter_mut() {
+        if item.id == "sequences" {
+            *item = sequences.clone();
+        }
+    }
     Ok(capabilities)
 }
 

@@ -5,7 +5,9 @@ pub mod backend;
 pub mod connect;
 pub mod gbak;
 pub mod introspector;
+pub mod routines;
 pub mod row;
+pub mod sequences;
 pub mod sql;
 #[cfg(test)]
 mod tests;

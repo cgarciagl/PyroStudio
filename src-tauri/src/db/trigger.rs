@@ -44,6 +44,10 @@ async fn drop_trigger_sql(
         let trigger_ref = dialect.qualify_table(db_arg, name)?;
         return Ok(format!("DROP TRIGGER {trigger_ref}"));
     }
+    if backend.engine() == DbEngine::Firebird {
+        // No IF EXISTS: `drop_trigger` checks the catalog first.
+        return Ok(format!("DROP TRIGGER {}", dialect.quote_identifier(name)?));
+    }
     if backend.engine() != DbEngine::Postgres {
         let trigger_ref = dialect.qualify_table(db_arg, name)?;
         return Ok(format!("DROP TRIGGER IF EXISTS {trigger_ref}"));
@@ -88,6 +92,14 @@ pub async fn drop_trigger(
     table: Option<&str>,
 ) -> Result<(), PyroError> {
     let db_arg = target_database(database);
+    if backend.engine() == DbEngine::Firebird
+        && !list_triggers(backend, database, None)
+            .await?
+            .iter()
+            .any(|trigger| trigger.name == name)
+    {
+        return Ok(());
+    }
     let sql = drop_trigger_sql(backend, database, name, table).await?;
     match backend.execute_query(&sql, db_arg).await {
         Ok(_) => Ok(()),
@@ -112,8 +124,13 @@ pub async fn save_trigger(
 ) -> Result<(), PyroError> {
     let db_arg = target_database(database);
 
-    if backend.engine() == DbEngine::Oracle {
-        let statements = super::oracle::sql::split_script(ddl);
+    if matches!(backend.engine(), DbEngine::Oracle | DbEngine::Firebird) {
+        // CREATE OR REPLACE / CREATE OR ALTER: no DROP before compiling.
+        let statements = if backend.engine() == DbEngine::Oracle {
+            super::oracle::sql::split_script(ddl)
+        } else {
+            super::firebird::sql::split_script(ddl)
+        };
         if statements.is_empty() {
             return Err(PyroError::InvalidOperation(
                 "La definición del trigger está vacía.".into(),
@@ -123,7 +140,7 @@ pub async fn save_trigger(
             backend.execute_query(stmt, db_arg).await?;
         }
         if let Some(old) = old_name.map(str::trim).filter(|n| !n.is_empty()) {
-            if !ddl.to_ascii_uppercase().contains(&old.to_ascii_uppercase()) {
+            if !super::sql_utils::mentions_identifier(ddl, old) {
                 let _ = drop_trigger(backend, database, old, old_table).await;
             }
         }

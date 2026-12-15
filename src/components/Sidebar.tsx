@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
 import { reportError } from "../utils/errors";
+import { dbService } from "../services/tauriDb";
 import { sectionLabel } from "./ui/styles";
 import { useTranslation } from "react-i18next";
 import {
@@ -799,7 +800,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </div>
                         )}
 
-                        {supportsFeature("routines") && engine === "oracle" && (
+                        {supportsFeature("routines") && (engine === "oracle" || engine === "firebird") && (
                         <div className="flex flex-col">
                           {renderNodeHeader({
                             folderKey: `${db.name}-packages`,
@@ -1386,8 +1387,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               <button
                 onClick={() => {
+                  const sequence = contextMenu.sequenceName ?? "";
                   onNewQueryTab?.(
-                    `SELECT NEXT VALUE FOR \`${contextMenu.dbName}\`.\`${contextMenu.sequenceName}\` AS next_val;`,
+                    engine === "firebird"
+                      ? `SELECT NEXT VALUE FOR "${sequence.replace(/"/g, '""')}" AS NEXT_VAL FROM RDB$DATABASE;`
+                      : `SELECT NEXT VALUE FOR \`${contextMenu.dbName}\`.\`${sequence}\` AS next_val;`,
                     contextMenu.dbName
                   );
                   setContextMenu(null);
@@ -1400,11 +1404,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               <button
                 onClick={() => {
-                  onNewQueryTab?.(
-                    `SHOW CREATE SEQUENCE \`${contextMenu.dbName}\`.\`${contextMenu.sequenceName}\`;`,
-                    contextMenu.dbName
-                  );
+                  const { dbName, sequenceName } = contextMenu;
                   setContextMenu(null);
+                  if (engine === "firebird" && sequenceName) {
+                    // Firebird has no SHOW CREATE: the DDL is rebuilt from RDB$GENERATORS.
+                    void dbService
+                      .getSequenceDefinition(dbName, sequenceName)
+                      .then((detail) => onNewQueryTab?.(detail.ddl, dbName))
+                      .catch((err: unknown) => reportError(t("sidebar.menu.viewDdl"), err));
+                    return;
+                  }
+                  onNewQueryTab?.(
+                    `SHOW CREATE SEQUENCE \`${dbName}\`.\`${sequenceName}\`;`,
+                    dbName
+                  );
                 }}
                 className="w-full flex items-center space-x-2 px-3 py-1.5 hover:bg-hover hover:text-fg transition-colors text-left"
               >
