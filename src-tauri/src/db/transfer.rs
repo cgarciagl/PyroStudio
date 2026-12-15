@@ -2575,12 +2575,13 @@ async fn transfer_table_rows(
             {
                 target.execute_query(&statement, tgt_db_arg).await?;
             }
-        } else if matches!(
-            target_engine,
-            DbEngine::Firebird | DbEngine::MySql | DbEngine::Sqlite
-        ) {
+        } else if matches!(target_engine, DbEngine::Firebird | DbEngine::MySql) {
             // Bind raw bytes: never expand a binary BLOB into a huge SQL literal.
             // These engines support native binary parameters and real transactions.
+            // SQLite stays on the literal path: its pool has a single
+            // connection, so when the transfer holds a dedicated session (to
+            // keep `PRAGMA foreign_keys = OFF`) a second transaction would wait
+            // for that connection until the pool times out.
             // Keep each fetched chunk atomic and reuse one connection/transaction
             // instead of committing once per row.
             let mut transaction = target
@@ -2588,26 +2589,13 @@ async fn transfer_table_rows(
                 .await
                 .map_err(|error| PyroError::Database(error.to_string()))?;
 
-            // Foreign-key settings are connection-scoped. A dedicated session
-            // may be used for DDL while this transaction owns another pooled
-            // connection, so defer SQLite checks on the transaction connection
-            // itself. The pragma is reset automatically at commit/rollback.
-            if target_engine == DbEngine::Sqlite && request.options.disable_foreign_keys {
-                let defer_checks = ParamQuery::new("PRAGMA defer_foreign_keys = ON".to_string());
-                if let Err(error) = transaction.execute(&defer_checks).await {
-                    let _ = transaction.rollback().await;
-                    return Err(PyroError::Database(error.to_string()));
-                }
-            }
-
             // MySQL's FOREIGN_KEY_CHECKS is also session-scoped. Apply it to
             // the connection that performs the inserts, then restore it before
             // returning that connection to the pool.
             let disable_mysql_fk_checks =
                 target_engine == DbEngine::MySql && request.options.disable_foreign_keys;
             if disable_mysql_fk_checks {
-                let disable_checks =
-                    ParamQuery::new("SET FOREIGN_KEY_CHECKS = 0".to_string());
+                let disable_checks = ParamQuery::new("SET FOREIGN_KEY_CHECKS = 0".to_string());
                 if let Err(error) = transaction.execute(&disable_checks).await {
                     let _ = transaction.rollback().await;
                     return Err(PyroError::Database(error.to_string()));
@@ -2663,8 +2651,7 @@ async fn transfer_table_rows(
                 }
             }
             if disable_mysql_fk_checks {
-                let restore_checks =
-                    ParamQuery::new("SET FOREIGN_KEY_CHECKS = 1".to_string());
+                let restore_checks = ParamQuery::new("SET FOREIGN_KEY_CHECKS = 1".to_string());
                 if let Err(error) = transaction.execute(&restore_checks).await {
                     let _ = transaction.rollback().await;
                     return Err(PyroError::Database(error.to_string()));

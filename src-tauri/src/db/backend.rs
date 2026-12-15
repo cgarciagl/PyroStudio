@@ -343,9 +343,7 @@ impl<'a> DatabaseBackend for DedicatedSessionBackend<'a> {
         self.inner.supports_transactions()
     }
 
-    fn begin_transaction(
-        &self,
-    ) -> BoxFuture<'_, Result<Box<dyn BackendTransaction>, EngineError>> {
+    fn begin_transaction(&self) -> BoxFuture<'_, Result<Box<dyn BackendTransaction>, EngineError>> {
         self.inner.begin_transaction()
     }
 

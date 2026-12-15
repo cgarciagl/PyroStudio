@@ -67,6 +67,7 @@ fn cell_text(v: &SqlType) -> String {
         }
         SqlType::Boolean(b) => b.to_string(),
         SqlType::Array(_) => "<ARRAY>".into(),
+        SqlType::BlobRef(_) => "<BLOB>".into(),
         SqlType::ZonedTimestamp(z) => format!("{z:?}"),
     }
 }
