@@ -2575,8 +2575,12 @@ async fn transfer_table_rows(
             {
                 target.execute_query(&statement, tgt_db_arg).await?;
             }
-        } else if target_engine == DbEngine::Firebird {
+        } else if matches!(
+            target_engine,
+            DbEngine::Firebird | DbEngine::MySql | DbEngine::Sqlite
+        ) {
             // Bind raw bytes: never expand a binary BLOB into a huge SQL literal.
+            // These engines support native binary parameters and real transactions.
             // Keep each fetched chunk atomic and reuse one connection/transaction
             // instead of committing once per row.
             let mut transaction = target
