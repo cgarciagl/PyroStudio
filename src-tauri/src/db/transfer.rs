@@ -2679,8 +2679,7 @@ async fn transfer_table_rows(
         // column (a date in pagila's `payment`) cannot feed `setval`.
         for column in insertable_cols.iter().filter(|c| {
             c.column_key.eq_ignore_ascii_case("pri")
-                // data_type omits modifiers such as MySQL UNSIGNED; inspect the full declaration.
-                && parse_type(source_engine, &c.column_type) == LogicalType::Integer
+                && should_sync_transfer_sequence(source_engine, target_engine, c)
         }) {
             let column_name = target_case(source_engine, target_engine, &column.name);
             if let Some(sql) = target_dialect.sync_sequence(&tgt_table_ref, &column_name) {
@@ -2743,6 +2742,19 @@ fn column_type_of(column: &ColumnMetadata) -> String {
         column.column_type.clone()
     } else {
         column.data_type.clone()
+    }
+}
+
+fn should_sync_transfer_sequence(
+    source_engine: DbEngine,
+    target_engine: DbEngine,
+    column: &ColumnMetadata,
+) -> bool {
+    match parse_type(source_engine, &column.column_type) {
+        LogicalType::Integer => true,
+        // Oracle can advance NUMBER(20,0) identities without narrowing the value.
+        LogicalType::UnsignedBigInteger => target_engine == DbEngine::Oracle,
+        _ => false,
     }
 }
 
@@ -2819,6 +2831,42 @@ mod tests {
         assert_eq!(target_case(Oracle, Firebird, "clientes"), "clientes");
     }
 
+    #[test]
+    fn unsigned_bigint_sequence_sync_is_only_supported_by_oracle_identity() {
+        let column = ColumnMetadata {
+            name: "id".into(),
+            ordinal_position: 1,
+            column_default: None,
+            is_nullable: false,
+            data_type: "bigint".into(),
+            column_type: "bigint(20) unsigned".into(),
+            column_key: "PRI".into(),
+            extra: "auto_increment".into(),
+            comment: "".into(),
+            collation: None,
+            character_set: None,
+        };
+        assert!(!should_sync_transfer_sequence(
+            DbEngine::MySql,
+            DbEngine::Postgres,
+            &column
+        ));
+        assert!(!should_sync_transfer_sequence(
+            DbEngine::MySql,
+            DbEngine::Firebird,
+            &column
+        ));
+        assert!(!should_sync_transfer_sequence(
+            DbEngine::MySql,
+            DbEngine::Sqlite,
+            &column
+        ));
+        assert!(should_sync_transfer_sequence(
+            DbEngine::MySql,
+            DbEngine::Oracle,
+            &column
+        ));
+    }
     #[test]
     fn timestamptz_text_becomes_utc_datetime() {
         assert_eq!(
