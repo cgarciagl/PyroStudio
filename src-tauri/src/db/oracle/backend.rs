@@ -481,7 +481,7 @@ fn bind_value(param: &SqlParam) -> Result<Box<dyn ToDbValue + Send>, PyroError> 
 }
 
 /// Rewrites each `?` placeholder (outside quotes) as `:1`, `:2`...
-pub #[cfg(test)]
+#[cfg(test)]
 mod binary_bind_tests {
     use super::*;
 
@@ -493,7 +493,7 @@ mod binary_bind_tests {
     }
 }
 
-fn numbered_placeholders(sql: &str, expected: usize) -> Result<String, EngineError> {
+pub fn numbered_placeholders(sql: &str, expected: usize) -> Result<String, EngineError> {
     let mut out = String::with_capacity(sql.len() + expected * 2);
     let mut next = 0;
     let mut chars = sql.chars().peekable();
