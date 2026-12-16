@@ -18,6 +18,9 @@ pub async fn list_sequences(
     if backend.engine() == super::engine::DbEngine::Firebird {
         return super::firebird::sequences::list_sequences(backend, database).await;
     }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        return super::sqlserver::sequences::list_sequences(backend, database).await;
+    }
     let clean_db = sql_string_literal(backend.engine().dialect(), database);
 
     // 1. Find all tables with TABLE_TYPE = 'SEQUENCE'
@@ -111,6 +114,10 @@ pub async fn get_sequence_definition(
         return super::firebird::sequences::sequence_definition(backend, database, sequence_name)
             .await;
     }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        return super::sqlserver::sequences::sequence_definition(backend, database, sequence_name)
+            .await;
+    }
     let q_db = quote_identifier(database)?;
     let q_seq = quote_identifier(sequence_name)?;
 
@@ -194,6 +201,9 @@ pub async fn drop_sequence(
     }
     if backend.engine() == super::engine::DbEngine::Firebird {
         return super::firebird::sequences::drop_sequence(backend, database, sequence_name).await;
+    }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        return super::sqlserver::sequences::drop_sequence(backend, database, sequence_name).await;
     }
     let q_db = quote_identifier(database)?;
     let q_seq = quote_identifier(sequence_name)?;

@@ -22,7 +22,7 @@ export function isArrayColumnType(type: string | undefined | null): boolean {
 
 /** Whole words only, so `POINT`, `INTERVAL` or an enum named `hint` do not count. */
 const INTEGER_TYPE = /(^|[^A-Z])(TINY|SMALL|MEDIUM|BIG)?INT(EGER|128|[248])?($|[^A-Z])/;
-const FRACTIONAL_TYPE = /(^|[^A-Z])(DECIMAL|DECFLOAT|DEC|NUMERIC|NUMBER|FLOAT[48]?|DOUBLE|REAL)($|[^A-Z])/;
+const FRACTIONAL_TYPE = /(^|[^A-Z])(DECIMAL|DECFLOAT|DEC|NUMERIC|NUMBER|FLOAT[48]?|DOUBLE|REAL|SMALLMONEY|MONEY)($|[^A-Z])/;
 /** Ranges such as `INT4RANGE` would pass the integer pattern. */
 const NOT_A_NUMBER = /RANGE/;
 
@@ -47,9 +47,11 @@ export function isNumericColumnType(type: string | undefined | null): boolean {
 /**
  * Types the grid shows but cannot write back: Oracle `XMLTYPE` (read through
  * `XMLSERIALIZE`), `LONG`/`LONG RAW`, `BFILE` (a file on the server),
- * spatial or object values (`SDO_GEOMETRY`, `ANYDATA`), and Firebird `ARRAY`.
+ * spatial or object values (`SDO_GEOMETRY`, `ANYDATA`), Firebird `ARRAY`,
+ * and SQL Server `ROWVERSION`, `SQL_VARIANT`, `HIERARCHYID`, `GEOGRAPHY`, `GEOMETRY`.
  */
-const READ_ONLY_TYPES = /^(XMLTYPE|LONG|LONG RAW|BFILE|SDO_GEOMETRY|ANYDATA|UROWID|ROWID|ARRAY)$/;
+const READ_ONLY_TYPES =
+  /^(XMLTYPE|LONG|LONG RAW|BFILE|SDO_GEOMETRY|ANYDATA|UROWID|ROWID|ARRAY|ROWVERSION|SQL_VARIANT|HIERARCHYID|GEOGRAPHY|GEOMETRY)$/;
 
 export function isReadOnlyColumnType(type: string | undefined | null): boolean {
   const t = normalize(type);
@@ -58,7 +60,7 @@ export function isReadOnlyColumnType(type: string | undefined | null): boolean {
 
 export function isBooleanColumnType(type: string | undefined | null): boolean {
   const t = normalize(type);
-  return t === "BOOLEAN" || t === "BOOL" || t.startsWith("TINYINT(1)");
+  return t === "BOOLEAN" || t === "BOOL" || t === "BIT" || t.startsWith("TINYINT(1)");
 }
 
 export function isJsonColumnType(type: string | undefined | null): boolean {

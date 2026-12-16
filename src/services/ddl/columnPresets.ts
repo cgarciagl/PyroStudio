@@ -58,7 +58,15 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
       // PostgreSQL has a native type and generator (gen_random_uuid, PostgreSQL 13+);
       // Oracle keeps the 16 bytes of SYS_GUID(); Firebird uses CHAR(36) + UUID_TO_CHAR(GEN_UUID()).
       dataType:
-        engine === "sqlite" ? "TEXT" : engine === "postgres" ? "UUID" : engine === "oracle" ? "RAW" : "CHAR",
+        engine === "sqlite"
+          ? "TEXT"
+          : engine === "postgres"
+            ? "UUID"
+            : engine === "oracle"
+              ? "RAW"
+              : engine === "sqlserver"
+                ? "UNIQUEIDENTIFIER"
+                : "CHAR",
       length: engine === "mysql" || engine === "firebird" ? "36" : engine === "oracle" ? "16" : "",
       isPrimaryKey: true,
       isAutoIncrement: false,
@@ -71,7 +79,9 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
             ? "SYS_GUID()"
             : engine === "firebird"
               ? "UUID_TO_CHAR(GEN_UUID())"
-              : "",
+              : engine === "sqlserver"
+                ? "NEWID()"
+                : "",
       comment: "Identificador único universal (UUID)",
     }),
   },
@@ -82,7 +92,7 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
     badge: "Negocio",
     createColumn: (engine: DbEngine) => ({
       name: engine === "oracle" || engine === "firebird" ? "CODIGO" : "codigo",
-      dataType: engine === "oracle" ? "VARCHAR2" : "VARCHAR",
+      dataType: engine === "oracle" ? "VARCHAR2" : engine === "sqlserver" ? "NVARCHAR" : "VARCHAR",
       length: "50",
       isPrimaryKey: true,
       isAutoIncrement: false,

@@ -113,13 +113,22 @@ impl SchemaIntrospector for SqlServerIntrospector {
     ) -> IntrospectFuture<'a, TableStorage> {
         table_storage(backend, database, table).boxed()
     }
+
+    fn browse_select_list<'a>(
+        &self,
+        backend: &'a dyn DatabaseBackend,
+        database: &'a str,
+        table: &'a str,
+    ) -> IntrospectFuture<'a, String> {
+        browse_select_list(backend, database, table).boxed()
+    }
 }
 
-fn literal(text: &str) -> String {
+pub(super) fn literal(text: &str) -> String {
     SQLSERVER_DIALECT.string_literal(text)
 }
 
-fn schema_expr(database: &str) -> String {
+pub(super) fn schema_expr(database: &str) -> String {
     let trimmed = database.trim();
     if trimmed.is_empty() {
         "N'dbo'".to_string()
@@ -128,7 +137,7 @@ fn schema_expr(database: &str) -> String {
     }
 }
 
-async fn fetch_rows(
+pub(super) async fn fetch_rows(
     backend: &dyn DatabaseBackend,
     sql: &str,
 ) -> Result<Vec<Vec<Value>>, PyroError> {
@@ -136,7 +145,7 @@ async fn fetch_rows(
     Ok(res.rows)
 }
 
-fn text(row: &[Value], idx: usize) -> String {
+pub(super) fn text(row: &[Value], idx: usize) -> String {
     match row.get(idx) {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Null) | None => String::new(),
@@ -144,7 +153,7 @@ fn text(row: &[Value], idx: usize) -> String {
     }
 }
 
-fn optional_text(row: &[Value], idx: usize) -> Option<String> {
+pub(super) fn optional_text(row: &[Value], idx: usize) -> Option<String> {
     match row.get(idx) {
         Some(Value::Null) | None => None,
         Some(Value::String(s)) => Some(s.clone()),
@@ -152,11 +161,15 @@ fn optional_text(row: &[Value], idx: usize) -> Option<String> {
     }
 }
 
-fn integer(row: &[Value], idx: usize) -> i64 {
+pub(super) fn integer(row: &[Value], idx: usize) -> i64 {
     row.get(idx).and_then(value_to_i64).unwrap_or(0)
 }
 
-fn flag(row: &[Value], idx: usize) -> bool {
+pub(super) fn optional_integer(row: &[Value], idx: usize) -> Option<i64> {
+    row.get(idx).and_then(value_to_i64)
+}
+
+pub(super) fn flag(row: &[Value], idx: usize) -> bool {
     match row.get(idx) {
         Some(Value::Bool(b)) => *b,
         Some(Value::Number(n)) => n.as_i64().unwrap_or(0) != 0,
@@ -564,16 +577,103 @@ async fn table_storage(
         lines.push(format!("  PRIMARY KEY ({})", pk_cols.join(", ")));
     }
 
-    let ddl = format!("CREATE TABLE {table_ref} (\n{}\n);", lines.join(",\n"));
+    let fks_map = foreign_keys(backend, database).await.unwrap_or_default();
+    if let Some(table_fks) = fks_map.get(table) {
+        let mut by_name: Vec<(String, Vec<&ForeignKeyMetadata>)> = Vec::new();
+        for fk in table_fks {
+            if let Some((_, list)) = by_name.iter_mut().find(|(n, _)| n == &fk.name) {
+                list.push(fk);
+            } else {
+                by_name.push((fk.name.clone(), vec![fk]));
+            }
+        }
+        for (fk_name, group) in by_name {
+            let first = group[0];
+            let local_cols: Vec<String> = group
+                .iter()
+                .map(|f| SQLSERVER_DIALECT.quote_name(&f.column_name))
+                .collect();
+            let ref_cols: Vec<String> = group
+                .iter()
+                .map(|f| SQLSERVER_DIALECT.quote_name(&f.referenced_column))
+                .collect();
+            let ref_schema = first.referenced_schema.as_deref().unwrap_or(database);
+            let ref_table = SQLSERVER_DIALECT
+                .qualify_table(Some(ref_schema), &first.referenced_table)
+                .unwrap_or_else(|_| SQLSERVER_DIALECT.quote_name(&first.referenced_table));
+            let mut fk_line = format!(
+                "  CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {ref_table} ({})",
+                SQLSERVER_DIALECT.quote_name(&fk_name),
+                local_cols.join(", "),
+                ref_cols.join(", ")
+            );
+            if first.delete_rule != "NO ACTION" && !first.delete_rule.is_empty() {
+                fk_line.push_str(&format!(" ON DELETE {}", first.delete_rule));
+            }
+            if first.update_rule != "NO ACTION" && !first.update_rule.is_empty() {
+                fk_line.push_str(&format!(" ON UPDATE {}", first.update_rule));
+            }
+            lines.push(fk_line);
+        }
+    }
+
+    let mut ddl = format!("CREATE TABLE {table_ref} (\n{}\n);", lines.join(",\n"));
+
+    if let Ok(indexes) = list_indexes(backend, database, table).await {
+        for idx in indexes.into_iter().filter(|i| !i.is_primary) {
+            let unique = if idx.is_unique { "UNIQUE " } else { "" };
+            let idx_cols: Vec<String> = idx
+                .columns
+                .iter()
+                .map(|c| {
+                    let dir = if c.collation.as_deref() == Some("D") {
+                        " DESC"
+                    } else {
+                        ""
+                    };
+                    format!("{}{dir}", SQLSERVER_DIALECT.quote_name(&c.column_name))
+                })
+                .collect();
+            ddl.push_str(&format!(
+                "\nCREATE {unique}{} INDEX {} ON {table_ref} ({});",
+                idx.index_type,
+                SQLSERVER_DIALECT.quote_name(&idx.key_name),
+                idx_cols.join(", ")
+            ));
+        }
+    }
+
+    let stats_sql = format!(
+        "SELECT ISNULL(SUM(CASE WHEN index_id IN (0, 1) THEN row_count ELSE 0 END), 0), \
+                ISNULL(SUM(CASE WHEN index_id IN (0, 1) THEN used_page_count ELSE 0 END), 0) * 8192, \
+                ISNULL(SUM(CASE WHEN index_id > 1 THEN used_page_count ELSE 0 END), 0) * 8192 \
+         FROM sys.dm_db_partition_stats p \
+         JOIN sys.objects o ON o.object_id = p.object_id \
+         JOIN sys.schemas s ON s.schema_id = o.schema_id \
+         WHERE s.name = {} AND o.name = {}",
+        schema_expr(database),
+        literal(table)
+    );
+    let (table_rows, data_length, index_length) = fetch_rows(backend, &stats_sql)
+        .await
+        .ok()
+        .and_then(|rows| rows.into_iter().next())
+        .map(|row| (integer(&row, 0), integer(&row, 1), integer(&row, 2)))
+        .unwrap_or((0, 0, 0));
+
     let statistics = TableExtendedStats {
         table_name: table.to_string(),
         database_name: database.to_string(),
         engine: "SQL Server".to_string(),
         row_format: None,
-        table_rows: 0,
-        avg_row_length: 0,
-        data_length: 0,
-        index_length: 0,
+        table_rows,
+        avg_row_length: if table_rows > 0 {
+            data_length / table_rows
+        } else {
+            0
+        },
+        data_length,
+        index_length,
         data_free: 0,
         auto_increment: None,
         create_time: None,
@@ -583,4 +683,39 @@ async fn table_storage(
         comment: None,
     };
     Ok(TableStorage { statistics, ddl })
+}
+
+/// Converts CLR spatial/hierarchy columns (`hierarchyid`, `geography`, `geometry`)
+/// via `.ToString()` when browsing a table so the grid displays readable text
+/// instead of raw binary bytes (docs/SQLSERVER_PLAN.md, phase 2).
+async fn browse_select_list(
+    backend: &dyn DatabaseBackend,
+    database: &str,
+    table: &str,
+) -> Result<String, PyroError> {
+    let cols = table_columns(backend, database, table).await?;
+    let has_clr = cols.iter().any(|c| {
+        matches!(
+            c.data_type.to_ascii_lowercase().as_str(),
+            "hierarchyid" | "geography" | "geometry"
+        )
+    });
+    if !has_clr {
+        return Ok("*".to_string());
+    }
+    let parts: Vec<String> = cols
+        .iter()
+        .map(|c| {
+            let q = SQLSERVER_DIALECT.quote_name(&c.name);
+            if matches!(
+                c.data_type.to_ascii_lowercase().as_str(),
+                "hierarchyid" | "geography" | "geometry"
+            ) {
+                format!("CASE WHEN {q} IS NULL THEN NULL ELSE {q}.ToString() END AS {q}")
+            } else {
+                q
+            }
+        })
+        .collect();
+    Ok(parts.join(", "))
 }

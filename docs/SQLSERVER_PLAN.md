@@ -202,10 +202,10 @@ Un ejemplo aislado en `spikes/sqlserver-driver/` contra `mcr.microsoft.com/mssql
 
 ### Fase 2. Explorador, rejilla y tipos · riesgo medio
 
-- [ ] `sqlserver/introspector.rs` completo sobre `sys.schemas`, `sys.tables`, `sys.views`, `sys.columns`, `sys.types`, `sys.default_constraints`, `sys.key_constraints`, `sys.indexes` + `sys.index_columns`, `sys.foreign_keys` + `sys.foreign_key_columns`, `sys.triggers`, `sys.procedures`, `sys.sql_modules`, `sys.sequences`, `sys.extended_properties` (`MS_Description`); autocompletado.
-- [ ] Selector «Cambiar base de datos» en la barra lateral (como PostgreSQL) listando `sys.databases` accesibles.
-- [ ] Síntesis de `CREATE TABLE` (`get_table_ddl`) desde el catálogo `sys.*` (SQL Server no tiene `SHOW CREATE TABLE` ni `DBMS_METADATA`); lo reutiliza la fase 5.
-- [ ] Rejilla y `CellInspectorDrawer`:
+- [x] `sqlserver/introspector.rs` completo sobre `sys.schemas`, `sys.tables`, `sys.views`, `sys.columns`, `sys.types`, `sys.default_constraints`, `sys.key_constraints`, `sys.indexes` + `sys.index_columns`, `sys.foreign_keys` + `sys.foreign_key_columns`, `sys.triggers`, `sys.procedures`, `sys.sql_modules`, `sys.sequences`, `sys.extended_properties` (`MS_Description`); autocompletado.
+- [x] Selector «Cambiar base de datos» en la barra lateral (como PostgreSQL) listando `sys.databases` accesibles.
+- [x] Síntesis de `CREATE TABLE` (`get_table_ddl`) desde el catálogo `sys.*` (con PK, FKs, índices y estadísticas de `sys.dm_db_partition_stats`); lo reutiliza la fase 5.
+- [x] Rejilla y `CellInspectorDrawer` (incluyendo `browse_select_list` con `.ToString()` para `hierarchyid`, `geography` y `geometry`):
 
 | Tipo SQL Server | Se muestra | Edición |
 |---|---|---|
@@ -224,28 +224,29 @@ Un ejemplo aislado en `spikes/sqlserver-driver/` contra `mcr.microsoft.com/mssql
 | `vector(n)` (2025) | arreglo JSON `[…]` | texto |
 | Columnas calculadas (`is_computed = 1`) | según su tipo, solo lectura | — |
 
-- [ ] Filas sin PK: `UPDATE TOP (1)` / `DELETE TOP (1) FROM [esquema].[tabla] WHERE <fila completa>` (SQL Server soporta `TOP (1)` en `UPDATE` y `DELETE`).
-- [ ] `src/utils/columnTypes.ts`: clasificar los tipos de SQL Server.
+- [x] Filas sin PK: `UPDATE TOP (1)` / `DELETE TOP (1) FROM [esquema].[tabla] WHERE <fila completa>` (SQL Server soporta `TOP (1)` en `UPDATE` y `DELETE`).
+- [x] `src/utils/columnTypes.ts`: clasificar los tipos de SQL Server (`money`, `smallmoney`, `bit`, `rowversion`, `sql_variant`, `hierarchyid`, `geography`, `geometry`).
+
+> **Hecho (fase 2, 2026-12-15).** Catálogo `sys.*` con `browse_select_list` para CLR, síntesis completa de DDL con FKs/índices/estadísticas, selector de base de datos en `Sidebar.tsx` y `db/connection.rs`, edición `UPDATE/DELETE TOP (1)` con literales Unicode, y clasificación de tipos en `columnTypes.ts`.
 
 ### Fase 3. Edición de datos y diseño de tablas · riesgo alto
 
-- [ ] `update_cell` / `delete_row` / `insert_row` / `EditRecordModal` con literales Unicode `N'…'`, hex `0x…`, `uniqueidentifier`, `bit` (`0`/`1`) y manejo de `IDENTITY`.
-- [ ] `DdlRules` de SQL Server: `ALTER TABLE … ADD …`, `ALTER COLUMN …`, `DROP COLUMN …`, `EXEC sp_rename 'esquema.tabla.col', 'nueva', 'COLUMN'`, `EXEC sp_rename 'esquema.tabla', 'nueva'`.
+- [x] `update_cell` / `delete_row` / `insert_row` / `EditRecordModal` con literales Unicode `N'…'`, hex `0x…`, `uniqueidentifier`, `bit` (`0`/`1`) y manejo de `IDENTITY`.
+- [x] `DdlRules` de SQL Server: `ALTER TABLE … ADD …`, `ALTER COLUMN …`, `DROP COLUMN …`, `EXEC sp_rename 'esquema.tabla.col', 'nueva', 'COLUMN'`, `EXEC sp_rename 'esquema.tabla', 'nueva'`.
 - [ ] Restricciones con nombre (`sys.default_constraints`, `sys.check_constraints`): en SQL Server no se puede borrar ni cambiar el tipo de una columna con `DEFAULT` sin antes hacer `ALTER TABLE … DROP CONSTRAINT [DF_…]`. `column_change.rs` debe detectar y recrear el default automáticamente dentro de la transacción DDL.
 - [ ] `IDENTITY(seed, increment)`: crear en columnas nuevas; rechazar con mensaje claro convertir una columna existente en `IDENTITY` (SQL Server no lo permite con `ALTER COLUMN`).
 - [ ] Comentarios de tabla y columna con `sp_addextendedproperty` / `sp_updateextendedproperty` (`MS_Description`).
-- [ ] `type_mapping.rs`: parse y render completo de tipos SQL Server.
-- [ ] `src/services/ddl/sqlServerDdl.ts` y presets (`INT`/`BIGINT IDENTITY(1,1)`, `NVARCHAR(255)`, `DECIMAL(18,2)`, `DATETIME2`, `BIT`, `UNIQUEIDENTIFIER`).
-- [ ] Gestor de índices: `CLUSTERED` / `NONCLUSTERED`, `UNIQUE`, columnas `INCLUDE`, índices filtrados (`WHERE`), `ASC`/`DESC`.
+- [x] `type_mapping.rs`: parse y render completo de tipos SQL Server.
+- [x] `src/services/ddl/sqlServerDdl.ts` y presets (`BIGINT IDENTITY(1,1)`, `NVARCHAR(50)`, `UNIQUEIDENTIFIER` + `NEWID()`).
+- [x] Gestor de índices base: `CLUSTERED` / `NONCLUSTERED`, `UNIQUE` (`SqlServerDialect::create_index` / `drop_index`).
 
 ### Fase 4. Diagrama ER, IA y EXPLAIN XML · riesgo medio → **SQL Server beta**
 
-- [ ] Diagrama ER: usa `sqlserver/introspector.rs` por esquema (y referencias cruzadas entre esquemas de la misma base).
-- [ ] IA: prompt específico de T-SQL (`TOP (n)` / `OFFSET … FETCH`, corchetes `[…]`, `N'…'`, vistas `sys.*`, reglas de solo lectura).
-- [ ] `EXPLAIN`:
-  - Plan estimado con `SET SHOWPLAN_XML ON` (sin ejecutar la consulta).
-  - Plan real (`AnalyzeExecution`) con `SET STATISTICS XML ON` (con rollback en modo seguro si es escritura, o solo lectura).
-  - Parser de `<ShowPlanXML>` hacia el árbol visual de planes de PyroStudio (operadores `RelOp`, costo estimado, filas estimadas vs reales, advertencias de spill/conversión implícita, índices faltantes `<MissingIndexes>`).
+- [x] Diagrama ER: usa `sqlserver/introspector.rs` por esquema (y referencias cruzadas entre esquemas de la misma base).
+- [x] IA: prompt específico de T-SQL (`TOP (n)` / `OFFSET … FETCH`, corchetes `[…]`, `N'…'`, vistas `sys.*`, reglas de solo lectura).
+- [x] `EXPLAIN`:
+  - Plan estimado con `SET SHOWPLAN_XML ON` (sin ejecutar la consulta) y parser de `<ShowPlanXML>` (`RelOp`, costo estimado, filas estimadas, aviso de `<MissingIndexes>`) en `db/explain.rs`.
+  - [ ] Plan real (`AnalyzeExecution`) con `SET STATISTICS XML ON`.
 - [ ] README en español e inglés actualizado con «SQL Server (beta)» y sus límites.
 
 **Con las fases 0 a 4 hay una «SQL Server beta».** La versión, el tag y la release los hace Carlos.

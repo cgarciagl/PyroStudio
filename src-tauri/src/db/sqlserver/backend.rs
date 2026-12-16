@@ -29,7 +29,7 @@ use crate::db::backend::{
     BackgroundSlotGuard, DatabaseBackend, EngineError, PinnedSession, RowStream, RowStreamItem,
     TableTransactionality, TransferRowStream,
 };
-use crate::db::dialect::SQLSERVER_DIALECT;
+use crate::db::dialect::{Dialect, SQLSERVER_DIALECT};
 use crate::db::engine::DbEngine;
 use crate::db::error::PyroError;
 use crate::db::models::{
@@ -37,7 +37,6 @@ use crate::db::models::{
     ScriptStatementResult, ServerInfo,
 };
 use crate::db::query::DEFAULT_MAX_INTERACTIVE_ROWS;
-use crate::db::row_filter::{cell_update_query_with, row_delete_query_with};
 use crate::db::sqlx_support::{result_set_message, statement_result};
 
 pub const DEFAULT_MAX_POOL_CONNECTIONS: usize = 8;
@@ -543,10 +542,19 @@ impl DatabaseBackend for SqlServerBackend {
         req: &'a CellUpdateRequest,
     ) -> BoxFuture<'a, Result<(), PyroError>> {
         async move {
-            let query = cell_update_query_with(&SQLSERVER_DIALECT, req, &[], false)?;
+            let conditions = crate::db::row_filter::update_row_conditions(req)?;
+            let table_ref = SQLSERVER_DIALECT.qualify_table(
+                crate::db::row_filter::target_database(&req.database),
+                &req.table,
+            )?;
+            let column = SQLSERVER_DIALECT.quote_identifier(&req.column_name)?;
+            let value_sql = SQLSERVER_DIALECT.value_literal(&req.new_value);
+            let where_sql =
+                crate::db::row_filter::literal_row_filter(&SQLSERVER_DIALECT, &conditions)?;
+            let sql_stmt =
+                format!("UPDATE TOP (1) {table_ref} SET {column} = {value_sql} WHERE {where_sql}");
             let mut lease = self.checkout().await?;
-            let res =
-                execute_single_batch(&mut lease, query.sql(), None, None, Instant::now()).await;
+            let res = execute_single_batch(&mut lease, &sql_stmt, None, None, Instant::now()).await;
             lease.release().await;
             res?;
             Ok(())
@@ -556,10 +564,16 @@ impl DatabaseBackend for SqlServerBackend {
 
     fn delete_row<'a>(&'a self, req: &'a DeleteRowRequest) -> BoxFuture<'a, Result<(), PyroError>> {
         async move {
-            let query = row_delete_query_with(&SQLSERVER_DIALECT, req, &[], false)?;
+            let conditions = crate::db::row_filter::delete_row_conditions(req)?;
+            let table_ref = SQLSERVER_DIALECT.qualify_table(
+                crate::db::row_filter::target_database(&req.database),
+                &req.table,
+            )?;
+            let where_sql =
+                crate::db::row_filter::literal_row_filter(&SQLSERVER_DIALECT, &conditions)?;
+            let sql_stmt = format!("DELETE TOP (1) FROM {table_ref} WHERE {where_sql}");
             let mut lease = self.checkout().await?;
-            let res =
-                execute_single_batch(&mut lease, query.sql(), None, None, Instant::now()).await;
+            let res = execute_single_batch(&mut lease, &sql_stmt, None, None, Instant::now()).await;
             lease.release().await;
             res?;
             Ok(())

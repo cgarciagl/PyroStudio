@@ -165,39 +165,70 @@ pub async fn list_postgres_databases_for_config(
     result
 }
 
-/// Lists accessible databases on the currently connected PostgreSQL server
-/// along with the active database name.
+/// Lists accessible databases on the currently connected PostgreSQL or SQL Server
+/// instance along with the active database name.
 pub async fn list_postgres_databases(
     state: &DbState,
 ) -> Result<PostgresServerDatabases, PyroError> {
     let session = super::session::get_session(state).await?;
-    if session.config.engine != DbEngine::Postgres {
-        return Err(PyroError::InvalidOperation(
-            "Listar bases de datos del servidor solo está disponible para PostgreSQL.".into(),
-        ));
+    match session.config.engine {
+        DbEngine::Postgres => {
+            let result = session
+                .backend
+                .execute_query(postgres::connect::LIST_SERVER_DATABASES_SQL, None)
+                .await?;
+            let databases = extract_database_names(&result.rows);
+            let current = session
+                .backend
+                .execute_query("SELECT current_database()::text", None)
+                .await?;
+            let current_database = extract_database_names(&current.rows)
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| postgres::connect::database_name(&session.config).to_string());
+
+            Ok(PostgresServerDatabases {
+                current_database,
+                databases,
+            })
+        }
+        DbEngine::SqlServer => {
+            let result = session
+                .backend
+                .execute_query(
+                    "SELECT name FROM sys.databases WHERE state = 0 AND HAS_DBACCESS(name) = 1 ORDER BY name",
+                    None,
+                )
+                .await?;
+            let databases = extract_database_names(&result.rows);
+            let current = session
+                .backend
+                .execute_query("SELECT DB_NAME()", None)
+                .await?;
+            let current_database = extract_database_names(&current.rows)
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| {
+                    session
+                        .config
+                        .database
+                        .clone()
+                        .unwrap_or_else(|| "master".to_string())
+                });
+
+            Ok(PostgresServerDatabases {
+                current_database,
+                databases,
+            })
+        }
+        _ => Err(PyroError::InvalidOperation(
+            "Listar bases de datos del servidor solo está disponible para PostgreSQL y SQL Server."
+                .into(),
+        )),
     }
-
-    let result = session
-        .backend
-        .execute_query(postgres::connect::LIST_SERVER_DATABASES_SQL, None)
-        .await?;
-    let databases = extract_database_names(&result.rows);
-    let current = session
-        .backend
-        .execute_query("SELECT current_database()::text", None)
-        .await?;
-    let current_database = extract_database_names(&current.rows)
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| postgres::connect::database_name(&session.config).to_string());
-
-    Ok(PostgresServerDatabases {
-        current_database,
-        databases,
-    })
 }
 
-/// Switches the active PostgreSQL session to another database on the same server,
+/// Switches the active PostgreSQL or SQL Server session to another database on the same server,
 /// keeping the existing credentials and transport (Direct, SSH, or HTTP tunnel).
 /// If connecting to the target database fails, the current session stays active.
 pub async fn switch_postgres_database(
@@ -207,14 +238,18 @@ pub async fn switch_postgres_database(
     let target = database.trim().to_string();
     if target.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "Indica el nombre de la base de datos PostgreSQL.".into(),
+            "Indica el nombre de la base de datos.".into(),
         ));
     }
 
     let session = super::session::get_session(state).await?;
-    if session.config.engine != DbEngine::Postgres {
+    if !matches!(
+        session.config.engine,
+        DbEngine::Postgres | DbEngine::SqlServer
+    ) {
         return Err(PyroError::InvalidOperation(
-            "Cambiar de base de datos de sesión solo está disponible para PostgreSQL.".into(),
+            "Cambiar de base de datos de sesión solo está disponible para PostgreSQL y SQL Server."
+                .into(),
         ));
     }
 

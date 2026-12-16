@@ -574,8 +574,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="truncate">{fileName(databaseFile)}</span>
           </div>
         )}
-        {/* PostgreSQL: the connected database is the root (switchable), its schemas the children. */}
-        {isPostgres && onSwitchPostgresDatabase && (
+        {/* PostgreSQL & SQL Server: the connected database is the root (switchable), its schemas the children. */}
+        {(isPostgres || engine === "sqlserver") && onSwitchPostgresDatabase && (
           <PostgresDatabaseSwitcher
             currentDatabase={currentPostgresDatabase}
             connectionKey={postgresConnectionKey}
@@ -585,7 +585,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
         <div
           className={
-            databaseFile || (isPostgres && onSwitchPostgresDatabase)
+            databaseFile || ((isPostgres || engine === "sqlserver") && onSwitchPostgresDatabase)
               ? "ml-3 pl-2 border-l border-line space-y-1"
               : "space-y-1"
           }

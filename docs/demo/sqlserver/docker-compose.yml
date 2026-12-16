@@ -1,0 +1,25 @@
+# SQL Server 2022 demo for PyroStudio.
+#   docker compose up -d
+# Connect from PyroStudio:
+#   engine: SQL Server, host: localhost, port: 1433,
+#   user: sa, password: PyroPass1!, database: master
+# Port 1433 taken? PYRO_DEMO_PORT=1434 docker compose up -d
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${PYRO_DEMO_SA_PASSWORD:-PyroPass1!}"
+      MSSQL_PID: Developer
+    ports:
+      - "${PYRO_DEMO_PORT:-1433}:1433"
+    volumes:
+      - pyrodemo_mssql:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -Q 'SELECT 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  pyrodemo_mssql:

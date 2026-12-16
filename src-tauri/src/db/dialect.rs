@@ -1191,6 +1191,14 @@ impl Dialect for SqlServerDialect {
         ""
     }
 
+    fn sync_sequence(&self, table_ref: &str, _column: &str) -> Option<String> {
+        let escaped = self.string_literal(table_ref);
+        Some(format!(
+            "IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID({escaped})) \
+             DBCC CHECKIDENT ({escaped}, RESEED)"
+        ))
+    }
+
     fn quote_identifier(&self, name: &str) -> Result<String, PyroError> {
         validate_identifier(name)?;
         Ok(format!("[{}]", name.trim().replace(']', "]]")))
