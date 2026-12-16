@@ -17,12 +17,17 @@ impl Proposals<'_> {
     fn quote(&self, name: &str) -> String {
         match self.engine {
             DbEngine::MySql => quote_ident_mysql(name),
+            DbEngine::SqlServer => format!("[{}]", name.replace(']', "]]")),
             _ => format!("\"{}\"", name.replace('"', "\"\"")),
         }
     }
 
     fn qualified(&self, name: &str) -> String {
-        if matches!(self.engine, DbEngine::Postgres | DbEngine::Oracle) && !self.schema.is_empty() {
+        if matches!(
+            self.engine,
+            DbEngine::Postgres | DbEngine::Oracle | DbEngine::SqlServer
+        ) && !self.schema.is_empty()
+        {
             format!("{}.{}", self.quote(self.schema), self.quote(name))
         } else {
             self.quote(name)
@@ -35,6 +40,11 @@ impl Proposals<'_> {
                 "ALTER TABLE {} DROP INDEX {};",
                 self.quote(table),
                 self.quote(index)
+            ),
+            DbEngine::SqlServer => format!(
+                "DROP INDEX {} ON {};",
+                self.quote(index),
+                self.qualified(table)
             ),
             _ => format!("DROP INDEX {};", self.qualified(index)),
         }

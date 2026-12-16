@@ -35,6 +35,16 @@ pub async fn fetch_schema_views(
              WHERE RDB$VIEW_BLR IS NOT NULL \
                AND COALESCE(RDB$SYSTEM_FLAG, 0) = 0"
             .to_string(),
+        super::engine::DbEngine::SqlServer => {
+            let clean_db = sql_string_literal(backend.engine().dialect(), database);
+            format!(
+                "SELECT v.name, ISNULL(m.definition, '') \
+                 FROM sys.views v \
+                 JOIN sys.schemas s ON s.schema_id = v.schema_id \
+                 LEFT JOIN sys.sql_modules m ON m.object_id = v.object_id \
+                 WHERE s.name = {clean_db}"
+            )
+        }
         _ => {
             let clean_db = sql_string_literal(backend.engine().dialect(), database);
             format!(

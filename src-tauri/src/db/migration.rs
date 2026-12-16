@@ -60,8 +60,8 @@ fn fk_actions_sql(engine: DbEngine, delete_rule: &str, update_rule: &str) -> Str
             _ => String::new(),
         };
     }
-    if engine == DbEngine::Firebird {
-        // Firebird reports NO ACTION as RESTRICT but only accepts NO ACTION.
+    if matches!(engine, DbEngine::Firebird | DbEngine::SqlServer) {
+        // Firebird and SQL Server do not accept RESTRICT; use NO ACTION instead.
         let action = |rule: &str| match rule.trim().to_ascii_uppercase().as_str() {
             "RESTRICT" | "" => "NO ACTION".to_string(),
             other => other.to_string(),
@@ -569,7 +569,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                     } else {
                         def.clone()
                     };
-                    let view_ddl = if engine == DbEngine::Firebird {
+                    let view_ddl = if matches!(engine, DbEngine::Firebird | DbEngine::SqlServer) {
                         "CREATE OR ALTER VIEW"
                     } else {
                         "CREATE OR REPLACE VIEW"
@@ -625,6 +625,8 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
         // Firebird has no BEGIN statement; SET TRANSACTION starts the
         // script's single transaction.
         full_sql.push_str("SET TRANSACTION;\n\n");
+    } else if engine == DbEngine::SqlServer && transactional {
+        full_sql.push_str("BEGIN TRANSACTION;\n\n");
     } else if transactional {
         full_sql.push_str("BEGIN;\n\n");
     }

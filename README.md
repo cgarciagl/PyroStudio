@@ -12,7 +12,7 @@
 ```
 
 <p align="center">
-  <strong>🔥 Native, Ultralight, High-Performance Client for MariaDB, MySQL, PostgreSQL, Oracle & SQLite</strong>
+  <strong>🔥 Native, Ultralight, High-Performance Client for MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird & SQLite</strong>
   <br />
   <em>Built with Tauri v2 (Rust) + React 19 (TypeScript & Tailwind CSS)</em>
   <br />
@@ -27,6 +27,7 @@
   <img src="https://img.shields.io/badge/MariaDB-003545?style=for-the-badge&logo=mariadb&logoColor=white" alt="MariaDB" />
   <img src="https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL" />
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/SQL_Server-CC2927?style=for-the-badge&logo=microsoftsqlserver&logoColor=white" alt="SQL Server" />
   <img src="https://img.shields.io/badge/Oracle-F80000?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjIuMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48ZWxsaXBzZSBjeD0iMTIiIGN5PSI1IiByeD0iOSIgcnk9IjMiLz48cGF0aCBkPSJNMyA1djE0YTkgMyAwIDAgMCAxOCAwVjUiLz48cGF0aCBkPSJNMyAxMmE5IDMgMCAwIDAgMTggMCIvPjwvc3ZnPg==" alt="Oracle" />
   <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
   <a href="https://github.com/cgarciagl/PyroStudio/releases/latest"><img src="https://img.shields.io/github/v/release/cgarciagl/PyroStudio?style=for-the-badge&color=E85D04&label=Release" alt="Latest Release" /></a>
@@ -41,7 +42,7 @@
 
 ## 📌 What is PyroStudio?
 
-**PyroStudio** is a native desktop GUI client purpose-built for database administrators (DBAs) and software developers who demand instant speed, strict credential security, and advanced diagnostics for **MariaDB, MySQL, PostgreSQL and Oracle**, as well as **SQLite** files—without the heavy memory footprint or sluggishness of traditional Electron- or Java-based tools.
+**PyroStudio** is a native desktop GUI client purpose-built for database administrators (DBAs) and software developers who demand instant speed, strict credential security, and advanced diagnostics for **MariaDB, MySQL, PostgreSQL, SQL Server, Oracle and Firebird**, as well as **SQLite** files—without the heavy memory footprint or sluggishness of traditional Electron- or Java-based tools.
 
 Unlike generic database clients, PyroStudio natively integrates:
 - **Hardened binary HTTP tunnel (PHP)** for servers behind strict firewalls or WAFs.

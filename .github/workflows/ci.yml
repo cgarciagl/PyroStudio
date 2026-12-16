@@ -389,3 +389,62 @@ jobs:
           php -m | grep -i pdo_firebird
           php tunnel/tests/tunnel_fb_test.php
           cargo test --manifest-path src-tauri/Cargo.toml firebird_tunnel_backend_satisfies_contract -- --nocapture
+
+  sqlserver-integration:
+    name: SQL Server integration (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["mcr.microsoft.com/mssql/server:2022-latest"]
+    services:
+      sqlserver:
+        image: ${{ matrix.image }}
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "PyroPass123!"
+          MSSQL_PID: "Developer"
+        ports:
+          - 1433:1433
+    env:
+      PYRO_TEST_MSSQL_HOST: 127.0.0.1
+      PYRO_TEST_MSSQL_PORT: 1433
+      PYRO_TEST_MSSQL_USER: sa
+      PYRO_TEST_MSSQL_PASS: "PyroPass123!"
+      PYRO_TEST_MSSQL_DB: master
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev build-essential
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            src-tauri/target/
+          key: ubuntu-24.04-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ubuntu-24.04-cargo-
+
+      - name: Wait for SQL Server
+        run: |
+          for i in $(seq 1 40); do
+            (echo > /dev/tcp/127.0.0.1/1433) >/dev/null 2>&1 && break
+            sleep 2
+          done
+          sleep 5
+
+      - name: Run SQL Server tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml db::sqlserver -- --nocapture
+

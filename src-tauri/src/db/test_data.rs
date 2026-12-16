@@ -672,18 +672,19 @@ async fn prepare_sources(
                 let col = dialect.quote_identifier(column)?;
                 let table_q =
                     dialect.qualify_table(Some(schema.as_deref().unwrap_or(database)), table)?;
-                let sql = if matches!(
-                    backend.engine(),
-                    super::engine::DbEngine::Oracle | super::engine::DbEngine::Firebird
-                ) {
-                    format!(
-                        "SELECT DISTINCT {col} FROM {table_q} WHERE {col} IS NOT NULL \
-                         FETCH FIRST {FK_SAMPLE} ROWS ONLY"
-                    )
-                } else {
-                    format!(
+                let sql = match backend.engine() {
+                    super::engine::DbEngine::Oracle | super::engine::DbEngine::Firebird => {
+                        format!(
+                            "SELECT DISTINCT {col} FROM {table_q} WHERE {col} IS NOT NULL \
+                             FETCH FIRST {FK_SAMPLE} ROWS ONLY"
+                        )
+                    }
+                    super::engine::DbEngine::SqlServer => format!(
+                        "SELECT DISTINCT TOP ({FK_SAMPLE}) {col} FROM {table_q} WHERE {col} IS NOT NULL"
+                    ),
+                    _ => format!(
                         "SELECT DISTINCT {col} FROM {table_q} WHERE {col} IS NOT NULL LIMIT {FK_SAMPLE}"
-                    )
+                    ),
                 };
                 source.fk_values = backend
                     .execute_query(&sql, Some(database))

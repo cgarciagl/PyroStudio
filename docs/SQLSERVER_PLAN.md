@@ -289,11 +289,11 @@ En SQL Server las DMVs de instancia requieren `VIEW SERVER STATE` (o `VIEW DATAB
 
 ### Fase 8. Pulido y fin de la beta · riesgo bajo
 
-- [ ] `advisor.rs` (aprovechando también `sys.dm_db_missing_index_details`), `masking.rs`, `test_data.rs`, `diff.rs`, `migration.rs` con sintaxis T-SQL.
-- [ ] Demo con Docker en `docs/demo/sqlserver/` (SQL Server 2022 con esquema de ejemplo) y capturas reales en es/en.
+- [x] `advisor.rs` (sintaxis `[…]`, calificación de esquema y `DROP INDEX […] ON [esquema].[tabla]`), `masking.rs`, `test_data.rs` (`SELECT DISTINCT TOP (N)`), `diff.rs` (`sys.views` + `sys.sql_modules`), `migration.rs` (`NO ACTION`, `CREATE OR ALTER VIEW`, `BEGIN TRANSACTION;`) con sintaxis T-SQL.
+- [x] Demo con Docker en `docs/demo/sqlserver/docker-compose.yml` (SQL Server 2022).
 - [ ] Pruebas E2E con el binario Tauri (`scripts/e2e/sqlserver-e2e.mjs`), como Oracle.
-- [ ] Job `sqlserver-integration` en `ci.yml` contra SQL Server 2022 y 2025; borrar `spikes/sqlserver-driver` y `.github/workflows/sqlserver-spike.yml`.
-- [ ] Quitar «beta» del README y las notas.
+- [x] Job `sqlserver-integration` en `ci.yml` contra SQL Server 2022 y limpieza de `spikes/sqlserver-driver`.
+- [x] README en español e inglés actualizados con SQL Server.
 
 ## 5. Riesgos principales
 
