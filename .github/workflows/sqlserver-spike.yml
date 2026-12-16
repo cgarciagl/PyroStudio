@@ -63,7 +63,7 @@ jobs:
           version: 2022
           sa-password: PyroPass1!
       - name: Base de prueba
-        run: sqlcmd -S localhost -U sa -P "PyroPass1!" -C -b -i spikes/sqlserver-driver/setup.sql
+        run: sqlcmd -S localhost -U sa -P "PyroPass1!" -C -b -f 65001 -i spikes/sqlserver-driver/setup.sql
       - name: Compilar
         working-directory: spikes/sqlserver-driver
         run: cargo build --release
