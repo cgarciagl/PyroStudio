@@ -403,6 +403,7 @@
     },
     "notes": {
       "fullTableScan": "Full table scan on '{{table}}' (~{{rows}} rows examined)",
+      "fullScan": "Full scan on '{{table}}' (read entirely, no index)",
       "seqScan": "Seq Scan on '{{table}}' (~{{rows}} rows read)",
       "fullIndexScan": "Full index scan on '{{table}}' (reads the whole index tree)",
       "filesort": "'Using filesort' on '{{table}}': sorting in memory or on disk",

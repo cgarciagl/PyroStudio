@@ -403,6 +403,7 @@
     },
     "notes": {
       "fullTableScan": "Full Table Scan en tabla '{{table}}' (~{{rows}} filas examinadas)",
+      "fullScan": "Full Scan en tabla '{{table}}' (lectura completa sin índice)",
       "seqScan": "Seq Scan en tabla '{{table}}' (~{{rows}} filas leídas)",
       "fullIndexScan": "Full Index Scan en tabla '{{table}}' (escaneo de todo el árbol de índice)",
       "filesort": "Operación 'Using filesort' en tabla '{{table}}': ordenamiento en memoria/disco",

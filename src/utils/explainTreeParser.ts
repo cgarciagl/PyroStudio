@@ -30,8 +30,9 @@ export function buildExplainTree(params: {
     return buildTreeFromPostgresPlan(jsonPlan[0].Plan, "pg-1");
   }
 
-  // 1. Try parsing from JSON Plan if valid
-  if (jsonPlan && typeof jsonPlan === "object") {
+  // 1. Try parsing from JSON Plan if valid. Firebird's JSON is its own
+  // operation tree, not a MySQL query_block: its tree comes from visualNodes.
+  if (jsonPlan && typeof jsonPlan === "object" && jsonPlan.engine !== "firebird") {
     const rootBlock = jsonPlan.query_block || jsonPlan;
     if (rootBlock && typeof rootBlock === "object") {
       const parsed = parseQueryBlock(rootBlock, "root-1");

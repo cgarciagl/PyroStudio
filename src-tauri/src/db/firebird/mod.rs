@@ -6,6 +6,7 @@ pub mod connect;
 pub mod gbak;
 pub mod introspector;
 pub mod monitor;
+pub mod plan;
 pub mod routines;
 pub mod row;
 pub mod sequences;

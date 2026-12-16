@@ -6,11 +6,12 @@ import i18n from "../i18n";
  * language; anything else is shown as it came.
  */
 type NoteKey =
-  | "fullTableScan" | "seqScan" | "fullIndexScan" | "filesort" | "temporary" | "explicitSort"
+  | "fullTableScan" | "fullScan" | "seqScan" | "fullIndexScan" | "filesort" | "temporary" | "explicitSort"
   | "indexForScan" | "indexForSeqScan" | "indexForFilesort" | "avoidTemporary" | "indexForOrderBy" | "optimized";
 
 const PATTERNS: { re: RegExp; key: NoteKey; names: string[] }[] = [
   { re: /^Full Table Scan en tabla '(.*)' \(~(\d+) filas examinadas\)$/, key: "fullTableScan", names: ["table", "rows"] },
+  { re: /^Full Scan en tabla '(.*)' \(lectura completa sin índice\)$/, key: "fullScan", names: ["table"] },
   { re: /^Seq Scan en tabla '(.*)' \(~(\d+) filas leídas\)$/, key: "seqScan", names: ["table", "rows"] },
   { re: /^Full Index Scan en tabla '(.*)' \(escaneo de todo el árbol de índice\)$/, key: "fullIndexScan", names: ["table"] },
   { re: /^Operación 'Using filesort' en tabla '(.*)': ordenamiento en memoria\/disco$/, key: "filesort", names: ["table"] },

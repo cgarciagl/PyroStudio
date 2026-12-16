@@ -216,43 +216,7 @@ pub async fn analyze_slow_query(
         // Firebird exposes its optimizer plan through the driver's prepare-time
         // statement_plan API. Unlike EXPLAIN ANALYZE, this never executes SQL.
         let (brief, detailed) = backend.explain_plan(trimmed).await?;
-        let brief = brief.unwrap_or_else(|| "El servidor no devolvió un plan breve.".into());
-        let detailed = detailed.unwrap_or_else(|| brief.clone());
-        let tree_plan = format!("PLAN (BRIEF)\n{brief}\n\nPLAN (DETAILED)\n{detailed}");
-        return Ok(SlowQueryAnalysis {
-            sql: sql.to_string(),
-            execution_plan: Vec::new(),
-            json_plan: None,
-            visual_nodes: vec![ExplainNode {
-                id: 1,
-                select_type: "FIREBIRD".into(),
-                table_name: "Plan nativo de Firebird".into(),
-                access_type: "PLAN".into(),
-                possible_keys: Vec::new(),
-                key: None,
-                key_len: None,
-                ref_columns: Vec::new(),
-                estimated_rows: 0.0,
-                filtered_percent: None,
-                actual_rows: None,
-                actual_time_ms: None,
-                cost_info: None,
-                flags: vec!["Plan estimado; la consulta no se ejecutó".into()],
-                attached_condition: Some(brief),
-                children: Vec::new(),
-            }],
-            bottlenecks: Vec::new(),
-            indexes_involved: Vec::new(),
-            estimated_total_rows: 0.0,
-            actual_rows: None,
-            actual_time_ms: None,
-            join_strategy: None,
-            potential_optimizations: vec![
-                "El plan de Firebird es estimado. Revisa el uso de índices y la estrategia de acceso; esta operación no ejecuta la consulta.".into(),
-            ],
-            is_analyze_supported: false,
-            tree_plan: Some(tree_plan),
-        });
+        return Ok(super::firebird::plan::analysis(sql, brief, detailed));
     }
     if backend.engine() == super::engine::DbEngine::SqlServer {
         let (xml_opt, _) = backend.explain_plan(trimmed).await?;

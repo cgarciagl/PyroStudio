@@ -11,6 +11,9 @@ describe("localizePlanNote", () => {
     expect(localizePlanNote("La consulta está optimizada y utiliza los índices disponibles eficazmente.")).toBe(
       "The query is optimized and uses the available indexes well."
     );
+    expect(localizePlanNote("Full Scan en tabla 'SALES' (lectura completa sin índice)")).toBe(
+      "Full scan on 'SALES' (read entirely, no index)"
+    );
     expect(localizePlanNote("something else")).toBe("something else");
     await i18n.changeLanguage("es");
     expect(localizePlanNote("Ordenamiento explícito de ~5 filas")).toBe("Ordenamiento explícito de ~5 filas");

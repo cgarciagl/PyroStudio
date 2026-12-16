@@ -158,4 +158,28 @@ describe("PostgreSQL plans", () => {
       condition: "(total > 100)",
     });
   });
+
+  it("builds Firebird's tree from visual nodes, not from its own JSON", () => {
+    const node = (id: number, table: string, access: string) => ({
+      id,
+      select_type: "Select Expression",
+      table_name: table,
+      access_type: access,
+      possible_keys: [],
+      ref_columns: [],
+      estimated_rows: 0,
+      flags: [],
+      children: [],
+    });
+    const tree = buildExplainTree({
+      jsonPlan: { engine: "firebird", legacy_plan: "PLAN (E NATURAL)", expressions: [{ operation: "Select Expression" }] },
+      visualNodes: [node(1, "EMPLOYEE (E)", "ALL"), node(2, "SALES", "EQ_REF")],
+    });
+    expect(tree.id).toBe("root-visual");
+    const tables = tree.children[0].children.map((c) => [c.tableName, c.operationType]);
+    expect(tables).toEqual([
+      ["EMPLOYEE (E)", "table_scan"],
+      ["SALES", "index_scan"],
+    ]);
+  });
 });
