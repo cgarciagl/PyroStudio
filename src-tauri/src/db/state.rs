@@ -5,7 +5,7 @@ use tokio::sync::RwLock;
 use super::audit::{self, AuditEntry};
 use super::backend::{
     BackendTransaction, DatabaseBackend, DirectBackend, EngineError, PinnedSession, RowStream,
-    TableTransactionality, TunnelBackend,
+    TableTransactionality, TransferRowStream, TunnelBackend,
 };
 use super::engine::DbEngine;
 use super::error::PyroError;
@@ -440,6 +440,27 @@ impl DatabaseBackend for SessionBackend {
         self.active().stream_rows(sql, database)
     }
 
+    fn stream_transfer_rows<'a>(
+        &'a self,
+        sql: &'a str,
+        database: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<TransferRowStream, EngineError>> {
+        if let Err(error) = self.guard_sql(sql) {
+            return async move { Err(error.into()) }.boxed();
+        }
+        self.active().stream_transfer_rows(sql, database)
+    }
+
+    fn explain_plan<'a>(
+        &'a self,
+        sql: &'a str,
+    ) -> BoxFuture<'a, Result<(Option<String>, Option<String>), PyroError>> {
+        if let Err(error) = self.guard_sql(sql) {
+            return async move { Err(error) }.boxed();
+        }
+        self.active().explain_plan(sql)
+    }
+
     fn supports_transactions(&self) -> bool {
         self.active().supports_transactions()
     }
@@ -560,6 +581,48 @@ impl DbState {
 mod tests {
     use super::*;
     use crate::db::models::ScriptStatementResult;
+
+    /// Names of the `fn` items declared directly inside the block that starts
+    /// at `header` in `source`.
+    fn block_fns(source: &str, header: &str) -> std::collections::BTreeSet<String> {
+        let start = source.find(header).expect("block header");
+        let open = start + source[start..].find('{').expect("opening brace");
+        let mut depth = 0usize;
+        let mut end = open;
+        for (offset, ch) in source[open..].char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = open + offset;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        source[open..end]
+            .lines()
+            .filter_map(|line| line.strip_prefix("    fn "))
+            .filter_map(|rest| rest.split(['<', '(']).next())
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// A trait default left in place on the wrapper silently hides the
+    /// engine's own implementation (the Firebird/SQL Server plan was lost
+    /// this way), so `SessionBackend` must forward every method.
+    #[test]
+    fn session_backend_forwards_every_backend_method() {
+        let trait_fns = block_fns(include_str!("backend.rs"), "pub trait DatabaseBackend");
+        let session_fns = block_fns(
+            include_str!("state.rs"),
+            "impl DatabaseBackend for SessionBackend",
+        );
+        let missing: Vec<_> = trait_fns.difference(&session_fns).collect();
+        assert!(missing.is_empty(), "SessionBackend no reenvía: {missing:?}");
+    }
 
     #[test]
     fn audit_script_outcome_with_failure_and_stop_on_error_records_failure_and_omits_subsequent() {
