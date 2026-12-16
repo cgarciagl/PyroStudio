@@ -390,8 +390,16 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const reopenSavedTabs = (config: ConnectionConfig | ConnectionInfo | undefined) => {
+  const reopenSavedTabs = (config: ConnectionConfig | ConnectionInfo | undefined, initialDb?: string) => {
     const restored = restoreSession(config);
+    // Without a database in the profile, the explorer follows the restored tabs.
+    if (!initialDb && restored.database && !useSchemaStore.getState().selectedDatabase) {
+      const { databases } = useSchemaStore.getState();
+      if (databases.length === 0 || databases.some((db) => db.name === restored.database)) {
+        setSelectedDatabase(restored.database);
+        void loadSchemaObjects(restored.database);
+      }
+    }
     if (restored.drafts > 0) {
       useUIStore.getState().showAlert({
         title: i18n.t("shell:app.sessionRestoredTitle"),
@@ -451,7 +459,7 @@ export const App: React.FC = () => {
       if (isMounted && status.is_connected) {
         const initialDb = initialTreeDatabase(status.config, status.server_info);
         loadDatabases(initialDb);
-        reopenSavedTabs(status.config);
+        reopenSavedTabs(status.config, initialDb);
       }
     });
     return () => {
@@ -466,14 +474,15 @@ export const App: React.FC = () => {
       setSelectedDatabase(null);
       const initialDb = initialTreeDatabase(config, serverInfo);
       await loadDatabases(initialDb);
-      reopenSavedTabs(config);
+      reopenSavedTabs(config, initialDb);
 
       // Record in Recent Work
       recentWorkStorage.saveLastConnection({
         profileId: config.savedConnectionId || `conn-${uid()}`,
         profileName: config.savedConnectionName || config.host,
         environment: config.environment || "local",
-        database: initialDb,
+        // SQLite's "main" schema says nothing about the file: keep it out of recent databases.
+        database: config.engine === "sqlite" ? undefined : initialDb,
         host: config.host,
         port: config.port,
         user: config.user,

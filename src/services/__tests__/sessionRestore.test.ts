@@ -44,7 +44,7 @@ describe("restauración de sesión", () => {
     connectAs(config);
     const restored = restoreSession(config);
 
-    expect(restored).toEqual({ tabs: 2, drafts: 1 });
+    expect(restored).toEqual({ tabs: 2, drafts: 1, database: "tienda" });
     expect(useUIStore.getState().tabs.map((t) => t.id)).toEqual([queryTab.id, tableTab.id]);
     expect(useUIStore.getState().tabs[0].queryContent).toBe("SELECT 1;");
     expect(useUIStore.getState().activeTabId).toBe(tableTab.id);

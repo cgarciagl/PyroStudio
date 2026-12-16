@@ -21,6 +21,8 @@ export function initialTreeDatabase(
   // Oracle and SQL Server too: the profile names the service/database and the tree lists its schemas.
   // Firebird: the tree shows one node named after the server's display db name.
   const engine = connectionEngine(config);
+  // SQLite: the file has a single schema, so the tree always starts on it.
+  if (engine === "sqlite") return serverInfo?.current_database?.trim() || "main";
   if (engine === "postgres" || engine === "oracle" || engine === "firebird" || engine === "sqlserver") {
     return serverInfo?.current_database?.trim() || undefined;
   }

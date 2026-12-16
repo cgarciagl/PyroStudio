@@ -99,7 +99,12 @@ export function endSession() {
  * Reopens the saved tabs of the connection just established. Returns how many
  * tabs came back and how many of them hold unsaved query edits.
  */
-export function restoreSession(config: ConnectionConfig | ConnectionInfo | undefined): { tabs: number; drafts: number } {
+export function restoreSession(config: ConnectionConfig | ConnectionInfo | undefined): {
+  tabs: number;
+  drafts: number;
+  /** Database of the restored active tab, so the explorer can select it. */
+  database?: string;
+} {
   const key = sessionKey(config);
   activeKey = key;
   if (!key) return { tabs: 0, drafts: 0 };
@@ -110,8 +115,11 @@ export function restoreSession(config: ConnectionConfig | ConnectionInfo | undef
   const tabs = serializableTabs(saved.tabs);
   const activeTabId = tabs.some((t) => t.id === saved.activeTabId) ? saved.activeTabId : tabs[0].id;
   useUIStore.setState({ tabs, activeTabId });
+  const activeTab = tabs.find((t) => t.id === activeTabId);
+  const database = (activeTab?.database || tabs.find((t) => t.database)?.database)?.trim() || undefined;
   return {
     tabs: tabs.length,
     drafts: tabs.filter((t) => t.type === "query" && t.isModified).length,
+    database,
   };
 }

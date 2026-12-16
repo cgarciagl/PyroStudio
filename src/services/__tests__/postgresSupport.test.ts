@@ -172,6 +172,8 @@ describe("initialTreeDatabase", () => {
     expect(initialTreeDatabase({ engine: "postgres", database: "ventas" }, { current_database: "public" })).toBe("public");
     expect(initialTreeDatabase({ engine: "mysql", database: " tienda " })).toBe("tienda");
     expect(initialTreeDatabase(undefined)).toBeUndefined();
+    expect(initialTreeDatabase({ engine: "sqlite" }, { current_database: "main" })).toBe("main");
+    expect(initialTreeDatabase({ engine: "sqlite" })).toBe("main");
   });
 });
 
