@@ -45,10 +45,27 @@ const INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "FULLTEXT", "SPATIAL"] as const;
 const POSTGRES_INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "GIN", "GIST", "BRIN", "HASH"] as const;
 const ORACLE_INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "BITMAP"] as const;
 const FIREBIRD_INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "DESC", "UNIQUE DESC"] as const;
+const SQLITE_INDEX_TYPE_VALUES = ["INDEX", "UNIQUE"] as const;
+const SQLSERVER_INDEX_TYPE_VALUES = ["INDEX", "UNIQUE", "CLUSTERED", "UNIQUE CLUSTERED"] as const;
 type IndexTypeKey =
+  | (typeof INDEX_TYPE_VALUES)[number]
   | (typeof POSTGRES_INDEX_TYPE_VALUES)[number]
   | (typeof ORACLE_INDEX_TYPE_VALUES)[number]
-  | (typeof FIREBIRD_INDEX_TYPE_VALUES)[number];
+  | (typeof FIREBIRD_INDEX_TYPE_VALUES)[number]
+  | (typeof SQLSERVER_INDEX_TYPE_VALUES)[number];
+
+/** Index types the backend accepts for each engine. */
+const INDEX_TYPES_BY_ENGINE: Record<DbEngine, readonly IndexTypeKey[]> = {
+  mysql: INDEX_TYPE_VALUES,
+  postgres: POSTGRES_INDEX_TYPE_VALUES,
+  oracle: ORACLE_INDEX_TYPE_VALUES,
+  firebird: FIREBIRD_INDEX_TYPE_VALUES,
+  sqlite: SQLITE_INDEX_TYPE_VALUES,
+  sqlserver: SQLSERVER_INDEX_TYPE_VALUES,
+};
+
+/** Engines whose backend stores the index comment (Oracle, SQLite and SQL Server have none). */
+const ENGINES_WITH_INDEX_COMMENT: readonly DbEngine[] = ["mysql", "postgres", "firebird"];
 
 /** Preview of the statement the backend builds for this engine. */
 export function indexPreviewSql(
@@ -94,6 +111,26 @@ export function indexPreviewSql(
       ? `${create}\nCOMMENT ON INDEX ${schema}${rules.quoteIdentifier(name)} IS ${rules.stringLiteral(comment)};`
       : create;
   }
+  if (engine === "sqlite") {
+    // The schema prefixes the index name; the table is never qualified (as the backend builds it).
+    const rules = SQL_LITERALS.sqlite;
+    const keyword = type === "UNIQUE" ? "UNIQUE INDEX" : "INDEX";
+    return `CREATE ${keyword} ${qualifiedTable(rules, database, name)} ON ${rules.quoteIdentifier(table)} (${columns
+      .map(rules.quoteIdentifier)
+      .join(", ")});`;
+  }
+  if (engine === "sqlserver") {
+    const rules = SQL_LITERALS.sqlserver;
+    const keyword =
+      type === "UNIQUE"
+        ? "UNIQUE NONCLUSTERED INDEX"
+        : type === "CLUSTERED" || type === "UNIQUE CLUSTERED"
+          ? `${type} INDEX`
+          : "NONCLUSTERED INDEX";
+    return `CREATE ${keyword} ${rules.quoteIdentifier(name)} ON ${qualifiedTable(rules, database, table)} (${columns
+      .map(rules.quoteIdentifier)
+      .join(", ")});`;
+  }
   return `ALTER TABLE \`${database}\`.\`${table}\` ADD ${type === "INDEX" ? "" : type + " "}INDEX \`${name}\` (${columns
     .map((c) => `\`${c}\``)
     .join(", ")})${comment ? ` COMMENT '${comment}'` : ""};`;
@@ -109,15 +146,8 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
 }) => {
   const { t } = useTranslation("schema");
   const engine = useConnectionStore((state) => connectionEngine(state.connectionStatus.config));
-  const indexTypes: readonly string[] =
-    engine === "postgres"
-      ? POSTGRES_INDEX_TYPE_VALUES
-      : engine === "oracle"
-        ? ORACLE_INDEX_TYPE_VALUES
-        : engine === "firebird"
-          ? FIREBIRD_INDEX_TYPE_VALUES
-          : INDEX_TYPE_VALUES;
-  const isOracle = engine === "oracle";
+  const indexTypes: readonly string[] = INDEX_TYPES_BY_ENGINE[engine];
+  const supportsComment = ENGINES_WITH_INDEX_COMMENT.includes(engine);
   const supportsExpression = engine === "oracle" || engine === "firebird";
   const [indexName, setIndexName] = useState("");
   const [indexType, setIndexType] = useState("INDEX");
@@ -180,7 +210,7 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
         index_name: indexName.trim(),
         index_type: indexType,
         columns: indexColumns,
-        comment: isOracle ? undefined : comment.trim() || undefined,
+        comment: supportsComment ? comment.trim() || undefined : undefined,
       };
       await dbService.createIndex(req);
       onIndexAdded();
@@ -335,8 +365,8 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
             </div>
           )}
 
-          {/* Comment (Oracle has no index comments) */}
-          {!isOracle && (
+          {/* Comment (only where the backend stores it) */}
+          {supportsComment && (
           <div>
             <label className="block text-xs font-semibold text-fg mb-1.5">
               {t("indexManager.comment")} <span className="text-fg-subtle font-normal">{t("indexManager.optional")}</span>
@@ -358,7 +388,15 @@ const AddIndexModal: React.FC<AddIndexModalProps> = ({
                 {t("indexManager.generatedSql")}
               </p>
               <p className="text-xs font-mono text-success break-all whitespace-pre-wrap">
-                {indexPreviewSql(engine, database, table, indexName.trim(), indexType, indexColumns, comment.trim())}
+                {indexPreviewSql(
+                  engine,
+                  database,
+                  table,
+                  indexName.trim(),
+                  indexType,
+                  indexColumns,
+                  supportsComment ? comment.trim() : "",
+                )}
               </p>
             </div>
           )}

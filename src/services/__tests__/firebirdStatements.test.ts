@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { extractFirebirdStatements, isFirebirdPsqlUnit } from "../firebirdStatements";
+import { SQL_LITERALS, qualifiedTable } from "../sqlLiterals";
+
+describe("nombres de tabla en Firebird", () => {
+  it("no califica la tabla con el archivo de la base de datos", () => {
+    expect(qualifiedTable(SQL_LITERALS.firebird, "RAGNOS.FDB", "OFFICES")).toBe('"OFFICES"');
+    // Engines with schemas keep qualifying.
+    expect(qualifiedTable(SQL_LITERALS.postgres, "public", "t")).toBe('"public"."t"');
+  });
+});
 
 describe("extractFirebirdStatements", () => {
   it("splits plain statements", () => {

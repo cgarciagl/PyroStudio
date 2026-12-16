@@ -1,8 +1,9 @@
-import type { SqlDiagnosticResult } from "../types/database";
+import type { DbEngine, SqlDiagnosticResult } from "../types/database";
 import i18n from "../i18n";
 
 /**
  * Diagnostic patterns for common MySQL and MariaDB error codes and error text.
+ * Entries with a code are MariaDB/MySQL only; the rest apply to every engine.
  */
 interface ErrorDiagnosticPattern {
   code?: number;
@@ -10,6 +11,11 @@ interface ErrorDiagnosticPattern {
   pattern?: RegExp;
   key: string;
   docLink?: string;
+}
+
+/** Catalog entries that may describe an error of this engine. */
+function patternsFor(engine: DbEngine): ErrorDiagnosticPattern[] {
+  return engine === "mysql" ? ERROR_PATTERNS : ERROR_PATTERNS.filter((p) => p.code === undefined);
 }
 
 const ERROR_PATTERNS: ErrorDiagnosticPattern[] = [
@@ -98,8 +104,10 @@ const ERROR_PATTERNS: ErrorDiagnosticPattern[] = [
 /**
  * Parses raw error strings and server error objects to produce structured diagnostics.
  * NEVER obscures or modifies the original error message.
+ * `engine` keeps MariaDB/MySQL explanations away from errors of other engines.
  */
-export function diagnoseSqlError(rawError: unknown): SqlDiagnosticResult {
+export function diagnoseSqlError(rawError: unknown, engine: DbEngine = "mysql"): SqlDiagnosticResult {
+  const patterns = patternsFor(engine);
   const errorStr =
     typeof rawError === "string"
       ? rawError
@@ -121,15 +129,15 @@ export function diagnoseSqlError(rawError: unknown): SqlDiagnosticResult {
   let matchedPattern: ErrorDiagnosticPattern | undefined;
 
   if (errorCode) {
-    matchedPattern = ERROR_PATTERNS.find((p) => p.code === errorCode);
+    matchedPattern = patterns.find((p) => p.code === errorCode);
   }
 
   if (!matchedPattern && sqlstate) {
-    matchedPattern = ERROR_PATTERNS.find((p) => p.sqlstate === sqlstate);
+    matchedPattern = patterns.find((p) => p.sqlstate === sqlstate);
   }
 
   if (!matchedPattern) {
-    matchedPattern = ERROR_PATTERNS.find((p) => p.pattern && p.pattern.test(errorStr));
+    matchedPattern = patterns.find((p) => p.pattern && p.pattern.test(errorStr));
   }
 
   if (matchedPattern) {

@@ -59,7 +59,7 @@
     "noMatchesTitle": "Sin Resultados Coincidentes",
     "zeroRowsTitle": "0 Registros Devueltos",
     "noMatchesDesc": "Ningún registro coincide con el filtro \"{{term}}\".",
-    "queryEmptyDesc": "La consulta se ejecutó exitosamente en MariaDB, pero no produjo filas coincidentes.",
+    "queryEmptyDesc": "La consulta se ejecutó correctamente, pero no produjo filas coincidentes.",
     "tableEmptyDesc": "Esta tabla se encuentra vacía o no contiene registros en la página seleccionada.",
     "columnsCount": "{{count}} columna",
     "columnsCount_other": "{{count}} columnas",
@@ -200,8 +200,8 @@
     "apply": "Aplicar a {{count}} celda(s)"
   },
   "editRecord": {
-    "insertError": "Error al insertar el registro en MariaDB",
-    "updateError": "Error al actualizar el registro en MariaDB",
+    "insertError": "Error al insertar el registro en la base de datos",
+    "updateError": "Error al actualizar el registro en la base de datos",
     "newTitle": "Registrar Nuevo Registro",
     "editTitle": "Editar Registro (Fila #{{row}})",
     "schemaLabel": "Esquema: ",
@@ -210,8 +210,8 @@
     "numericPlaceholder": "Ej: 1234.56",
     "valuePlaceholder": "Valor",
     "cancel": "Cancelar",
-    "inserting": "Insertando en MariaDB...",
-    "saving": "Guardando en MariaDB...",
+    "inserting": "Insertando...",
+    "saving": "Guardando...",
     "insertBtn": "Insertar Registro (INSERT)",
     "saveBtn": "Guardar Registro en BD (UPDATE)"
   },

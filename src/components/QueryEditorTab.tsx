@@ -333,7 +333,10 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
   };
 
   // Structured SQL diagnostic parsing on error
-  const diagnostic = useMemo(() => (error ? diagnoseSqlError(error) : null), [error]);
+  const diagnostic = useMemo(
+    () => (error ? diagnoseSqlError(error, dialect.engine) : null),
+    [error, dialect.engine],
+  );
 
   const {
     editorHeight,

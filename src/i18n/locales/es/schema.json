@@ -292,6 +292,14 @@
       "UNIQUE DESC": {
         "label": "UNIQUE DESCENDING",
         "description": "Índice único en orden descendente"
+      },
+      "CLUSTERED": {
+        "label": "CLUSTERED",
+        "description": "Ordena físicamente la tabla por estas columnas; solo uno por tabla"
+      },
+      "UNIQUE CLUSTERED": {
+        "label": "UNIQUE CLUSTERED",
+        "description": "Índice agrupado que además impide valores duplicados"
       }
     },
     "nameRequired": "El nombre del índice es obligatorio.",

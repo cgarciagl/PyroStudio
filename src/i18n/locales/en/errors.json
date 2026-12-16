@@ -104,12 +104,12 @@
     },
     "network": {
       "category": "Connection / Network Error",
-      "suggestedAction": "Verify that the MariaDB/MySQL service is running, the port is reachable, and the firewall is not blocking traffic.",
+      "suggestedAction": "Verify that the database server is running, the port is reachable, and the firewall is not blocking traffic.",
       "explanation": "Could not establish or maintain the communication channel with the database engine."
     },
     "fallback": {
       "category": "SQL Execution Error",
-      "suggestedAction": "Check query parameters and review the MariaDB server log for more details.",
+      "suggestedAction": "Check query parameters and review the database server log for more details.",
       "explanation": "The database server returned an error while executing the statement."
     }
   }

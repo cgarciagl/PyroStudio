@@ -31,6 +31,11 @@ export interface SqlLiteralRules {
   emptyStringIsNull?: boolean;
   /** Prefix inside `WHERE (c1, c2) IN (<prefix>(...), (...))` for composite-key batch deletes. */
   tupleInPrefix?: string;
+  /**
+   * The engine has no schemas (Firebird): the tree node is the database file
+   * itself, so table names are never qualified with it.
+   */
+  noSchemas?: boolean;
 }
 
 /** MariaDB/MySQL string escapes, including backslash sequences. */
@@ -92,6 +97,7 @@ export const SQL_LITERALS: Record<DbEngine, SqlLiteralRules> = {
     stringLiteral: (text) => `'${text.replace(/\0/g, "").replace(/'/g, "''")}'`,
     singleRowLimit: " ROWS 1",
     booleanLiteral: (value) => (value ? "TRUE" : "FALSE"),
+    noSchemas: true,
   },
   sqlserver: {
     quoteIdentifier: (name) => `[${name.replace(/\]/g, "]]")}]`,
@@ -103,10 +109,10 @@ export const SQL_LITERALS: Record<DbEngine, SqlLiteralRules> = {
   },
 };
 
-/** `schema.table`, or just `table` without a schema. */
+/** `schema.table`, or just `table` without a schema (or on engines without schemas). */
 export function qualifiedTable(rules: SqlLiteralRules, schema: string | undefined, table: string): string {
   const quotedTable = rules.quoteIdentifier(table);
-  return schema ? `${rules.quoteIdentifier(schema)}.${quotedTable}` : quotedTable;
+  return schema && !rules.noSchemas ?`${rules.quoteIdentifier(schema)}.${quotedTable}` : quotedTable;
 }
 
 /** Literal rules of the active session; re-renders when the session changes. */

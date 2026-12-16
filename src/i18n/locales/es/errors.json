@@ -104,12 +104,12 @@
     },
     "network": {
       "category": "Error de Conexión / Red",
-      "suggestedAction": "Verifica que el servicio MariaDB/MySQL esté en ejecución, que el puerto sea accesible y que el cortafuegos no bloquee el tráfico.",
+      "suggestedAction": "Verifica que el servidor de base de datos esté en ejecución, que el puerto sea accesible y que el cortafuegos no bloquee el tráfico.",
       "explanation": "No se pudo establecer o mantener el canal de comunicación con el motor de base de datos."
     },
     "fallback": {
       "category": "Error de Ejecución SQL",
-      "suggestedAction": "Verifica los parámetros de la consulta y revisa el log del servidor MariaDB para más detalles.",
+      "suggestedAction": "Verifica los parámetros de la consulta y revisa el log del servidor de base de datos para más detalles.",
       "explanation": "El servidor de base de datos devolvió un error durante la ejecución de la sentencia."
     }
   }

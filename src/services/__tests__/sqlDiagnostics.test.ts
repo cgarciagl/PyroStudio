@@ -79,6 +79,17 @@ describe("sqlDiagnostics", () => {
     expect(res.suggested_action).toContain("Reintenta la transacción");
   });
 
+  it("no aplica el catálogo de MariaDB/MySQL a errores de otros motores", () => {
+    const rawError =
+      "Error de base de datos: [SQLSTATE 42000 / -204] Dynamic SQL Error SQL error code = -204 Procedure unknown RAGNOS.FDB.OFFICES At line 2, column 6";
+    const res = diagnoseSqlError(rawError, "firebird");
+
+    expect(res.category).toBe("Error de Ejecución SQL");
+    expect(res.suggested_action).not.toContain("MariaDB");
+    expect(res.explanation).not.toContain("MariaDB");
+    expect(diagnoseSqlError("Error 1064 (42000): syntax", "postgres").category).toBe("Error de Ejecución SQL");
+  });
+
   it("should handle unknown / unclassified error gracefully without hiding raw error", () => {
     const rawError = "Custom backend driver crashed or unexpected network packet";
     const res = diagnoseSqlError(rawError);

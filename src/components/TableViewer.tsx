@@ -17,6 +17,7 @@ import {
   Database,
 } from "lucide-react";
 import { useDdlBuilder } from "../services/ddl";
+import { SQL_LITERALS, qualifiedTable } from "../services/sqlLiterals";
 import { ghostBtn, menuItem, menuPanel, menuSeparator, tabClass } from "./ui/styles";
 import type {
   ColumnMetadata,
@@ -147,9 +148,11 @@ export const TableViewer: React.FC<TableViewerProps> = ({
     const colName = columnToDelete;
     setColumnToDelete(null);
     try {
-      const q = (id: string) => `\`${id.replace(/`/g, "``")}\``;
+      const rules = SQL_LITERALS[engine];
+      // Firebird writes `DROP <column>`, without the COLUMN keyword.
+      const dropKeyword = engine === "firebird" ? "DROP" : "DROP COLUMN";
       await dbService.executeConfirmedQuery(
-        `ALTER TABLE ${q(database)}.${q(table.name)} DROP COLUMN ${q(colName)};`,
+        `ALTER TABLE ${qualifiedTable(rules, database, table.name)} ${dropKeyword} ${rules.quoteIdentifier(colName)};`,
         database,
       );
       flashStatus(true, t("viewer.dropColumnSuccess", { col: colName }));

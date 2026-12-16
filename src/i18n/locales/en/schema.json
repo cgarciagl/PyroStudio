@@ -292,6 +292,14 @@
       "UNIQUE DESC": {
         "label": "UNIQUE DESCENDING",
         "description": "Unique index in descending order"
+      },
+      "CLUSTERED": {
+        "label": "CLUSTERED",
+        "description": "Physically orders the table by these columns; only one per table"
+      },
+      "UNIQUE CLUSTERED": {
+        "label": "UNIQUE CLUSTERED",
+        "description": "Clustered index that also rejects duplicate values"
       }
     },
     "nameRequired": "Index name is required.",
