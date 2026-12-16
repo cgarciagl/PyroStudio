@@ -107,6 +107,35 @@ function addColumn({ database, table, column }: AddColumnSpec): string {
   return `ALTER TABLE ${tableRef} ADD ${columnSql(column)}${key};`;
 }
 
+function dropDefaultConstraintSql(tableRef: string, columnName: string): string {
+  const objLit = rules.stringLiteral(tableRef);
+  const colLit = rules.stringLiteral(columnName);
+  const alterLit = rules.stringLiteral(`ALTER TABLE ${tableRef} DROP CONSTRAINT `);
+  return (
+    `DECLARE @df NVARCHAR(256);\n` +
+    `SELECT @df = dc.name FROM sys.default_constraints dc\n` +
+    `  JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id\n` +
+    `  WHERE dc.parent_object_id = OBJECT_ID(${objLit}) AND c.name = ${colLit};\n` +
+    `IF @df IS NOT NULL EXEC(${alterLit} + QUOTENAME(@df));`
+  );
+}
+
+function upsertColumnCommentSql(database: string, table: string, columnName: string, comment: string): string {
+  const schema = database.trim() || "dbo";
+  const schemaLit = rules.stringLiteral(schema);
+  const tableLit = rules.stringLiteral(table);
+  const colLit = rules.stringLiteral(columnName);
+  const valLit = rules.stringLiteral(comment);
+  return (
+    `IF EXISTS (SELECT 1 FROM sys.extended_properties ep ` +
+    `JOIN sys.columns c ON c.object_id = ep.major_id AND c.column_id = ep.minor_id ` +
+    `WHERE ep.major_id = OBJECT_ID(${rules.stringLiteral(`[${schema}].[${table}]`)}) AND c.name = ${colLit} AND ep.name = N'MS_Description')\n` +
+    `  EXEC sp_updateextendedproperty @name=N'MS_Description', @value=${valLit}, @level0type=N'SCHEMA', @level0name=${schemaLit}, @level1type=N'TABLE', @level1name=${tableLit}, @level2type=N'COLUMN', @level2name=${colLit};\n` +
+    `ELSE\n` +
+    `  EXEC sp_addextendedproperty @name=N'MS_Description', @value=${valLit}, @level0type=N'SCHEMA', @level0name=${schemaLit}, @level1type=N'TABLE', @level1name=${tableLit}, @level2type=N'COLUMN', @level2name=${colLit};`
+  );
+}
+
 function columnChange({ database, table, column, definition }: ChangeColumnSpec): string[] {
   const tableRef = qualifiedTable(rules, database, table);
   const name = definition.name.trim() || column;
@@ -117,8 +146,17 @@ function columnChange({ database, table, column, definition }: ChangeColumnSpec)
       `EXEC sp_rename ${rules.stringLiteral(`${schemaPrefix}${table}.${column}`)}, ${rules.stringLiteral(name)}, N'COLUMN';`,
     );
   }
+  const fallback = sqlServerDefault(definition.defaultValue);
+  statements.push(dropDefaultConstraintSql(tableRef, name));
   const nullable = definition.nullable && !definition.primaryKey ? "NULL" : "NOT NULL";
   statements.push(`ALTER TABLE ${tableRef} ALTER COLUMN ${quote(name)} ${typeSql(definition)} ${nullable};`);
+  if (!definition.autoIncrement && fallback) {
+    statements.push(`ALTER TABLE ${tableRef} ADD DEFAULT ${fallback} FOR ${quote(name)};`);
+  }
+  const comment = definition.comment?.trim();
+  if (comment) {
+    statements.push(upsertColumnCommentSql(database, table, name, comment));
+  }
   return statements;
 }
 

@@ -2141,6 +2141,7 @@ fn limit_clause(engine: DbEngine, limit: usize) -> String {
     match engine {
         DbEngine::Oracle => format!(" FETCH FIRST {limit} ROWS ONLY"),
         DbEngine::Firebird => format!(" ROWS 1 TO {limit}"),
+        DbEngine::SqlServer => format!(" OFFSET 0 ROWS FETCH NEXT {limit} ROWS ONLY"),
         _ => format!(" LIMIT {limit}"),
     }
 }

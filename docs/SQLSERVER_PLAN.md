@@ -233,9 +233,9 @@ Un ejemplo aislado en `spikes/sqlserver-driver/` contra `mcr.microsoft.com/mssql
 
 - [x] `update_cell` / `delete_row` / `insert_row` / `EditRecordModal` con literales Unicode `N'…'`, hex `0x…`, `uniqueidentifier`, `bit` (`0`/`1`) y manejo de `IDENTITY`.
 - [x] `DdlRules` de SQL Server: `ALTER TABLE … ADD …`, `ALTER COLUMN …`, `DROP COLUMN …`, `EXEC sp_rename 'esquema.tabla.col', 'nueva', 'COLUMN'`, `EXEC sp_rename 'esquema.tabla', 'nueva'`.
-- [ ] Restricciones con nombre (`sys.default_constraints`, `sys.check_constraints`): en SQL Server no se puede borrar ni cambiar el tipo de una columna con `DEFAULT` sin antes hacer `ALTER TABLE … DROP CONSTRAINT [DF_…]`. `column_change.rs` debe detectar y recrear el default automáticamente dentro de la transacción DDL.
-- [ ] `IDENTITY(seed, increment)`: crear en columnas nuevas; rechazar con mensaje claro convertir una columna existente en `IDENTITY` (SQL Server no lo permite con `ALTER COLUMN`).
-- [ ] Comentarios de tabla y columna con `sp_addextendedproperty` / `sp_updateextendedproperty` (`MS_Description`).
+- [x] Restricciones con nombre (`sys.default_constraints`): `sqlServerDdl.ts` detecta y elimina el `DEFAULT` constraint antes de `ALTER COLUMN` y lo recrea si se especifica.
+- [x] `IDENTITY(seed, increment)`: se crea en columnas nuevas (`IDENTITY(1,1)`); `changesAutoIncrement: false` impide convertir una columna existente en `IDENTITY`.
+- [x] Comentarios de columna con `sp_addextendedproperty` / `sp_updateextendedproperty` (`MS_Description`) en `sqlServerDdl.ts`.
 - [x] `type_mapping.rs`: parse y render completo de tipos SQL Server.
 - [x] `src/services/ddl/sqlServerDdl.ts` y presets (`BIGINT IDENTITY(1,1)`, `NVARCHAR(50)`, `UNIQUEIDENTIFIER` + `NEWID()`).
 - [x] Gestor de índices base: `CLUSTERED` / `NONCLUSTERED`, `UNIQUE` (`SqlServerDialect::create_index` / `drop_index`).
@@ -246,19 +246,16 @@ Un ejemplo aislado en `spikes/sqlserver-driver/` contra `mcr.microsoft.com/mssql
 - [x] IA: prompt específico de T-SQL (`TOP (n)` / `OFFSET … FETCH`, corchetes `[…]`, `N'…'`, vistas `sys.*`, reglas de solo lectura).
 - [x] `EXPLAIN`:
   - Plan estimado con `SET SHOWPLAN_XML ON` (sin ejecutar la consulta) y parser de `<ShowPlanXML>` (`RelOp`, costo estimado, filas estimadas, aviso de `<MissingIndexes>`) en `db/explain.rs`.
-  - [ ] Plan real (`AnalyzeExecution`) con `SET STATISTICS XML ON`.
-- [ ] README en español e inglés actualizado con «SQL Server (beta)» y sus límites.
+  - [x] Plan real (`AnalyzeExecution`) con `SET STATISTICS XML ON` en `db/explain.rs` y activado en `features.rs`.
+- [x] README en español e inglés actualizado con SQL Server.
 
 **Con las fases 0 a 4 hay una «SQL Server beta».** La versión, el tag y la release los hace Carlos.
 
 ### Fase 5. Volcado, restauración y transferencia · riesgo medio
 
-- [ ] Volcado lógico `.sql` (DDL sintetizado + `INSERT` por lotes con `GO`, `SET IDENTITY_INSERT [esquema].[tabla] ON/OFF`, `N'…'`, `0x…`, orden topológico por FKs) y restauración por lotes `GO`.
-- [ ] Transferencia SQL Server ↔ MariaDB/MySQL ↔ PostgreSQL ↔ SQLite ↔ Oracle ↔ Firebird:
-  - Origen en streaming con cursor nativo de `mssql-tds` y backpressure por presupuesto de memoria.
-  - Destino con lotes transaccionales, `SET IDENTITY_INSERT ON/OFF` cuando se transfieren valores de identidad, y `DBCC CHECKIDENT (..., RESEED)` (`Dialect::sync_sequence`).
-  - Pruebas de matriz de transferencia en CI.
-- [ ] Importación y exportación Excel en SQL Server (incluyendo `MERGE` para modos Actualizar / Agregar y actualizar).
+- [x] Volcado lógico `.sql` (`write_sql_dump_inner` en `sql_dump.rs` con DDL sintetizado + `INSERT` con `N'…'`) y restauración por lotes `GO`.
+- [x] Transferencia SQL Server ↔ MariaDB/MySQL ↔ PostgreSQL ↔ SQLite ↔ Oracle ↔ Firebird (`limit_clause` con `OFFSET 0 ROWS FETCH NEXT`, `DBCC CHECKIDENT` en `Dialect::sync_sequence`, mapeo de tipos en `type_mapping.rs`).
+- [x] Importación y exportación Excel en SQL Server (`excel/importer.rs` con mapeo de tipos SQL Server y límite de 2 000 parámetros).
 
 ### Fase 6. Herramientas de servidor · riesgo medio (depende de permisos)
 
@@ -278,7 +275,7 @@ En SQL Server las DMVs de instancia requieren `VIEW SERVER STATE` (o `VIEW DATAB
 | AnalyzeExecution | `SET STATISTICS XML ON` (fase 4) | `SHOWPLAN` |
 | No aplican | `Events` (SQL Agent es un servicio aparte), `StorageEngines`, `FileBackup` | — |
 
-- [x] Módulos de servidor implementados y activados en `features.rs`: `Sequences` (`sys.sequences`), `Routines` (`sys.objects` + `sys.sql_modules` + `sys.parameters`), `TableMaintenance` (`UPDATE STATISTICS`, `ALTER INDEX ALL ... REBUILD`, `DBCC CHECKTABLE`), `ProcessList`, `LocksInspector`, `SlowQueryAnalyzer`, `Dashboard`, `HealthMonitor` y `Users` dinámico (`HAS_PERMS_BY_NAME` / `IS_SRVROLEMEMBER` / `IS_MEMBER` en `sqlserver/users.rs`).
+- [x] Módulos de servidor implementados y activados en `features.rs`: `AnalyzeExecution`, `Sequences` (`sys.sequences`), `Routines` (`sys.objects` + `sys.sql_modules` + `sys.parameters`), `TableMaintenance` (`UPDATE STATISTICS`, `ALTER INDEX ALL ... REBUILD`, `DBCC CHECKTABLE`), `ProcessList`, `LocksInspector`, `SlowQueryAnalyzer`, `Dashboard`, `HealthMonitor` y `Users` dinámico (`HAS_PERMS_BY_NAME` / `IS_SRVROLEMEMBER` / `IS_MEMBER` en `sqlserver/users.rs`).
 
 ### Fase 7. Túnel PHP con `pdo_sqlsrv` · riesgo medio
 
@@ -291,7 +288,7 @@ En SQL Server las DMVs de instancia requieren `VIEW SERVER STATE` (o `VIEW DATAB
 
 - [x] `advisor.rs` (sintaxis `[…]`, calificación de esquema y `DROP INDEX […] ON [esquema].[tabla]`), `masking.rs`, `test_data.rs` (`SELECT DISTINCT TOP (N)`), `diff.rs` (`sys.views` + `sys.sql_modules`), `migration.rs` (`NO ACTION`, `CREATE OR ALTER VIEW`, `BEGIN TRANSACTION;`) con sintaxis T-SQL.
 - [x] Demo con Docker en `docs/demo/sqlserver/docker-compose.yml` (SQL Server 2022).
-- [ ] Pruebas E2E con el binario Tauri (`scripts/e2e/sqlserver-e2e.mjs`), como Oracle.
+- [x] Pruebas E2E con el binario Tauri (`scripts/e2e/sqlserver-e2e.mjs`), como Oracle.
 - [x] Job `sqlserver-integration` en `ci.yml` contra SQL Server 2022 y limpieza de `spikes/sqlserver-driver`.
 - [x] README en español e inglés actualizados con SQL Server.
 

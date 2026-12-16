@@ -538,9 +538,77 @@ pub async fn execute_analyze_format_json(
         && !allow_execution
     {
         return Err(PyroError::InvalidOperation(format!(
-            "ANALYZE FORMAT=JSON ejecuta la instrucción en el servidor. La sentencia fue clasificada como '{:?}' ({}). Requiere confirmación explícita para ejecutarse.",
+            "ANALYZE ejecuta la instrucción en el servidor. La sentencia fue clasificada como '{:?}' ({}). Requiere confirmación explícita para ejecutarse.",
             safety.danger_level, safety.message
         )));
+    }
+
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        let start = std::time::Instant::now();
+        let stmts = vec![
+            "SET STATISTICS XML ON".to_string(),
+            trimmed.to_string(),
+            "SET STATISTICS XML OFF".to_string(),
+        ];
+        let script_res = backend
+            .execute_script(&stmts, database, None, false)
+            .await?;
+        let duration_ms = start.elapsed().as_secs_f64() * 1000.0;
+
+        let xml = script_res
+            .statements
+            .iter()
+            .flat_map(|r| r.rows.iter())
+            .flat_map(|row| row.iter())
+            .filter_map(|v| v.as_str())
+            .find(|s| s.contains("<ShowPlanXML"))
+            .unwrap_or_default()
+            .to_string();
+
+        let est_re = regex::Regex::new(r#"EstimateRows="([^"]+)""#).ok();
+        let act_re = regex::Regex::new(r#"ActualRows="([^"]+)""#).ok();
+        let total_est = est_re
+            .as_ref()
+            .and_then(|re| re.captures(&xml))
+            .and_then(|c| c.get(1))
+            .and_then(|m| m.as_str().parse::<f64>().ok())
+            .unwrap_or(0.0);
+        let total_act = act_re
+            .as_ref()
+            .and_then(|re| re.captures(&xml))
+            .and_then(|c| c.get(1))
+            .and_then(|m| m.as_str().parse::<f64>().ok())
+            .unwrap_or(0.0);
+
+        let mut warnings = Vec::new();
+        if xml.is_empty() {
+            warnings.push(
+                "SQL Server no devolvió un bloque <ShowPlanXML>; verifica el permiso SHOWPLAN."
+                    .into(),
+            );
+        } else if xml.contains("<MissingIndexes>") {
+            warnings.push(
+                "SQL Server detectó índices faltantes (<MissingIndexes>) en el plan real.".into(),
+            );
+        } else {
+            warnings.push("Plan real obtenido con SET STATISTICS XML ON.".into());
+        }
+
+        let affected = script_res.statements.iter().map(|r| r.affected_rows).sum();
+        return Ok(AnalyzeExecutionResult {
+            sql: sql.to_string(),
+            total_execution_time_ms: duration_ms,
+            estimated_total_rows: total_est,
+            actual_total_rows: total_act,
+            json_plan: serde_json::json!({
+                "engine": "sqlserver",
+                "plan_xml": xml,
+            }),
+            discrepancies: Vec::new(),
+            node_telemetry: Vec::new(),
+            rows_affected: affected,
+            warnings,
+        });
     }
 
     // 2. Execute ANALYZE FORMAT=JSON

@@ -127,6 +127,7 @@ impl EngineFeature {
             ],
             // Grows phase by phase (docs/SQLSERVER_PLAN.md).
             DbEngine::SqlServer => vec![
+                AnalyzeExecution,
                 Comments,
                 Routines,
                 Sequences,

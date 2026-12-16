@@ -448,7 +448,7 @@ fn import_row_key(
 fn is_boolean_target(engine: DbEngine, data_type: &str, new_table: bool) -> bool {
     let effective = if new_table {
         match engine {
-            DbEngine::Oracle | DbEngine::Firebird => {
+            DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer => {
                 crate::db::type_mapping::map_column_type(DbEngine::MySql, engine, data_type, false)
             }
             DbEngine::Postgres => postgres_import_type(data_type),
@@ -849,12 +849,14 @@ async fn create_postgres_table(
             .quote_identifier(&column.name)
             .map_err(|error| error.to_string())?;
         let data_type = match session.backend.engine() {
-            DbEngine::Oracle | DbEngine::Firebird => crate::db::type_mapping::map_column_type(
-                DbEngine::MySql,
-                session.backend.engine(),
-                &column.data_type,
-                column.is_primary_key,
-            ),
+            DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer => {
+                crate::db::type_mapping::map_column_type(
+                    DbEngine::MySql,
+                    session.backend.engine(),
+                    &column.data_type,
+                    column.is_primary_key,
+                )
+            }
             _ => postgres_import_type(&column.data_type),
         };
         let identity =
