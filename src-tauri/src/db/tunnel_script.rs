@@ -5,6 +5,7 @@ const SQLITE_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel_sql
 const POSTGRES_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel_pgsql.php");
 const ORACLE_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel_oci.php");
 const FIREBIRD_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel_fb.php");
+const SQLSERVER_TUNNEL_SCRIPT: &str = include_str!("../../../tunnel/pyro_tunnel_mssql.php");
 
 const TOKEN_PLACEHOLDER: &str = "$tunnelToken = '';";
 const MIN_TOKEN_LENGTH: usize = 16;
@@ -16,6 +17,7 @@ pub enum TunnelScriptKind {
     Postgres,
     Oracle,
     Firebird,
+    SqlServer,
 }
 
 impl TunnelScriptKind {
@@ -26,6 +28,7 @@ impl TunnelScriptKind {
             "postgres" | "postgresql" | "pgsql" => Ok(Self::Postgres),
             "oracle" | "oci" | "oci8" => Ok(Self::Oracle),
             "firebird" | "fb" | "pdo_firebird" => Ok(Self::Firebird),
+            "sqlserver" | "mssql" | "pdo_sqlsrv" | "sqlsrv" => Ok(Self::SqlServer),
             other => Err(PyroError::InvalidOperation(format!(
                 "Tipo de script de túnel no soportado: {other}"
             ))),
@@ -39,6 +42,7 @@ impl TunnelScriptKind {
             Self::Postgres => "pyro_tunnel_pgsql.php",
             Self::Oracle => "pyro_tunnel_oci.php",
             Self::Firebird => "pyro_tunnel_fb.php",
+            Self::SqlServer => "pyro_tunnel_mssql.php",
         }
     }
 
@@ -49,6 +53,7 @@ impl TunnelScriptKind {
             Self::Postgres => POSTGRES_TUNNEL_SCRIPT,
             Self::Oracle => ORACLE_TUNNEL_SCRIPT,
             Self::Firebird => FIREBIRD_TUNNEL_SCRIPT,
+            Self::SqlServer => SQLSERVER_TUNNEL_SCRIPT,
         }
     }
 }

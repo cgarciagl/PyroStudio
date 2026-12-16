@@ -278,15 +278,14 @@ En SQL Server las DMVs de instancia requieren `VIEW SERVER STATE` (o `VIEW DATAB
 | AnalyzeExecution | `SET STATISTICS XML ON` (fase 4) | `SHOWPLAN` |
 | No aplican | `Events` (SQL Agent es un servicio aparte), `StorageEngines`, `FileBackup` | — |
 
-- [x] Módulos de servidor implementados y activados en `features.rs`: `Sequences` (`sys.sequences`), `Routines` (`sys.objects` + `sys.sql_modules` + `sys.parameters`), `TableMaintenance` (`UPDATE STATISTICS`, `ALTER INDEX ALL ... REBUILD`, `DBCC CHECKTABLE`), `ProcessList`, `LocksInspector`, `SlowQueryAnalyzer`, `Dashboard` y `HealthMonitor` (`sqlserver/{sequences,routines,monitor}.rs`).
-- [ ] Pendientes de fase 6: detección dinámica de permisos (`HAS_PERMS_BY_NAME`), gestión de usuarios/roles (`sqlserver/users.rs`) y `DatabaseManagement`.
+- [x] Módulos de servidor implementados y activados en `features.rs`: `Sequences` (`sys.sequences`), `Routines` (`sys.objects` + `sys.sql_modules` + `sys.parameters`), `TableMaintenance` (`UPDATE STATISTICS`, `ALTER INDEX ALL ... REBUILD`, `DBCC CHECKTABLE`), `ProcessList`, `LocksInspector`, `SlowQueryAnalyzer`, `Dashboard`, `HealthMonitor` y `Users` dinámico (`HAS_PERMS_BY_NAME` / `IS_SRVROLEMEMBER` / `IS_MEMBER` en `sqlserver/users.rs`).
 
 ### Fase 7. Túnel PHP con `pdo_sqlsrv` · riesgo medio
 
-- [ ] `tunnel/pyro_tunnel_mssql.php` con `pdo_sqlsrv` (mismo protocolo, firma HMAC y reglas de seguridad que `pyro_tunnel.php`).
-- [ ] `PYRO_DEFAULT_ALLOWED_DB_PORTS = ['1433']`; soporte de `TrustServerCertificate` y `Encrypt`.
-- [ ] Integración en `tunnel.rs`, `tunnel_script.rs`, `SaveTunnelScriptModal` y pruebas de contrato contra SQL Server.
-- [ ] Mensaje claro si falta la extensión `pdo_sqlsrv` o el ODBC Driver de Microsoft en el servidor PHP.
+- [x] `tunnel/pyro_tunnel_mssql.php` con `pdo_sqlsrv` (mismo protocolo binario PyroTunnel v1 y reglas de seguridad que `pyro_tunnel_fb.php`, sintaxis verificada con `php -l`).
+- [x] `PYRO_DEFAULT_ALLOWED_DB_PORTS = ['1433']`; soporte de `Encrypt` y `TrustServerCertificate`.
+- [x] Integración en `tunnel_script.rs` y `SaveTunnelScriptModal.tsx`.
+- [x] Mensaje claro si falta la extensión `pdo_sqlsrv` o el ODBC Driver de Microsoft en el servidor PHP (error 203).
 
 ### Fase 8. Pulido y fin de la beta · riesgo bajo
 

@@ -170,6 +170,9 @@ pub async fn list_database_users(
     if backend.engine() == super::engine::DbEngine::Firebird {
         return super::firebird::users::list_users(backend).await;
     }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        return super::sqlserver::users::list_users(backend).await;
+    }
     let res = backend
         .execute_query("SELECT * FROM mysql.user ORDER BY User ASC, Host ASC", None)
         .await?;
@@ -222,6 +225,14 @@ pub async fn get_user_grants(
             grants: permissions.raw_grants,
         });
     }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        let permissions = super::sqlserver::users::permissions(backend, user).await?;
+        return Ok(UserPrivilegeInfo {
+            user: user.to_string(),
+            host: String::new(),
+            grants: permissions.raw_grants,
+        });
+    }
     let clean_user = sql_string_literal(backend.engine().dialect(), user);
     let clean_host = sql_string_literal(backend.engine().dialect(), host);
     let sql = format!("SHOW GRANTS FOR {clean_user}@{clean_host};");
@@ -254,6 +265,9 @@ pub async fn get_user_permissions(
     }
     if backend.engine() == super::engine::DbEngine::Firebird {
         return super::firebird::users::permissions(backend, user).await;
+    }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        return super::sqlserver::users::permissions(backend, user).await;
     }
     validate_account(user, host)?;
     let sql = format!(

@@ -1433,6 +1433,9 @@ async fn user_change_plan(
     if session.backend.engine() == crate::db::engine::DbEngine::Firebird {
         return crate::db::firebird::users::build_plan(current.as_ref(), request);
     }
+    if session.backend.engine() == crate::db::engine::DbEngine::SqlServer {
+        return crate::db::sqlserver::users::build_plan(current.as_ref(), request);
+    }
     let is_mariadb = session
         .server_info
         .version
@@ -1488,6 +1491,7 @@ pub async fn delete_user(
         crate::db::engine::DbEngine::Postgres => crate::db::postgres::users::build_drop(&user)?,
         crate::db::engine::DbEngine::Oracle => crate::db::oracle::users::build_drop(&user)?,
         crate::db::engine::DbEngine::Firebird => crate::db::firebird::users::build_drop(&user)?,
+        crate::db::engine::DbEngine::SqlServer => crate::db::sqlserver::users::build_drop(&user)?,
         _ => vec![crate::db::user::build_drop_user(&user, &host)?],
     };
     let preview = statements

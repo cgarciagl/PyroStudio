@@ -586,12 +586,16 @@ async fn detect_sqlserver_capabilities(
     let version = text(0).unwrap_or_default();
     let user = text(1).unwrap_or_default();
     let schema = text(2).or_else(|| Some("dbo".to_string()));
-    Ok(ServerCapabilities::without_mariadb_features(
+    let mut capabilities = ServerCapabilities::without_mariadb_features(
         DbEngine::SqlServer,
         ServerVersionInfo::parse(&format!("Microsoft SQL Server {version}")),
         user,
         schema,
-    ))
+    );
+    if super::sqlserver::users::can_manage_users(backend).await {
+        capabilities.features.push(EngineFeature::Users);
+    }
+    Ok(capabilities)
 }
 
 async fn detect_postgres_capabilities(

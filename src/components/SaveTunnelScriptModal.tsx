@@ -6,7 +6,7 @@ import { generateTunnelToken } from "../utils/tunnelToken";
 import { Modal } from "./ui/Modal";
 import { fieldLabel, ghostBtn, inputClass, primaryBtn, secondaryBtn } from "./ui/styles";
 
-export type TunnelScriptKind = "mysql" | "sqlite" | "postgres" | "oracle" | "firebird";
+export type TunnelScriptKind = "mysql" | "sqlite" | "postgres" | "oracle" | "firebird" | "sqlserver";
 
 export const TUNNEL_SCRIPT_NAMES: Record<TunnelScriptKind, string> = {
   mysql: "pyro_tunnel.php",
@@ -14,6 +14,7 @@ export const TUNNEL_SCRIPT_NAMES: Record<TunnelScriptKind, string> = {
   postgres: "pyro_tunnel_pgsql.php",
   oracle: "pyro_tunnel_oci.php",
   firebird: "pyro_tunnel_fb.php",
+  sqlserver: "pyro_tunnel_mssql.php",
 };
 
 const MIN_TOKEN_LENGTH = 16;

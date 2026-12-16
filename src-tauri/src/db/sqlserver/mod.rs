@@ -12,5 +12,6 @@ pub mod sequences;
 pub mod sql;
 #[cfg(test)]
 mod tests;
+pub mod users;
 
 pub use backend::SqlServerBackend;
