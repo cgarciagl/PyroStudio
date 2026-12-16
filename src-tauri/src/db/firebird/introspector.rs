@@ -654,6 +654,15 @@ async fn trigger_definition(
     })
 }
 
+/// Firebird stores the default action (NO ACTION) as `RESTRICT`, a keyword
+/// it does not accept back in DDL.
+fn fk_rule(rule: Option<String>) -> String {
+    match rule {
+        Some(r) if !r.eq_ignore_ascii_case("RESTRICT") => r,
+        _ => "NO ACTION".into(),
+    }
+}
+
 pub(crate) async fn foreign_keys(
     backend: &dyn DatabaseBackend,
 ) -> Result<HashMap<String, Vec<ForeignKeyMetadata>>, PyroError> {
@@ -681,8 +690,8 @@ pub(crate) async fn foreign_keys(
                 column_name: text(&r, 2),
                 referenced_table: text(&r, 3),
                 referenced_column: text(&r, 4),
-                update_rule: optional_text(&r, 5).unwrap_or_else(|| "NO ACTION".into()),
-                delete_rule: optional_text(&r, 6).unwrap_or_else(|| "NO ACTION".into()),
+                update_rule: fk_rule(optional_text(&r, 5)),
+                delete_rule: fk_rule(optional_text(&r, 6)),
                 referenced_schema: None,
             });
     }

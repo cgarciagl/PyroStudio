@@ -150,6 +150,26 @@ pub fn compare_columns(
     diffs
 }
 
+/// Firebird creates an index for every foreign key (named like the
+/// constraint, or `RDB$FOREIGNn` when the constraint has no name). The
+/// migration recreates the constraint, which brings its index back, so
+/// those indexes are left out of the comparison.
+fn without_foreign_key_indexes(
+    engine: super::engine::DbEngine,
+    indexes: Vec<IndexMetadata>,
+    fks: &[ForeignKeyMetadata],
+) -> Vec<IndexMetadata> {
+    if engine != super::engine::DbEngine::Firebird {
+        return indexes;
+    }
+    indexes
+        .into_iter()
+        .filter(|ix| {
+            !ix.key_name.starts_with("RDB$FOREIGN") && !fks.iter().any(|fk| fk.name == ix.key_name)
+        })
+        .collect()
+}
+
 /// Compares indexes of a table
 pub fn compare_indexes(
     source_indexes: &[IndexMetadata],
@@ -397,10 +417,14 @@ pub async fn compare_schemas(
                 let cols = get_table_columns(backend_src, source_schema, tbl_name)
                     .await
                     .unwrap_or_default();
-                let idxs = list_indexes(backend_src, source_schema, tbl_name)
-                    .await
-                    .unwrap_or_default();
                 let fks = src_fks.get(tbl_name).cloned().unwrap_or_default();
+                let idxs = without_foreign_key_indexes(
+                    backend_src.engine(),
+                    list_indexes(backend_src, source_schema, tbl_name)
+                        .await
+                        .unwrap_or_default(),
+                    &fks,
+                );
 
                 let col_diffs: Vec<ColumnDiff> = cols
                     .into_iter()
@@ -453,10 +477,14 @@ pub async fn compare_schemas(
                 let cols = get_table_columns(backend_tgt, target_schema, tbl_name)
                     .await
                     .unwrap_or_default();
-                let idxs = list_indexes(backend_tgt, target_schema, tbl_name)
-                    .await
-                    .unwrap_or_default();
                 let fks = tgt_fks.get(tbl_name).cloned().unwrap_or_default();
+                let idxs = without_foreign_key_indexes(
+                    backend_tgt.engine(),
+                    list_indexes(backend_tgt, target_schema, tbl_name)
+                        .await
+                        .unwrap_or_default(),
+                    &fks,
+                );
 
                 let col_diffs: Vec<ColumnDiff> = cols
                     .into_iter()
@@ -514,16 +542,24 @@ pub async fn compare_schemas(
                     .unwrap_or_default();
                 let col_diffs = compare_columns(&s_cols, &t_cols);
 
-                let s_idxs = list_indexes(backend_src, source_schema, tbl_name)
-                    .await
-                    .unwrap_or_default();
-                let t_idxs = list_indexes(backend_tgt, target_schema, tbl_name)
-                    .await
-                    .unwrap_or_default();
-                let idx_diffs = compare_indexes(&s_idxs, &t_idxs);
-
                 let s_fk = src_fks.get(tbl_name).cloned().unwrap_or_default();
                 let t_fk = tgt_fks.get(tbl_name).cloned().unwrap_or_default();
+                let s_idxs = without_foreign_key_indexes(
+                    backend_src.engine(),
+                    list_indexes(backend_src, source_schema, tbl_name)
+                        .await
+                        .unwrap_or_default(),
+                    &s_fk,
+                );
+                let t_idxs = without_foreign_key_indexes(
+                    backend_tgt.engine(),
+                    list_indexes(backend_tgt, target_schema, tbl_name)
+                        .await
+                        .unwrap_or_default(),
+                    &t_fk,
+                );
+                let idx_diffs = compare_indexes(&s_idxs, &t_idxs);
+
                 let fk_diffs = compare_foreign_keys(&s_fk, &t_fk);
 
                 let mut changes = Vec::new();

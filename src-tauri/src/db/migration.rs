@@ -60,6 +60,18 @@ fn fk_actions_sql(engine: DbEngine, delete_rule: &str, update_rule: &str) -> Str
             _ => String::new(),
         };
     }
+    if engine == DbEngine::Firebird {
+        // Firebird reports NO ACTION as RESTRICT but only accepts NO ACTION.
+        let action = |rule: &str| match rule.trim().to_ascii_uppercase().as_str() {
+            "RESTRICT" | "" => "NO ACTION".to_string(),
+            other => other.to_string(),
+        };
+        return format!(
+            " ON DELETE {} ON UPDATE {}",
+            action(delete_rule),
+            action(update_rule)
+        );
+    }
     format!(" ON DELETE {delete_rule} ON UPDATE {update_rule}")
 }
 
@@ -268,6 +280,22 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                 let risky = !risks.is_empty();
                                 for risk in risks {
                                     warnings.push(format!("{}: {}", tbl.table_name, risk));
+                                }
+                                let identity_changed =
+                                    col_diff.target_column.as_ref().is_some_and(|current| {
+                                        design_column(engine, current.clone(), true).auto_increment
+                                            != design_column(engine, col.clone(), true)
+                                                .auto_increment
+                                    });
+                                if identity_changed
+                                    && matches!(engine, DbEngine::Oracle | DbEngine::Firebird)
+                                {
+                                    warnings.push(format!(
+                                        "`{}.{}`: {} no convierte una columna existente en identidad (ni al revés); recrea la columna manualmente.",
+                                        tbl.table_name,
+                                        col.name,
+                                        engine.display_name()
+                                    ));
                                 }
                                 let sql = match &col_diff.target_column {
                                     Some(current) if !is_mysql => modify_column_sql(
@@ -513,14 +541,13 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
         for fk in tbl.foreign_keys.iter().filter_map(|f| f.source_fk.as_ref()) {
             statements.push(MigrationStatement {
                 sql: format!(
-                    "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {};",
+                    "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}){};",
                     quote_ident_mysql(&tbl.table_name),
                     quote_ident_mysql(&fk.name),
                     quote_ident_mysql(&fk.column_name),
                     referenced_table_sql(engine, fk),
                     quote_ident_mysql(&fk.referenced_column),
-                    fk.delete_rule,
-                    fk.update_rule
+                    fk_actions_sql(engine, &fk.delete_rule, &fk.update_rule),
                 ),
                 description: format!("Agregar Foreign Key `{}` en `{}`", fk.name, tbl.table_name),
                 is_destructive: false,
@@ -594,6 +621,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
     let transactional = engine.dialect().ddl().transactional_ddl;
     if is_mysql {
         full_sql.push_str("SET FOREIGN_KEY_CHECKS = 0;\n\n");
+    } else if engine == DbEngine::Firebird {
+        // Firebird has no BEGIN statement; SET TRANSACTION starts the
+        // script's single transaction.
+        full_sql.push_str("SET TRANSACTION;\n\n");
     } else if transactional {
         full_sql.push_str("BEGIN;\n\n");
     }

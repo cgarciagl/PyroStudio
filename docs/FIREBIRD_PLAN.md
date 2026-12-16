@@ -306,7 +306,7 @@ Las tablas `MON$` muestran a un usuario normal solo sus propias conexiones; `SYS
 
 ### Fase 8. Pulido y fin de la beta · riesgo bajo
 
-- [x] `advisor.rs`, `masking.rs`, `test_data.rs`, `diff.rs`, `migration.rs` con sintaxis Firebird.
+- [x] `advisor.rs`, `masking.rs`, `test_data.rs`, `diff.rs`, `migration.rs` con sintaxis Firebird. Prueba con servidor real `phase8_schema_diff_migration_applies_cleanly` (dos bases nuevas como SYSDBA): sin `BEGIN` (usa `SET TRANSACTION`), `RESTRICT` → `NO ACTION`, sin duplicar los índices que Firebird crea para cada llave foránea, aviso cuando una columna cambia de identidad.
 - [x] Demo con Docker en `docs/demo/firebird/` (`firebirdsql/firebird:5` con la base de ejemplo `employee`, que trae Firebird); *capturas de la app real en es/en pendientes de ejecutar en entorno gráfico*.
 - [x] Pruebas E2E con el binario Tauri (`scripts/e2e/firebird-e2e.mjs`, tauri-driver + Xvfb), como Oracle.
 - [x] Job `firebird-integration` en `ci.yml` con Firebird 4 y 5; borrado `spikes/firebird-driver` y `firebird-spike.yml`.
