@@ -929,6 +929,19 @@ mod tests {
         )
         .is_ok());
         assert!(validate_explain_target(
+            r#"SELECT c."customerNumber", COALESCE(t."totalOrdenado", 0) AS "totalOrdenado"
+FROM "CUSTOMERS" c
+LEFT JOIN (
+  SELECT o."customerNumber", SUM(od."quantityOrdered" * od."priceEach") AS "totalOrdenado"
+  FROM "ORDERS" o JOIN "ORDERDETAILS" od ON o."orderNumber" = od."orderNumber"
+  GROUP BY o."customerNumber"
+) t ON c."customerNumber" = t."customerNumber"
+ORDER BY 2 DESC
+FETCH FIRST 10 ROWS ONLY"#,
+            DbEngine::Firebird
+        )
+        .is_ok());
+        assert!(validate_explain_target(
             "EXECUTE BLOCK AS BEGIN DELETE FROM T; END",
             DbEngine::Firebird
         )

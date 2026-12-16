@@ -823,6 +823,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
     try {
       const engine = useCapabilitiesStore.getState().capabilities?.engine;
       const isSqlite = engine === "sqlite";
+      const hasPlainExplain = !engine || engine === "mysql" || engine === "postgres";
 
       if (isSqlite) {
         setExplainAnalysis(null);
@@ -836,13 +837,17 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
           const { analysis } = await explainCache.analyzeWithCache(query, database);
           setExplainAnalysis(analysis);
         } catch (analysisErr) {
-          console.warn("analyzeSlowQuery fallback:", analysisErr);
           setExplainAnalysis(null);
+          // Without a tabular EXPLAIN fallback the analysis is the plan, so
+          // its error must reach the user instead of failing silently.
+          if (!hasPlainExplain) throw analysisErr;
+          console.warn("analyzeSlowQuery fallback:", analysisErr);
         }
 
-        // Firebird's statement_plan() prepares the query and returns its native
-        // plan; it has no SQL-level EXPLAIN statement to send to the server.
-        if (engine === "firebird") {
+        // Only MySQL/MariaDB and PostgreSQL accept `EXPLAIN <query>`. Firebird
+        // (statement_plan), Oracle (EXPLAIN PLAN FOR) and SQL Server
+        // (SHOWPLAN_XML) get their plan from the backend analysis alone.
+        if (!hasPlainExplain) {
           setExplainResult(null);
           setActiveSubTab("plan");
           return;
@@ -1325,7 +1330,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
       <div data-sql-results className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
 
       {/* Results sub-tabs + edit target binding */}
-      {(result || explainResult || (scriptResults && scriptResults.length > 0)) && (
+      {(result || explainResult || explainAnalysis || (scriptResults && scriptResults.length > 0)) && (
         <div className="px-3 bg-surface border-b border-line flex flex-wrap items-center justify-between gap-2 text-xs select-none">
           <div className="flex items-center gap-1">
             {resultSets.length > 1 ? (
@@ -1358,7 +1363,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
               </button>
             )}
 
-            {explainResult && (
+            {(explainResult || explainAnalysis) && (
               <button onClick={() => setActiveSubTab("plan")} className={tabClass(activeSubTab === "plan")}>
                 {t("editor.explainTab")}
               </button>
@@ -1442,7 +1447,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
           </React.Suspense>
         ) : activeSubTab === "plan" && (explainResult || explainAnalysis) ? (
           <QueryPlanViewer
-            initialTab={useCapabilitiesStore.getState().capabilities?.engine === "firebird" ? "tree" : "table"}
+            initialTab={explainResult || explainAnalysis?.execution_plan?.length ? "table" : "tree"}
             planRows={explainAnalysis?.execution_plan || []}
             rawResult={
               explainResult
