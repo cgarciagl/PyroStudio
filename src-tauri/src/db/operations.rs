@@ -21,6 +21,40 @@ pub async fn execute_table_operation(
         return super::firebird::monitor::table_operation(backend, database, table, operation)
             .await;
     }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        let dialect = &super::dialect::SQLSERVER_DIALECT;
+        use super::dialect::Dialect;
+        let qualified = dialect.qualify_table(Some(database), table)?;
+        let start = Instant::now();
+        let op_upper = operation.to_uppercase();
+        let sql = match op_upper.as_str() {
+            "ANALYZE" => format!("UPDATE STATISTICS {qualified};"),
+            "OPTIMIZE" => format!("ALTER INDEX ALL ON {qualified} REBUILD;"),
+            "CHECK" => format!(
+                "DBCC CHECKTABLE ({}) WITH NO_INFOMSGS;",
+                dialect.string_literal(&qualified)
+            ),
+            _ => {
+                return Err(PyroError::InvalidOperation(format!(
+                    "Operación '{operation}' no soportada en SQL Server (disponibles: ANALYZE, OPTIMIZE, CHECK)."
+                )));
+            }
+        };
+        let res = backend.execute_query(&sql, None).await?;
+        let duration_ms = start.elapsed().as_millis() as u64;
+        return Ok(TableOperationResult {
+            database: database.to_string(),
+            table: table.to_string(),
+            operation: op_upper,
+            msg_type: "status".to_string(),
+            msg_text: if res.message.is_empty() {
+                "OK".to_string()
+            } else {
+                res.message
+            },
+            duration_ms,
+        });
+    }
     let qualified = qualify_table(Some(database), table)?;
     let start = Instant::now();
 

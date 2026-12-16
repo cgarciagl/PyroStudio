@@ -19,6 +19,9 @@ pub async fn list_routines(
     if backend.engine() == super::engine::DbEngine::Firebird {
         return super::firebird::routines::list_routines(backend, database, routine_type).await;
     }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        return super::sqlserver::routines::list_routines(backend, database, routine_type).await;
+    }
     let clean_db = sql_string_literal(backend.engine().dialect(), database);
 
     let type_filter = if let Some(t) = routine_type {
@@ -111,6 +114,15 @@ pub async fn get_routine_definition(
     }
     if backend.engine() == super::engine::DbEngine::Firebird {
         return super::firebird::routines::routine_definition(
+            backend,
+            database,
+            name,
+            routine_type,
+        )
+        .await;
+    }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        return super::sqlserver::routines::routine_definition(
             backend,
             database,
             name,
@@ -230,6 +242,10 @@ pub async fn drop_routine(
         return super::firebird::routines::drop_routine(backend, database, name, routine_type)
             .await;
     }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        return super::sqlserver::routines::drop_routine(backend, database, name, routine_type)
+            .await;
+    }
     let db_arg = if database.trim().is_empty() {
         None
     } else {
@@ -277,6 +293,16 @@ pub async fn save_routine(
     }
     if backend.engine() == super::engine::DbEngine::Firebird {
         return super::firebird::routines::save_routine(
+            backend,
+            database,
+            old_name,
+            routine_type,
+            ddl,
+        )
+        .await;
+    }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        return super::sqlserver::routines::save_routine(
             backend,
             database,
             old_name,
@@ -368,6 +394,16 @@ pub async fn execute_routine(
     }
     if backend.engine() == super::engine::DbEngine::Firebird {
         return super::firebird::routines::execute_routine(
+            backend,
+            database,
+            name,
+            routine_type,
+            params,
+        )
+        .await;
+    }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        return super::sqlserver::routines::execute_routine(
             backend,
             database,
             name,

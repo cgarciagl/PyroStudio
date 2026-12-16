@@ -126,7 +126,7 @@ impl EngineFeature {
                 TableMaintenance,
             ],
             // Grows phase by phase (docs/SQLSERVER_PLAN.md).
-            DbEngine::SqlServer => vec![Comments, Sequences],
+            DbEngine::SqlServer => vec![Comments, Routines, Sequences, TableMaintenance],
         }
     }
 }
