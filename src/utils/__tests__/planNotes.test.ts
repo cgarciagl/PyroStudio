@@ -14,6 +14,13 @@ describe("localizePlanNote", () => {
     expect(localizePlanNote("Full Scan en tabla 'SALES' (lectura completa sin índice)")).toBe(
       "Full scan on 'SALES' (read entirely, no index)"
     );
+    expect(
+      localizePlanNote(
+        "SQL Server sugiere un índice en 'orders' (impacto estimado 84%): CREATE NONCLUSTERED INDEX [IX_orders_status] ON [dbo].[orders] ([status])"
+      )
+    ).toBe(
+      "SQL Server suggests an index on 'orders' (estimated impact 84%): CREATE NONCLUSTERED INDEX [IX_orders_status] ON [dbo].[orders] ([status])"
+    );
     expect(localizePlanNote("something else")).toBe("something else");
     await i18n.changeLanguage("es");
     expect(localizePlanNote("Ordenamiento explícito de ~5 filas")).toBe("Ordenamiento explícito de ~5 filas");

@@ -6,7 +6,7 @@ import i18n from "../i18n";
  * language; anything else is shown as it came.
  */
 type NoteKey =
-  | "fullTableScan" | "fullScan" | "seqScan" | "fullIndexScan" | "filesort" | "temporary" | "explicitSort"
+  | "fullTableScan" | "fullScan" | "missingIndex" | "seqScan" | "fullIndexScan" | "filesort" | "temporary" | "explicitSort"
   | "indexForScan" | "indexForSeqScan" | "indexForFilesort" | "avoidTemporary" | "indexForOrderBy" | "optimized";
 
 const PATTERNS: { re: RegExp; key: NoteKey; names: string[] }[] = [
@@ -21,6 +21,7 @@ const PATTERNS: { re: RegExp; key: NoteKey; names: string[] }[] = [
   { re: /^Crear un índice en '(.*)' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido secuencial\.$/, key: "indexForSeqScan", names: ["table"] },
   { re: /^Agregar un índice compuesto en '(.*)' que incluya las columnas de ORDER BY para evitar 'Using filesort'\.$/, key: "indexForFilesort", names: ["table"] },
   { re: /^Optimizar cláusulas GROUP BY \/ DISTINCT en '(.*)' para evitar la creación de tablas temporales en disco\.$/, key: "avoidTemporary", names: ["table"] },
+  { re: /^SQL Server sugiere un índice en '(.*)' \(impacto estimado (\d+)%\): (.*)$/, key: "missingIndex", names: ["table", "impact", "sql"] },
   { re: /^Un índice con las columnas de ORDER BY puede entregar las filas ya ordenadas\.$/, key: "indexForOrderBy", names: [] },
   { re: /^La consulta está optimizada y utiliza los índices disponibles eficazmente\.$/, key: "optimized", names: [] },
 ];
@@ -29,8 +30,8 @@ export function localizePlanNote(text: string): string {
   for (const { re, key, names } of PATTERNS) {
     const match = re.exec(text);
     if (!match) continue;
-    const value = (name: string) => (names.includes(name) ? match[names.indexOf(name) + 1] : "");
-    return i18n.t(`diagnostics:plan.notes.${key}`, { table: value("table"), rows: value("rows") });
+    const values = Object.fromEntries(names.map((name, i) => [name, match[i + 1]]));
+    return i18n.t(`diagnostics:plan.notes.${key}`, { table: "", rows: "", ...values });
   }
   return text;
 }

@@ -182,4 +182,42 @@ describe("PostgreSQL plans", () => {
       ["SALES", "index_scan"],
     ]);
   });
+
+  it("builds SQL Server's nested operator tree from its JSON", () => {
+    const tree = buildExplainTree({
+      jsonPlan: {
+        engine: "sqlserver",
+        statements: [
+          {
+            statement: "SELECT …",
+            plan: {
+              physical_op: "Sort",
+              logical_op: "TopN Sort",
+              estimated_rows: 10,
+              estimated_cost: 0.06,
+              children: [
+                {
+                  physical_op: "Nested Loops",
+                  logical_op: "Inner Join",
+                  estimated_rows: 120,
+                  children: [
+                    { physical_op: "Clustered Index Scan", logical_op: "Clustered Index Scan", estimated_rows: 120, object: { table: "orders", index: "PK_orders" } },
+                    { physical_op: "Clustered Index Seek", logical_op: "Clustered Index Seek", estimated_rows: 1, object: { table: "customers", index: "PK_customers" } },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(tree.name).toBe("Sort (TopN Sort)");
+    expect(tree.operationType).toBe("ordering");
+    const join = tree.children[0];
+    expect(join.operationType).toBe("nested_loop");
+    expect(join.children.map((c) => [c.name, c.operationType, c.keyUsed, c.accessType])).toEqual([
+      ["Clustered Index Scan on orders", "table_scan", "PK_orders", "ALL"],
+      ["Clustered Index Seek on customers", "range_scan", "PK_customers", undefined],
+    ]);
+  });
 });

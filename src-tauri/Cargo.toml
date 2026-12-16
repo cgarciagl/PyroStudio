@@ -45,6 +45,7 @@ encoding_rs = "0.8"
 aes-gcm = "0.11.1"
 getrandom = "0.4.3"
 regex = "1.11"
+quick-xml = { version = "0.42", default-features = false }
 jsonschema = { version = "0.64", default-features = false }
 keyring = "4.2.0"
 tauri-plugin-single-instance = "2.5.2"

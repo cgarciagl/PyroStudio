@@ -219,99 +219,11 @@ pub async fn analyze_slow_query(
         return Ok(super::firebird::plan::analysis(sql, brief, detailed));
     }
     if backend.engine() == super::engine::DbEngine::SqlServer {
-        let (xml_opt, _) = backend.explain_plan(trimmed).await?;
-        let xml = xml_opt.unwrap_or_default();
-        let relop_re = regex::Regex::new(
-            r#"<RelOp\b[^>]*PhysicalOp="([^"]+)"[^>]*LogicalOp="([^"]+)"[^>]*EstimateRows="([^"]+)"[^>]*EstimatedTotalSubtreeCost="([^"]+)""#,
-        )
-        .ok();
-        let mut nodes = Vec::new();
-        let mut max_rows = 0.0f64;
-        if let Some(re) = relop_re {
-            for (idx, cap) in re.captures_iter(&xml).enumerate() {
-                let phys = cap
-                    .get(1)
-                    .map(|m| m.as_str())
-                    .unwrap_or("RelOp")
-                    .to_string();
-                let logical = cap.get(2).map(|m| m.as_str()).unwrap_or("").to_string();
-                let est_rows: f64 = cap
-                    .get(3)
-                    .and_then(|m| m.as_str().parse().ok())
-                    .unwrap_or(0.0);
-                let cost = cap.get(4).map(|m| m.as_str().to_string());
-                if est_rows > max_rows {
-                    max_rows = est_rows;
-                }
-                let mut flags =
-                    vec!["Plan estimado (SHOWPLAN_XML); la consulta no se ejecutó".into()];
-                if let Some(c) = cost {
-                    flags.push(format!("Costo estimado: {c}"));
-                }
-                nodes.push(ExplainNode {
-                    id: idx + 1,
-                    select_type: logical,
-                    table_name: phys.clone(),
-                    access_type: phys,
-                    possible_keys: Vec::new(),
-                    key: None,
-                    key_len: None,
-                    ref_columns: Vec::new(),
-                    estimated_rows: est_rows,
-                    filtered_percent: None,
-                    actual_rows: None,
-                    actual_time_ms: None,
-                    cost_info: None,
-                    flags,
-                    attached_condition: None,
-                    children: Vec::new(),
-                });
-            }
-        }
-        if nodes.is_empty() {
-            nodes.push(ExplainNode {
-                id: 1,
-                select_type: "SQLSERVER".into(),
-                table_name: "Plan nativo de SQL Server".into(),
-                access_type: "SHOWPLAN_XML".into(),
-                possible_keys: Vec::new(),
-                key: None,
-                key_len: None,
-                ref_columns: Vec::new(),
-                estimated_rows: 0.0,
-                filtered_percent: None,
-                actual_rows: None,
-                actual_time_ms: None,
-                cost_info: None,
-                flags: vec!["Plan estimado (SHOWPLAN_XML); la consulta no se ejecutó".into()],
-                attached_condition: None,
-                children: Vec::new(),
-            });
-        }
-        let mut optimizations = vec![
-            "El plan de SQL Server es estimado (SET SHOWPLAN_XML ON) y no ejecutó la consulta."
-                .into(),
-        ];
-        if xml.contains("<MissingIndexes>") {
-            optimizations.push(
-                "SQL Server detectó índices faltantes (<MissingIndexes>) en el plan XML; revísalo para crear el índice sugerido.".into(),
-            );
-        }
-        return Ok(SlowQueryAnalysis {
-            sql: sql.to_string(),
-            execution_plan: Vec::new(),
-            json_plan: None,
-            visual_nodes: nodes,
-            bottlenecks: Vec::new(),
-            indexes_involved: Vec::new(),
-            estimated_total_rows: max_rows,
-            actual_rows: None,
-            actual_time_ms: None,
-            join_strategy: None,
-            potential_optimizations: optimizations,
-            is_analyze_supported: false,
-            tree_plan: Some(xml),
-        });
+        let (xml, _) = backend.explain_plan(trimmed).await?;
+        return Ok(super::sqlserver::plan::analysis(
+            sql,
+            xml.unwrap_or_default(),
+        ));
     }
     let explain_sql = format!("EXPLAIN {trimmed}");
 

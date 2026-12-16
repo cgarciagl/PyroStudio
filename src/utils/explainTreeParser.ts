@@ -30,9 +30,29 @@ export function buildExplainTree(params: {
     return buildTreeFromPostgresPlan(jsonPlan[0].Plan, "pg-1");
   }
 
-  // 1. Try parsing from JSON Plan if valid. Firebird's JSON is its own
-  // operation tree, not a MySQL query_block: its tree comes from visualNodes.
-  if (jsonPlan && typeof jsonPlan === "object" && jsonPlan.engine !== "firebird") {
+  // SQL Server: the operator tree read from SHOWPLAN_XML.
+  if (jsonPlan?.engine === "sqlserver" && Array.isArray(jsonPlan.statements)) {
+    const statements = jsonPlan.statements.filter((s: any) => s?.plan);
+    if (statements.length === 1) return buildTreeFromSqlServerOp(statements[0].plan, "mssql-1");
+    if (statements.length > 1) {
+      return {
+        id: "mssql-batch",
+        name: "Query Execution Plan",
+        operationType: "query_block",
+        flags: [],
+        children: statements.map((s: any, i: number) => buildTreeFromSqlServerOp(s.plan, `mssql-${i + 1}`)),
+      };
+    }
+  }
+
+  // 1. Try parsing from JSON Plan if valid. Firebird's and SQL Server's JSON
+  // are not a MySQL query_block: their tree comes from visualNodes.
+  if (
+    jsonPlan &&
+    typeof jsonPlan === "object" &&
+    jsonPlan.engine !== "firebird" &&
+    jsonPlan.engine !== "sqlserver"
+  ) {
     const rootBlock = jsonPlan.query_block || jsonPlan;
     if (rootBlock && typeof rootBlock === "object") {
       const parsed = parseQueryBlock(rootBlock, "root-1");
@@ -541,6 +561,41 @@ const POSTGRES_NODE_OPERATION: Record<string, ExplainPlanTreeNode["operationType
   Hash: "temporary",
   Result: "filter",
 };
+
+/** SQL Server physical operators, by the plan-tree category they belong to. */
+function sqlServerOperation(physical: string, logical: string): ExplainPlanTreeNode["operationType"] {
+  if (["Table Scan", "Clustered Index Scan", "Columnstore Index Scan"].includes(physical)) return "table_scan";
+  if (physical.includes("Seek")) return "range_scan";
+  if (physical === "Index Scan" || physical === "Key Lookup" || physical === "RID Lookup") return "index_scan";
+  if (logical.includes("Join") || logical.includes("Semi")) return "nested_loop";
+  if (physical === "Sort") return "ordering";
+  if (logical.includes("Aggregate")) return "aggregate";
+  if (physical === "Filter") return "filter";
+  if (physical === "Concatenation") return "union";
+  if (physical.includes("Spool") || physical === "Hash Match") return "temporary";
+  return "other";
+}
+
+/** One SQL Server `<RelOp>` and the operators that feed it. */
+function buildTreeFromSqlServerOp(op: any, id: string): ExplainPlanTreeNode {
+  const physical = String(op?.physical_op ?? "Operator");
+  const logical = String(op?.logical_op ?? "");
+  const table: string | undefined = op?.object?.table ?? undefined;
+  const operationType = sqlServerOperation(physical, logical);
+  const children: any[] = Array.isArray(op?.children) ? op.children : [];
+  return {
+    id,
+    name: table ? `${physical} on ${table}` : logical && logical !== physical ? `${physical} (${logical})` : physical,
+    operationType,
+    tableName: table,
+    accessType: operationType === "table_scan" ? "ALL" : undefined,
+    keyUsed: op?.object?.index ?? undefined,
+    rowsProduced: typeof op?.estimated_rows === "number" ? op.estimated_rows : undefined,
+    cost: typeof op?.estimated_cost === "number" ? `Cost: ${op.estimated_cost}` : undefined,
+    flags: physical === "Sort" ? ["Using filesort"] : [],
+    children: children.map((child, i) => buildTreeFromSqlServerOp(child, `${id}-${i}`)),
+  };
+}
 
 /** One PostgreSQL plan node and its children, as the plan tree shows them. */
 export function buildTreeFromPostgresPlan(node: any, id: string): ExplainPlanTreeNode {

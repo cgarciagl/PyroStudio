@@ -6,6 +6,7 @@ pub mod backend;
 pub mod connect;
 pub mod introspector;
 pub mod monitor;
+pub mod plan;
 pub mod routines;
 pub mod row;
 pub mod sequences;
