@@ -181,6 +181,8 @@ Un ejemplo aislado en `spikes/sqlserver-driver/` contra `mcr.microsoft.com/mssql
 > - Cancelación con `CancelHandle` y timeout con `ExecuteOptions`: cortan limpiamente y dejan la conexión viva.
 > - Catálogo `sys.columns` (1 235–1 281 columnas) en 9–13 ms; 8 conexiones paralelas con `WAITFOR DELAY '00:00:01'` en ~1,0–1,2 s.
 >
+> **Windows (2026-12-16, commit `2e2f82d`, SQL Server 2022 + LocalDB 2025):** con la cuenta de Windows (`TdsAuthenticationMethod::SSPI`, NTLM) conecta por TCP (`tcp:localhost,1433`), memoria compartida (`localhost`, `.`, `lpc:.`), canalización (`np:\\.\pipe\sql\query`) y LocalDB (`(localdb)\MSSQLLocalDB`, que el driver arranca solo), en 13 a 31 ms. La prueba completa por TCP con usuario SQL también pasa en Windows. TDS 8 estricto queda sin probar: necesita un certificado configurado en el servidor.
+>
 > **`tiberius` 0.13.0, descartado.** Falla al cancelar una consulta larga (`Protocol error: Never got a DONE token acknowledging the Attention signal`), no expone `PRINT` ni conteos por sentencia en `QueryStream`, y no soporta `json`/`vector` de SQL Server 2025.
 
 ### Fase 1. Conexión y editor de consultas · riesgo medio
