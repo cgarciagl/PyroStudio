@@ -278,8 +278,8 @@ En SQL Server las DMVs de instancia requieren `VIEW SERVER STATE` (o `VIEW DATAB
 | AnalyzeExecution | `SET STATISTICS XML ON` (fase 4) | `SHOWPLAN` |
 | No aplican | `Events` (SQL Agent es un servicio aparte), `StorageEngines`, `FileBackup` | — |
 
-- [ ] Detección de permisos al conectar (`HAS_PERMS_BY_NAME`) y lista dinámica de `EngineFeature`.
-- [ ] Implementación progresiva de cada módulo (`sqlserver/{monitor,routines,sequences,users}.rs`) con pruebas de integración.
+- [x] Módulos de servidor implementados y activados en `features.rs`: `Sequences` (`sys.sequences`), `Routines` (`sys.objects` + `sys.sql_modules` + `sys.parameters`), `TableMaintenance` (`UPDATE STATISTICS`, `ALTER INDEX ALL ... REBUILD`, `DBCC CHECKTABLE`), `ProcessList`, `LocksInspector`, `SlowQueryAnalyzer`, `Dashboard` y `HealthMonitor` (`sqlserver/{sequences,routines,monitor}.rs`).
+- [ ] Pendientes de fase 6: detección dinámica de permisos (`HAS_PERMS_BY_NAME`), gestión de usuarios/roles (`sqlserver/users.rs`) y `DatabaseManagement`.
 
 ### Fase 7. Túnel PHP con `pdo_sqlsrv` · riesgo medio
 

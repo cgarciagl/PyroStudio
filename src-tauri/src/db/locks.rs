@@ -168,6 +168,9 @@ pub fn build_kill_sql(
     if engine == DbEngine::Firebird {
         return Ok(super::firebird::monitor::kill_sql(thread_id, mode));
     }
+    if engine == DbEngine::SqlServer {
+        return Ok(super::sqlserver::monitor::kill_sql(thread_id, mode));
+    }
     if engine == DbEngine::Oracle {
         // The serial# is read from V$SESSION when the command runs.
         return Ok(match mode {
@@ -216,6 +219,9 @@ pub async fn get_active_locks_and_transactions(
     }
     if backend.engine() == DbEngine::Firebird {
         return super::firebird::monitor::locks_report(backend).await;
+    }
+    if backend.engine() == DbEngine::SqlServer {
+        return super::sqlserver::monitor::locks_report(backend).await;
     }
 
     let mut warnings = Vec::new();
