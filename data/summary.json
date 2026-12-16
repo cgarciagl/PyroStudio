@@ -1,7 +1,7 @@
 {
   "repo": "cgarciagl/PyroStudio",
   "repoUrl": "https://github.com/cgarciagl/PyroStudio",
-  "updatedAt": "2026-12-16T15:29:25.142Z",
+  "updatedAt": "2026-12-16T23:08:49.689Z",
   "historyDays": 18,
   "firstDate": "2026-11-27",
   "lastDate": "2026-12-16",
@@ -13,7 +13,7 @@
       "linux": 24,
       "other": 0
     },
-    "updaterChecks": 68,
+    "updaterChecks": 70,
     "checksumDownloads": 63,
     "releasesCount": 6
   },
@@ -302,7 +302,7 @@
       "windows": 1,
       "macos": 0,
       "linux": 0,
-      "updaterChecks": 4,
+      "updaterChecks": 6,
       "stars": 0
     },
     "last7d": {
@@ -311,7 +311,7 @@
       "windows": 3,
       "macos": 1,
       "linux": 0,
-      "updaterChecks": 25,
+      "updaterChecks": 27,
       "stars": 0
     },
     "last30d": {
@@ -320,7 +320,7 @@
       "windows": 18,
       "macos": 6,
       "linux": 8,
-      "updaterChecks": 51,
+      "updaterChecks": 53,
       "stars": 0
     }
   },
@@ -339,12 +339,12 @@
       "linux": 3,
       "other": 0
     },
-    "updaterChecks": 36,
+    "updaterChecks": 38,
     "checksumDownloads": 8,
     "assets": [
       {
         "name": "latest.json",
-        "downloads": 36,
+        "downloads": 38,
         "size": 7879,
         "kind": "updater",
         "platform": "updater",
@@ -554,12 +554,12 @@
         "linux": 3,
         "other": 0
       },
-      "updaterChecks": 36,
+      "updaterChecks": 38,
       "checksumDownloads": 8,
       "assets": [
         {
           "name": "latest.json",
-          "downloads": 36,
+          "downloads": 38,
           "size": 7879,
           "kind": "updater",
           "platform": "updater",
@@ -723,8 +723,8 @@
       "tag": "v1.5.0",
       "name": "Pyro Studio v1.5.0",
       "publishedAt": "2026-11-29T05:52:32Z",
-      "ageDays": 17,
-      "downloadsPerDay": 0.82,
+      "ageDays": 18,
+      "downloadsPerDay": 0.78,
       "prerelease": false,
       "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.5.0",
       "total": 14,
