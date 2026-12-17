@@ -12,7 +12,7 @@ use crate::db::locks::{KillThreadMode, LocksAndTransactionsReport, ProcessRow, T
 use crate::db::models::{
     DatabaseDashboardInfo, HealthIssue, HealthReport, HealthReportSummary, HealthSeverity,
     LiveEngineMetrics, PerformanceDigestEntry, RunningProcessEntry, ServerPerformanceSummary,
-    ServerSlowQueriesReport,
+    ServerSlowQueriesReport, TableSizeSummary,
 };
 
 /// SQL Server terminates a session with `KILL <spid>`.
@@ -204,6 +204,33 @@ pub async fn slow_queries(
     })
 }
 
+/// Requests running for user sessions, other than this one: background
+/// system tasks also have requests and would inflate the count.
+const USER_REQUESTS: &str = "SELECT COUNT(*) FROM sys.dm_exec_requests r \
+     JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id \
+     WHERE s.is_user_process = 1 AND r.session_id <> @@SPID";
+
+/// Buffer cache hit ratio in %, from the Buffer Manager counter and its base.
+const BUFFER_HIT_RATIO: &str = "SELECT CAST(100.0 * MAX(CASE WHEN counter_name = 'Buffer cache hit ratio' THEN cntr_value END) \
+     / NULLIF(MAX(CASE WHEN counter_name = 'Buffer cache hit ratio base' THEN cntr_value END), 0) AS float) \
+     FROM sys.dm_os_performance_counters \
+     WHERE object_name LIKE '%Buffer Manager%' \
+       AND counter_name IN ('Buffer cache hit ratio', 'Buffer cache hit ratio base')";
+
+/// Bytes of data pages held in the buffer pool.
+const BUFFER_POOL_BYTES: &str = "SELECT CAST(MAX(cntr_value) AS bigint) * 8192 \
+     FROM sys.dm_os_performance_counters \
+     WHERE object_name LIKE '%Buffer Manager%' AND counter_name = 'Database pages'";
+
+/// A percentage column, `None` when the server did not report it.
+fn ratio(row: &[serde_json::Value], index: usize) -> Option<f64> {
+    let value = row.get(index)?;
+    value
+        .as_f64()
+        .or_else(|| value.as_str().and_then(|s| s.parse().ok()))
+        .map(|v| v.clamp(0.0, 100.0))
+}
+
 /// Overview dashboard for a SQL Server schema/database.
 pub async fn dashboard(
     backend: &dyn DatabaseBackend,
@@ -246,17 +273,50 @@ pub async fn dashboard(
     )
     .await
     .unwrap_or_default();
+    let top_tables_by_size = fetch_rows(
+        backend,
+        &format!(
+            "SELECT TOP (10) o.name, \
+                    SUM(CASE WHEN p.index_id IN (0, 1) THEN p.row_count ELSE 0 END), \
+                    SUM(CASE WHEN p.index_id IN (0, 1) THEN p.used_page_count ELSE 0 END) * 8192, \
+                    SUM(CASE WHEN p.index_id > 1 THEN p.used_page_count ELSE 0 END) * 8192 \
+             FROM sys.dm_db_partition_stats p \
+             JOIN sys.objects o ON o.object_id = p.object_id \
+             JOIN sys.schemas s ON s.schema_id = o.schema_id \
+             WHERE s.name = {} AND o.type = 'U' AND o.is_ms_shipped = 0 \
+             GROUP BY o.name \
+             ORDER BY SUM(p.used_page_count) DESC, o.name",
+            schema_expr(database)
+        ),
+    )
+    .await
+    .unwrap_or_default()
+    .iter()
+    .map(|r| {
+        let data_bytes = integer(r, 2).max(0);
+        let index_bytes = integer(r, 3).max(0);
+        TableSizeSummary {
+            name: text(r, 0),
+            rows_count: integer(r, 1).max(0),
+            data_bytes,
+            index_bytes,
+            total_bytes: data_bytes + index_bytes,
+        }
+    })
+    .collect();
     let total_data_bytes = size_rows.first().map(|r| integer(r, 0).max(0)).unwrap_or(0);
     let total_index_bytes = size_rows.first().map(|r| integer(r, 1).max(0)).unwrap_or(0);
     let estimated_total_rows = size_rows.first().map(|r| integer(r, 2).max(0)).unwrap_or(0);
 
     let srv_rows = fetch_rows(
         backend,
-        "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)), \
+        &format!(
+            "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)), \
                 DATEDIFF(SECOND, sqlserver_start_time, GETDATE()), \
                 (SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE is_user_process = 1), \
-                (SELECT COUNT(*) FROM sys.dm_exec_requests WHERE session_id <> @@SPID) \
-         FROM sys.dm_os_sys_info",
+                ({USER_REQUESTS}), ({BUFFER_HIT_RATIO}), ({BUFFER_POOL_BYTES}) \
+         FROM sys.dm_os_sys_info"
+        ),
     )
     .await
     .unwrap_or_default();
@@ -277,6 +337,12 @@ pub async fn dashboard(
         .map(|r| integer(r, 3).max(0) as u64)
         .unwrap_or(1);
 
+    let buffer_hit_rate = srv_rows.first().and_then(|r| ratio(r, 4)).unwrap_or(100.0);
+    let buffer_pool_bytes = srv_rows
+        .first()
+        .map(|r| integer(r, 5).max(0) as u64)
+        .unwrap_or(0);
+
     Ok(DatabaseDashboardInfo {
         database_name: database.to_string(),
         tables_count,
@@ -286,7 +352,7 @@ pub async fn dashboard(
         total_data_bytes,
         total_index_bytes,
         estimated_total_rows,
-        top_tables_by_size: Vec::new(),
+        top_tables_by_size,
         server_summary: Some(ServerPerformanceSummary {
             version,
             uptime_seconds,
@@ -294,8 +360,8 @@ pub async fn dashboard(
             max_connections: 0,
             threads_running,
             threads_connected,
-            innodb_buffer_pool_bytes: 0,
-            innodb_buffer_pool_hit_rate: 100.0,
+            innodb_buffer_pool_bytes: buffer_pool_bytes,
+            innodb_buffer_pool_hit_rate: buffer_hit_rate,
             queries_total: 0,
             slow_queries: 0,
             open_tables: tables_count as u64,
@@ -313,11 +379,12 @@ pub async fn live_metrics(backend: &dyn DatabaseBackend) -> Result<LiveEngineMet
 
     let rows = fetch_rows(
         backend,
-        "SELECT DATEDIFF(SECOND, sqlserver_start_time, GETDATE()), \
+        &format!("SELECT DATEDIFF(SECOND, sqlserver_start_time, GETDATE()), \
                 (SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE is_user_process = 1), \
-                (SELECT COUNT(*) FROM sys.dm_exec_requests WHERE session_id <> @@SPID), \
-                (SELECT TOP 1 cntr_value FROM sys.dm_os_performance_counters WHERE counter_name LIKE 'Batch Requests/sec%') \
-         FROM sys.dm_os_sys_info",
+                ({USER_REQUESTS}), \
+                (SELECT TOP 1 cntr_value FROM sys.dm_os_performance_counters WHERE counter_name LIKE 'Batch Requests/sec%'), \
+                ({BUFFER_HIT_RATIO}) \
+         FROM sys.dm_os_sys_info"),
     )
     .await
     .unwrap_or_default();
@@ -335,7 +402,7 @@ pub async fn live_metrics(backend: &dyn DatabaseBackend) -> Result<LiveEngineMet
         threads_connected,
         threads_running,
         max_connections: 0,
-        buffer_pool_hit_ratio: 100.0,
+        buffer_pool_hit_ratio: row.and_then(|r| ratio(r, 4)).unwrap_or(100.0),
         innodb_rows_read: 0,
         innodb_rows_inserted: 0,
         innodb_rows_updated: 0,

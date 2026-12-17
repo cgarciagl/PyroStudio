@@ -617,6 +617,28 @@ impl BackendTransaction for PostgresTransaction {
     }
 }
 
+/// The simple query protocol sends a result set's column names with its
+/// first row, so a query that matched no rows comes back without columns
+/// and the editor cannot show its empty grid. The server then describes the
+/// statement: it is prepared, not run. A script of several statements
+/// cannot be described and keeps no columns.
+async fn describe_empty_result(
+    conn: &mut PgConnection,
+    sql: &str,
+    result: &mut QueryExecutionResult,
+) {
+    if !result.columns.is_empty() || !result.rows.is_empty() {
+        return;
+    }
+    if let Ok(described) = conn.describe(sql).await {
+        result.columns = described
+            .columns()
+            .iter()
+            .map(|column| sqlx::Column::name(column).to_string())
+            .collect();
+    }
+}
+
 async fn run_query(
     conn: &mut PgConnection,
     sql: &str,
@@ -624,7 +646,9 @@ async fn run_query(
 ) -> Result<QueryExecutionResult, PyroError> {
     if crate::db::safe_mode::contains_result_set(sql) {
         let stream = conn.fetch_many(sqlx::raw_sql(sql));
-        return collect_first_result_set::<Postgres>(stream, row_to_json, start).await;
+        let mut result = collect_first_result_set::<Postgres>(stream, row_to_json, start).await?;
+        describe_empty_result(conn, sql, &mut result).await;
+        return Ok(result);
     }
     let result = conn
         .execute(sqlx::raw_sql(sql))
@@ -656,7 +680,15 @@ async fn run_script(
         let stmt_start = Instant::now();
         let res = if crate::db::safe_mode::contains_result_set(sql) {
             let stream = conn.fetch_many(sqlx::raw_sql(sql));
-            collect_all_result_sets::<Postgres>(stream, row_to_json, stmt_start).await
+            match collect_all_result_sets::<Postgres>(stream, row_to_json, stmt_start).await {
+                Ok(mut sets) => {
+                    if let [only] = sets.as_mut_slice() {
+                        describe_empty_result(conn, sql, only).await;
+                    }
+                    Ok(sets)
+                }
+                Err(err) => Err(err),
+            }
         } else {
             conn.execute(sqlx::raw_sql(sql))
                 .await

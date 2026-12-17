@@ -129,6 +129,7 @@ impl EngineFeature {
             DbEngine::SqlServer => vec![
                 SqlDump,
                 AnalyzeExecution,
+                IndexAdvisor,
                 Comments,
                 Routines,
                 Sequences,

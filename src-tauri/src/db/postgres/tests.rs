@@ -2504,3 +2504,126 @@ async fn lists_and_switches_server_databases() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn saving_a_routine_keeps_what_depends_on_it() {
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = r#"DROP SCHEMA IF EXISTS pyro_dep CASCADE; CREATE SCHEMA pyro_dep;
+CREATE TABLE pyro_dep.t (id int PRIMARY KEY, upd date);
+CREATE FUNCTION pyro_dep.touch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.upd := current_date; RETURN NEW; END $$;
+COMMENT ON FUNCTION pyro_dep.touch() IS 'keeps upd';
+CREATE TRIGGER t_touch BEFORE UPDATE ON pyro_dep.t FOR EACH ROW EXECUTE FUNCTION pyro_dep.touch();
+CREATE FUNCTION pyro_dep.dbl(x int) RETURNS int LANGUAGE sql IMMUTABLE AS 'SELECT x * 2';
+CREATE VIEW pyro_dep.v AS SELECT id, pyro_dep.dbl(id) AS d FROM pyro_dep.t;
+CREATE FUNCTION pyro_dep.one() RETURNS SETOF int LANGUAGE sql AS 'SELECT 1';
+CREATE FUNCTION pyro_dep.old_name() RETURNS int LANGUAGE sql AS 'SELECT 1'"#;
+    let statements = split_sql_statements_for_engine(setup, DbEngine::Postgres);
+    assert!(
+        backend
+            .execute_script(&statements, None, None, true)
+            .await
+            .unwrap()
+            .success
+    );
+
+    // Unchanged: a trigger and a view use these functions, which a DROP refuses.
+    for name in ["touch", "dbl"] {
+        let detail =
+            crate::db::routine::get_routine_definition(&backend, "pyro_dep", name, "FUNCTION")
+                .await
+                .unwrap();
+        crate::db::routine::save_routine(&backend, "pyro_dep", Some(name), "FUNCTION", &detail.ddl)
+            .await
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
+    let kept = backend
+        .execute_query(
+            "SELECT obj_description('pyro_dep.touch()'::regprocedure, 'pg_proc'), \
+                (SELECT count(*) FROM pg_trigger WHERE tgrelid = 'pyro_dep.t'::regclass AND tgname = 't_touch')",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(kept.rows[0], vec![json!("keeps upd"), json!(1)]);
+
+    // A compile error changes nothing.
+    assert!(crate::db::routine::save_routine(
+        &backend,
+        "pyro_dep",
+        Some("dbl"),
+        "FUNCTION",
+        "CREATE OR REPLACE FUNCTION pyro_dep.dbl(x int) RETURNS int LANGUAGE plpgsql AS $$ BEGIN RETRN x; END $$",
+    )
+    .await
+    .is_err());
+    // Other arguments make a new overload, and the old one has a dependent
+    // view: refused as a whole.
+    assert!(crate::db::routine::save_routine(
+        &backend,
+        "pyro_dep",
+        Some("dbl"),
+        "FUNCTION",
+        "CREATE OR REPLACE FUNCTION pyro_dep.dbl(x bigint) RETURNS int LANGUAGE sql AS 'SELECT 1'",
+    )
+    .await
+    .is_err());
+    // Another return type cannot be replaced: dropped and created.
+    crate::db::routine::save_routine(
+        &backend,
+        "pyro_dep",
+        Some("one"),
+        "FUNCTION",
+        "CREATE OR REPLACE FUNCTION pyro_dep.one() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+    )
+    .await
+    .unwrap();
+    // Renamed: the old routine goes.
+    crate::db::routine::save_routine(
+        &backend,
+        "pyro_dep",
+        Some("old_name"),
+        "FUNCTION",
+        "CREATE OR REPLACE FUNCTION pyro_dep.new_name() RETURNS int LANGUAGE sql AS 'SELECT 2'",
+    )
+    .await
+    .unwrap();
+    let routines = backend
+        .execute_query(
+            "SELECT string_agg(p.oid::regprocedure::text, ', ' ORDER BY p.proname) \
+             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+             WHERE n.nspname = 'pyro_dep'",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        routines.rows[0][0],
+        json!("pyro_dep.dbl(integer), pyro_dep.new_name(), pyro_dep.one(), pyro_dep.touch()")
+    );
+
+    backend
+        .execute_query("DROP SCHEMA pyro_dep CASCADE", None)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn empty_result_sets_keep_their_columns() {
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let sql = "SELECT 1 AS a, 'x'::text AS b WHERE false";
+    let single = backend.execute_query(sql, None).await.unwrap();
+    assert_eq!(single.columns, vec!["a", "b"]);
+    assert!(single.rows.is_empty());
+    let script = backend
+        .execute_script(&[sql.to_string()], None, None, true)
+        .await
+        .unwrap();
+    assert_eq!(script.statements[0].columns, vec!["a", "b"]);
+    assert!(script.statements[0].is_result_set);
+}

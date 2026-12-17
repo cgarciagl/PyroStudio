@@ -672,3 +672,160 @@ async fn sqlserver_dump_restores_into_another_schema() {
     let _ = std::fs::remove_dir_all(&dir);
     backend.close().await;
 }
+
+#[tokio::test]
+#[ignore = "Requires live SQL Server (set PYRO_TEST_MSSQL_HOST)"]
+async fn routines_are_altered_in_place_and_run_with_their_kind() {
+    let Some(cfg) = test_config() else {
+        return;
+    };
+    let (b, _) = open_backend(&cfg).await.expect("connect to SQL Server");
+    for sql in [
+        "IF SCHEMA_ID('pyro_rt') IS NOT NULL BEGIN \
+           DROP PROCEDURE IF EXISTS pyro_rt.pr; DROP FUNCTION IF EXISTS pyro_rt.f; \
+           DROP FUNCTION IF EXISTS pyro_rt.tvf; DROP FUNCTION IF EXISTS pyro_rt.tvf2; \
+           DROP SCHEMA pyro_rt; END",
+        "CREATE SCHEMA pyro_rt",
+        "CREATE PROCEDURE pyro_rt.pr @a int, @b nvarchar(10) = N'x', @o int OUTPUT \
+         AS BEGIN SET @o = @a * 2; SELECT @a AS a; END",
+        "EXEC sp_addextendedproperty N'MS_Description', N'doubles', N'SCHEMA', N'pyro_rt', N'PROCEDURE', N'pr'",
+        "IF USER_ID('pyro_rt_reader') IS NULL CREATE USER pyro_rt_reader WITHOUT LOGIN",
+        "GRANT EXECUTE ON pyro_rt.pr TO pyro_rt_reader",
+        "CREATE FUNCTION pyro_rt.f() RETURNS TABLE AS RETURN SELECT 1 AS a",
+        "CREATE FUNCTION pyro_rt.tvf(@n int) RETURNS TABLE AS RETURN SELECT @n AS n",
+    ] {
+        b.execute_query(sql, None).await.expect(sql);
+    }
+    let scalar = |sql: &'static str| {
+        let b = &b;
+        async move { b.execute_query(sql, None).await.unwrap().rows[0][0].clone() }
+    };
+
+    // Saved unchanged (and with comments before the header): ALTER keeps the
+    // comment and the grant.
+    let detail = crate::db::routine::get_routine_definition(&b, "pyro_rt", "pr", "PROCEDURE")
+        .await
+        .unwrap();
+    let ddl = format!("-- edited\n{}", detail.ddl);
+    crate::db::routine::save_routine(&b, "pyro_rt", Some("pr"), "PROCEDURE", &ddl)
+        .await
+        .unwrap();
+    assert_eq!(
+        scalar("SELECT CAST(value AS nvarchar(50)) FROM sys.extended_properties WHERE major_id = OBJECT_ID('pyro_rt.pr')").await,
+        serde_json::json!("doubles")
+    );
+    assert_eq!(
+        scalar("SELECT COUNT(*) FROM sys.database_permissions WHERE major_id = OBJECT_ID('pyro_rt.pr')").await,
+        serde_json::json!(1)
+    );
+    // A compile error leaves the procedure in place.
+    assert!(crate::db::routine::save_routine(
+        &b,
+        "pyro_rt",
+        Some("pr"),
+        "PROCEDURE",
+        "CREATE PROCEDURE pyro_rt.pr AS BEGIN SELEC 1 END",
+    )
+    .await
+    .is_err());
+    assert!(!scalar("SELECT OBJECT_ID('pyro_rt.pr')").await.is_null());
+    // A table-valued function turned scalar: ALTER cannot, so it is replaced.
+    crate::db::routine::save_routine(
+        &b,
+        "pyro_rt",
+        Some("f"),
+        "FUNCTION",
+        "CREATE FUNCTION pyro_rt.f() RETURNS int AS BEGIN RETURN 7 END",
+    )
+    .await
+    .unwrap();
+    // Renamed: created first, then the old one dropped.
+    crate::db::routine::save_routine(
+        &b,
+        "pyro_rt",
+        Some("tvf"),
+        "FUNCTION",
+        "CREATE FUNCTION [pyro_rt].[tvf2](@n int) RETURNS TABLE AS RETURN SELECT @n + 1 AS n",
+    )
+    .await
+    .unwrap();
+    assert!(scalar("SELECT OBJECT_ID('pyro_rt.tvf')").await.is_null());
+
+    let run = |name: &'static str, kind: &'static str, args: Vec<serde_json::Value>| {
+        let b = &b;
+        async move {
+            let res = crate::db::routine::execute_routine(b, "pyro_rt", name, kind, &args)
+                .await
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            (res.columns, res.rows)
+        }
+    };
+    assert_eq!(
+        run("f", "FUNCTION", vec![]).await,
+        (vec!["result".to_string()], vec![vec![serde_json::json!(7)]])
+    );
+    assert_eq!(
+        run("tvf2", "FUNCTION", vec![serde_json::json!(4)]).await,
+        (vec!["n".to_string()], vec![vec![serde_json::json!(5)]])
+    );
+    // OUTPUT parameters come back after the procedure ran.
+    assert_eq!(
+        run(
+            "pr",
+            "PROCEDURE",
+            vec![serde_json::json!(9), serde_json::json!("y")]
+        )
+        .await,
+        (vec!["o".to_string()], vec![vec![serde_json::json!(18)]])
+    );
+
+    b.execute_query(
+        "DROP PROCEDURE pyro_rt.pr; DROP FUNCTION pyro_rt.f; DROP FUNCTION pyro_rt.tvf2; DROP SCHEMA pyro_rt",
+        None,
+    )
+    .await
+    .unwrap();
+    b.close().await;
+}
+
+#[tokio::test]
+#[ignore = "Requires live SQL Server (set PYRO_TEST_MSSQL_HOST)"]
+async fn dashboard_ranks_tables_by_size() {
+    let Some(cfg) = test_config() else {
+        return;
+    };
+    let (b, _) = open_backend(&cfg).await.expect("connect to SQL Server");
+    for sql in [
+        "DROP TABLE IF EXISTS dbo.pyro_dash_big, dbo.pyro_dash_small",
+        "CREATE TABLE dbo.pyro_dash_big (id int PRIMARY KEY, pad char(500) NOT NULL DEFAULT 'x')",
+        "CREATE TABLE dbo.pyro_dash_small (id int PRIMARY KEY)",
+        "INSERT INTO dbo.pyro_dash_big (id) SELECT TOP (2000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) FROM sys.all_objects a CROSS JOIN sys.all_objects b",
+        "INSERT INTO dbo.pyro_dash_small VALUES (1)",
+    ] {
+        b.execute_query(sql, None).await.expect(sql);
+    }
+    let info = crate::db::sqlserver::monitor::dashboard(&b, "dbo")
+        .await
+        .unwrap();
+    let names: Vec<&str> = info
+        .top_tables_by_size
+        .iter()
+        .map(|t| t.name.as_str())
+        .collect();
+    let big = names
+        .iter()
+        .position(|n| *n == "pyro_dash_big")
+        .expect("big table listed");
+    let small = names
+        .iter()
+        .position(|n| *n == "pyro_dash_small")
+        .expect("small table listed");
+    assert!(big < small, "{names:?}");
+    assert_eq!(info.top_tables_by_size[big].rows_count, 2000);
+    let summary = info.server_summary.expect("server summary");
+    assert!(summary.innodb_buffer_pool_bytes > 0);
+    b.execute_query("DROP TABLE dbo.pyro_dash_big, dbo.pyro_dash_small", None)
+        .await
+        .unwrap();
+    b.close().await;
+}

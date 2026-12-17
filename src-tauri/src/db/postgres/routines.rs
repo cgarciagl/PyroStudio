@@ -174,22 +174,14 @@ pub async fn drop_routine(
     Ok(())
 }
 
-/// DDL is transactional in PostgreSQL: dropping the old routine and creating
-/// the new one either both happen or neither does.
-pub async fn save_routine(
+/// Runs `statements` in one transaction: all of them or none.
+async fn run_in_transaction(
     backend: &dyn DatabaseBackend,
     database: &str,
-    old_name: Option<&str>,
-    routine_type: &str,
-    ddl: &str,
+    body: Vec<String>,
 ) -> Result<(), PyroError> {
     let mut statements = vec!["BEGIN".to_string()];
-    if let Some(name) = old_name.map(str::trim).filter(|n| !n.is_empty()) {
-        if let Some((_, signature)) = find_routine(backend, database, name, routine_type).await? {
-            statements.push(format!("DROP {} {signature}", keyword(routine_type)));
-        }
-    }
-    statements.push(ddl.trim().trim_end_matches(';').to_string());
+    statements.extend(body);
     statements.push("COMMIT".into());
     // A failed statement aborts the transaction; the script runner closes
     // that connection, which rolls it back.
@@ -204,6 +196,54 @@ pub async fn save_routine(
             result.error.unwrap_or_default()
         )))
     }
+}
+
+/// Saves a routine in one transaction, so it is never left half done.
+///
+/// `CREATE OR REPLACE` keeps the routine's oid, and with it the triggers,
+/// views and other routines that use it, its privileges and its comment.
+/// The old routine is dropped only when the new DDL did not replace it:
+/// renamed, or with other arguments (a new overload). When PostgreSQL
+/// refuses the replacement (another return type, renamed parameters, a
+/// plain `CREATE`), it falls back to dropping it first, which fails, and
+/// changes nothing, if other objects depend on it.
+pub async fn save_routine(
+    backend: &dyn DatabaseBackend,
+    database: &str,
+    old_name: Option<&str>,
+    routine_type: &str,
+    ddl: &str,
+) -> Result<(), PyroError> {
+    let ddl = ddl.trim().trim_end_matches(';').to_string();
+    let old = match old_name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(name) => find_routine(backend, database, name, routine_type).await?,
+        None => None,
+    };
+    let Some((oid, signature)) = old else {
+        return run_in_transaction(backend, database, vec![ddl]).await;
+    };
+    let drop_sql = format!("DROP {} {signature}", keyword(routine_type));
+
+    // A row updated in this transaction carries its id in xmin.
+    let drop_unless_replaced = format!(
+        "DO $pyro_save$ BEGIN \
+           IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_proc WHERE oid = {oid} \
+             AND xmin::text = (txid_current() % 4294967296)::text) THEN \
+             EXECUTE {}; \
+           END IF; \
+         END $pyro_save$",
+        literal(&format!(
+            "DROP {} IF EXISTS {signature}",
+            keyword(routine_type)
+        ))
+    );
+    if run_in_transaction(backend, database, vec![ddl.clone(), drop_unless_replaced])
+        .await
+        .is_ok()
+    {
+        return Ok(());
+    }
+    run_in_transaction(backend, database, vec![drop_sql, ddl]).await
 }
 
 /// Functions run as `SELECT * FROM f(...)`, which also returns the rows of
