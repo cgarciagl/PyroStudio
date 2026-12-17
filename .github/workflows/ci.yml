@@ -458,6 +458,17 @@ jobs:
           extensions: pdo_sqlsrv
           tools: none
 
+      # pdo_sqlsrv needs Microsoft's ODBC driver, which the runner image may lack.
+      - name: Install Microsoft ODBC Driver 18
+        run: |
+          if ! odbcinst -q -d -n "ODBC Driver 18 for SQL Server" >/dev/null 2>&1; then
+            curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/trusted.gpg.d/microsoft.asc >/dev/null
+            curl -sSL https://packages.microsoft.com/config/ubuntu/24.04/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list >/dev/null
+            sudo apt-get update
+            sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc
+          fi
+          odbcinst -q -d
+
       - name: Run SQL Server tunnel tests against the server
         run: php tunnel/tests/tunnel_mssql_test.php
 

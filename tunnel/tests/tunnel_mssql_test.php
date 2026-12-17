@@ -292,7 +292,12 @@ if (extension_loaded('pdo_sqlsrv') && getenv('PYRO_TEST_MSSQL_HOST')) {
     [$proc, $url] = start_server(['PYRO_TUNNEL_ALLOWED_DB_PORTS' => ms_fields()['port']]);
     try {
         $r = new Reader(post($url, ms_fields()));
-        check(header_errno($r) === 0, 'conecta');
+        $errno = header_errno($r);
+        check($errno === 0, 'conecta');
+        if ($errno !== 0) {
+            // Show the server's reason so a CI failure can be diagnosed.
+            echo '       error ' . $errno . ': ' . $r->block() . "\n";
+        }
         $r->block();
         $r->block();
         check(str_starts_with((string) $r->block(), 'Microsoft SQL Server '), 'informa la versión de SQL Server');
