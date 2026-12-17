@@ -26,7 +26,9 @@ export function TransportSection({ tunnelUrl, setTunnelUrl, tunnelUser, setTunne
         ? "oracle"
         : engine === "firebird"
           ? "firebird"
-          : "mysql";
+          : engine === "sqlserver"
+            ? "sqlserver"
+            : "mysql";
   const scriptName = TUNNEL_SCRIPT_NAMES[scriptKind];
   const { t } = useTranslation("connection");
   const [showSaveScriptModal, setShowSaveScriptModal] = useState(false);

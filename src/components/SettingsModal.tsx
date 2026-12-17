@@ -894,6 +894,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <Download className="w-3.5 h-3.5" />
                       {t("settings:database.saveFirebirdTunnelScript")}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setTunnelScriptModalKind("sqlserver")}
+                      className={secondaryBtn}
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      {t("settings:database.saveSqlServerTunnelScript")}
+                    </button>
                   </div>
                 </div>
               </div>

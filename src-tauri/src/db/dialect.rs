@@ -90,10 +90,21 @@ pub trait Dialect: Send + Sync {
     /// Upsert suffix that overwrites `columns` with the incoming row.
     fn upsert_suffix(&self, quoted_columns: &[String], quoted_key_columns: &[String]) -> String;
 
-    /// Engines without an upsert suffix (Firebird, Oracle) import keyed rows
-    /// with a one-row `MERGE … USING <this table>`: the one-row table to
-    /// merge from (`RDB$DATABASE`, `dual`).
+    /// Engines without an upsert suffix (Firebird, Oracle, SQL Server) import
+    /// keyed rows with a one-row `MERGE … USING <this table>`: the one-row
+    /// table to merge from (`RDB$DATABASE`, `dual`, a one-row derived table).
     fn keyed_merge_source(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// SQL Server: text to put before and after an `INSERT`/`MERGE` into
+    /// `table_ref` naming `column_names`, so explicit values for an identity
+    /// column are accepted (`IDENTITY_INSERT`). `None`: nothing to add.
+    fn explicit_identity_wrapper(
+        &self,
+        _table_ref: &str,
+        _column_names: &[String],
+    ) -> Option<(String, String)> {
         None
     }
 
@@ -1254,6 +1265,21 @@ impl Dialect for SqlServerDialect {
         String::new()
     }
 
+    fn keyed_merge_source(&self) -> Option<&'static str> {
+        Some("(SELECT 1 AS pyro_one) AS PYRO_SOURCE")
+    }
+
+    fn explicit_identity_wrapper(
+        &self,
+        table_ref: &str,
+        column_names: &[String],
+    ) -> Option<(String, String)> {
+        Some(crate::db::sqlserver::sql::identity_insert_wrapper(
+            table_ref,
+            column_names,
+        ))
+    }
+
     fn create_index(&self, req: &CreateIndexRequest) -> Result<String, PyroError> {
         let table_ref = self.qualify_table(Some(&req.database), &req.table)?;
         let index_name = self.quote_identifier(&req.index_name)?;
@@ -1291,9 +1317,11 @@ impl Dialect for SqlServerDialect {
         table: &str,
         new_name: &str,
     ) -> Result<String, PyroError> {
+        // sp_rename parses the old name, so each part is bracket-quoted
+        // (names with dots or brackets); the new name is taken literally.
         let qualified = match non_blank(schema) {
-            Some(s) => format!("{}.{table}", s),
-            None => table.to_string(),
+            Some(s) => format!("{}.{}", self.quote_name(s), self.quote_name(table)),
+            None => self.quote_name(table),
         };
         Ok(format!(
             "EXEC sp_rename {}, {};",

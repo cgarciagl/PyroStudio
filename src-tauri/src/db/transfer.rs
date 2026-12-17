@@ -2696,10 +2696,25 @@ async fn transfer_table_rows(
                     .collect();
                 values_sql.push(format!("({})", row_literals.join(", ")));
             }
-            let insert_sql = format!(
-                "INSERT INTO {tgt_table_ref} ({tgt_insert_cols}) VALUES {};",
-                values_sql.join(", ")
-            );
+            let insert_sql = if target_engine == DbEngine::SqlServer {
+                // Explicit identity values need IDENTITY_INSERT, and one VALUES
+                // list takes at most 1000 rows.
+                let names: Vec<String> = insertable_cols
+                    .iter()
+                    .map(|c| target_case(source_engine, target_engine, &c.name))
+                    .collect();
+                super::sqlserver::sql::insert_rows_batch(
+                    &tgt_table_ref,
+                    &tgt_insert_cols,
+                    &names,
+                    &values_sql,
+                )
+            } else {
+                format!(
+                    "INSERT INTO {tgt_table_ref} ({tgt_insert_cols}) VALUES {};",
+                    values_sql.join(", ")
+                )
+            };
             target.execute_query(&insert_sql, tgt_db_arg).await?;
         }
 

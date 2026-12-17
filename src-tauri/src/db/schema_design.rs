@@ -238,9 +238,15 @@ fn parse_on_update(extra: &str) -> Option<String> {
     (!expression.is_empty()).then_some(expression)
 }
 
+/// Generated (computed) column: MySQL/MariaDB `VIRTUAL`/`STORED`/`PERSISTENT`,
+/// PostgreSQL `STORED`, SQL Server `COMPUTED` and Firebird `COMPUTED BY`.
+/// Their values cannot be inserted or copied, only recomputed by the server.
 pub(crate) fn is_generated_extra(extra: &str) -> bool {
     let lower = extra.to_ascii_lowercase();
-    lower.contains("virtual") || lower.contains("stored") || lower.contains("persistent")
+    lower.contains("virtual")
+        || lower.contains("stored")
+        || lower.contains("persistent")
+        || lower.contains("computed")
 }
 
 static SQLITE_REBUILD_BLOCKERS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
@@ -3350,6 +3356,16 @@ mod tests {
         assert!(!is_safe_column_type("enum('a\\'); DROP')"));
         assert!(!is_safe_column_type("int; DROP TABLE x"));
         assert!(!is_safe_column_type("enum('abierta"));
+    }
+
+    #[test]
+    fn computed_columns_of_every_engine_are_generated() {
+        assert!(is_generated_extra("VIRTUAL GENERATED"));
+        assert!(is_generated_extra("STORED GENERATED"));
+        assert!(is_generated_extra("COMPUTED"));
+        assert!(is_generated_extra("COMPUTED BY (a + b)"));
+        assert!(!is_generated_extra("auto_increment IDENTITY"));
+        assert!(!is_generated_extra(""));
     }
 
     #[test]

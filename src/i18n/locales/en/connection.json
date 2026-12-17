@@ -119,7 +119,8 @@
       "oracleHttpHint": "Through the pyro_tunnel_oci.php script hosted on the web server (requires PHP's oci8 extension and Instant Client on the server).",
       "firebirdDirectHint": "Direct TCP to Firebird 4+ server (no fbclient needed, WireCrypt/ChaCha supported).",
       "firebirdHttpHint": "Through the pyro_tunnel_fb.php script hosted on the web server (requires pdo_firebird and fbclient on the server).",
-      "sqlServerDirectHint": "Direct TCP to SQL Server 2017–2025 / Azure SQL / LocalDB (no ODBC or FreeTDS; leave user blank for Windows Integrated Authentication)."
+      "sqlServerDirectHint": "Direct TCP to SQL Server 2017–2025 / Azure SQL / LocalDB (no ODBC or FreeTDS; leave user blank for Windows Integrated Authentication).",
+      "sqlServerHttpHint": "Through the pyro_tunnel_mssql.php script hosted on the web server (requires pdo_sqlsrv and Microsoft ODBC Driver 18 on the server)."
     },
     "meta": {
       "directLabel": "Direct",
@@ -227,6 +228,7 @@
     "subtitlePostgres": "PHP HTTP tunnel script for PostgreSQL",
     "subtitleOracle": "PHP HTTP tunnel script for Oracle (oci8)",
     "subtitleFirebird": "PHP HTTP tunnel script for Firebird 4+ (pdo_firebird)",
+    "subtitleSqlServer": "PHP HTTP tunnel script for SQL Server (pdo_sqlsrv)",
     "dialogTitle": "Save {{script}}",
     "description": "Save the {{script}} version bundled with this PyroStudio build to upload it to your PHP server.",
     "tokenLabel": "Tunnel token (optional)",

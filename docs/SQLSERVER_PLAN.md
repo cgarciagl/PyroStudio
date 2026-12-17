@@ -112,6 +112,7 @@ flowchart LR
 
 - `mssql-tds` negocia TLS por defecto (`EncryptionSetting::Required`).
 - En redes locales y Docker es habitual tener certificados autofirmados; el perfil expone la opción de TLS (y `TrustServerCertificate`, activable en desarrollo y desactivable para verificación estricta con CA en producción/Azure SQL).
+- Comportamiento actual (`sqlserver/connect.rs`): la conexión **siempre** va cifrada (`Required`). Con TLS desactivado en el perfil se confía en el certificado del servidor (como SSMS con autofirmados); con TLS activado y «verificar certificado» se valida contra los certificados del sistema. El archivo de CA propio del perfil todavía no se usa en SQL Server (`mssql-tds` solo ofrece fijar el certificado exacto del servidor, que es otra cosa).
 - Autenticación: **SQL Server Authentication** (usuario y contraseña, en todas las plataformas) y **Windows / Integrated Authentication (SSPI / Kerberos)** en fase 1/2 para conexiones corporativas y LocalDB en Windows.
 
 ### D8. Túnel PHP con `pdo_sqlsrv` / `sqlsrv`
@@ -253,9 +254,12 @@ Un ejemplo aislado en `spikes/sqlserver-driver/` contra `mcr.microsoft.com/mssql
 
 ### Fase 5. Volcado, restauración y transferencia · riesgo medio
 
-- [x] Volcado lógico `.sql` (`write_sql_dump_inner` en `sql_dump.rs` con DDL sintetizado + `INSERT` con `N'…'`) y restauración por lotes `GO`.
+- [ ] Volcado lógico `.sql` y restauración por lotes `GO`. **Pendiente** (revisión del 17 dic 2026): `sql_dump.rs` no tiene escritor para SQL Server (`write_sql_dump_inner` es el de MariaDB/MySQL) y `SqlDump` no está activado en `features.rs`, así que la pantalla no se ofrece. Falta un `sqlserver/dump.rs` como los de PostgreSQL y Oracle (DDL sintetizado desde `sys.*`, `INSERT` con `N'…'` en lotes de 1 000 filas con `SET IDENTITY_INSERT`) y sus pruebas.
 - [x] Transferencia SQL Server ↔ MariaDB/MySQL ↔ PostgreSQL ↔ SQLite ↔ Oracle ↔ Firebird (`limit_clause` con `OFFSET 0 ROWS FETCH NEXT`, `DBCC CHECKIDENT` en `Dialect::sync_sequence`, mapeo de tipos en `type_mapping.rs`).
 - [x] Importación y exportación Excel en SQL Server (`excel/importer.rs` con mapeo de tipos SQL Server y límite de 2 000 parámetros).
+  - Corregido el 17 dic 2026: el backend directo no tenía transacciones ni parámetros, así que la importación caía en la ruta de MySQL (`INSERT IGNORE`, `ON DUPLICATE KEY`) y fallaba. Ahora `SqlServerBackend` implementa `begin_transaction` y `execute_params` (parámetros incrustados como literales con `N'…'` y `0x…`), las tablas nuevas usan el DDL de SQL Server, los valores de columnas `IDENTITY` entran con `SET IDENTITY_INSERT` (`Dialect::explicit_identity_wrapper`) y el `MERGE` lleva su `;` final.
+  - Por el túnel HTTP solo se ofrecen los modos Agregar, Copiar y Reemplazar (lotes de 1 000 filas con `IDENTITY_INSERT`).
+- [x] Transferencia con columnas `IDENTITY`: `sql::insert_rows_batch` parte en lotes de 1 000 filas (límite de `VALUES`) dentro de una transacción con `SET IDENTITY_INSERT` y deshace todo si un lote falla.
 
 ### Fase 6. Herramientas de servidor · riesgo medio (depende de permisos)
 
@@ -282,11 +286,12 @@ En SQL Server las DMVs de instancia requieren `VIEW SERVER STATE` (o `VIEW DATAB
 - [x] `tunnel/pyro_tunnel_mssql.php` con `pdo_sqlsrv` (mismo protocolo binario PyroTunnel v1 y reglas de seguridad que `pyro_tunnel_fb.php`, sintaxis verificada con `php -l`).
 - [x] `PYRO_DEFAULT_ALLOWED_DB_PORTS = ['1433']`; soporte de `Encrypt` y `TrustServerCertificate`.
 - [x] Integración en `tunnel_script.rs` y `SaveTunnelScriptModal.tsx`.
+- [x] Corregido el 17 dic 2026: el script se reescribió sobre `pdo_sqlsrv` con `MultipleActiveResultSets=false` (con MARS la transacción se deshacía, error 3997), modo solo lectura, cancelación con `KILL` y tipos correctos; la pantalla de conexión ahora ofrece «Túnel HTTP» para SQL Server y Ajustes permite guardar el script. Pruebas: `tunnel/tests/tunnel_mssql_test.php` y `sqlserver_tunnel_backend_satisfies_contract`.
 - [x] Mensaje claro si falta la extensión `pdo_sqlsrv` o el ODBC Driver de Microsoft en el servidor PHP (error 203).
 
 ### Fase 8. Pulido y fin de la beta · riesgo bajo
 
-- [x] `advisor.rs` (sintaxis `[…]`, calificación de esquema y `DROP INDEX […] ON [esquema].[tabla]`), `masking.rs`, `test_data.rs` (`SELECT DISTINCT TOP (N)`), `diff.rs` (`sys.views` + `sys.sql_modules`), `migration.rs` (`NO ACTION`, `CREATE OR ALTER VIEW`, `BEGIN TRANSACTION;`) con sintaxis T-SQL.
+- [x] (Código listo, pantallas aún sin activar en `features.rs`: `IndexAdvisor`, `SchemaDiff`, `DatabaseReports`, `DatabaseAgent` y `DatabaseManagement` siguen fuera de la lista de SQL Server hasta probarlas.) `advisor.rs` (sintaxis `[…]`, calificación de esquema y `DROP INDEX […] ON [esquema].[tabla]`), `masking.rs`, `test_data.rs` (`SELECT DISTINCT TOP (N)`), `diff.rs` (`sys.views` + `sys.sql_modules`), `migration.rs` (`NO ACTION`, `CREATE OR ALTER VIEW`, `BEGIN TRANSACTION;`) con sintaxis T-SQL.
 - [x] Demo con Docker en `docs/demo/sqlserver/docker-compose.yml` (SQL Server 2022).
 - [x] Pruebas E2E con el binario Tauri (`scripts/e2e/sqlserver-e2e.mjs`), como Oracle.
 - [x] Job `sqlserver-integration` en `ci.yml` contra SQL Server 2022 y limpieza de `spikes/sqlserver-driver`.

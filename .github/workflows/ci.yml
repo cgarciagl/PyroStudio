@@ -105,6 +105,9 @@ jobs:
       - name: Lint Firebird tunnel script
         run: php -l tunnel/pyro_tunnel_fb.php
 
+      - name: Lint SQL Server tunnel script
+        run: php -l tunnel/pyro_tunnel_mssql.php
+
       - name: Run tunnel security tests
         run: php tunnel/tests/tunnel_test.php
 
@@ -122,6 +125,9 @@ jobs:
 
       - name: Check Firebird tunnel shares the security code and protocol
         run: php tunnel/tests/tunnel_fb_test.php
+
+      - name: Check SQL Server tunnel shares the security code and protocol
+        run: php tunnel/tests/tunnel_mssql_test.php
 
   postgres-integration:
     name: PostgreSQL integration (${{ matrix.postgres }})
@@ -445,6 +451,19 @@ jobs:
           done
           sleep 5
 
+      - name: Install PHP with pdo_sqlsrv (tunnel tests)
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlsrv
+          tools: none
+
+      - name: Run SQL Server tunnel tests against the server
+        run: php tunnel/tests/tunnel_mssql_test.php
+
+      # The live tests are #[ignore]d so a plain `cargo test` skips them; the
+      # filter also runs the Excel import and backend contract tests (direct
+      # driver and tunnel) whose names mention sqlserver.
       - name: Run SQL Server tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml db::sqlserver -- --nocapture
+        run: cargo test --manifest-path src-tauri/Cargo.toml sqlserver -- --include-ignored --nocapture
 

@@ -1169,3 +1169,336 @@ async fn firebird_tunnel_backend_satisfies_contract() {
     direct.close().await;
     backend.close().await;
 }
+
+fn php_has_pdo_sqlsrv() -> bool {
+    std::process::Command::new("php")
+        .args([
+            "-r",
+            "exit(in_array('sqlsrv', PDO::getAvailableDrivers(), true) ? 0 : 1);",
+        ])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[tokio::test]
+async fn sqlserver_tunnel_backend_satisfies_contract() {
+    let Ok(host) = std::env::var("PYRO_TEST_MSSQL_HOST") else {
+        eprintln!("PYRO_TEST_MSSQL_HOST no definida: se omite el contrato del túnel de SQL Server");
+        return;
+    };
+    if !php_has_pdo_sqlsrv() {
+        eprintln!("php sin pdo_sqlsrv: se omite el contrato del túnel de SQL Server");
+        return;
+    }
+    let port: u16 = std::env::var("PYRO_TEST_MSSQL_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(1433);
+    let user = std::env::var("PYRO_TEST_MSSQL_USER").unwrap_or_else(|_| "sa".to_string());
+    let password = std::env::var("PYRO_TEST_MSSQL_PASS").unwrap_or_default();
+    let database = std::env::var("PYRO_TEST_MSSQL_DB").unwrap_or_else(|_| "master".to_string());
+
+    let token = "sqlserver-tunnel-token-0123456789abcdef";
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let http_port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let tunnel_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("tunnel");
+    let child = std::process::Command::new("php")
+        .arg("-S")
+        .arg(format!("127.0.0.1:{http_port}"))
+        .arg("-t")
+        .arg(&tunnel_dir)
+        .env("PYRO_TUNNEL_TOKEN", token)
+        .env("PYRO_TUNNEL_RATE_LIMIT", "off")
+        .env("PYRO_TUNNEL_ALLOWED_DB_PORTS", port.to_string())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("start php -S");
+    let _server = PhpServer(child);
+    for _ in 0..50 {
+        if tokio::net::TcpStream::connect(("127.0.0.1", http_port))
+            .await
+            .is_ok()
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+
+    let config = ConnectionConfig {
+        engine: DbEngine::SqlServer,
+        file_path: None,
+        host,
+        port,
+        user,
+        password: Some(password),
+        credential_id: None,
+        database: Some(database.clone()),
+        tunnel: None,
+        tls: None,
+        ssh_tunnel: None,
+        saved_connection_id: None,
+        saved_connection_name: None,
+        environment: None,
+        read_only: false,
+        role: None,
+        legacy_charset: None,
+    };
+    let tunnel = HttpTunnelConfig {
+        enabled: true,
+        url: format!("http://127.0.0.1:{http_port}/pyro_tunnel_mssql.php"),
+        http_user: None,
+        http_password: None,
+        auth_token: Some(token.into()),
+        tunnel_credential_id: None,
+        token_credential_id: None,
+        encode_base64: Some(true),
+        timeout_seconds: Some(30),
+        max_response_bytes: None,
+    };
+    let client = super::tunnel::TunnelClient::new(config.clone(), tunnel.clone()).unwrap();
+    let info = client
+        .test_connection()
+        .await
+        .expect("connect through pyro_tunnel_mssql.php");
+    assert!(
+        info.version.starts_with("Microsoft SQL Server "),
+        "{}",
+        info.version
+    );
+    assert_eq!(info.current_database.as_deref(), Some(database.as_str()));
+    let backend = TunnelBackend::new(client);
+
+    let table = "pyro_tunnel_contract";
+    let spec = ContractSpec {
+        engine: DbEngine::SqlServer,
+        database: None,
+        table: table.into(),
+        create_table_sql: format!(
+            "CREATE TABLE [{table}] ([id] INT NOT NULL PRIMARY KEY, [label] NVARCHAR(100) NOT NULL)"
+        ),
+        drop_table_sql: format!("DROP TABLE [{table}]"),
+        insert_row_sql: |t, id, label| {
+            format!("INSERT INTO [{t}] ([id], [label]) VALUES ({id}, N'{label}')")
+        },
+        param_insert_prefix: format!("INSERT INTO [{table}] ([id], [label]) VALUES ("),
+        select_all_sql: format!("SELECT [id], [label] FROM [{table}] ORDER BY [id]"),
+        select_empty_sql: format!("SELECT [id], [label] FROM [{table}] WHERE 1 = 0"),
+        supports_transactions: false,
+        supports_pinned_session: false,
+        supports_snapshot_session: false,
+        supports_dedicated_session: false,
+        slow_query_sql: None,
+    };
+    let _ = backend.execute_query(&spec.drop_table_sql, None).await;
+    run_database_backend_contract(&backend, &spec).await;
+
+    // Excel import over the tunnel: explicit identity values and more than
+    // 1000 rows in one batch.
+    backend
+        .execute_query(
+            "IF OBJECT_ID(N'dbo.pyro_tunnel_identity') IS NOT NULL DROP TABLE dbo.pyro_tunnel_identity; \
+             CREATE TABLE dbo.pyro_tunnel_identity (id int IDENTITY(1,1) PRIMARY KEY, name nvarchar(20) NOT NULL)",
+            None,
+        )
+        .await
+        .expect("create identity table");
+    let rows: Vec<String> = (1..=1200).map(|i| format!("({i}, N'ñ {i}')")).collect();
+    let batch = super::sqlserver::sql::insert_rows_batch(
+        "[dbo].[pyro_tunnel_identity]",
+        "[id], [name]",
+        &["id".to_string(), "name".to_string()],
+        &rows,
+    );
+    backend
+        .execute_query(&batch, None)
+        .await
+        .expect("identity batch through the tunnel");
+    let count = backend
+        .execute_query(
+            "SELECT COUNT(*), MAX(id) FROM dbo.pyro_tunnel_identity",
+            None,
+        )
+        .await
+        .expect("count identity rows");
+    assert_eq!(count.rows[0][0], json!(1200));
+    assert_eq!(count.rows[0][1], json!(1200));
+    backend
+        .execute_query("DROP TABLE dbo.pyro_tunnel_identity", None)
+        .await
+        .expect("drop identity table");
+
+    // Same values through the tunnel and through the direct driver.
+    let values = "SELECT CAST(42 AS int) AS i, CAST(9007199254740993 AS bigint) AS big, \
+         CAST(12.30 AS decimal(9,2)) AS n, CAST(0.5 AS decimal(5,2)) AS frac, \
+         CAST(21000 AS money) AS m, CAST(1.5 AS float) AS d, CAST(1 AS bit) AS b, \
+         CAST('2026-12-11' AS date) AS dt, CAST('10:20:30.125' AS time(3)) AS t, \
+         CAST('2026-12-11 10:20:30.125' AS datetime2(3)) AS ts, \
+         CAST('2026-12-11 10:20:30.123' AS datetime) AS legacy_ts, \
+         N'texto ñ Ελληνικά' AS txt, 0xCAFE AS bin, CAST(NULL AS int) AS nul";
+    let tunneled = backend
+        .execute_query(values, None)
+        .await
+        .expect("tunnel row");
+    let (direct, _) = super::sqlserver::connect::open_backend(&config)
+        .await
+        .expect("direct connection");
+    let direct_result = direct
+        .execute_query(values, None)
+        .await
+        .expect("direct row");
+    assert_eq!(tunneled.columns, direct_result.columns);
+    assert_eq!(tunneled.rows[0], direct_result.rows[0]);
+
+    // Errors keep SQL Server's message; the batch goes on after them when asked.
+    let error = backend
+        .execute_query("SELECT * FROM no_such_table_pyro", None)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("no_such_table_pyro"), "{error}");
+
+    // A read-only session never keeps a write.
+    let mut read_only = config.clone();
+    read_only.read_only = true;
+    let ro_backend =
+        TunnelBackend::new(super::tunnel::TunnelClient::new(read_only, tunnel).unwrap());
+    backend
+        .execute_query(
+            "IF OBJECT_ID('pyro_tunnel_ro') IS NOT NULL DROP TABLE pyro_tunnel_ro",
+            None,
+        )
+        .await
+        .expect("drop ro table");
+    backend
+        .execute_query("CREATE TABLE pyro_tunnel_ro (id INT)", None)
+        .await
+        .expect("create ro table");
+    let _ = ro_backend
+        .execute_query("INSERT INTO pyro_tunnel_ro VALUES (1)", None)
+        .await;
+    let count = backend
+        .execute_query("SELECT COUNT(*) FROM pyro_tunnel_ro", None)
+        .await
+        .unwrap();
+    assert_eq!(count.rows[0][0], json!(0));
+
+    // The tree works through the tunnel too.
+    let introspector = DbEngine::SqlServer.introspector();
+    let schemas = introspector.list_databases(&backend).await.unwrap();
+    assert_eq!(schemas[0].name, "dbo");
+    let tables = introspector.list_tables(&backend, "dbo").await.unwrap();
+    assert!(tables.iter().any(|t| t.name == "pyro_tunnel_ro"));
+    // The tree passes the schema as its "database": the tunnel keeps the profile's.
+    let in_schema = backend
+        .execute_query("SELECT DB_NAME()", Some("dbo"))
+        .await
+        .unwrap();
+    assert_eq!(in_schema.rows[0][0], json!(database));
+    backend
+        .execute_query("DROP TABLE pyro_tunnel_ro", None)
+        .await
+        .unwrap();
+    direct.close().await;
+    backend.close().await;
+}
+
+#[tokio::test]
+async fn sqlserver_direct_backend_satisfies_contract() {
+    let Ok(host) = std::env::var("PYRO_TEST_MSSQL_HOST") else {
+        eprintln!("PYRO_TEST_MSSQL_HOST no definida: se omite el contrato directo de SQL Server");
+        return;
+    };
+    let config = ConnectionConfig {
+        engine: DbEngine::SqlServer,
+        file_path: None,
+        host,
+        port: std::env::var("PYRO_TEST_MSSQL_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(1433),
+        user: std::env::var("PYRO_TEST_MSSQL_USER").unwrap_or_else(|_| "sa".to_string()),
+        password: Some(std::env::var("PYRO_TEST_MSSQL_PASS").unwrap_or_default()),
+        credential_id: None,
+        database: Some(
+            std::env::var("PYRO_TEST_MSSQL_DB").unwrap_or_else(|_| "master".to_string()),
+        ),
+        tunnel: None,
+        tls: None,
+        ssh_tunnel: None,
+        saved_connection_id: None,
+        saved_connection_name: None,
+        environment: None,
+        read_only: false,
+        role: None,
+        legacy_charset: None,
+    };
+    let (backend, _) = crate::db::sqlserver::connect::open_backend(&config)
+        .await
+        .expect("connect to SQL Server");
+    let table = "pyro_direct_contract";
+    let spec = ContractSpec {
+        engine: DbEngine::SqlServer,
+        database: None,
+        table: table.into(),
+        create_table_sql: format!(
+            "CREATE TABLE [{table}] ([id] INT NOT NULL PRIMARY KEY, [label] NVARCHAR(100) NOT NULL)"
+        ),
+        drop_table_sql: format!("DROP TABLE [{table}]"),
+        insert_row_sql: |t, id, label| {
+            format!("INSERT INTO [{t}] ([id], [label]) VALUES ({id}, N'{label}')")
+        },
+        param_insert_prefix: format!("INSERT INTO [{table}] ([id], [label]) VALUES ("),
+        select_all_sql: format!("SELECT [id], [label] FROM [{table}] ORDER BY [id]"),
+        select_empty_sql: format!("SELECT [id], [label] FROM [{table}] WHERE 1 = 0"),
+        supports_transactions: true,
+        supports_pinned_session: true,
+        supports_snapshot_session: true,
+        supports_dedicated_session: true,
+        slow_query_sql: Some("WAITFOR DELAY '00:00:05'".into()),
+    };
+    let _ = backend.execute_query(&spec.drop_table_sql, None).await;
+    run_database_backend_contract(&backend, &spec).await;
+
+    // A failed statement inside a transaction reports the server error
+    // number and leaves the transaction usable for a rollback.
+    backend
+        .execute_query(&spec.create_table_sql, None)
+        .await
+        .expect("create table again");
+    let mut tx = backend.begin_transaction().await.expect("begin");
+    let mut ok = ParamQuery::new(&spec.param_insert_prefix);
+    ok.push_bind(SqlParam::Int(1))
+        .push(", ")
+        .push_bind(SqlParam::Text("O'Neil ñ".into()))
+        .push(")");
+    assert_eq!(tx.execute(&ok).await.expect("insert"), 1);
+    let error = tx.execute(&ok).await.expect_err("duplicate key");
+    assert_eq!(error.code.as_deref(), Some("2627"));
+    tx.rollback().await.expect("rollback");
+    let count = backend
+        .execute_query(&format!("SELECT COUNT(*) FROM [{table}]"), None)
+        .await
+        .expect("count");
+    assert_eq!(count.rows[0][0], json!(0));
+    assert_eq!(
+        backend
+            .execute_params(&ok)
+            .await
+            .expect("autocommit insert"),
+        1
+    );
+    let label = backend
+        .execute_query(&format!("SELECT [label] FROM [{table}]"), None)
+        .await
+        .expect("read back");
+    assert_eq!(label.rows[0][0], json!("O'Neil ñ"));
+    let _ = backend.execute_query(&spec.drop_table_sql, None).await;
+    backend.close().await;
+}

@@ -342,3 +342,242 @@ SELECT 42;";
         assert_eq!(split_script(script), vec!["SELECT 1;"]);
     }
 }
+
+/// Most rows one `INSERT ... VALUES` takes in SQL Server (error 10738 above).
+pub const MAX_VALUES_ROWS: usize = 1000;
+
+/// One T-SQL batch that inserts `rows` (each a `(...)` literal tuple) into
+/// `table_ref`, in chunks of [`MAX_VALUES_ROWS`], inside one transaction.
+/// When an identity column of the table is among `column_names`, the batch
+/// turns `IDENTITY_INSERT` on around the inserts and off again even when one
+/// fails (error 544 otherwise; only one table per session may have it on).
+/// Text around one parameterized `INSERT`/`MERGE` (Excel import): when an
+/// identity column of `table_ref` is among `column_names`, `IDENTITY_INSERT`
+/// is on for the statement and off again afterwards, also when it fails. The
+/// statement must not end in `;` (the suffix ends it, as MERGE requires).
+pub fn identity_insert_wrapper(table_ref: &str, column_names: &[String]) -> (String, String) {
+    let n = |text: &str| format!("N'{}'", text.replace('\0', "").replace('\'', "''"));
+    let names = column_names
+        .iter()
+        .map(|name| n(name))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let prefix = format!(
+        "DECLARE @pyro_identity_insert bit = CASE WHEN EXISTS (SELECT 1 FROM sys.identity_columns \
+         WHERE object_id = OBJECT_ID({}) AND name IN ({names})) THEN 1 ELSE 0 END;\n\
+         IF @pyro_identity_insert = 1 SET IDENTITY_INSERT {table_ref} ON;\n\
+         BEGIN TRY\n",
+        n(table_ref)
+    );
+    let suffix = format!(
+        ";\nEND TRY\n\
+         BEGIN CATCH\n\
+         IF @pyro_identity_insert = 1 SET IDENTITY_INSERT {table_ref} OFF;\n\
+         THROW;\n\
+         END CATCH;\n\
+         IF @pyro_identity_insert = 1 SET IDENTITY_INSERT {table_ref} OFF;"
+    );
+    (prefix, suffix)
+}
+
+pub fn insert_rows_batch(
+    table_ref: &str,
+    quoted_columns: &str,
+    column_names: &[String],
+    rows: &[String],
+) -> String {
+    let n = |text: &str| format!("N'{}'", text.replace('\0', "").replace('\'', "''"));
+    let names = column_names
+        .iter()
+        .map(|name| n(name))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let has_identity = format!(
+        "IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID({}) AND name IN ({names}))",
+        n(table_ref)
+    );
+    let inserts = rows
+        .chunks(MAX_VALUES_ROWS)
+        .map(|chunk| {
+            format!(
+                "INSERT INTO {table_ref} ({quoted_columns}) VALUES {};",
+                chunk.join(", ")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "BEGIN TRY\n\
+         BEGIN TRANSACTION;\n\
+         {has_identity} SET IDENTITY_INSERT {table_ref} ON;\n\
+         {inserts}\n\
+         {has_identity} SET IDENTITY_INSERT {table_ref} OFF;\n\
+         COMMIT TRANSACTION;\n\
+         END TRY\n\
+         BEGIN CATCH\n\
+         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;\n\
+         {has_identity} SET IDENTITY_INSERT {table_ref} OFF;\n\
+         THROW;\n\
+         END CATCH"
+    )
+}
+
+#[cfg(test)]
+mod insert_rows_batch_tests {
+    use super::*;
+
+    #[test]
+    fn identity_wrapper_turns_identity_insert_off_on_both_paths() {
+        let (prefix, suffix) =
+            identity_insert_wrapper("[dbo].[t]", &["id".to_string(), "o'k".to_string()]);
+        assert!(prefix.contains("OBJECT_ID(N'[dbo].[t]')"));
+        assert!(prefix.contains("name IN (N'id', N'o''k')"));
+        assert!(prefix.contains("SET IDENTITY_INSERT [dbo].[t] ON"));
+        assert_eq!(
+            suffix.matches("SET IDENTITY_INSERT [dbo].[t] OFF").count(),
+            2
+        );
+        assert!(suffix.starts_with(';'));
+        assert!(suffix.contains("THROW;"));
+    }
+
+    #[test]
+    fn wraps_identity_insert_and_chunks_rows() {
+        let rows: Vec<String> = (0..1001).map(|i| format!("({i})")).collect();
+        let sql = insert_rows_batch("[dbo].[t]", "[id]", &["id".to_string()], &rows);
+        assert_eq!(
+            sql.matches("INSERT INTO [dbo].[t] ([id]) VALUES").count(),
+            2
+        );
+        assert!(sql.contains(
+            "IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID(N'[dbo].[t]') AND name IN (N'id')) SET IDENTITY_INSERT [dbo].[t] ON;"
+        ));
+        assert_eq!(sql.matches("SET IDENTITY_INSERT [dbo].[t] OFF").count(), 2);
+        assert!(sql.ends_with("THROW;\nEND CATCH"));
+    }
+}
+
+/// T-SQL literal for a bound import/transfer value: `N'…'` text, `0x…`
+/// binary, `1`/`0` booleans and finite floats (`NULL` otherwise).
+pub fn param_literal(param: &crate::db::param_query::SqlParam) -> String {
+    use crate::db::param_query::SqlParam;
+    match param {
+        SqlParam::Null => "NULL".into(),
+        SqlParam::Bool(flag) => if *flag { "1" } else { "0" }.into(),
+        SqlParam::Int(value) => value.to_string(),
+        SqlParam::UInt(value) => value.to_string(),
+        SqlParam::Float(value) if !value.is_finite() => "NULL".into(),
+        // Whole numbers stay exact integers; others use float notation, which
+        // never overflows a decimal literal (38 digits).
+        SqlParam::Float(value) if value.fract() == 0.0 && value.abs() < 1e15 => {
+            format!("{}", *value as i64)
+        }
+        SqlParam::Float(value) => format!("{value:e}"),
+        SqlParam::Text(text) => format!("N'{}'", text.replace('\0', "").replace('\'', "''")),
+        SqlParam::Binary(bytes) => {
+            let mut hex = String::with_capacity(2 + bytes.len() * 2);
+            hex.push_str("0x");
+            for byte in bytes {
+                hex.push_str(&format!("{byte:02X}"));
+            }
+            hex
+        }
+    }
+}
+
+/// Replaces each `?` of `query` outside strings, `[identifiers]`, quoted
+/// identifiers and comments with the T-SQL literal of its parameter.
+pub fn inline_params(
+    query: &crate::db::param_query::ParamQuery,
+) -> Result<String, crate::db::backend::EngineError> {
+    use crate::db::backend::EngineError;
+    let sql = query.sql();
+    let params = query.params();
+    let mut out = String::with_capacity(sql.len() + params.len() * 8);
+    let mut next = 0;
+    let mut chars = sql.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\'' | '"' | '[' => {
+                let close = if ch == '[' { ']' } else { ch };
+                out.push(ch);
+                while let Some(inner) = chars.next() {
+                    out.push(inner);
+                    if inner == close {
+                        if chars.peek() == Some(&close) {
+                            out.push(chars.next().unwrap_or(close));
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            }
+            '-' if chars.peek() == Some(&'-') => {
+                out.push(ch);
+                for inner in chars.by_ref() {
+                    out.push(inner);
+                    if inner == '\n' {
+                        break;
+                    }
+                }
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                out.push(ch);
+                out.push(chars.next().unwrap_or('*'));
+                let mut previous = '\0';
+                for inner in chars.by_ref() {
+                    out.push(inner);
+                    if previous == '*' && inner == '/' {
+                        break;
+                    }
+                    previous = inner;
+                }
+            }
+            '?' => {
+                let param = params.get(next).ok_or_else(|| {
+                    EngineError::new("La consulta tiene más marcadores que parámetros.")
+                })?;
+                out.push_str(&param_literal(param));
+                next += 1;
+            }
+            _ => out.push(ch),
+        }
+    }
+    if next != params.len() {
+        return Err(EngineError::new(
+            "La consulta tiene menos marcadores que parámetros.",
+        ));
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod inline_params_tests {
+    use super::*;
+    use crate::db::param_query::{ParamQuery, SqlParam};
+
+    #[test]
+    fn inlines_literals_outside_strings_identifiers_and_comments() {
+        let mut query = ParamQuery::new("INSERT INTO [t?] (a, b, c, d, e) VALUES ");
+        query
+            .push_bind_tuple([
+                SqlParam::Text("O'Neil ñ".into()),
+                SqlParam::Float(2.5),
+                SqlParam::Float(3.0),
+                SqlParam::Binary(vec![0xAB, 0x01]),
+                SqlParam::Null,
+            ])
+            .push(" -- ¿?\n/* ? */ SELECT N'?'");
+        assert_eq!(
+            inline_params(&query).unwrap(),
+            "INSERT INTO [t?] (a, b, c, d, e) VALUES (N'O''Neil ñ', 2.5e0, 3, 0xAB01, NULL) -- ¿?\n/* ? */ SELECT N'?'"
+        );
+    }
+
+    #[test]
+    fn rejects_placeholder_count_mismatch() {
+        let mut query = ParamQuery::new("SELECT ");
+        query.push_bind(SqlParam::Int(1)).push(", ?");
+        assert!(inline_params(&query).is_err());
+    }
+}

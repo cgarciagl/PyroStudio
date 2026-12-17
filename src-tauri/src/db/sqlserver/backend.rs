@@ -26,8 +26,8 @@ use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 use super::row::{row_to_export_cells, row_to_json, unique_column_names};
 use super::sql;
 use crate::db::backend::{
-    BackgroundSlotGuard, DatabaseBackend, EngineError, PinnedSession, RowStream, RowStreamItem,
-    TableTransactionality, TransferRowStream,
+    BackendTransaction, BackgroundSlotGuard, DatabaseBackend, EngineError, PinnedSession,
+    RowStream, RowStreamItem, TableTransactionality, TransferRowStream,
 };
 use crate::db::dialect::{Dialect, SQLSERVER_DIALECT};
 use crate::db::engine::DbEngine;
@@ -36,6 +36,7 @@ use crate::db::models::{
     CellUpdateRequest, DeleteRowRequest, PoolStats, QueryExecutionResult, ScriptExecutionResult,
     ScriptStatementResult, ServerInfo,
 };
+use crate::db::param_query::ParamQuery;
 use crate::db::query::DEFAULT_MAX_INTERACTIVE_ROWS;
 use crate::db::sqlx_support::{result_set_message, statement_result};
 
@@ -780,6 +781,39 @@ impl DatabaseBackend for SqlServerBackend {
         async move { Ok(TableTransactionality::Transactional) }.boxed()
     }
 
+    fn supports_transactions(&self) -> bool {
+        true
+    }
+
+    fn begin_transaction(&self) -> BoxFuture<'_, Result<Box<dyn BackendTransaction>, EngineError>> {
+        async move {
+            let mut lease = self.checkout().await.map_err(engine_error)?;
+            execute_single_batch(&mut lease, "BEGIN TRANSACTION", None, None, Instant::now())
+                .await
+                .map_err(engine_error)?;
+            Ok(Box::new(SqlServerTransaction { lease: Some(lease) })
+                as Box<dyn BackendTransaction>)
+        }
+        .boxed()
+    }
+
+    /// Runs one statement with its values inlined as T-SQL literals, in
+    /// autocommit mode.
+    fn execute_params<'a>(
+        &'a self,
+        query: &'a ParamQuery,
+    ) -> BoxFuture<'a, Result<u64, EngineError>> {
+        async move {
+            let sql_text = sql::inline_params(query)?;
+            let mut lease = self.checkout().await.map_err(engine_error)?;
+            let result =
+                execute_single_batch(&mut lease, &sql_text, None, Some(0), Instant::now()).await;
+            lease.release().await;
+            result.map(|res| res.affected_rows).map_err(engine_error)
+        }
+        .boxed()
+    }
+
     fn open_pinned_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
         async move {
             let mut lease = self.checkout().await?;
@@ -869,6 +903,69 @@ impl DatabaseBackend for SqlServerBackend {
     }
 }
 
+/// Explicit transaction on one pooled connection. Dropping it without commit
+/// discards the connection, so the server rolls the transaction back.
+struct SqlServerTransaction {
+    lease: Option<Lease>,
+}
+
+impl SqlServerTransaction {
+    async fn finish(mut self: Box<Self>, sql_text: &'static str) -> Result<(), EngineError> {
+        let Some(mut lease) = self.lease.take() else {
+            return Err(EngineError::new("La transacción de SQL Server ya terminó."));
+        };
+        let result = execute_single_batch(&mut lease, sql_text, None, None, Instant::now()).await;
+        if result.is_err() {
+            let _ = execute_single_batch(
+                &mut lease,
+                "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION",
+                None,
+                None,
+                Instant::now(),
+            )
+            .await;
+        }
+        lease.release().await;
+        result.map(|_| ()).map_err(engine_error)
+    }
+}
+
+impl BackendTransaction for SqlServerTransaction {
+    fn execute<'a>(&'a mut self, query: &'a ParamQuery) -> BoxFuture<'a, Result<u64, EngineError>> {
+        async move {
+            let sql_text = sql::inline_params(query)?;
+            let lease = self
+                .lease
+                .as_mut()
+                .ok_or_else(|| EngineError::new("La transacción de SQL Server ya terminó."))?;
+            execute_single_batch(lease, &sql_text, None, Some(0), Instant::now())
+                .await
+                .map(|res| res.affected_rows)
+                .map_err(engine_error)
+        }
+        .boxed()
+    }
+
+    fn commit(self: Box<Self>) -> BoxFuture<'static, Result<(), EngineError>> {
+        self.finish("COMMIT TRANSACTION").boxed()
+    }
+
+    fn rollback(self: Box<Self>) -> BoxFuture<'static, Result<(), EngineError>> {
+        self.finish("IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION")
+            .boxed()
+    }
+}
+
+impl Drop for SqlServerTransaction {
+    fn drop(&mut self) {
+        // Not committed or rolled back: never return a connection with an open
+        // transaction to the pool.
+        if let Some(lease) = self.lease.as_mut() {
+            lease.reuse = false;
+        }
+    }
+}
+
 struct SqlServerPinnedSession {
     lease: Option<Lease>,
     restore_implicit_off: bool,
@@ -913,6 +1010,24 @@ impl PinnedSession for SqlServerPinnedSession {
         }
         .boxed()
     }
+}
+
+/// Keeps the SQL Server error number and server text of a failed statement
+/// (see [`tds_error`]) so callers such as the Excel importer can report them.
+fn engine_error(error: PyroError) -> EngineError {
+    let message = error.to_string();
+    let mut engine = EngineError::new(message.clone());
+    if let Some(start) = message.find("Msg ") {
+        let rest = &message[start + "Msg ".len()..];
+        let number: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        if !number.is_empty() {
+            engine.code = Some(number);
+            if let Some(colon) = rest.find("): ") {
+                engine.server_message = Some(rest[colon + 3..].to_string());
+            }
+        }
+    }
+    engine
 }
 
 /// Formats `mssql_tds::error::Error` with SQL Server error number, line, and

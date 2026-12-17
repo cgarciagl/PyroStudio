@@ -419,6 +419,7 @@ pub fn infer_generator(
 
     if column.extra.to_lowercase().contains("auto_increment")
         || column.extra.to_lowercase().contains("generated")
+        || crate::db::schema_design::is_generated_extra(&column.extra)
     {
         return Generator::Skip;
     }

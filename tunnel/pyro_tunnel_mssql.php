@@ -1,7 +1,7 @@
 <?php
 /**
  * PyroStudio HTTP Tunnel (PyroTunnel v1)
- * High-performance binary HTTP tunnel for Microsoft SQL Server (PHP pdo_sqlsrv extension).
+ * High-performance binary HTTP tunnel for Microsoft SQL Server 2017+ (PHP pdo_sqlsrv extension).
  *
  * Protocol: PyroTunnel Binary v1 (Magic: "PYRO" / 0x5059524F)
  * License: MIT - PyroStudio Project
@@ -15,7 +15,7 @@
  *   exact host, '*.domain' (subdomains only), CIDR ('10.0.0.0/8',
  *   'fd00::/8') or '*'. Empty = localhost only. Invalid entries are ignored
  *   and logged, never treated as '*'.
- * - Names are resolved once and EVERY resolved IP is checked; pdo_firebird then
+ * - Names are resolved once and EVERY resolved IP is checked; pdo_sqlsrv then
  *   connects to the validated IP (no DNS rebinding). Always blocked:
  *   169.254.0.0/16, cloud metadata 100.100.100.200 (Alibaba), 192.0.0.192
  *   (Oracle) and fd00:ec2::254 (AWS IPv6), 0.0.0.0/8, '::', fe80::/10 and
@@ -23,10 +23,13 @@
  *   ::ffff:0:0/96, ::ffff:0:0:0/96, NAT64 64:ff9b::/96 and 64:ff9b:1::/48,
  *   6to4 2002::/16).
  * - DB port allowlist (PYRO_TUNNEL_ALLOWED_DB_PORTS or $allowedDbPorts):
- *   '3050', '3050-3060' or '*'. Default 3050. Rejected: HTTP 403 / 218.
- * - TLS to the database (PYRO_TUNNEL_DB_TLS or $dbTlsMode): Firebird does
- *   not use TLS but its own WireCrypt (firebird.conf), so 'required' is
- *   refused (error 217) and 'off'/'preferred' connect normally.
+ *   '1433', '1433-1440' or '*'. Default 1433. Rejected: HTTP 403 / 218.
+ * - TLS to the database (PYRO_TUNNEL_DB_TLS or $dbTlsMode): 'off' connects
+ *   with Encrypt=no, 'preferred' tries Encrypt=yes first and 'required' only
+ *   accepts an encrypted connection (error 217 otherwise). Without a CA the
+ *   certificate is trusted as is; with PYRO_TUNNEL_DB_TLS_CA it is verified
+ *   against the system trust store (pdo_sqlsrv cannot load a CA file: install
+ *   the CA there) and against the host name PyroStudio sent.
  * - Brute force limiter: 5 wrong tokens from one IP in 5 minutes -> HTTP 429
  *   (219) with Retry-After. Counters live in sys_get_temp_dir(); disable it
  *   with PYRO_TUNNEL_RATE_LIMIT=off. X-Forwarded-For is ignored unless
@@ -38,19 +41,19 @@
  * Environment variables (effect / default):
  *   PYRO_TUNNEL_TOKEN             required token / none (rejects everything)
  *   PYRO_TUNNEL_ALLOWED_DB_HOSTS  DB host allowlist / localhost,127.0.0.1,::1
- *   PYRO_TUNNEL_ALLOWED_DB_PORTS  DB port allowlist / 3050
+ *   PYRO_TUNNEL_ALLOWED_DB_PORTS  DB port allowlist / 1433
  *   PYRO_TUNNEL_DB_TLS            off | preferred | required / off
- *   PYRO_TUNNEL_DB_TLS_CA         CA file to verify the DB certificate / none
+ *   PYRO_TUNNEL_DB_TLS_CA         verify the DB certificate (see above) / none
  *   PYRO_TUNNEL_RATE_LIMIT        'off' disables the limiter / on
  *   PYRO_TUNNEL_TRUSTED_PROXY     '1' trusts X-Forwarded-For / off
  *   PYRO_TUNNEL_DIAGNOSTIC_PAGE   '1' enables the GET diagnostic page / off
  *
- * Firebird specifics: requires the PHP pdo_firebird extension and the
- * fbclient library on the web server (Debian/Ubuntu: php-interbase). 'db' is
- * the database path or alias on the Firebird server. Firebird 4 or newer:
- * the session binds INT128, DECFLOAT, time zones, dates and times to text
- * (SET BIND), so older pdo_firebird/fbclient versions read them too.
- * 'readOnly=1' runs the batch in a transaction that is always rolled back.
+ * SQL Server specifics: requires the PHP pdo_sqlsrv extension and the
+ * Microsoft ODBC Driver 18 for SQL Server on the web server. 'db' is the
+ * database to use (empty = the login's default). Each query runs as its own
+ * T-SQL batch; a transaction the request leaves open is rolled back.
+ * 'readOnly=1' runs the batch in a transaction that is always rolled back
+ * and refuses statements with COMMIT.
  */
 
 declare(strict_types=1);
@@ -91,8 +94,8 @@ $allowDiagnosticPage = false;
 $allowedDbHosts = [];
 
 // Database ports this tunnel may connect to (PYRO_TUNNEL_ALLOWED_DB_PORTS,
-// comma separated, overrides it). Entries: '5432', ranges '5432-5440' or '*'.
-// Empty [] (default) = 5432. Invalid entries are ignored and logged,
+// comma separated, overrides it). Entries: '1433', ranges '1433-1440' or '*'.
+// Empty [] (default) = 1433. Invalid entries are ignored and logged,
 // never treated as '*'. Rejected ports get HTTP 403 / error 218.
 $allowedDbPorts = [];
 
@@ -105,11 +108,11 @@ $allowedDbPorts = [];
 // Any other value is logged and treated as 'required'.
 $dbTlsMode = 'off';
 
-// Optional CA file (PEM) to verify the database certificate
-// (PYRO_TUNNEL_DB_TLS_CA overrides it). WITHOUT a CA the connection is
-// encrypted but the server identity is NOT verified. The tunnel connects to
-// the validated IP (DNS rebinding protection), so libpq checks the
-// certificate against that IP: it must list the IP in its subjectAltName.
+// Verify the database certificate (PYRO_TUNNEL_DB_TLS_CA overrides it).
+// WITHOUT a value the connection is encrypted but the server identity is NOT
+// verified (TrustServerCertificate=yes). pdo_sqlsrv cannot load a CA file:
+// any non-empty value turns verification on against the system trust store
+// (install your CA there) and the host name PyroStudio sent.
 $dbTlsCa = '';
 
 // REQUIRED: secret token for Bearer authentication (minimum 16 characters).
@@ -220,7 +223,7 @@ function pyro_stream_start(): void
 /** @param PDO|null $conn */
 function pyro_finish_response($conn = null): void
 {
-    // PDO closes the Firebird attachment when the last reference goes away.
+    // PDO closes the SQL Server connection when the last reference goes away.
     $conn = null;
 
     $payload = '';
@@ -1046,40 +1049,76 @@ function pyro_configured_db_tls(): array
     return [$mode, $ca];
 }
 
-/** Firebird error text without the PDO SQLSTATE prefix. */
-function pyro_fb_error_text(Throwable $error): string
+/** SQL Server error text without the PDO and ODBC prefixes, with its number. */
+function pyro_mssql_error_text(Throwable $error): string
 {
     $info = $error instanceof PDOException ? ($error->errorInfo ?? null) : null;
+    $msg = '';
+    $code = 0;
     if (is_array($info) && isset($info[2]) && is_string($info[2]) && trim($info[2]) !== '') {
-        return trim($info[2]);
+        $msg = trim($info[2]);
+        $code = isset($info[1]) ? (int) $info[1] : 0;
+    } else {
+        $msg = trim($error->getMessage());
+        $msg = preg_replace('/^SQLSTATE\[[0-9A-Z]{5}\]:\s*(\[[0-9]+\]\s*)?/', '', $msg) ?? $msg;
     }
-    $msg = trim($error->getMessage());
-    $msg = preg_replace('/^SQLSTATE\[[0-9A-Z]{5}\]:\s*(General error:\s*)?/', '', $msg) ?? $msg;
-    return $msg === '' ? 'Firebird error' : $msg;
+    $msg = preg_replace('/^(\[[^\]]*\])+\s*/', '', $msg) ?? $msg;
+    if ($msg === '') {
+        $msg = 'SQL Server error';
+    }
+    return $code > 0 ? "Msg $code: $msg" : $msg;
 }
 
 /**
- * Validates the database path or alias sent in 'db'. It ends up inside the
- * PDO DSN, where ';' separates options.
+ * Validates the database name sent in 'db' (empty = the login's default
+ * database). It ends up inside the PDO DSN, quoted with braces.
  */
-function pyro_fb_valid_database(string $database): bool
+function pyro_mssql_valid_database(string $database): bool
 {
-    return $database !== ''
-        && strlen($database) <= 1024
-        && !preg_match('/[;\r\n\0]/', $database);
+    return strlen($database) <= 128 && !preg_match('/[\r\n\0]/', $database);
 }
 
-/** PDO DSN for the validated IP (never a hostname: no DNS rebinding). */
-function pyro_fb_dsn(string $host, int $port, string $database, string $role = ''): string
+/** Value of a DSN keyword, quoted with braces ('}' doubled) when needed. */
+function pyro_mssql_dsn_value(string $value): string
 {
-    $target = str_contains($host, ':') ? '[' . trim($host, '[]') . ']' : $host;
-    $dsn = "firebird:dbname=$target/$port:$database;charset=UTF8";
-    return $role === '' ? $dsn : "$dsn;role=$role";
+    if ($value !== '' && !preg_match('/[;{}=\s]/', $value)) {
+        return $value;
+    }
+    return '{' . str_replace('}', '}}', $value) . '}';
 }
 
 /**
- * Opens the Firebird connection. Firebird encrypts the wire with its own
- * WireCrypt (firebird.conf), not TLS, so 'required' cannot be honoured here.
+ * PDO DSN for the validated IP (never a hostname: no DNS rebinding).
+ * $tls: null = no encryption, otherwise ['verify' => bool, 'hostname' => string].
+ */
+function pyro_mssql_dsn(string $host, int $port, string $database, ?array $tls): string
+{
+    // Without MARS a transaction opened by one query stays open for the next
+    // ones of the batch (MARS rolls it back at the end of each query).
+    $dsn = 'sqlsrv:Server=' . pyro_mssql_dsn_value('tcp:' . $host . ',' . $port)
+        . ';LoginTimeout=15;MultipleActiveResultSets=false';
+    if ($database !== '') {
+        $dsn .= ';Database=' . pyro_mssql_dsn_value($database);
+    }
+    if ($tls === null) {
+        return $dsn . ';Encrypt=no;TrustServerCertificate=yes';
+    }
+    $dsn .= ';Encrypt=yes';
+    if (!$tls['verify']) {
+        return $dsn . ';TrustServerCertificate=yes';
+    }
+    $dsn .= ';TrustServerCertificate=no';
+    if (($tls['hostname'] ?? '') !== '') {
+        $dsn .= ';HostNameInCertificate=' . pyro_mssql_dsn_value($tls['hostname']);
+    }
+    return $dsn;
+}
+
+/**
+ * Opens the SQL Server connection with the TLS plan. pdo_sqlsrv cannot take
+ * a CA file: with one configured, the certificate is verified against the
+ * system trust store (install the CA there) and against $certHost, the name
+ * PyroStudio sent before it was resolved.
  */
 function pyro_db_connect(
     array $plan,
@@ -1088,114 +1127,144 @@ function pyro_db_connect(
     string $password,
     int $port,
     string $database,
-    string $role = ''
-): PDO
-{
-    if ($plan['require_cipher']) {
-        pyro_send_header(217);
-        echo pyro_pack_block('Firebird does not use TLS: it encrypts the connection with WireCrypt '
-            . '(firebird.conf), which pdo_firebird cannot verify. Set PYRO_TUNNEL_DB_TLS to off or preferred.');
-        pyro_finish_response();
+    string $certHost = ''
+): PDO {
+    $options = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_CASE => PDO::CASE_NATURAL,
+        PDO::ATTR_STRINGIFY_FETCHES => false,
+        PDO::SQLSRV_ATTR_DIRECT_QUERY => true,
+        PDO::SQLSRV_ATTR_ENCODING => PDO::SQLSRV_ENCODING_UTF8,
+        PDO::SQLSRV_ATTR_FETCHES_NUMERIC_TYPE => true,
+        PDO::SQLSRV_ATTR_FORMAT_DECIMALS => true,
+    ];
+    $lastError = null;
+    foreach ($plan['attempts'] as $useTls) {
+        $tls = $useTls ? ['verify' => $plan['verify_cert'], 'hostname' => $certHost] : null;
+        try {
+            $conn = new PDO(pyro_mssql_dsn($host, $port, $database, $tls), $login, $password, $options);
+            if (!$useTls && !pyro_is_loopback_target($host)) {
+                header('X-Pyro-Db-Tls: off');
+            }
+            return $conn;
+        } catch (Throwable $error) {
+            $lastError = $error;
+        }
     }
-    try {
-        $conn = new PDO(pyro_fb_dsn($host, $port, $database, $role), $login, $password, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_CASE => PDO::CASE_NATURAL,
-            PDO::ATTR_STRINGIFY_FETCHES => false,
-        ]);
-    } catch (Throwable $error) {
-        pyro_send_header(2002);
-        echo pyro_pack_block(pyro_fb_error_text($error));
-        pyro_finish_response();
-    }
-    if (!pyro_is_loopback_target($host)) {
-        header('X-Pyro-Db-Tls: off');
-    }
-    return $conn;
+    pyro_send_header($plan['require_cipher'] ? 217 : 2002);
+    echo pyro_pack_block($lastError === null ? 'SQL Server connection failed' : pyro_mssql_error_text($lastError));
+    pyro_finish_response();
+    exit;
 }
 
 /**
- * Runs one statement. Returns [statement|null, ok, errorMessage].
- * @return array{0: ?PDOStatement, 1: bool, 2: string}
+ * Runs one statement and moves to its first result set with columns
+ * ('INSERT ...; SELECT ...' answers with the SELECT). Returns
+ * [statement|null, ok, errorMessage, affectedRows, moreResults]; without
+ * more results the statement must not be read again (pdo_sqlsrv throws).
+ * @return array{0: ?PDOStatement, 1: bool, 2: string, 3: int, 4: bool}
  */
-function pyro_fb_run(PDO $conn, string $sql): array
+function pyro_mssql_run(PDO $conn, string $sql): array
 {
+    $affected = 0;
     try {
         $stmt = $conn->query($sql);
-        return [$stmt === false ? null : $stmt, $stmt !== false, $stmt === false ? 'Firebird error' : ''];
+        if ($stmt === false) {
+            return [null, false, 'SQL Server error', 0, false];
+        }
+        while ($stmt->columnCount() === 0) {
+            $count = $stmt->rowCount();
+            if ($count > 0) {
+                $affected += $count;
+            }
+            if (!$stmt->nextRowset()) {
+                return [$stmt, true, '', $affected, false];
+            }
+        }
+        return [$stmt, true, '', $affected, true];
     } catch (Throwable $error) {
-        return [null, false, pyro_fb_error_text($error)];
+        return [null, false, pyro_mssql_error_text($error), 0, false];
     }
 }
 
-/**
- * Ends the current transaction (commit or rollback) and starts the next one.
- * @return array{0: bool, 1: string}
- */
-function pyro_fb_restart(PDO $conn, bool $commit): array
+/** Reads the rest of a statement's result sets, so a later error is not lost. */
+function pyro_mssql_drain(PDOStatement $stmt): string
 {
     try {
-        if ($conn->inTransaction()) {
-            $commit ? $conn->commit() : $conn->rollBack();
+        while ($stmt->nextRowset()) {
+            // Only errors matter here.
         }
-        $conn->beginTransaction();
-        return [true, ''];
+        return '';
     } catch (Throwable $error) {
-        return [false, pyro_fb_error_text($error)];
+        return pyro_mssql_error_text($error);
     }
 }
 
-/** Leading SQL keyword (ignoring comments and whitespace). */
-function pyro_fb_leading_keyword(string $sql): string
+/** SQL text without comments and string or quoted-name literals. */
+function pyro_mssql_code_only(string $sql): string
 {
-    $clean = preg_replace('/\/\*.*?\*\//s', ' ', $sql) ?? $sql;
-    $clean = preg_replace('/--[^\r\n]*/', ' ', $clean) ?? $clean;
-    if (preg_match('/^\s*([A-Za-z]+)(\s+[A-Za-z]+)?/', $clean, $m)) {
-        return strtoupper($m[1]) . (isset($m[2]) ? ' ' . strtoupper(trim($m[2])) : '');
-    }
-    return '';
-}
-
-/** True when a batch manages its own transaction (SET TRANSACTION / COMMIT / ROLLBACK / SAVEPOINT). */
-function pyro_fb_batch_has_tx_control(array $queries): bool
-{
-    foreach ($queries as $q) {
-        $lead = pyro_fb_leading_keyword((string) $q);
-        $word = strtok($lead, ' ');
-        if ($word === 'COMMIT' || $word === 'ROLLBACK' || $word === 'SAVEPOINT' || $lead === 'SET TRANSACTION') {
-            return true;
+    $out = '';
+    $len = strlen($sql);
+    for ($i = 0; $i < $len; $i++) {
+        $c = $sql[$i];
+        $next = $i + 1 < $len ? $sql[$i + 1] : '';
+        if ($c === '-' && $next === '-') {
+            $end = strpos($sql, "\n", $i);
+            $i = $end === false ? $len : $end;
+            $out .= ' ';
+        } elseif ($c === '/' && $next === '*') {
+            $end = strpos($sql, '*/', $i + 2);
+            $i = $end === false ? $len : $end + 1;
+            $out .= ' ';
+        } elseif ($c === "'" || $c === '"' || $c === '[') {
+            $close = $c === '[' ? ']' : $c;
+            $j = $i + 1;
+            while ($j < $len) {
+                if ($sql[$j] === $close) {
+                    if ($j + 1 < $len && $sql[$j + 1] === $close) {
+                        $j += 2;
+                        continue;
+                    }
+                    break;
+                }
+                $j++;
+            }
+            $i = $j;
+            $out .= ' x ';
+        } else {
+            $out .= $c;
         }
     }
-    return false;
+    return $out;
 }
 
 /**
- * Session setup: pdo_firebird before PHP 8.4 (and fbclient 3) does not know
- * INT128, DECFLOAT or the TIME ZONE types, so they arrive as text; dates and
- * times also arrive as text to keep their fractions (PDO drops them).
+ * True when a statement could end the read-only transaction: COMMIT
+ * anywhere in its code, or a statement SQL Server cannot run inside a
+ * transaction (it would fail anyway).
  */
-function pyro_fb_session_setup(): array
+function pyro_mssql_commits(string $sql): bool
 {
-    return [
-        'SET BIND OF INT128 TO VARCHAR',
-        'SET BIND OF NUMERIC(38) TO VARCHAR',
-        'SET BIND OF DECFLOAT TO VARCHAR',
-        'SET BIND OF TIMESTAMP WITH TIME ZONE TO VARCHAR(64)',
-        'SET BIND OF TIME WITH TIME ZONE TO VARCHAR(64)',
-        'SET BIND OF TIMESTAMP TO VARCHAR(32)',
-        'SET BIND OF TIME TO VARCHAR(16)',
-        'SET BIND OF DATE TO VARCHAR(10)',
-    ];
+    return (bool) preg_match('/\bCOMMIT\b/i', pyro_mssql_code_only($sql));
 }
 
 /**
- * Type code of a fetched PHP value: 16 boolean, 2 integer, 4 float, 1 text.
- * PyroStudio decodes binary, legacy-charset and hex columns by name.
+ * Type code of a fetched column: 16 bit, 2 integer, 4 float, 113 binary
+ * (sent as hex), 1 text.
  */
-function pyro_fb_value_type($value): int
+function pyro_mssql_column_type(array $meta, $value): int
 {
-    if (is_bool($value)) {
+    $decl = strtolower((string) ($meta['sqlsrv:decl_type'] ?? ''));
+    $decl = trim(preg_replace('/\s*identity$/', '', $decl) ?? $decl);
+    if ($decl === 'bit') {
         return 16;
+    }
+    if (in_array($decl, ['binary', 'varbinary', 'image', 'timestamp', 'rowversion'], true)) {
+        return 113;
+    }
+    // pdo_sqlsrv hands bigint over as text; it is still an integer.
+    if (in_array($decl, ['tinyint', 'smallint', 'int', 'bigint'], true)) {
+        return 2;
     }
     if (is_int($value)) {
         return 2;
@@ -1207,7 +1276,7 @@ function pyro_fb_value_type($value): int
 }
 
 /** Text of one cell as PyroStudio expects it. */
-function pyro_fb_cell_text($value): string
+function pyro_mssql_cell_text($value): string
 {
     if (is_bool($value)) {
         return $value ? '1' : '0';
@@ -1221,12 +1290,16 @@ function pyro_fb_cell_text($value): string
 
 function pyro_emit_connection_info(PDO $conn, string $host): void
 {
-    $version = 'Firebird';
+    $version = 'Microsoft SQL Server';
     try {
-        $stmt = $conn->query("SELECT rdb\$get_context('SYSTEM', 'ENGINE_VERSION') FROM RDB\$DATABASE");
+        $stmt = $conn->query("SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)), "
+            . "CAST(SERVERPROPERTY('Edition') AS nvarchar(128))");
         $row = $stmt !== false ? $stmt->fetch(PDO::FETCH_NUM) : false;
         if (is_array($row) && isset($row[0]) && trim((string) $row[0]) !== '') {
-            $version = 'Firebird ' . trim((string) $row[0]);
+            $version = 'Microsoft SQL Server ' . trim((string) $row[0]);
+            if (isset($row[1]) && trim((string) $row[1]) !== '') {
+                $version .= ' (' . trim((string) $row[1]) . ')';
+            }
         }
     } catch (Throwable $error) {
         // Keep the generic name.
@@ -1305,7 +1378,7 @@ $requiredToken = pyro_required_token();
 // Fail closed: without a configured token the tunnel refuses every request.
 if ($requiredToken === '') {
     $message = 'PyroTunnel is not configured: set the PYRO_TUNNEL_TOKEN environment variable '
-        . '(or $tunnelToken in pyro_tunnel_fb.php) to a secret of at least '
+        . '(or $tunnelToken in pyro_tunnel_mssql.php) to a secret of at least '
         . PYRO_MIN_TOKEN_LENGTH . ' characters, and use the same token in PyroStudio.';
     if (!$isPostRequest) {
         http_response_code(503);
@@ -1363,14 +1436,13 @@ if (!$isPostRequest || !$hasTunnelParams) {
     $portStr = trim($_POST['port']);
     $login = $_POST['login'];
     $password = $_POST['password'] ?? '';
-    // Firebird: 'db' is the database path or alias on the Firebird server.
+    // SQL Server: 'db' is the database to use (empty = the login's default).
     $database = trim($_POST['db'] ?? '');
-    $role = isset($_POST['role']) && is_string($_POST['role']) ? trim($_POST['role']) : '';
     $readOnly = ($_POST['readOnly'] ?? '0') === '1';
     $encodeBase64 = ($_POST['encodeBase64'] ?? '0') === '1';
     $continueOnError = ($_POST['continueOnError'] ?? '0') === '1';
 
-    if (strlen($host) > 253 || strlen($login) > 256 || strlen($database) > 1024 || strlen($role) > 63) {
+    if (strlen($host) > 253 || strlen($login) > 256 || strlen($database) > 128) {
         pyro_reject_request(214, 'Request parameter exceeds its length limit.', 400);
     }
 
@@ -1417,24 +1489,22 @@ if (!$isPostRequest || !$hasTunnelParams) {
         pyro_reject_request(218, 'Database port is not in the tunnel port allowlist.', 403);
     }
 
-    // Check pdo_firebird before DNS/connection: it also needs fbclient.
+    // Check pdo_sqlsrv before DNS/connection: it also needs the ODBC driver.
     if (!extension_loaded('pdo_sqlsrv') || !in_array('sqlsrv', PDO::getAvailableDrivers(), true)) {
         pyro_send_header(203);
         echo pyro_pack_block(
-            'La extensión PHP pdo_sqlsrv no está instalada en este servidor (requiere el driver oficial '
-            . 'Microsoft ODBC Driver for SQL Server y pdo_sqlsrv). Instálala en php.ini '
+            'La extensión PHP pdo_sqlsrv no está instalada en este servidor (requiere también el '
+            . 'Microsoft ODBC Driver 18 for SQL Server). Instala pdo_sqlsrv (pecl install pdo_sqlsrv) '
             . 'o usa conexión directa / túnel SSH desde PyroStudio.'
         );
         pyro_finish_response();
     }
 
-    if (!pyro_fb_valid_database($database)) {
-        pyro_reject_request(202, 'Invalid Firebird database path or alias.', 400);
-    }
-    if ($role !== '' && !preg_match('/^[A-Za-z0-9_$ ]{1,63}$/', $role)) {
-        pyro_reject_request(202, 'Invalid Firebird role.', 400);
+    if (!pyro_mssql_valid_database($database)) {
+        pyro_reject_request(202, 'Invalid SQL Server database name.', 400);
     }
 
+    $certHost = $host;
     $hostCheck = pyro_check_db_host($host, true, pyro_configured_allowlist(), 'pyro_resolve_host');
     if (!$hostCheck['ok']) {
         pyro_reject_request($hostCheck['errno'], $hostCheck['message'], $hostCheck['errno'] === 206 ? 403 : 200);
@@ -1497,25 +1567,17 @@ if (!$isPostRequest || !$hasTunnelParams) {
     if ($tlsPlan['warn_plaintext']) {
         header('X-Pyro-Db-Tls: off');
     }
-    $conn = pyro_db_connect($tlsPlan, $host, $login, $password, $port, $database, $role);
+    $conn = pyro_db_connect($tlsPlan, $host, $login, $password, $port, $database, $certHost);
 
-    foreach (pyro_fb_session_setup() as $setupSql) {
-        [, $ok, $errMsg] = pyro_fb_run($conn, $setupSql);
-        if (!$ok) {
+    // A read-only session runs in one transaction that is always rolled back.
+    if ($readOnly) {
+        try {
+            $conn->beginTransaction();
+        } catch (Throwable $error) {
             pyro_send_header(1);
-            echo pyro_pack_block('Firebird 4 or newer is required: ' . $errMsg);
+            echo pyro_pack_block('Could not start a SQL Server transaction: ' . pyro_mssql_error_text($error));
             pyro_finish_response($conn);
         }
-    }
-    // Transactions are always explicit: pdo_firebird before PHP 8.4 commits
-    // every statement while autocommit is on, even inside beginTransaction().
-    try {
-        $conn->setAttribute(PDO::ATTR_AUTOCOMMIT, false);
-        $conn->beginTransaction();
-    } catch (Throwable $error) {
-        pyro_send_header(1);
-        echo pyro_pack_block('Could not start a Firebird transaction: ' . pyro_fb_error_text($error));
-        pyro_finish_response($conn);
     }
 
     // Connection succeeded
@@ -1529,18 +1591,22 @@ if (!$isPostRequest || !$hasTunnelParams) {
     if ($action === 'C') {
         pyro_emit_connection_info($conn, $host);
     } elseif ($action === 'K') {
-        // Cancels the statement tagged /*pyro_qid:…*/ of another attachment
-        // (the same user's, or any with SYSDBA / RDB$ADMIN).
+        // Cancels the request tagged /*pyro_qid:…*/ of another session. It
+        // needs VIEW SERVER STATE to see other sessions and ALTER ANY
+        // CONNECTION to end them; otherwise nothing is found.
         $qid = $_POST['qid'];
         $killed = false;
         try {
-            $affected = $conn->exec(
-                "DELETE FROM MON\$STATEMENTS WHERE MON\$STATE = 1 "
-                . "AND MON\$ATTACHMENT_ID <> CURRENT_CONNECTION "
-                . "AND MON\$SQL_TEXT LIKE '%pyro_qid:" . $qid . "*/%'"
+            $stmt = $conn->query(
+                "SELECT TOP 1 r.session_id FROM sys.dm_exec_requests r "
+                . "CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t "
+                . "WHERE r.session_id <> @@SPID AND t.text LIKE N'%pyro_qid:" . $qid . "*/%'"
             );
-            $killed = is_int($affected) && $affected > 0;
-            $conn->commit();
+            $row = $stmt !== false ? $stmt->fetch(PDO::FETCH_NUM) : false;
+            if (is_array($row) && isset($row[0]) && (int) $row[0] > 0) {
+                $conn->exec('KILL ' . (int) $row[0]);
+                $killed = true;
+            }
         } catch (Throwable $error) {
             $killed = false;
         }
@@ -1550,11 +1616,9 @@ if (!$isPostRequest || !$hasTunnelParams) {
                 : 'Query not found or already completed'
         );
     } elseif ($action === 'Q') {
-        // Every statement runs in an explicit transaction. Without its own
-        // COMMIT/ROLLBACK a batch commits each statement that succeeds (like
-        // autocommit); with them, what is not committed is rolled back at the
-        // end. A read-only session never commits.
-        $manualTx = $readOnly || pyro_fb_batch_has_tx_control($queries);
+        // Statements run as SQL Server runs them: each one commits on its own
+        // unless the batch opens a transaction (BEGIN TRANSACTION ... COMMIT).
+        // A transaction the batch leaves open is rolled back at the end.
         $queryCount = count($queries);
 
         for ($idx = 0; $idx < $queryCount; $idx++) {
@@ -1566,32 +1630,21 @@ if (!$isPostRequest || !$hasTunnelParams) {
                 continue;
             }
 
-            $lead = pyro_fb_leading_keyword($sql);
-            $leadWord = strtok($lead, ' ');
             $ok = true;
             $errMsg = '';
             $stmt = null;
-            if ($leadWord === 'COMMIT') {
-                if ($readOnly) {
-                    [$ok, $errMsg] = [false, 'Read-only session: COMMIT is not allowed.'];
-                } else {
-                    [$ok, $errMsg] = pyro_fb_restart($conn, true);
-                }
-            } elseif ($leadWord === 'ROLLBACK' && $lead !== 'ROLLBACK TO') {
-                [$ok, $errMsg] = pyro_fb_restart($conn, false);
-            } elseif ($lead === 'SET TRANSACTION') {
-                // The batch already runs in a transaction; pdo_firebird cannot
-                // change its options, so they are ignored.
-                $ok = true;
+            $affectedRows = 0;
+            $moreResults = false;
+            if ($readOnly && pyro_mssql_commits($sql)) {
+                [$ok, $errMsg] = [false, 'Read-only session: COMMIT is not allowed.'];
             } else {
-                [$stmt, $ok, $errMsg] = pyro_fb_run($conn, $sql);
+                [$stmt, $ok, $errMsg, $affectedRows, $moreResults] = pyro_mssql_run($conn, $sql);
             }
             $errno = $ok ? 0 : 1;
-            $affectedRows = 0;
             $fields = [];
             $rows = [];
 
-            if ($ok && $stmt !== null) {
+            if ($ok && $stmt !== null && $moreResults) {
                 try {
                     $numFields = $stmt->columnCount();
                     if ($numFields > 0) {
@@ -1609,7 +1662,10 @@ if (!$isPostRequest || !$hasTunnelParams) {
                             }
                             for ($f = 0; $f < $numFields; $f++) {
                                 if ($types[$f] === 0 && isset($row[$f])) {
-                                    $types[$f] = pyro_fb_value_type($row[$f]);
+                                    $types[$f] = pyro_mssql_column_type($metas[$f], $row[$f]);
+                                }
+                                if (isset($row[$f]) && !is_string($row[$f])) {
+                                    $row[$f] = pyro_mssql_cell_text($row[$f]);
                                 }
                             }
                             $rows[] = $row;
@@ -1618,26 +1674,25 @@ if (!$isPostRequest || !$hasTunnelParams) {
                             for ($f = 0; $f < $numFields; $f++) {
                                 $fields[] = [
                                     'name' => (string) ($metas[$f]['name'] ?? ''),
-                                    'type' => $types[$f] === 0 ? 1 : $types[$f],
+                                    'type' => $types[$f] === 0
+                                        ? pyro_mssql_column_type($metas[$f], null)
+                                        : $types[$f],
                                     'size' => max(0, (int) ($metas[$f]['len'] ?? 0)),
                                 ];
                             }
                         }
-                    } else {
-                        $affectedRows = max(0, (int) $stmt->rowCount());
+                    }
+                    if ($errno === 0) {
+                        $laterError = pyro_mssql_drain($stmt);
+                        if ($laterError !== '') {
+                            [$errno, $errMsg, $fields, $rows] = [1, $laterError, [], []];
+                        }
                     }
                 } catch (Throwable $error) {
-                    [$errno, $errMsg, $fields, $rows] = [1, pyro_fb_error_text($error), [], []];
-                }
-                $stmt->closeCursor();
-            }
-
-            if (!$manualTx) {
-                [$restarted, $restartError] = pyro_fb_restart($conn, $errno === 0);
-                if (!$restarted && $errno === 0) {
-                    [$errno, $errMsg, $fields, $rows, $affectedRows] = [1, $restartError, [], [], 0];
+                    [$errno, $errMsg, $fields, $rows] = [1, pyro_mssql_error_text($error), [], []];
                 }
             }
+            $stmt = null;
 
             $numFieldsOut = count($fields);
             $numRowsOut = count($rows);
@@ -1645,7 +1700,7 @@ if (!$isPostRequest || !$hasTunnelParams) {
 
             if ($errno > 0) {
                 $errorText = ($errno === 211)
-                    ? 'Result exceeds ' . PYRO_MAX_ROWS_PER_RESULT . ' rows; add a restrictive ROWS or FETCH FIRST.'
+                    ? 'Result exceeds ' . PYRO_MAX_ROWS_PER_RESULT . ' rows; add a restrictive TOP or OFFSET ... FETCH.'
                     : $errMsg;
                 echo pyro_pack_block($errorText);
             } elseif ($numFieldsOut > 0) {
@@ -1670,8 +1725,9 @@ if (!$isPostRequest || !$hasTunnelParams) {
             if ($conn->inTransaction()) {
                 $conn->rollBack();
             }
+            $conn->exec('IF @@TRANCOUNT > 0 ROLLBACK');
         } catch (Throwable $error) {
-            // The attachment closes anyway.
+            // The connection closes anyway.
         }
     }
 
@@ -1861,7 +1917,7 @@ header('Content-Type: text/html; charset=UTF-8');
             <div class="brand-badge">P</div>
             <div>
                 <h1>PyroStudio HTTP Tunnel</h1>
-                <p>Motor binario nativo de transporte para Firebird</p>
+                <p>Motor binario nativo de transporte para SQL Server</p>
             </div>
         </div>
         <span class="version-pill">PyroTunnel v<?= PYRO_TUNNEL_VERSION ?>.0</span>
@@ -1886,12 +1942,12 @@ header('Content-Type: text/html; charset=UTF-8');
                 </div>
                 <div>
                     <label>Puerto</label>
-                    <input type="number" id="port" value="3050" required>
+                    <input type="number" id="port" value="1433" required>
                 </div>
             </div>
             <div>
                 <label>Base de datos</label>
-                <input type="text" id="db" value="/var/lib/firebird/data/empresa.fdb" required>
+                <input type="text" id="db" value="master">
             </div>
             <div>
                 <label>Token del túnel</label>
@@ -1930,7 +1986,7 @@ async function runConnectionTest(e) {
     e.preventDefault();
     const out = document.getElementById('testResult');
     out.className = 'res-ok';
-    out.textContent = 'Probando conexión con Firebird...';
+    out.textContent = 'Probando conexión con SQL Server...';
 
     const body = new URLSearchParams({
         actn: 'C',

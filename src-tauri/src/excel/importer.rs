@@ -47,6 +47,25 @@ fn calamine_data_to_json(data: &Data) -> serde_json::Value {
     }
 }
 
+/// Literal of a cell for the import over an HTTP tunnel (no bound
+/// parameters): MySQL escaping on MySQL/MariaDB, the engine's own string
+/// literal elsewhere (`N'…'` on SQL Server, backslashes kept as typed).
+fn legacy_cell_literal(engine: DbEngine, cell: &Data) -> String {
+    if engine == DbEngine::MySql {
+        return calamine_cell_to_sql(cell);
+    }
+    let dialect = engine.dialect();
+    match cell {
+        Data::String(s) if !s.trim().is_empty() => dialect.string_literal(s.trim()),
+        Data::DateTime(dt) => dialect.string_literal(&dt.to_string()),
+        Data::DateTimeIso(s) | Data::DurationIso(s) => dialect.string_literal(s),
+        Data::Bool(b) if matches!(engine, DbEngine::Postgres | DbEngine::Firebird) => {
+            if *b { "TRUE" } else { "FALSE" }.to_string()
+        }
+        other => calamine_cell_to_sql(other),
+    }
+}
+
 fn calamine_cell_to_sql(cell: &Data) -> String {
     match cell {
         Data::Empty => "NULL".to_string(),
@@ -750,7 +769,7 @@ async fn create_new_table(
 
     if matches!(
         session.backend.engine(),
-        DbEngine::Postgres | DbEngine::Oracle | DbEngine::Firebird
+        DbEngine::Postgres | DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer
     ) {
         return create_postgres_table(session, req, table).await;
     }
@@ -824,7 +843,7 @@ async fn create_new_table(
     Ok(())
 }
 
-/// The wizard offers MySQL type names; PostgreSQL, Oracle and Firebird get
+/// The wizard offers MySQL type names; PostgreSQL, Oracle, Firebird and SQL Server get
 /// engine-native types and identity columns instead of `AUTO_INCREMENT`.
 /// No storage options are applied on these engines.
 async fn create_postgres_table(
@@ -1956,7 +1975,7 @@ async fn execute_import_batch(
     Ok(())
 }
 
-/// Firebird and Oracle: one-row `MERGE INTO t USING <source> ON (keys = ?)`
+/// Firebird, Oracle and SQL Server: one-row `MERGE INTO t USING <source> ON (keys = ?)`
 /// with `WHEN MATCHED THEN UPDATE` (Append/Update, non-key columns) and
 /// `WHEN NOT MATCHED THEN INSERT`. Append without update leaves out the
 /// UPDATE branch, so a matched row reports 0 affected rows (= ignored).
@@ -2042,6 +2061,32 @@ fn batch_rows_affected(dialect: &dyn Dialect, rows: usize, affected: u64) -> u64
 }
 
 fn build_insert_query(
+    dialect: &dyn Dialect,
+    req: &ImportRequest,
+    table_sql: &str,
+    mapped_columns: &[(usize, String)],
+    key_columns: &[(usize, String)],
+    rows: &[(usize, &[Data])],
+) -> Result<ParamQuery, String> {
+    let query = build_insert_statement(dialect, req, table_sql, mapped_columns, key_columns, rows)?;
+    let column_names = mapped_columns
+        .iter()
+        .map(|(_, column)| column.clone())
+        .collect::<Vec<_>>();
+    // SQL Server rejects explicit identity values unless IDENTITY_INSERT is on.
+    match dialect.explicit_identity_wrapper(table_sql, &column_names) {
+        Some((prefix, suffix)) => {
+            let mut wrapped = ParamQuery::new(prefix);
+            wrapped
+                .push_bound_fragment(query.sql(), query.params().to_vec())
+                .push(&suffix);
+            Ok(wrapped)
+        }
+        None => Ok(query),
+    }
+}
+
+fn build_insert_statement(
     dialect: &dyn Dialect,
     req: &ImportRequest,
     table_sql: &str,
@@ -2344,6 +2389,27 @@ pub async fn import_excel(
         ));
     }
 
+    // Without bound parameters (HTTP tunnel) the update modes build MySQL
+    // statements (`ON DUPLICATE KEY UPDATE`, backticks): other engines only
+    // get the plain insert modes here.
+    let legacy_engine = session.backend.engine();
+    if legacy_engine != DbEngine::MySql {
+        let supported = match &req.mode {
+            ImportMode::Append | ImportMode::Copy | ImportMode::Replace => true,
+            ImportMode::AppendWithoutUpdate => {
+                legacy_engine.dialect().insert_ignore() != "INSERT INTO"
+            }
+            _ => false,
+        };
+        if !supported {
+            return Err(format!(
+                "Por el túnel HTTP, {} solo admite importar en los modos Agregar, Copiar y Reemplazar. \
+                 Para actualizar o borrar registros, conéctate de forma directa o por SSH.",
+                legacy_engine.display_name()
+            ));
+        }
+    }
+
     let clean_db = req.database.replace('`', "``");
     let target_table_name = if let Some(ref new_tbl) = req.new_table_config {
         &new_tbl.table_name
@@ -2372,7 +2438,12 @@ pub async fn import_excel(
 
     // 2. Mode: Copy / Replace or explicit truncate_before_import -> Truncate table first
     if should_clear_table(&req) {
-        let table_sql = format!("`{clean_db}`.`{clean_tbl}`");
+        let table_sql = session
+            .backend
+            .engine()
+            .dialect()
+            .qualify_table(Some(&clean_db), &clean_tbl)
+            .unwrap_or_else(|_| format!("`{clean_db}`.`{clean_tbl}`"));
         clear_target_table(
             &req,
             &session,
@@ -2477,6 +2548,28 @@ pub async fn import_excel(
         .qualify_table(Some(&clean_db), &clean_tbl)
         .unwrap_or_else(|_| format!("`{clean_db}`.`{clean_tbl}`"));
 
+    let engine = session.backend.engine();
+    let mapped_names: Vec<String> = mapped_indices
+        .iter()
+        .map(|(_, db_col)| db_col.to_string())
+        .collect();
+    // SQL Server: explicit identity values need IDENTITY_INSERT, and one
+    // VALUES list takes at most 1000 rows.
+    let insert_statement = |tuples: &[String]| -> String {
+        if engine == DbEngine::SqlServer {
+            crate::db::sqlserver::sql::insert_rows_batch(
+                &table_ref,
+                &col_list_str,
+                &mapped_names,
+                tuples,
+            )
+        } else {
+            format!(
+                "INSERT INTO {table_ref} ({col_list_str}) VALUES {};",
+                tuples.join(",\n")
+            )
+        }
+    };
     let chunks = all_data_rows.chunks(batch_size);
 
     for chunk in chunks {
@@ -2493,15 +2586,12 @@ pub async fn import_excel(
                     let mut row_vals = Vec::with_capacity(mapped_indices.len());
                     for (excel_idx, _) in &mapped_indices {
                         let cell = row.get(*excel_idx).unwrap_or(&Data::Empty);
-                        row_vals.push(calamine_cell_to_sql(cell));
+                        row_vals.push(legacy_cell_literal(engine, cell));
                     }
                     value_tuples.push(format!("({})", row_vals.join(", ")));
                 }
 
-                let insert_sql = format!(
-                    "INSERT INTO {table_ref} ({col_list_str}) VALUES {};",
-                    value_tuples.join(",\n")
-                );
+                let insert_sql = insert_statement(&value_tuples);
 
                 match execute_query_session(&session, &insert_sql, Some(&req.database)).await {
                     Ok(res) => {
@@ -2517,12 +2607,10 @@ pub async fn import_excel(
                             let mut row_vals = Vec::with_capacity(mapped_indices.len());
                             for (excel_idx, _) in &mapped_indices {
                                 let cell = row.get(*excel_idx).unwrap_or(&Data::Empty);
-                                row_vals.push(calamine_cell_to_sql(cell));
+                                row_vals.push(legacy_cell_literal(engine, cell));
                             }
-                            let single_sql = format!(
-                                "INSERT INTO {table_ref} ({col_list_str}) VALUES ({});",
-                                row_vals.join(", ")
-                            );
+                            let single_sql =
+                                insert_statement(&[format!("({})", row_vals.join(", "))]);
                             match execute_query_session(&session, &single_sql, Some(&req.database))
                                 .await
                             {
@@ -2560,7 +2648,7 @@ pub async fn import_excel(
                     let mut row_vals = Vec::with_capacity(mapped_indices.len());
                     for (excel_idx, _) in &mapped_indices {
                         let cell = row.get(*excel_idx).unwrap_or(&Data::Empty);
-                        row_vals.push(calamine_cell_to_sql(cell));
+                        row_vals.push(legacy_cell_literal(engine, cell));
                     }
                     value_tuples.push(format!("({})", row_vals.join(", ")));
                 }
@@ -2584,7 +2672,7 @@ pub async fn import_excel(
                             let mut row_vals = Vec::with_capacity(mapped_indices.len());
                             for (excel_idx, _) in &mapped_indices {
                                 let cell = row.get(*excel_idx).unwrap_or(&Data::Empty);
-                                row_vals.push(calamine_cell_to_sql(cell));
+                                row_vals.push(legacy_cell_literal(engine, cell));
                             }
                             let single_sql = format!(
                                 "{insert_ignore} {table_ref} ({col_list_str}) VALUES ({});",
@@ -2626,7 +2714,7 @@ pub async fn import_excel(
                     let mut row_vals = Vec::with_capacity(mapped_indices.len());
                     for (excel_idx, _) in &mapped_indices {
                         let cell = row.get(*excel_idx).unwrap_or(&Data::Empty);
-                        row_vals.push(calamine_cell_to_sql(cell));
+                        row_vals.push(legacy_cell_literal(engine, cell));
                     }
                     value_tuples.push(format!("({})", row_vals.join(", ")));
                 }
@@ -2665,7 +2753,7 @@ pub async fn import_excel(
                             let mut row_vals = Vec::with_capacity(mapped_indices.len());
                             for (excel_idx, _) in &mapped_indices {
                                 let cell = row.get(*excel_idx).unwrap_or(&Data::Empty);
-                                row_vals.push(calamine_cell_to_sql(cell));
+                                row_vals.push(legacy_cell_literal(engine, cell));
                             }
                             let single_sql = format!(
                                 "INSERT INTO {table_ref} ({col_list_str}) VALUES ({})\nON DUPLICATE KEY UPDATE {};",
@@ -2713,7 +2801,7 @@ pub async fn import_excel(
 
                     for (k_excel_idx, k_db_col) in &effective_key_indices {
                         let pk_cell = row.get(*k_excel_idx).unwrap_or(&Data::Empty);
-                        let pk_sql = calamine_cell_to_sql(pk_cell);
+                        let pk_sql = legacy_cell_literal(engine, pk_cell);
                         if pk_sql == "NULL" {
                             has_null_key = true;
                             break;
@@ -2740,7 +2828,7 @@ pub async fn import_excel(
                         .filter(|(_, db_col)| !key_db_names.contains(db_col))
                         .map(|(excel_idx, db_col)| {
                             let cell = row.get(*excel_idx).unwrap_or(&Data::Empty);
-                            let val_sql = calamine_cell_to_sql(cell);
+                            let val_sql = legacy_cell_literal(engine, cell);
                             format!("`{}` = {val_sql}", db_col.replace('`', "``"))
                         })
                         .collect();
@@ -2782,7 +2870,7 @@ pub async fn import_excel(
 
                     for row in chunk {
                         let pk_cell = row.get(pk_excel_idx).unwrap_or(&Data::Empty);
-                        let val_sql = calamine_cell_to_sql(pk_cell);
+                        let val_sql = legacy_cell_literal(engine, pk_cell);
                         if val_sql != "NULL" {
                             pk_values.push(val_sql);
                         }
@@ -2820,7 +2908,7 @@ pub async fn import_excel(
                         let mut conds = Vec::new();
                         for (k_excel_idx, k_db_col) in &effective_key_indices {
                             let pk_cell = row.get(*k_excel_idx).unwrap_or(&Data::Empty);
-                            let val_sql = calamine_cell_to_sql(pk_cell);
+                            let val_sql = legacy_cell_literal(engine, pk_cell);
                             if val_sql != "NULL" {
                                 conds
                                     .push(format!("`{}` = {val_sql}", k_db_col.replace('`', "``")));
@@ -3249,6 +3337,193 @@ mod tests {
         assert!(upsert_query
             .sql()
             .contains("ON CONFLICT (\"id\") DO UPDATE SET \"name\" = excluded.\"name\""));
+    }
+
+    #[test]
+    fn tunnel_import_literals_follow_the_engine() {
+        let text = Data::String(" C:\\temp\\O'Neil ñ ".into());
+        assert_eq!(
+            legacy_cell_literal(DbEngine::SqlServer, &text),
+            "N'C:\\temp\\O''Neil ñ'"
+        );
+        assert_eq!(
+            legacy_cell_literal(DbEngine::Postgres, &text),
+            "'C:\\temp\\O''Neil ñ'"
+        );
+        assert_eq!(
+            legacy_cell_literal(DbEngine::MySql, &text),
+            "'C:\\\\temp\\\\O''Neil ñ'"
+        );
+        assert_eq!(
+            legacy_cell_literal(DbEngine::Firebird, &Data::Bool(true)),
+            "TRUE"
+        );
+        assert_eq!(
+            legacy_cell_literal(DbEngine::SqlServer, &Data::Bool(true)),
+            "1"
+        );
+        assert_eq!(
+            legacy_cell_literal(DbEngine::SqlServer, &Data::Empty),
+            "NULL"
+        );
+    }
+
+    fn sqlserver_request(mode: ImportMode) -> ImportRequest {
+        ImportRequest {
+            file_path: String::new(),
+            sheet_name: None,
+            database: "dbo".into(),
+            table: "pyro_import_identity".into(),
+            mappings: Vec::new(),
+            mode,
+            batch_size: Some(500),
+            new_table_config: None,
+            error_strategy: ImportErrorStrategy::Strict,
+            dry_run: false,
+            truncate_before_import: false,
+        }
+    }
+
+    #[test]
+    fn sqlserver_keyed_import_uses_merge_with_identity_insert() {
+        use crate::db::dialect::SQLSERVER_DIALECT;
+
+        let req = sqlserver_request(ImportMode::AppendUpdate {
+            primary_key_db: Some("id".into()),
+            primary_key_excel: Some("id".into()),
+        });
+        let data = [Data::Int(5), Data::String("Ana".into())];
+        let rows = [(2, data.as_slice())];
+        let columns = [(0, "id".into()), (1, "name".into())];
+        let keys = [(0, "id".into())];
+        let query = build_insert_query(
+            &SQLSERVER_DIALECT,
+            &req,
+            "[dbo].[t]",
+            &columns,
+            &keys,
+            &rows,
+        )
+        .unwrap();
+        let sql = query.sql();
+        assert!(sql.contains("SET IDENTITY_INSERT [dbo].[t] ON"));
+        assert!(sql.contains(
+            "MERGE INTO [dbo].[t] PYRO_TARGET USING (SELECT 1 AS pyro_one) AS PYRO_SOURCE ON (PYRO_TARGET.[id] = ?)"
+        ));
+        assert!(sql.contains("WHEN MATCHED THEN UPDATE SET PYRO_TARGET.[name] = ?"));
+        assert!(sql.contains("WHEN NOT MATCHED THEN INSERT ([id], [name]) VALUES (?, ?);"));
+        assert_eq!(query.params().len(), 4);
+    }
+
+    /// Runs the import statements against a live SQL Server (see
+    /// `db::sqlserver::tests` for the environment variables).
+    #[tokio::test]
+    #[ignore = "Requires live SQL Server (set PYRO_TEST_MSSQL_HOST)"]
+    async fn sqlserver_import_statements_accept_identity_values() {
+        use crate::db::backend::DatabaseBackend;
+        use crate::db::dialect::SQLSERVER_DIALECT;
+        let Ok(host) = std::env::var("PYRO_TEST_MSSQL_HOST") else {
+            return;
+        };
+        let cfg = crate::db::models::ConnectionConfig {
+            engine: DbEngine::SqlServer,
+            file_path: None,
+            host,
+            port: crate::db::sqlserver::connect::DEFAULT_PORT,
+            user: std::env::var("PYRO_TEST_MSSQL_USER").unwrap_or_else(|_| "sa".into()),
+            password: std::env::var("PYRO_TEST_MSSQL_PASS").ok(),
+            credential_id: None,
+            database: Some(std::env::var("PYRO_TEST_MSSQL_DB").unwrap_or_else(|_| "master".into())),
+            tunnel: None,
+            tls: None,
+            ssh_tunnel: None,
+            saved_connection_id: None,
+            saved_connection_name: None,
+            environment: None,
+            read_only: false,
+            role: None,
+            legacy_charset: None,
+        };
+        let (backend, _) = crate::db::sqlserver::connect::open_backend(&cfg)
+            .await
+            .expect("connect");
+        backend
+            .execute_query(
+                "IF OBJECT_ID(N'dbo.pyro_import_identity') IS NOT NULL DROP TABLE dbo.pyro_import_identity; \
+                 CREATE TABLE dbo.pyro_import_identity (id int IDENTITY(1,1) PRIMARY KEY, name nvarchar(20) NOT NULL)",
+                None,
+            )
+            .await
+            .expect("create");
+        let table = "[dbo].[pyro_import_identity]";
+        let columns = [(0, "id".into()), (1, "name".into())];
+        let keys = [(0, "id".into())];
+        let first = [Data::Int(5), Data::String("Ana ñ".into())];
+        let second = [Data::Int(9), Data::String("Luis".into())];
+
+        let append = sqlserver_request(ImportMode::Append);
+        let rows = [(2, first.as_slice()), (3, second.as_slice())];
+        let query =
+            build_insert_query(&SQLSERVER_DIALECT, &append, table, &columns, &keys, &rows).unwrap();
+        assert_eq!(backend.execute_params(&query).await.expect("append"), 2);
+
+        // A failed statement leaves IDENTITY_INSERT off.
+        assert!(backend.execute_params(&query).await.is_err());
+        backend
+            .execute_query(
+                "INSERT INTO dbo.pyro_import_identity (name) VALUES (N'auto')",
+                None,
+            )
+            .await
+            .expect("insert without id after a failed import");
+
+        let update = sqlserver_request(ImportMode::AppendUpdate {
+            primary_key_db: Some("id".into()),
+            primary_key_excel: Some("id".into()),
+        });
+        let changed = [Data::Int(5), Data::String("Ana María".into())];
+        let rows = [(2, changed.as_slice())];
+        let query =
+            build_insert_query(&SQLSERVER_DIALECT, &update, table, &columns, &keys, &rows).unwrap();
+        assert_eq!(
+            backend.execute_params(&query).await.expect("merge update"),
+            1
+        );
+        let new_row = [Data::Int(40), Data::String("Nuevo".into())];
+        let rows = [(2, new_row.as_slice())];
+        let query =
+            build_insert_query(&SQLSERVER_DIALECT, &update, table, &columns, &keys, &rows).unwrap();
+        assert_eq!(
+            backend.execute_params(&query).await.expect("merge insert"),
+            1
+        );
+
+        let ignore = sqlserver_request(ImportMode::AppendWithoutUpdate);
+        let duplicate = [Data::Int(9), Data::String("Otro".into())];
+        let rows = [(2, duplicate.as_slice())];
+        let query =
+            build_insert_query(&SQLSERVER_DIALECT, &ignore, table, &columns, &keys, &rows).unwrap();
+        assert_eq!(
+            backend.execute_params(&query).await.expect("merge ignore"),
+            0
+        );
+
+        let res = backend
+            .execute_query(
+                "SELECT COUNT(*), MAX(CASE WHEN id = 5 THEN name END), MAX(CASE WHEN id = 9 THEN name END) \
+                 FROM dbo.pyro_import_identity",
+                None,
+            )
+            .await
+            .expect("check");
+        assert_eq!(res.rows[0][0], 4);
+        assert_eq!(res.rows[0][1], "Ana María");
+        assert_eq!(res.rows[0][2], "Luis");
+        backend
+            .execute_query("DROP TABLE dbo.pyro_import_identity", None)
+            .await
+            .expect("drop");
+        backend.close().await;
     }
 
     #[test]

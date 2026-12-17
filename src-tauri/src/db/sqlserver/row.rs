@@ -7,8 +7,10 @@ use serde_json::{Number, Value};
 
 use crate::db::backend::ExportCell;
 
+/// Nanoseconds since midnight. Despite its name, `mssql-tds` keeps
+/// `time_nanoseconds` in 100 ns units (scale 7) whatever the column's scale.
 fn time_nanos(t: &SqlTime) -> u64 {
-    t.time_nanoseconds * 10u64.pow(9 - t.scale.min(9) as u32)
+    t.time_nanoseconds * 100
 }
 
 fn format_sql_time(t: &SqlTime) -> String {
@@ -118,7 +120,7 @@ pub fn column_value_to_json(val: &ColumnValues) -> Value {
             .num_nanoseconds()
             .unwrap_or(0) as u64;
             let t = SqlTime {
-                time_nanoseconds: day_ns / 10u64.pow(9 - scale.min(9) as u32),
+                time_nanoseconds: day_ns / 100,
                 scale,
             };
             Value::String(format!(
@@ -135,6 +137,30 @@ pub fn column_value_to_json(val: &ColumnValues) -> Value {
         ColumnValues::Uuid(u) => Value::String(u.to_string()),
         ColumnValues::Json(j) => Value::String(j.as_string()),
         ColumnValues::Vector(v) => Value::String(format!("{:?}", v.as_f32().unwrap_or(&[]))),
+    }
+}
+
+/// Decodes a cell of `pyro_tunnel_mssql.php`, which tags each column with
+/// 16 (bit), 2 (integer), 4 (float), 113 (binary, sent as hex) or 1 (text),
+/// so the grid gets the same values as on a direct connection.
+pub fn tunnel_cell(ftype: u16, bytes: &[u8]) -> Value {
+    let text = String::from_utf8_lossy(bytes);
+    match ftype {
+        16 => Value::Bool(text.trim() == "1"),
+        2 => text
+            .trim()
+            .parse::<i64>()
+            .map(|n| Value::Number(n.into()))
+            .unwrap_or_else(|_| Value::String(text.into_owned())),
+        4 => text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .and_then(Number::from_f64)
+            .map(Value::Number)
+            .unwrap_or_else(|| Value::String(text.into_owned())),
+        113 => Value::String(format!("0x{}", text.to_ascii_uppercase())),
+        _ => Value::String(text.into_owned()),
     }
 }
 
@@ -231,5 +257,50 @@ mod tests {
             column_value_to_json(&ColumnValues::Bytes(vec![0xDE, 0xAD, 0xBE, 0xEF])),
             Value::String("0xDEADBEEF".into())
         );
+    }
+
+    #[test]
+    fn formats_time_with_any_scale() {
+        // mssql-tds keeps the time in 100 ns units for every scale.
+        let t = |scale| SqlTime {
+            time_nanoseconds: 372_301_250_000,
+            scale,
+        };
+        assert_eq!(
+            column_value_to_json(&ColumnValues::Time(t(3))),
+            Value::String("10:20:30.125".into())
+        );
+        assert_eq!(
+            column_value_to_json(&ColumnValues::Time(t(7))),
+            Value::String("10:20:30.1250000".into())
+        );
+        assert_eq!(
+            column_value_to_json(&ColumnValues::Time(SqlTime {
+                time_nanoseconds: 372_300_000_000,
+                scale: 0
+            })),
+            Value::String("10:20:30".into())
+        );
+    }
+}
+
+#[cfg(test)]
+mod tunnel_cell_tests {
+    use super::tunnel_cell;
+    use serde_json::json;
+
+    #[test]
+    fn decodes_tunnel_cells_like_direct_rows() {
+        assert_eq!(tunnel_cell(16, b"1"), json!(true));
+        assert_eq!(tunnel_cell(16, b"0"), json!(false));
+        assert_eq!(
+            tunnel_cell(2, b"9007199254740993"),
+            json!(9007199254740993_i64)
+        );
+        assert_eq!(tunnel_cell(4, b"1.5"), json!(1.5));
+        assert_eq!(tunnel_cell(113, b"CAFE"), json!("0xCAFE"));
+        assert_eq!(tunnel_cell(113, b""), json!("0x"));
+        assert_eq!(tunnel_cell(1, b"0.50"), json!("0.50"));
+        assert_eq!(tunnel_cell(1, "Ελληνικά".as_bytes()), json!("Ελληνικά"));
     }
 }

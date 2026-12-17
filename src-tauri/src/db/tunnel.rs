@@ -134,6 +134,10 @@ impl TunnelClient {
                 let (user, database) = self.firebird_session_names().await?;
                 (format!("{user} ({host_info})"), database)
             }
+            None if self.config.engine == DbEngine::SqlServer => {
+                let (user, database) = self.sqlserver_session_names().await?;
+                (format!("{user} ({host_info})"), database)
+            }
             None => (
                 format!("{} ({})", self.config.user, host_info),
                 self.config.database.clone(),
@@ -215,8 +219,24 @@ impl TunnelClient {
         ))
     }
 
+    /// Login and current database of a SQL Server tunnel session.
+    async fn sqlserver_session_names(&self) -> Result<(String, Option<String>), PyroError> {
+        let result = self
+            .execute_query("SELECT SUSER_SNAME(), DB_NAME()", None)
+            .await?;
+        let cell = |index: usize| {
+            result
+                .rows
+                .first()
+                .and_then(|row| row.get(index))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        };
+        Ok((cell(0).unwrap_or_else(|| self.config.user.clone()), cell(1)))
+    }
+
     /// Port sent to the tunnel; PostgreSQL defaults to 5432, Oracle to 1521,
-    /// Firebird to 3050.
+    /// Firebird to 3050 and SQL Server to 1433.
     fn port_field(&self) -> String {
         if self.config.port == 0 {
             if self.config.engine == DbEngine::Firebird {
@@ -227,6 +247,9 @@ impl TunnelClient {
             }
             if self.config.engine == DbEngine::Oracle {
                 return crate::db::oracle::connect::DEFAULT_PORT.to_string();
+            }
+            if self.config.engine == DbEngine::SqlServer {
+                return crate::db::sqlserver::connect::DEFAULT_PORT.to_string();
             }
         }
         self.config.port.to_string()
@@ -295,6 +318,23 @@ impl TunnelClient {
                     fields.push(("role".to_string(), role.to_string()));
                 }
             }
+            if self.config.read_only {
+                fields.push(("readOnly".to_string(), "1".to_string()));
+            }
+            return fields;
+        }
+        if self.config.engine == DbEngine::SqlServer {
+            // One database per connection: the profile's (empty = the login's
+            // default). The tree's "database" is a schema there, and the SQL
+            // already qualifies it, as on direct connections.
+            let database = self
+                .config
+                .database
+                .as_deref()
+                .map(str::trim)
+                .unwrap_or_default()
+                .to_string();
+            let mut fields = vec![("db".to_string(), database)];
             if self.config.read_only {
                 fields.push(("readOnly".to_string(), "1".to_string()));
             }
@@ -569,7 +609,7 @@ impl TunnelClient {
         ];
         if matches!(
             self.config.engine,
-            DbEngine::Postgres | DbEngine::Oracle | DbEngine::Firebird
+            DbEngine::Postgres | DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer
         ) {
             form.extend(self.database_fields(None));
         }
@@ -1332,7 +1372,7 @@ pub fn parse_query_outcomes(
                                 String::from_utf8_lossy(cell_bytes).into_owned(),
                             ),
                             DbEngine::SqlServer => {
-                                Value::String(String::from_utf8_lossy(cell_bytes).into_owned())
+                                crate::db::sqlserver::row::tunnel_cell(ftype, cell_bytes)
                             }
                         });
                     }

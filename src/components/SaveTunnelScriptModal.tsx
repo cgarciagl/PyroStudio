@@ -112,7 +112,9 @@ export const SaveTunnelScriptModal: React.FC<SaveTunnelScriptModalProps> = ({
               ? t("connection:tunnelScriptModal.subtitleOracle")
               : kind === "firebird"
                 ? t("connection:tunnelScriptModal.subtitleFirebird")
-                : t("connection:tunnelScriptModal.subtitleMysql")
+                : kind === "sqlserver"
+                  ? t("connection:tunnelScriptModal.subtitleSqlServer")
+                  : t("connection:tunnelScriptModal.subtitleMysql")
       }
       icon={<FileCode className="w-4 h-4" />}
       size="md"

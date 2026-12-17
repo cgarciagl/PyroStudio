@@ -41,6 +41,12 @@ export function transportOptions(isSqlite: boolean, engine?: DbEngine) {
   if (engine === "sqlserver") {
     return [
       { id: "direct" as const, label: i18n.t("connection:transport.options.directLabel"), Icon: Server, hint: i18n.t("connection:transport.options.sqlServerDirectHint") },
+      {
+        id: "http" as const,
+        label: i18n.t("connection:transport.options.httpLabel"),
+        Icon: Globe,
+        hint: i18n.t("connection:transport.options.sqlServerHttpHint"),
+      },
       { id: "ssh" as const, label: i18n.t("connection:transport.options.sshLabel"), Icon: KeyRound, hint: i18n.t("connection:transport.options.sshHint") },
     ];
   }
