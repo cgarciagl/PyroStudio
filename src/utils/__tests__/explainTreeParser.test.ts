@@ -159,28 +159,78 @@ describe("PostgreSQL plans", () => {
     });
   });
 
-  it("builds Firebird's tree from visual nodes, not from its own JSON", () => {
-    const node = (id: number, table: string, access: string) => ({
-      id,
-      select_type: "Select Expression",
-      table_name: table,
-      access_type: access,
-      possible_keys: [],
-      ref_columns: [],
-      estimated_rows: 0,
-      flags: [],
-      children: [],
-    });
+  it("builds Firebird's nested tree from its explained plan", () => {
+    // Firebird 5.0 `SET EXPLAIN ON` for a correlated EXISTS and a hash join.
+    const op = (operation: string, ...children: any[]) => (children.length ? { operation, children } : { operation });
     const tree = buildExplainTree({
-      jsonPlan: { engine: "firebird", legacy_plan: "PLAN (E NATURAL)", expressions: [{ operation: "Select Expression" }] },
-      visualNodes: [node(1, "EMPLOYEE (E)", "ALL"), node(2, "SALES", "EQ_REF")],
+      jsonPlan: {
+        engine: "firebird",
+        legacy_plan: "PLAN …",
+        expressions: [
+          op(
+            "Sub-query",
+            op("Filter", op('Table "ORDERS" as "O" Access By ID', op("Bitmap", op('Index "RDB$FOREIGN6" Range Scan (full match)')))),
+          ),
+          op(
+            "Select Expression",
+            op(
+              "Aggregate",
+              op(
+                "Sort (record length: 382, key length: 328)",
+                op(
+                  "Hash Join (inner)",
+                  op('Table "ORDERS" as "O" Full Scan'),
+                  op("Record Buffer (record length: 353)", op('Table "CUSTOMER" as "C" Access By ID', op('Index "RDB$PRIMARY4" Unique Scan'))),
+                  op('Procedure "SP_X" as "P" Scan'),
+                ),
+              ),
+            ),
+          ),
+        ],
+      },
+      // Ignored: the explained plan already holds the whole tree.
+      visualNodes: [],
     });
-    expect(tree.id).toBe("root-visual");
-    const tables = tree.children[0].children.map((c) => [c.tableName, c.operationType]);
-    expect(tables).toEqual([
-      ["EMPLOYEE (E)", "table_scan"],
-      ["SALES", "index_scan"],
+    expect(tree.id).toBe("fb-root");
+    const [sub, main] = tree.children;
+    expect([sub.name, sub.operationType]).toEqual(["Sub-query", "subquery"]);
+    const orders = sub.children[0].children[0];
+    expect([orders.tableName, orders.accessType, orders.operationType, orders.keyUsed]).toEqual([
+      "ORDERS (O)",
+      "RANGE",
+      "range_scan",
+      "RDB$FOREIGN6",
     ]);
+    expect(main.operationType).toBe("query_block");
+    const aggregate = main.children[0];
+    const sort = aggregate.children[0];
+    const join = sort.children[0];
+    expect([aggregate.operationType, sort.operationType, join.name, join.operationType]).toEqual([
+      "aggregate",
+      "ordering",
+      "Hash Join (inner)",
+      "nested_loop",
+    ]);
+    const [scan, buffer, procedure] = join.children;
+    expect([scan.tableName, scan.accessType, scan.operationType]).toEqual(["ORDERS (O)", "ALL", "table_scan"]);
+    expect(buffer.operationType).toBe("temporary");
+    expect([buffer.children[0].tableName, buffer.children[0].accessType, buffer.children[0].keyUsed]).toEqual([
+      "CUSTOMER (C)",
+      "EQ_REF",
+      "RDB$PRIMARY4",
+    ]);
+    expect([procedure.tableName, procedure.accessType]).toEqual(["SP_X (P)", "PROCEDURE"]);
+  });
+
+  it("returns the single Firebird expression as the root", () => {
+    const tree = buildExplainTree({
+      jsonPlan: {
+        engine: "firebird",
+        expressions: [{ operation: "Select Expression", children: [{ operation: 'Table "A""B" Full Scan' }] }],
+      },
+    });
+    expect(tree.name).toBe("Select Expression");
+    expect(tree.children[0].tableName).toBe('A"B');
   });
 
   it("builds SQL Server's nested operator tree from its JSON", () => {

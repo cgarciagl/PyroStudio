@@ -7,7 +7,8 @@ import i18n from "../i18n";
  */
 type NoteKey =
   | "fullTableScan" | "fullScan" | "missingIndex" | "seqScan" | "fullIndexScan" | "filesort" | "temporary" | "explicitSort"
-  | "indexForScan" | "indexForSeqScan" | "indexForFilesort" | "avoidTemporary" | "indexForOrderBy" | "optimized";
+  | "indexForScan" | "indexForSeqScan" | "indexForFilesort" | "avoidTemporary" | "indexForOrderBy" | "optimized"
+  | "firebirdEstimated";
 
 const PATTERNS: { re: RegExp; key: NoteKey; names: string[] }[] = [
   { re: /^Full Table Scan en tabla '(.*)' \(~(\d+) filas examinadas\)$/, key: "fullTableScan", names: ["table", "rows"] },
@@ -23,6 +24,7 @@ const PATTERNS: { re: RegExp; key: NoteKey; names: string[] }[] = [
   { re: /^Optimizar cláusulas GROUP BY \/ DISTINCT en '(.*)' para evitar la creación de tablas temporales en disco\.$/, key: "avoidTemporary", names: ["table"] },
   { re: /^SQL Server sugiere un índice en '(.*)' \(impacto estimado (\d+)%\): (.*)$/, key: "missingIndex", names: ["table", "impact", "sql"] },
   { re: /^Un índice con las columnas de ORDER BY puede entregar las filas ya ordenadas\.$/, key: "indexForOrderBy", names: [] },
+  { re: /^El plan de Firebird es estimado\. Revisa el uso de índices y la estrategia de acceso; esta operación no ejecuta la consulta\.$/, key: "firebirdEstimated", names: [] },
   { re: /^La consulta está optimizada y utiliza los índices disponibles eficazmente\.$/, key: "optimized", names: [] },
 ];
 

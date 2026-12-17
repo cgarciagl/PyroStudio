@@ -315,7 +315,8 @@
       "ref": "REF (Índice No Único)",
       "range": "RANGE (Rango Indexado)",
       "index": "INDEX (Escaneo de Todo el Índice)",
-      "all": "ALL (Full Table Scan)"
+      "all": "ALL (Full Table Scan)",
+      "procedure": "PROCEDURE (Procedimiento seleccionable)"
     },
     "metrics": {
       "access": "Acceso:",
@@ -415,7 +416,8 @@
       "indexForFilesort": "Agregar un índice compuesto en '{{table}}' que incluya las columnas de ORDER BY para evitar 'Using filesort'.",
       "avoidTemporary": "Optimizar cláusulas GROUP BY / DISTINCT en '{{table}}' para evitar la creación de tablas temporales en disco.",
       "indexForOrderBy": "Un índice con las columnas de ORDER BY puede entregar las filas ya ordenadas.",
-      "optimized": "La consulta está optimizada y utiliza los índices disponibles eficazmente."
+      "optimized": "La consulta está optimizada y utiliza los índices disponibles eficazmente.",
+      "firebirdEstimated": "El plan de Firebird es estimado. Revisa el uso de índices y la estrategia de acceso; esta operación no ejecuta la consulta."
     },
     "analyze": {
       "run": "Ejecutar con ANALYZE",

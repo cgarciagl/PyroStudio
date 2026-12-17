@@ -248,7 +248,7 @@ const TreeNodeItem: React.FC<TreeNodeItemProps> = ({
             {/* Metrics */}
             <span className="ml-auto flex items-center gap-2.5 text-[11px] text-fg-muted">
               {node.rowsExamined !== undefined && <span>{t("plan.tree.rowsCount", { count: node.rowsExamined.toLocaleString() as any })}</span>}
-              {node.filteredPercent !== undefined && <span>{t("plan.tree.filteredPct", { pct: node.filteredPercent })}</span>}
+              {node.filteredPercent != null && <span>{t("plan.tree.filteredPct", { pct: node.filteredPercent })}</span>}
               {node.cost && <span>{node.cost}</span>}
             </span>
           </div>

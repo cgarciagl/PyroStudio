@@ -35,8 +35,9 @@ struct TableAccess {
     expression_label: String,
     table: String,
     alias: Option<String>,
-    /// `ALL` (full scan), `EQ_REF` (unique), `RANGE`, `INDEX` (navigation)
-    /// or `REF`, the codes the viewer colours by cost.
+    /// `ALL` (full scan), `EQ_REF` (unique), `RANGE`, `INDEX` (navigation),
+    /// `REF` (other index lookups) or `PROCEDURE` (a selectable procedure,
+    /// planned on its own), the codes the viewer colours by cost.
     access_type: &'static str,
     access_text: String,
     indexes: Vec<String>,
@@ -46,6 +47,10 @@ struct TableAccess {
 
 static TABLE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^Table "((?:[^"]|"")+)"(?: as "((?:[^"]|"")+)")? (.+)$"#).expect("table regex")
+});
+static PROCEDURE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^Procedure "((?:[^"]|"")+)"(?: as "((?:[^"]|"")+)")? (.+)$"#)
+        .expect("procedure regex")
 });
 static INDEX_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^Index "((?:[^"]|"")+)" (.+)$"#).expect("index regex"));
@@ -111,7 +116,7 @@ fn node_at<'a>(roots: &'a mut [PlanNode], path: &[usize]) -> &'a mut PlanNode {
 /// another table's subtree.
 fn collect_indexes(node: &PlanNode, out: &mut Vec<(String, String)>) {
     for child in &node.children {
-        if TABLE_RE.is_match(&child.operation) {
+        if TABLE_RE.is_match(&child.operation) || PROCEDURE_RE.is_match(&child.operation) {
             continue;
         }
         if let Some(cap) = INDEX_RE.captures(&child.operation) {
@@ -156,6 +161,18 @@ fn collect_tables(
             access_type: access_type(&access_text, &indexes),
             access_text,
             indexes: indexes.into_iter().map(|(name, _)| name).collect(),
+            context: context.clone(),
+        });
+    } else if let Some(cap) = PROCEDURE_RE.captures(&node.operation) {
+        // The procedure body has its own plan; the caller only sees the scan.
+        out.push(TableAccess {
+            expression,
+            expression_label: expression_label.to_string(),
+            table: unquote(&cap[1]),
+            alias: cap.get(2).map(|m| unquote(m.as_str())),
+            access_type: "PROCEDURE",
+            access_text: format!("Procedure {}", &cap[3]),
+            indexes: Vec::new(),
             context: context.clone(),
         });
     }
@@ -278,7 +295,13 @@ pub fn analysis(sql: &str, brief: Option<String>, detailed: Option<String>) -> S
     let mut potential_optimizations = vec![
         "El plan de Firebird es estimado. Revisa el uso de índices y la estrategia de acceso; esta operación no ejecuta la consulta.".to_string(),
     ];
-    for t in tables.iter().filter(|t| t.access_type == "ALL") {
+    // System tables (RDB$DATABASE, MON$…) cannot take user indexes, so a full
+    // scan there is not something to fix.
+    let is_system = |name: &str| ["RDB$", "MON$", "SEC$"].iter().any(|p| name.starts_with(p));
+    for t in tables
+        .iter()
+        .filter(|t| t.access_type == "ALL" && !is_system(&t.table))
+    {
         bottlenecks.push(format!(
             "Full Scan en tabla '{}' (lectura completa sin índice)",
             t.table
@@ -434,6 +457,53 @@ mod tests {
                 (Some(2), "Select Expression", "EMPLOYEE", "INDEX"),
             ]
         );
+    }
+
+    #[test]
+    fn procedure_scans_become_rows_and_hide_their_index_walk() {
+        let text = r#"Select Expression
+    -> Nested Loop Join (inner)
+        -> Procedure "SP_CUSTOMER_ORDERS" as "P" Scan
+        -> Filter
+            -> Table "ORDERS" as "O" Access By ID
+                -> Bitmap
+                    -> Index "RDB$PRIMARY5" Unique Scan"#;
+        let a = analysis("q", None, Some(text.into()));
+        let rows: Vec<_> = a
+            .execution_plan
+            .iter()
+            .map(|r| (r.table.as_str(), r.r#type.as_str(), r.key.as_deref()))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("SP_CUSTOMER_ORDERS (P)", "PROCEDURE", None),
+                ("ORDERS (O)", "EQ_REF", Some("RDB$PRIMARY5")),
+            ]
+        );
+        assert!(a.bottlenecks.is_empty(), "{:?}", a.bottlenecks);
+
+        let alone = analysis(
+            "q",
+            None,
+            Some("Select Expression\n    -> Procedure \"SP_X\" Scan".into()),
+        );
+        assert_eq!(alone.execution_plan.len(), 1);
+        assert_eq!(alone.visual_nodes[0].access_type, "PROCEDURE");
+    }
+
+    #[test]
+    fn system_table_full_scans_are_not_bottlenecks() {
+        let text = r#"Select Expression
+    -> Recursion
+        -> Table "RDB$DATABASE" as "N RDB$DATABASE" Full Scan
+        -> Filter (preliminary)
+Select Expression
+    -> Table "MON$ATTACHMENTS" Full Scan"#;
+        let a = analysis("q", None, Some(text.into()));
+        assert_eq!(a.execution_plan.len(), 2);
+        assert!(a.bottlenecks.is_empty(), "{:?}", a.bottlenecks);
+        assert_eq!(a.potential_optimizations.len(), 1);
     }
 
     #[test]

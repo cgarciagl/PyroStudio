@@ -108,6 +108,9 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
     }));
   }, [planRows, rawResult]);
 
+  // Firebird's optimizer gives no row estimates: its rows carry 0, which is
+  // "unknown", not "zero rows".
+  const hasRowEstimates = jsonPlan?.engine !== "firebird";
   const totalEstimatedRows = rows.reduce((acc, r) => acc + (r.rows || 0), 0);
   const hasFullTableScan = rows.some((r) => r.type === "ALL");
   const usesIndexes = rows.some((r) => r.key && r.key !== "NULL");
@@ -170,6 +173,8 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
         return { color: "text-info", label: t("plan.scan.range"), icon: Activity };
       case "INDEX":
         return { color: "text-warning", label: t("plan.scan.index"), icon: Activity };
+      case "PROCEDURE":
+        return { color: "text-fg-muted", label: t("plan.scan.procedure"), icon: Activity };
       case "ALL":
       default:
         return { color: "text-danger", label: t("plan.scan.all"), icon: AlertTriangle };
@@ -198,11 +203,13 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
               {hasFullTableScan ? t("plan.metrics.fullTableScan") : t("plan.metrics.optimizedIndex")}
             </span>
           </span>
-          <span className="flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5" />
-            {t("plan.metrics.estimatedRows")}
-            <span className="font-mono text-fg">~{totalEstimatedRows.toLocaleString()}</span>
-          </span>
+          {hasRowEstimates && (
+            <span className="flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5" />
+              {t("plan.metrics.estimatedRows")}
+              <span className="font-mono text-fg">~{totalEstimatedRows.toLocaleString()}</span>
+            </span>
+          )}
           <span className="flex items-center gap-1.5">
             <Database className="w-3.5 h-3.5" />
             {t("plan.metrics.steps")}
@@ -462,9 +469,9 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
                           </td>
                           <td className="py-1.5 px-3 text-[11px] text-fg-muted">{row.key_len || "—"}</td>
                           <td className="py-1.5 px-3 text-[11px] text-fg-muted">{row.ref || "—"}</td>
-                          <td className="py-1.5 px-3 text-right font-medium text-fg">{row.rows.toLocaleString()}</td>
+                          <td className="py-1.5 px-3 text-right font-medium text-fg">{hasRowEstimates ? row.rows.toLocaleString() : "—"}</td>
                           <td className="py-1.5 px-3 text-right text-fg">
-                            {row.filtered !== undefined ? `${row.filtered}%` : "—"}
+                            {row.filtered != null ? `${row.filtered}%` : "—"}
                           </td>
                           <td className="py-1.5 px-3 text-[11px] text-fg-muted">{row.extra || "—"}</td>
                         </tr>

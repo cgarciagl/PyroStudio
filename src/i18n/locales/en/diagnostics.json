@@ -315,7 +315,8 @@
       "ref": "REF (Non-Unique Index)",
       "range": "RANGE (Indexed Range)",
       "index": "INDEX (Full Index Scan)",
-      "all": "ALL (Full Table Scan)"
+      "all": "ALL (Full Table Scan)",
+      "procedure": "PROCEDURE (Selectable procedure)"
     },
     "metrics": {
       "access": "Access:",
@@ -415,7 +416,8 @@
       "indexForFilesort": "Add a composite index on '{{table}}' that includes the ORDER BY columns to avoid 'Using filesort'.",
       "avoidTemporary": "Tune GROUP BY / DISTINCT on '{{table}}' to avoid temporary tables on disk.",
       "indexForOrderBy": "An index with the ORDER BY columns can return the rows already sorted.",
-      "optimized": "The query is optimized and uses the available indexes well."
+      "optimized": "The query is optimized and uses the available indexes well.",
+      "firebirdEstimated": "The Firebird plan is an estimate. Check index use and the access strategy; this does not run the query."
     },
     "analyze": {
       "run": "Run with ANALYZE",

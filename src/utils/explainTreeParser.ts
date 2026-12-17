@@ -45,6 +45,19 @@ export function buildExplainTree(params: {
     }
   }
 
+  // Firebird: the explained plan as the server prints it (`SET EXPLAIN ON`).
+  if (jsonPlan?.engine === "firebird" && Array.isArray(jsonPlan.expressions) && jsonPlan.expressions.length > 0) {
+    const expressions = jsonPlan.expressions.map((e: any, i: number) => buildTreeFromFirebirdOp(e, `fb-${i + 1}`));
+    if (expressions.length === 1) return expressions[0];
+    return {
+      id: "fb-root",
+      name: "Query Execution Plan",
+      operationType: "query_block",
+      flags: [],
+      children: expressions,
+    };
+  }
+
   // 1. Try parsing from JSON Plan if valid. Firebird's and SQL Server's JSON
   // are not a MySQL query_block: their tree comes from visualNodes.
   if (
@@ -620,4 +633,77 @@ export function buildTreeFromPostgresPlan(node: any, id: string): ExplainPlanTre
     condition: condition ? String(condition) : undefined,
     children: children.map((child, i) => buildTreeFromPostgresPlan(child, `${id}-${i}`)),
   };
+}
+
+const FIREBIRD_TABLE = /^(Table|Procedure) "((?:[^"]|"")+)"(?: as "((?:[^"]|"")+)")? (.+)$/;
+const FIREBIRD_INDEX = /^Index "((?:[^"]|"")+)" (.+)$/;
+const fbName = (quoted: string) => quoted.replace(/""/g, '"');
+
+/** Index scans that reach one table, without crossing into another table. */
+function firebirdIndexes(node: any, out: { name: string; scan: string }[] = []) {
+  for (const child of Array.isArray(node?.children) ? node.children : []) {
+    const op = String(child?.operation ?? "");
+    if (FIREBIRD_TABLE.test(op)) continue;
+    const index = FIREBIRD_INDEX.exec(op);
+    if (index) out.push({ name: fbName(index[1]), scan: index[2] });
+    firebirdIndexes(child, out);
+  }
+  return out;
+}
+
+/** The access code of a table, the same one the backend puts in its rows. */
+function firebirdAccess(access: string, indexes: { scan: string }[]): string {
+  if (access.startsWith("Full Scan")) return "ALL";
+  if (indexes.some((i) => i.scan.startsWith("Unique Scan"))) return "EQ_REF";
+  if (indexes.some((i) => i.scan.startsWith("Range Scan"))) return "RANGE";
+  if (indexes.some((i) => i.scan.startsWith("Full Scan"))) return "INDEX";
+  return "REF";
+}
+
+function firebirdOperation(op: string): ExplainPlanTreeNode["operationType"] {
+  if (op === "Select Expression") return "query_block";
+  if (op === "Sub-query" || op === "Cursor") return "subquery";
+  if (op.includes("Join")) return "nested_loop";
+  if (op.startsWith("Sort") || op.startsWith("Unique Sort")) return "ordering";
+  if (op.startsWith("Aggregate")) return "aggregate";
+  if (op.startsWith("Window")) return "grouping";
+  if (op.startsWith("Union") || op.startsWith("Recursion")) return "union";
+  if (op.startsWith("Filter")) return "filter";
+  if (op.startsWith("Record Buffer")) return "temporary";
+  return "other";
+}
+
+/** One operation of Firebird's explained plan and the operations that feed it. */
+function buildTreeFromFirebirdOp(op: any, id: string): ExplainPlanTreeNode {
+  const operation = String(op?.operation ?? "Plan");
+  const children: any[] = Array.isArray(op?.children) ? op.children : [];
+  const node: ExplainPlanTreeNode = {
+    id,
+    name: operation,
+    operationType: firebirdOperation(operation),
+    flags: [],
+    children: children.map((child, i) => buildTreeFromFirebirdOp(child, `${id}-${i}`)),
+  };
+  const table = FIREBIRD_TABLE.exec(operation);
+  if (table) {
+    const [, kind, name, alias, access] = table;
+    node.tableName = alias ? `${fbName(name)} (${fbName(alias)})` : fbName(name);
+    if (kind === "Procedure") {
+      node.accessType = "PROCEDURE";
+      node.operationType = "other";
+    } else {
+      const indexes = firebirdIndexes(op);
+      node.accessType = firebirdAccess(access, indexes);
+      node.operationType =
+        node.accessType === "ALL" ? "table_scan" : node.accessType === "RANGE" ? "range_scan" : "index_scan";
+      if (indexes.length > 0) node.keyUsed = indexes.map((i) => i.name).join(", ");
+    }
+    return node;
+  }
+  const index = FIREBIRD_INDEX.exec(operation);
+  if (index) {
+    node.keyUsed = fbName(index[1]);
+    node.operationType = index[2].startsWith("Range Scan") ? "range_scan" : "index_scan";
+  }
+  return node;
 }
