@@ -30,6 +30,13 @@ describe("liveMetrics calculation", () => {
     expect(rates.bufferHitRatio).toBe(99.5);
   });
 
+  it("keeps an unknown connection limit (0) instead of inventing one", () => {
+    // Firebird and SQL Server report no max_connections.
+    const rates = calculateLiveRates({ ...sampleA, max_connections: 0 }, null);
+    expect(rates.maxConnections).toBe(0);
+    expect(rates.connPct).toBe(0);
+  });
+
   it("calculates accurate per-second rates between two consecutive samples", () => {
     const sampleB: LiveEngineMetrics = {
       ...sampleA,

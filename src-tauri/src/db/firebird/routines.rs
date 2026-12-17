@@ -80,7 +80,7 @@ pub async fn list_routines(
         .await?;
         for row in rows {
             let name = text(&row, 0);
-            let return_type = function_arguments(backend, &name, None)
+            let return_type = function_arguments(backend, &name, None, None)
                 .await
                 .ok()
                 .and_then(|(_, ret)| ret);
@@ -141,6 +141,7 @@ fn parameter_type(
     relation: Option<String>,
     column: Option<String>,
     offset: usize,
+    default_charset: Option<&str>,
 ) -> String {
     if let (Some(relation), Some(column)) = (relation, column) {
         return format!(
@@ -158,15 +159,73 @@ fn parameter_type(
             domain
         };
     }
-    format_firebird_type(
+    let charset = optional_text(row, offset + 7);
+    let mut data_type = format_firebird_type(
         integer(row, offset + 1),
         integer(row, offset + 2),
         integer(row, offset + 3),
         optional_integer(row, offset + 4),
         optional_integer(row, offset + 5),
         integer(row, offset + 6),
-        optional_text(row, offset + 7).as_deref(),
+        charset.as_deref(),
         integer(row, offset + 8),
+    );
+    // A text parameter in another character set than the database default
+    // (WIN1252, NONE…) keeps it; `format_firebird_type` only writes OCTETS.
+    let is_text = matches!(integer(row, offset + 1), 14 | 37)
+        || (integer(row, offset + 1) == 261 && integer(row, offset + 2) == 1);
+    if let (true, Some(charset), Some(default)) = (is_text, charset, default_charset) {
+        if !charset.eq_ignore_ascii_case(default)
+            && !charset.eq_ignore_ascii_case("OCTETS")
+            && !data_type.contains("CHARACTER SET")
+        {
+            data_type = match data_type.find(" ARRAY") {
+                Some(at) => format!(
+                    "{} CHARACTER SET {charset}{}",
+                    &data_type[..at],
+                    &data_type[at..]
+                ),
+                None => format!("{data_type} CHARACTER SET {charset}"),
+            };
+        }
+    }
+    data_type
+}
+
+/// The database's default character set, which parameter types leave out.
+async fn default_charset(backend: &dyn DatabaseBackend) -> Result<Option<String>, PyroError> {
+    let rows = fetch_rows(
+        backend,
+        "SELECT TRIM(RDB$CHARACTER_SET_NAME) FROM RDB$DATABASE",
+    )
+    .await?;
+    Ok(rows
+        .first()
+        .and_then(|row| optional_text(row, 0))
+        .or_else(|| Some("NONE".into())))
+}
+
+/// `SQL SECURITY` clause from `RDB$SQL_SECURITY` (true = DEFINER,
+/// false = INVOKER, NULL = the database default, left out).
+fn sql_security(row: &[Value], index: usize) -> &'static str {
+    match row.get(index) {
+        Some(Value::Bool(true)) => "\nSQL SECURITY DEFINER",
+        Some(Value::Bool(false)) => "\nSQL SECURITY INVOKER",
+        Some(other) => match crate::db::query::value_to_i64(other) {
+            Some(1) => "\nSQL SECURITY DEFINER",
+            Some(0) => "\nSQL SECURITY INVOKER",
+            _ => "",
+        },
+        None => "",
+    }
+}
+
+/// `EXTERNAL NAME '…' ENGINE …` of a UDR routine, which has no PSQL body.
+fn external_clause(engine: &str, entrypoint: &str) -> String {
+    format!(
+        "\nEXTERNAL NAME {} ENGINE {}",
+        literal(entrypoint),
+        FIREBIRD_DIALECT.quote_name(engine)
     )
 }
 
@@ -186,6 +245,7 @@ fn parameter_suffix(not_null: bool, default: Option<String>) -> String {
 async fn procedure_parameters(
     backend: &dyn DatabaseBackend,
     name: &str,
+    default_charset: Option<&str>,
 ) -> Result<(Vec<(RoutineParam, String)>, Vec<(RoutineParam, String)>), PyroError> {
     let sql = format!(
         "SELECT TRIM(p.RDB$PARAMETER_NAME), p.RDB$PARAMETER_TYPE, \
@@ -209,6 +269,7 @@ async fn procedure_parameters(
             optional_text(&row, 3),
             optional_text(&row, 4),
             7,
+            default_charset,
         );
         let declaration = format!(
             "{} {data_type}{}",
@@ -235,6 +296,7 @@ async fn function_arguments(
     backend: &dyn DatabaseBackend,
     name: &str,
     package: Option<&str>,
+    default_charset: Option<&str>,
 ) -> Result<(Vec<(RoutineParam, String)>, Option<String>), PyroError> {
     let package_filter = match package {
         Some(package) => format!("TRIM(a.RDB$PACKAGE_NAME) = {}", literal(package)),
@@ -264,9 +326,15 @@ async fn function_arguments(
             optional_text(&row, 3),
             optional_text(&row, 4),
             7,
+            default_charset,
         );
         if optional_integer(&row, 1) == optional_integer(&row, 16) {
-            return_type = Some(data_type);
+            // RETURNS … NOT NULL is kept on the return argument.
+            return_type = Some(if integer(&row, 5) != 0 {
+                format!("{data_type} NOT NULL")
+            } else {
+                data_type
+            });
             continue;
         }
         let arg_name = text(&row, 0);
@@ -323,13 +391,16 @@ pub async fn routine_definition(
     let r_type = normalized_type(routine_type);
     let target = quoted(name)?;
     let missing = || PyroError::InvalidOperation(format!("No existe la rutina '{name}'."));
+    let charset = default_charset(backend).await?;
+    let charset = charset.as_deref();
     let (ddl, params, return_type, comment) = match r_type {
         "PROCEDURE" => {
             let rows = fetch_rows(
                 backend,
                 &format!(
                     "SELECT CAST(RDB$PROCEDURE_SOURCE AS BLOB SUB_TYPE TEXT), \
-                            CAST(RDB$DESCRIPTION AS VARCHAR(8191)) \
+                            CAST(RDB$DESCRIPTION AS VARCHAR(8191)), RDB$SQL_SECURITY, \
+                            TRIM(RDB$ENGINE_NAME), TRIM(RDB$ENTRYPOINT) \
                      FROM RDB$PROCEDURES \
                      WHERE TRIM(RDB$PROCEDURE_NAME) = {} AND RDB$PACKAGE_NAME IS NULL",
                     literal(name)
@@ -337,17 +408,26 @@ pub async fn routine_definition(
             )
             .await?;
             let row = rows.first().ok_or_else(missing)?;
-            let (inputs, outputs) = procedure_parameters(backend, name).await?;
+            let (inputs, outputs) = procedure_parameters(backend, name, charset).await?;
             let returns = if outputs.is_empty() {
                 String::new()
             } else {
                 format!("\nRETURNS{}", parameter_list(&outputs))
             };
-            let unit = format!(
-                "CREATE OR ALTER PROCEDURE {target}{}{returns}\nAS\n{}",
-                parameter_list(&inputs),
-                text(row, 0)
-            );
+            let security = sql_security(row, 2);
+            let unit = match optional_text(row, 3) {
+                // UDR: no PSQL body, only the external entry point.
+                Some(engine) => format!(
+                    "CREATE OR ALTER PROCEDURE {target}{}{returns}{security}{}",
+                    parameter_list(&inputs),
+                    external_clause(&engine, &text(row, 4))
+                ),
+                None => format!(
+                    "CREATE OR ALTER PROCEDURE {target}{}{returns}{security}\nAS\n{}",
+                    parameter_list(&inputs),
+                    text(row, 0)
+                ),
+            };
             let params = inputs
                 .into_iter()
                 .chain(outputs)
@@ -361,7 +441,8 @@ pub async fn routine_definition(
                 &format!(
                     "SELECT CAST(RDB$FUNCTION_SOURCE AS BLOB SUB_TYPE TEXT), \
                             CAST(RDB$DESCRIPTION AS VARCHAR(8191)), RDB$MODULE_NAME, \
-                            RDB$ENTRYPOINT, COALESCE(RDB$DETERMINISTIC_FLAG, 0) \
+                            RDB$ENTRYPOINT, COALESCE(RDB$DETERMINISTIC_FLAG, 0), \
+                            RDB$SQL_SECURITY, TRIM(RDB$ENGINE_NAME) \
                      FROM RDB$FUNCTIONS \
                      WHERE TRIM(RDB$FUNCTION_NAME) = {} AND RDB$PACKAGE_NAME IS NULL",
                     literal(name)
@@ -369,9 +450,22 @@ pub async fn routine_definition(
             )
             .await?;
             let row = rows.first().ok_or_else(missing)?;
-            let (arguments, return_type) = function_arguments(backend, name, None).await?;
+            let (arguments, return_type) = function_arguments(backend, name, None, charset).await?;
             let body = text(row, 0);
-            let ddl = if body.is_empty() {
+            let deterministic = if integer(row, 4) != 0 {
+                " DETERMINISTIC"
+            } else {
+                ""
+            };
+            let returns = return_type.clone().unwrap_or_else(|| "VARCHAR(255)".into());
+            let ddl = if let Some(engine) = optional_text(row, 6) {
+                // UDR: no PSQL body, only the external entry point.
+                with_set_term(&[format!(
+                    "CREATE OR ALTER FUNCTION {target}{}\nRETURNS {returns}{deterministic}{}",
+                    parameter_list(&arguments),
+                    external_clause(&engine, &text(row, 3))
+                )])
+            } else if body.is_empty() {
                 // Legacy UDF: no PSQL source.
                 format!(
                     "-- UDF externa: módulo {}, punto de entrada {}.\n-- Se declara con DECLARE EXTERNAL FUNCTION; no se edita aquí.",
@@ -379,15 +473,10 @@ pub async fn routine_definition(
                     text(row, 3)
                 )
             } else {
-                let deterministic = if integer(row, 4) != 0 {
-                    " DETERMINISTIC"
-                } else {
-                    ""
-                };
                 with_set_term(&[format!(
-                    "CREATE OR ALTER FUNCTION {target}{}\nRETURNS {}{deterministic}\nAS\n{body}",
+                    "CREATE OR ALTER FUNCTION {target}{}\nRETURNS {returns}{deterministic}{}\nAS\n{body}",
                     parameter_list(&arguments),
-                    return_type.clone().unwrap_or_else(|| "VARCHAR(255)".into())
+                    sql_security(row, 5)
                 )])
             };
             let params = arguments.into_iter().map(|(param, _)| param).collect();
@@ -399,7 +488,7 @@ pub async fn routine_definition(
                 &format!(
                     "SELECT CAST(RDB$PACKAGE_HEADER_SOURCE AS BLOB SUB_TYPE TEXT), \
                             CAST(RDB$PACKAGE_BODY_SOURCE AS BLOB SUB_TYPE TEXT), \
-                            CAST(RDB$DESCRIPTION AS VARCHAR(8191)) \
+                            CAST(RDB$DESCRIPTION AS VARCHAR(8191)), RDB$SQL_SECURITY \
                      FROM RDB$PACKAGES WHERE TRIM(RDB$PACKAGE_NAME) = {}",
                     literal(name)
                 ),
@@ -407,7 +496,8 @@ pub async fn routine_definition(
             .await?;
             let row = rows.first().ok_or_else(missing)?;
             let mut units = vec![format!(
-                "CREATE OR ALTER PACKAGE {target}\nAS\n{}",
+                "CREATE OR ALTER PACKAGE {target}{}\nAS\n{}",
+                sql_security(row, 3),
                 text(row, 0)
             )];
             if let Some(body) = optional_text(row, 1) {
@@ -452,6 +542,33 @@ pub async fn drop_routine(
     Ok(())
 }
 
+/// Objects (other than the routine itself) that depend on routine `name`.
+async fn dependents(
+    backend: &dyn DatabaseBackend,
+    name: &str,
+    r_type: &str,
+) -> Result<Vec<String>, PyroError> {
+    // RDB$DEPENDED_ON_TYPE: 5 procedure, 15 function, 18/19 package.
+    let types = match r_type {
+        "FUNCTION" => "15",
+        "PACKAGE" => "18, 19",
+        _ => "5",
+    };
+    let rows = fetch_rows(
+        backend,
+        &format!(
+            "SELECT DISTINCT TRIM(RDB$DEPENDENT_NAME) FROM RDB$DEPENDENCIES \
+             WHERE TRIM(RDB$DEPENDED_ON_NAME) = {name_lit} \
+               AND RDB$DEPENDED_ON_TYPE IN ({types}) \
+               AND TRIM(RDB$DEPENDENT_NAME) <> {name_lit} \
+             ORDER BY 1",
+            name_lit = literal(name)
+        ),
+    )
+    .await?;
+    Ok(rows.iter().map(|row| text(row, 0)).collect())
+}
+
 /// Runs the routine script (with or without `SET TERM`). A renamed routine
 /// drops the old one only after the new one compiled.
 pub async fn save_routine(
@@ -467,14 +584,27 @@ pub async fn save_routine(
             "La definición de la rutina está vacía.".into(),
         ));
     }
+    // A rename creates the new routine and drops the old one. Firebird
+    // refuses to drop a routine other objects use, which would leave both:
+    // check first, before anything is created.
+    let renamed_from = old_name
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .filter(|old| !crate::db::sql_utils::mentions_identifier(ddl, old));
+    if let Some(old) = renamed_from {
+        let users = dependents(backend, old, normalized_type(routine_type)).await?;
+        if !users.is_empty() {
+            return Err(PyroError::InvalidOperation(format!(
+                "No se puede renombrar '{old}': lo usan {}. Cambie primero esos objetos o guarde la rutina con su nombre actual.",
+                users.join(", ")
+            )));
+        }
+    }
     for statement in &statements {
         backend.execute_query(statement, None).await?;
     }
-    if let Some(old) = old_name.map(str::trim).filter(|n| !n.is_empty()) {
-        let mentions_old = crate::db::sql_utils::mentions_identifier(ddl, old);
-        if !mentions_old {
-            let _ = drop_routine(backend, database, old, routine_type).await;
-        }
+    if let Some(old) = renamed_from {
+        let _ = drop_routine(backend, database, old, routine_type).await;
     }
     Ok(())
 }

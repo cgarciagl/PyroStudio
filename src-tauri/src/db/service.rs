@@ -116,11 +116,24 @@ pub async fn cancel_query(query_id: String, state: &DbState) -> Result<bool, Pyr
     session.backend.cancel_query(&query_id).await
 }
 
+/// The cheapest valid query of each engine. Firebird and Oracle (before
+/// 23ai) refuse a `SELECT` without `FROM`.
+pub(crate) fn ping_sql(engine: super::engine::DbEngine) -> &'static str {
+    match engine {
+        super::engine::DbEngine::Firebird => "SELECT 1 FROM RDB$DATABASE",
+        super::engine::DbEngine::Oracle => "SELECT 1 FROM dual",
+        _ => "SELECT 1",
+    }
+}
+
 /// Pings the active database connection and returns latency in milliseconds.
 pub async fn ping_database(state: &DbState) -> Result<u64, PyroError> {
     let session = get_session(state).await?;
     let start = std::time::Instant::now();
-    let _ = session.backend.execute_query("SELECT 1", None).await?;
+    let _ = session
+        .backend
+        .execute_query(ping_sql(session.backend.engine()), None)
+        .await?;
     let elapsed = start.elapsed().as_millis() as u64;
     Ok(elapsed)
 }

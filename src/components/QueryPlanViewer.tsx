@@ -116,6 +116,9 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
   const usesIndexes = rows.some((r) => r.key && r.key !== "NULL");
   const hasFilesort = rows.some((r) => r.extra && r.extra.includes("Using filesort"));
   const hasTemporary = rows.some((r) => r.extra && r.extra.includes("Using temporary"));
+  // A selectable procedure (Firebird) is planned on its own: the caller's plan
+  // cannot tell whether its body reads efficiently.
+  const procedures = rows.filter((r) => r.type === "PROCEDURE").map((r) => r.table);
 
   const isSqliteExplain = useMemo(() => {
     if (!rawResult || !rawResult.columns) return false;
@@ -385,7 +388,19 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
                 </div>
               )}
 
-              {!hasFullTableScan && !hasFilesort && !hasTemporary && (
+              {procedures.length > 0 && (
+                <div className="flex items-start gap-2 text-fg-muted" data-plan-procedure-note>
+                  <Activity className="w-3.5 h-3.5 mt-0.5 shrink-0 text-fg-subtle" />
+                  <div>
+                    <span className="font-medium text-fg">{t("plan.diagnostic.procedureTitle")}</span>
+                    <p className="mt-0.5">
+                      {t("plan.diagnostic.procedureDesc", { names: procedures.join(", ") })}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {!hasFullTableScan && !hasFilesort && !hasTemporary && procedures.length === 0 && (
                 <div className="flex items-start gap-2 text-fg-muted">
                   <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 shrink-0 text-success" />
                   <span>

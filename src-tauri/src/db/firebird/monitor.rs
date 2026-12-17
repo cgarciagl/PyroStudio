@@ -476,11 +476,11 @@ pub async fn dashboard(
             .unwrap_or(0)
     };
     let figures = database_figures(backend).await?;
-    let qps = if figures.uptime > 0 {
-        ((figures.rows_read as f64 / figures.uptime as f64) * 100.0).round() / 100.0
-    } else {
-        0.0
-    };
+    // The throughput card counts transactions (shown as TPS), like
+    // PostgreSQL. MON$NEXT_TRANSACTION counts since the database was created,
+    // not since the server started, so the average comes from the live
+    // samples, not from uptime.
+    let qps = 0.0;
     Ok(DatabaseDashboardInfo {
         database_name: database.to_string(),
         tables_count: count(0),
@@ -500,7 +500,7 @@ pub async fn dashboard(
             threads_connected: figures.connections,
             innodb_buffer_pool_bytes: (figures.page_buffers * figures.page_size).max(0) as u64,
             innodb_buffer_pool_hit_rate: figures.hit_ratio(),
-            queries_total: figures.rows_read,
+            queries_total: figures.next_transaction.max(0) as u64,
             slow_queries: 0,
             open_tables: count(0) as u64,
             qps,
@@ -518,7 +518,7 @@ pub async fn live_metrics(
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0),
         uptime_seconds: figures.uptime,
-        queries_total: figures.rows_read,
+        queries_total: figures.next_transaction.max(0) as u64,
         threads_connected: figures.connections,
         threads_running: figures.running,
         max_connections: 0,

@@ -77,6 +77,10 @@ async fn phase1_connect_capabilities_and_query() {
     let Some((fb, _guard)) = backend().await else {
         return;
     };
+    // The status bar's periodic ping must be valid Firebird SQL.
+    fb.execute_query(crate::db::service::ping_sql(DbEngine::Firebird), None)
+        .await
+        .expect("ping query");
     let caps = detect_server_capabilities(&fb)
         .await
         .expect("detect_server_capabilities");
@@ -2526,4 +2530,164 @@ async fn phase8_schema_diff_migration_applies_cleanly() {
 
     src.close().await;
     tgt.close().await;
+}
+
+/// Opening a routine or trigger in its editor and saving it unchanged must
+/// leave the catalog as it was: SQL SECURITY, parameter character sets,
+/// `RETURNS … NOT NULL`, UDR entry points and DDL trigger events included.
+#[tokio::test]
+async fn phase6_routine_and_trigger_definitions_round_trip() {
+    use crate::db::{routine, trigger};
+
+    let Some((_fb, _guard)) = backend().await else {
+        return;
+    };
+    // DDL and database triggers need the owner or an administrator.
+    let mut admin_config = test_config(false).unwrap();
+    admin_config.user =
+        std::env::var("PYRO_TEST_FB_ADMIN_USER").unwrap_or_else(|_| "SYSDBA".into());
+    admin_config.password =
+        Some(std::env::var("PYRO_TEST_FB_ADMIN_PASS").unwrap_or_else(|_| "masterkey".into()));
+    let (fb, _) = connect::open_backend(&admin_config)
+        .await
+        .expect("admin connection");
+    for cleanup in [
+        "DROP TRIGGER TR_PYRO_RT_DDL_ANY",
+        "DROP TRIGGER TR_PYRO_RT_DDL_TABLES",
+        "DROP TRIGGER TR_PYRO_RT_ROW",
+        "DROP PROCEDURE P_PYRO_RT_USES",
+        "DROP PROCEDURE P_PYRO_RT_FULL",
+        "DROP PROCEDURE P_PYRO_RT_UDR",
+        "DROP FUNCTION F_PYRO_RT_NN",
+        "DROP FUNCTION F_PYRO_RT_RENAMED",
+        "DROP TABLE T_PYRO_RT",
+    ] {
+        let _ = fb.execute_query(cleanup, None).await;
+    }
+    fb.execute_query(
+        "CREATE TABLE T_PYRO_RT (ID INTEGER, NAME VARCHAR(20))",
+        None,
+    )
+    .await
+    .expect("table");
+    let script = "SET TERM ^ ;\n\
+        CREATE PROCEDURE P_PYRO_RT_FULL (B CHAR(3) CHARACTER SET NONE, A VARCHAR(10) CHARACTER SET WIN1252 = 'x')\n\
+        RETURNS (C VARCHAR(30) NOT NULL)\nSQL SECURITY DEFINER\nAS\nBEGIN\n  C = A || B;\n  SUSPEND;\nEND^\n\
+        CREATE FUNCTION F_PYRO_RT_NN (X INTEGER) RETURNS INTEGER NOT NULL DETERMINISTIC SQL SECURITY INVOKER\nAS\nBEGIN\n  RETURN COALESCE(X, 0);\nEND^\n\
+        CREATE PROCEDURE P_PYRO_RT_UDR (A INTEGER) RETURNS (B INTEGER) EXTERNAL NAME 'udrcpp_example!gen_rows' ENGINE UDR^\n\
+        CREATE PROCEDURE P_PYRO_RT_USES RETURNS (R INTEGER) AS BEGIN R = F_PYRO_RT_NN(1); SUSPEND; END^\n\
+        CREATE TRIGGER TR_PYRO_RT_ROW FOR T_PYRO_RT ACTIVE BEFORE INSERT OR UPDATE POSITION 3 SQL SECURITY DEFINER\nAS\nBEGIN\n  NEW.NAME = UPPER(NEW.NAME);\nEND^\n\
+        CREATE TRIGGER TR_PYRO_RT_DDL_ANY INACTIVE BEFORE ANY DDL STATEMENT POSITION 0 AS BEGIN END^\n\
+        CREATE TRIGGER TR_PYRO_RT_DDL_TABLES INACTIVE AFTER CREATE TABLE OR DROP SEQUENCE POSITION 1 AS BEGIN END^\n\
+        SET TERM ; ^";
+    for statement in sql::split_script(script) {
+        fb.execute_query(&statement, None)
+            .await
+            .unwrap_or_else(|e| panic!("{e}\n{statement}"));
+    }
+
+    async fn snapshot(fb: &FirebirdBackend, kind: &str, name: &str) -> String {
+        let lit = format!("'{name}'");
+        let sql = match kind {
+            "PROCEDURE" => format!(
+                "SELECT p.RDB$PROCEDURE_SOURCE, p.RDB$SQL_SECURITY, TRIM(p.RDB$ENGINE_NAME), TRIM(p.RDB$ENTRYPOINT), \
+                 (SELECT LIST(TRIM(a.RDB$PARAMETER_NAME) || ':' || COALESCE(a.RDB$NULL_FLAG, 0) || ':' \
+                   || COALESCE(CAST(a.RDB$DEFAULT_SOURCE AS VARCHAR(100)), '') || ':' || f.RDB$FIELD_TYPE || ':' \
+                   || f.RDB$FIELD_LENGTH || ':' || COALESCE(f.RDB$CHARACTER_SET_ID, -1), ' | ') \
+                  FROM RDB$PROCEDURE_PARAMETERS a JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = a.RDB$FIELD_SOURCE \
+                  WHERE a.RDB$PROCEDURE_NAME = p.RDB$PROCEDURE_NAME) \
+                 FROM RDB$PROCEDURES p WHERE p.RDB$PROCEDURE_NAME = {lit}"
+            ),
+            "FUNCTION" => format!(
+                "SELECT p.RDB$FUNCTION_SOURCE, p.RDB$SQL_SECURITY, p.RDB$DETERMINISTIC_FLAG, \
+                 (SELECT LIST(a.RDB$ARGUMENT_POSITION || ':' || COALESCE(a.RDB$NULL_FLAG, 0), ' | ') \
+                  FROM RDB$FUNCTION_ARGUMENTS a WHERE a.RDB$FUNCTION_NAME = p.RDB$FUNCTION_NAME) \
+                 FROM RDB$FUNCTIONS p WHERE p.RDB$FUNCTION_NAME = {lit}"
+            ),
+            _ => format!(
+                "SELECT RDB$TRIGGER_SOURCE, RDB$TRIGGER_TYPE, RDB$TRIGGER_INACTIVE, RDB$TRIGGER_SEQUENCE, \
+                 RDB$SQL_SECURITY FROM RDB$TRIGGERS WHERE RDB$TRIGGER_NAME = {lit}"
+            ),
+        };
+        let rows = fb.execute_query(&sql, None).await.expect("snapshot").rows;
+        assert_eq!(rows.len(), 1, "{kind} {name} not found");
+        format!("{:?}", rows[0])
+    }
+
+    for (kind, name) in [
+        ("PROCEDURE", "P_PYRO_RT_FULL"),
+        ("PROCEDURE", "P_PYRO_RT_UDR"),
+        ("FUNCTION", "F_PYRO_RT_NN"),
+        ("TRIGGER", "TR_PYRO_RT_ROW"),
+        ("TRIGGER", "TR_PYRO_RT_DDL_ANY"),
+        ("TRIGGER", "TR_PYRO_RT_DDL_TABLES"),
+    ] {
+        let before = snapshot(&fb, kind, name).await;
+        if kind == "TRIGGER" {
+            let ddl = trigger::get_trigger_definition(&fb, "", name, None)
+                .await
+                .expect("definition")
+                .ddl;
+            trigger::save_trigger(&fb, "", Some(name), None, &ddl)
+                .await
+                .unwrap_or_else(|e| panic!("{name}: {e}\n{ddl}"));
+        } else {
+            let ddl = routine::get_routine_definition(&fb, "", name, kind)
+                .await
+                .expect("definition")
+                .ddl;
+            routine::save_routine(&fb, "", Some(name), kind, &ddl)
+                .await
+                .unwrap_or_else(|e| panic!("{name}: {e}\n{ddl}"));
+        }
+        assert_eq!(before, snapshot(&fb, kind, name).await, "{kind} {name}");
+    }
+
+    let triggers = trigger::list_triggers(&fb, "", None).await.expect("list");
+    let event = |name: &str| {
+        triggers
+            .iter()
+            .find(|t| t.name == name)
+            .map(|t| format!("{} {}", t.timing, t.event))
+    };
+    assert_eq!(
+        event("TR_PYRO_RT_DDL_ANY").as_deref(),
+        Some("BEFORE ANY DDL STATEMENT")
+    );
+    assert_eq!(
+        event("TR_PYRO_RT_DDL_TABLES").as_deref(),
+        Some("AFTER CREATE TABLE OR DROP SEQUENCE")
+    );
+
+    // Renaming a function another routine calls is refused before anything
+    // is created, instead of leaving both versions behind.
+    let renamed = routine::get_routine_definition(&fb, "", "F_PYRO_RT_NN", "FUNCTION")
+        .await
+        .expect("definition")
+        .ddl
+        .replace("\"F_PYRO_RT_NN\"", "\"F_PYRO_RT_RENAMED\"");
+    let err = routine::save_routine(&fb, "", Some("F_PYRO_RT_NN"), "FUNCTION", &renamed)
+        .await
+        .expect_err("rename with a dependent");
+    assert!(err.to_string().contains("P_PYRO_RT_USES"), "{err}");
+    let functions: Vec<String> = routine::list_routines(&fb, "", Some("FUNCTION"))
+        .await
+        .expect("functions")
+        .into_iter()
+        .map(|r| r.name)
+        .filter(|n| n.starts_with("F_PYRO_RT"))
+        .collect();
+    assert_eq!(functions, vec!["F_PYRO_RT_NN"]);
+
+    for cleanup in [
+        "DROP TRIGGER TR_PYRO_RT_DDL_ANY",
+        "DROP TRIGGER TR_PYRO_RT_DDL_TABLES",
+        "DROP PROCEDURE P_PYRO_RT_USES",
+        "DROP PROCEDURE P_PYRO_RT_FULL",
+        "DROP PROCEDURE P_PYRO_RT_UDR",
+        "DROP FUNCTION F_PYRO_RT_NN",
+        "DROP TABLE T_PYRO_RT",
+    ] {
+        let _ = fb.execute_query(cleanup, None).await;
+    }
 }

@@ -65,6 +65,9 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
     isNew ? null : triggerTable ?? null
   );
   const [tableName, setTableName] = useState(targetTable);
+  // Firebird database triggers (ON CONNECT, ON TRANSACTION …) and DDL
+  // triggers have no table, and no NEW/OLD rows.
+  const isDatabaseLevel = !isNew && !tableName;
   const [timing, setTiming] = useState("BEFORE");
   const [event, setEvent] = useState("INSERT");
   const [code, setCode] = useState("");
@@ -203,7 +206,11 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
               <span>•</span>
               <span className="flex items-center space-x-1">
                 <TableIcon className="w-3 h-3 text-fg-subtle" />
-                <span>{t("triggerEditor.tablePrefix")} <span className="font-mono text-fg">{tableName}</span></span>
+                {isDatabaseLevel ? (
+                  <span>{t("triggerEditor.databaseLevel")}</span>
+                ) : (
+                  <span>{t("triggerEditor.tablePrefix")} <span className="font-mono text-fg">{tableName}</span></span>
+                )}
               </span>
             </div>
           </div>
@@ -304,7 +311,9 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
           <div className="space-y-2">
             <div className="p-2.5 bg-raised border border-line rounded space-y-1 text-[11px]">
               <div className="text-fg-muted">{t("triggerEditor.associatedTable")}</div>
-              <div className="font-mono font-semibold text-fg">`{tableName}`</div>
+              <div className="font-mono font-semibold text-fg">
+                {isDatabaseLevel ? t("triggerEditor.databaseLevel") : `\`${tableName}\``}
+              </div>
             </div>
 
             <div className="p-2.5 bg-raised border border-line rounded space-y-1 text-[11px]">
@@ -321,8 +330,17 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
           <div className="pt-2 border-t border-line text-[11px] text-fg-muted space-y-1">
             <div className="font-semibold text-fg">{t("triggerEditor.specialVarsTitle")}</div>
             <ul className="list-disc list-inside space-y-1 text-fg-muted text-[11px]">
-              <li><code className="text-warning font-mono">NEW.columna</code>: {t("triggerEditor.newVarDesc")}</li>
-              <li><code className="text-warning font-mono">OLD.columna</code>: {t("triggerEditor.oldVarDesc")}</li>
+              {!isDatabaseLevel && (
+                <>
+                  <li><code className="text-warning font-mono">NEW.columna</code>: {t("triggerEditor.newVarDesc")}</li>
+                  <li><code className="text-warning font-mono">OLD.columna</code>: {t("triggerEditor.oldVarDesc")}</li>
+                </>
+              )}
+              {isDatabaseLevel && timing !== "ON" && (
+                <li>
+                  <code className="text-warning font-mono">RDB$GET_CONTEXT('DDL_TRIGGER', 'OBJECT_NAME')</code>: {t("triggerEditor.ddlContextDesc")}
+                </li>
+              )}
               <li>{t("triggerEditor.tunnelSupport")}</li>
             </ul>
           </div>

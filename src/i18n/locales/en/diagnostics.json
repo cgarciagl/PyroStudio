@@ -28,7 +28,9 @@
       "estimatedRows": "Estimated Rows",
       "estimatedRowsSub": "Total rows across tables",
       "routinesAndTriggers": "Routines & Triggers",
-      "routinesSub": "{{routines}} SP/Functions | {{triggers}} Triggers"
+      "routinesSub": "{{routines}} SP/Functions | {{triggers}} Triggers",
+      "dataAndIndexesTogether": "Data and indexes (database file)",
+      "estimatedRowsUnavailable": "Firebird keeps no row counts"
     },
     "live": {
       "title": "Engine Performance",
@@ -52,7 +54,8 @@
       "rowLocksUnit": "row locks",
       "slowAndTblLocks": "Slow: {{slow}} | Tbl locks: {{tbl}}",
       "tps": "Throughput (TPS)",
-      "totalTransactions": "Total: {{count}} transactions"
+      "totalTransactions": "Total: {{count}} transactions",
+      "noConnectionLimit": "No connection limit reported"
     },
     "storage": {
       "title": "Top Tables by Storage Size (Data + Indexes)",
@@ -64,7 +67,9 @@
       "colIndexSize": "Index Size",
       "colTotalSpace": "Total Space",
       "colRatio": "Data / Index Ratio",
-      "ratioTooltip": "Data: {{dataPct}}% | Indexes: {{idxPct}}%"
+      "ratioTooltip": "Data: {{dataPct}}% | Indexes: {{idxPct}}%",
+      "noPerTableStats": "Firebird keeps no per-table size or row count.",
+      "empty": "No tables with storage data."
     }
   },
   "health": {
@@ -355,7 +360,9 @@
       "clean": "The query uses efficient indexes and avoids heavy sorting or unindexed temporary table operations.",
       "bottlenecks": "Detected bottlenecks",
       "suggestions": "Optimization suggestions",
-      "baseline": "Comparing against baseline: {{count}} previous steps saved."
+      "baseline": "Comparing against baseline: {{count}} previous steps saved.",
+      "procedureTitle": "Selectable procedure.",
+      "procedureDesc": "The query plan does not include the body of {{names}}: Firebird plans it separately. Check the queries inside the procedure to see their indexes."
     },
     "table": {
       "title": "Plan Step Details (Tabular EXPLAIN)",
@@ -373,7 +380,7 @@
     },
     "tree": {
       "visualTree": "Visual tree",
-      "nativeTree": "Native (FORMAT=TREE)",
+      "nativeTree": "Native plan",
       "expandAllTitle": "Expand all tree branches",
       "expandAll": "Expand all",
       "collapseAllTitle": "Collapse tree branches",

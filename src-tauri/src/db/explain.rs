@@ -171,7 +171,14 @@ fn validate_explain_target(sql: &str, engine: super::engine::DbEngine) -> Result
             "La consulta SQL para EXPLAIN no puede estar vacía.".into(),
         ));
     }
-    super::read_only::ensure_read_only_sql_for_engine(sql, engine)?;
+    // The read-only check is reused here, but the connection itself may
+    // allow writes: say that it is EXPLAIN that refuses the statement.
+    super::read_only::ensure_read_only_sql_for_engine(sql, engine).map_err(|err| match err {
+        PyroError::ReadOnlyConnection(detail) => PyroError::InvalidOperation(format!(
+            "EXPLAIN solo analiza consultas de solo lectura; esta sentencia modifica o bloquea filas ({detail})."
+        )),
+        other => other,
+    })?;
     let tokens = super::safe_mode::tokenize_sql_for_engine(sql, engine);
     let statements = super::safe_mode::split_statements(&tokens);
     let [statement] = statements.as_slice() else {
@@ -790,6 +797,15 @@ mod tests {
         assert!(validate_explain_target("SELECT 1; DROP TABLE users", DbEngine::MySql).is_err());
         assert!(validate_explain_target("ANALYZE SELECT 1", DbEngine::MySql).is_err());
         assert!(validate_explain_target("DELETE FROM users", DbEngine::MySql).is_err());
+        let locking = validate_explain_target(
+            "SELECT * FROM ORDERS WITH LOCK SKIP LOCKED",
+            DbEngine::Firebird,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(&locking, PyroError::InvalidOperation(m) if m.starts_with("EXPLAIN solo analiza")),
+            "{locking:?}"
+        );
         assert!(validate_explain_target(
             "SELECT * FROM users INTO OUTFILE '/tmp/x'",
             DbEngine::MySql

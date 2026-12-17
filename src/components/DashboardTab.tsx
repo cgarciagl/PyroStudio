@@ -55,6 +55,16 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine);
   const isPostgres = engine === "postgres";
   const isOracle = engine === "oracle";
+  // Firebird counts transactions (MON$NEXT_TRANSACTION), keeps no per-table
+  // row counts or sizes, and has no connection limit to read.
+  const isFirebird = engine === "firebird";
+  const countsTransactions = isPostgres || isFirebird;
+  const rowOpsSource: Partial<Record<string, string>> = {
+    mysql: "InnoDB",
+    postgres: "pg_stat_database",
+    oracle: "V$SYSSTAT",
+    firebird: "MON$RECORD_STATS",
+  };
   const locale = i18n.language || "es";
   const [data, setData] = useState<DatabaseDashboardInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -220,8 +230,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       ? srv.innodb_buffer_pool_hit_rate
       : 100;
   const currentConn = liveRates ? liveRates.threadsConnected : srv ? srv.threads_connected : 0;
-  const maxConn = liveRates ? liveRates.maxConnections : srv ? srv.max_connections : 151;
-  const connPct = Math.min(100, Math.round((currentConn / (maxConn || 1)) * 100));
+  // 0 = the engine reports no connection limit.
+  const maxConn = liveRates ? liveRates.maxConnections : srv ? srv.max_connections : 0;
+  const connPct = maxConn > 0 ? Math.min(100, Math.round((currentConn / maxConn) * 100)) : 0;
   const currentRunning = liveRates ? liveRates.threadsRunning : srv ? srv.threads_running : 0;
   const currentSlow = liveRates ? liveRates.slowQueries : srv ? srv.slow_queries : 0;
   const currentLockWaits = liveRates ? liveRates.rowLockWaits : 0;
@@ -291,7 +302,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               {formatBytes(data.total_data_bytes + data.total_index_bytes)}
             </div>
             <div className="text-[11px] text-fg-subtle mt-0.5">
-              {t("dashboard.kpi.dataAndIndexes", { data: formatBytes(data.total_data_bytes), indexes: formatBytes(data.total_index_bytes) })}
+              {isFirebird
+                ? t("dashboard.kpi.dataAndIndexesTogether")
+                : t("dashboard.kpi.dataAndIndexes", { data: formatBytes(data.total_data_bytes), indexes: formatBytes(data.total_index_bytes) })}
             </div>
           </div>
         </div>
@@ -303,9 +316,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
           <div>
             <div className="text-lg font-semibold text-fg font-mono">
-              ~{data.estimated_total_rows.toLocaleString(locale)}
+              {isFirebird ? "—" : `~${data.estimated_total_rows.toLocaleString(locale)}`}
             </div>
-            <div className="text-[11px] text-fg-subtle mt-0.5">{t("dashboard.kpi.estimatedRowsSub")}</div>
+            <div className="text-[11px] text-fg-subtle mt-0.5">
+              {t(isFirebird ? "dashboard.kpi.estimatedRowsUnavailable" : "dashboard.kpi.estimatedRowsSub")}
+            </div>
           </div>
         </div>
 
@@ -374,13 +389,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             {/* 1. Throughput (QPS) */}
             <div className="p-3 rounded-lg bg-surface border border-line flex flex-col justify-between">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-fg-muted">{t(isPostgres ? "dashboard.live.tps" : "dashboard.live.qps")}</span>
+                <span className="text-[11px] font-medium text-fg-muted">{t(countsTransactions ? "dashboard.live.tps" : "dashboard.live.qps")}</span>
                 <Activity className="w-3.5 h-3.5 text-info" />
               </div>
               <div className="my-1.5 flex items-baseline justify-between">
                 <div>
                   <span className="text-lg font-semibold font-mono text-info">{currentQps}</span>
-                  <span className="text-[11px] text-fg-subtle ml-1">{isPostgres ? "TPS" : "QPS"}</span>
+                  <span className="text-[11px] text-fg-subtle ml-1">{countsTransactions ? "TPS" : "QPS"}</span>
                 </div>
                 <div className="w-24 h-7">
                   <Sparkline
@@ -393,7 +408,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 </div>
               </div>
               <span className="text-[11px] text-fg-subtle truncate">
-                {t(isPostgres ? "dashboard.live.totalTransactions" : "dashboard.live.totalQueries", { count: totalQueries.toLocaleString(locale) as any })}
+                {t(countsTransactions ? "dashboard.live.totalTransactions" : "dashboard.live.totalQueries", { count: totalQueries.toLocaleString(locale) as any })}
               </span>
             </div>
 
@@ -436,7 +451,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 />
               </div>
               <span className="text-[11px] text-fg-subtle truncate">
-                {isPostgres ? "shared_buffers" : isOracle ? "SGA" : "RAM"} ({formatBytes(srv.innodb_buffer_pool_bytes)})
+                {isPostgres ? "shared_buffers" : isOracle ? "SGA" : isFirebird ? "Page buffers" : "RAM"} ({formatBytes(srv.innodb_buffer_pool_bytes)})
               </span>
             </div>
 
@@ -449,7 +464,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <div className="my-1.5 flex items-baseline justify-between">
                 <div>
                   <span className="text-lg font-semibold font-mono text-fg">{currentConn}</span>
-                  <span className="text-[11px] text-fg-subtle ml-1">/ {maxConn} ({connPct}%)</span>
+                  {maxConn > 0 && (
+                    <span className="text-[11px] text-fg-subtle ml-1">/ {maxConn} ({connPct}%)</span>
+                  )}
                 </div>
                 <div className="w-24 h-7">
                   <Sparkline
@@ -471,7 +488,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 />
               </div>
               <span className="text-[11px] text-fg-subtle truncate">
-                {t("dashboard.live.poolAvailable", { count: Math.max(0, maxConn - currentConn) })}
+                {maxConn > 0
+                  ? t("dashboard.live.poolAvailable", { count: Math.max(0, maxConn - currentConn) })
+                  : t("dashboard.live.noConnectionLimit")}
               </span>
             </div>
 
@@ -479,7 +498,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div className="p-3 rounded-lg bg-surface border border-line flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-medium text-fg-muted">{t("dashboard.live.rowOps")}</span>
-                <span className="text-[10px] font-mono text-accent-text">{isPostgres ? "pg_stat_database" : isOracle ? "V$SYSSTAT" : "InnoDB"}</span>
+                {engine && rowOpsSource[engine] && (
+                  <span className="text-[10px] font-mono text-accent-text">{rowOpsSource[engine]}</span>
+                )}
               </div>
               <div className="my-1.5 flex items-baseline justify-between">
                 <div>
@@ -560,6 +581,12 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </button>
         </div>
 
+        {data.top_tables_by_size.length === 0 ? (
+          <div className="px-5 py-4 text-[11px] text-fg-muted" data-dashboard-storage-empty>
+            {t(isFirebird ? "dashboard.storage.noPerTableStats" : "dashboard.storage.empty")}
+          </div>
+        ) : (
+        <>
         <div className="px-4 pt-3">
           <React.Suspense fallback={<div className="h-40 flex items-center justify-center text-[11px] text-fg-muted">{t("dashboard.storage.loadingChart")}</div>}>
             <TopTablesChart tables={data.top_tables_by_size} />
@@ -626,6 +653,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             </tbody>
           </table>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

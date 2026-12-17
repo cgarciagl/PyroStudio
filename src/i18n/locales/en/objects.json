@@ -66,7 +66,9 @@
     "dropConfirmTitle": "Drop Trigger",
     "dropConfirmMsg": "Are you sure you want to drop trigger '{{name}}' from database '{{database}}'?",
     "dropConfirmDetails": "This action will permanently delete the trigger definition.",
-    "dropConfirmBtn": "Drop Trigger"
+    "dropConfirmBtn": "Drop Trigger",
+    "databaseLevel": "Database (no table)",
+    "ddlContextDesc": "object the DDL statement affects (also EVENT_TYPE, OBJECT_TYPE and SQL_TEXT)."
   },
   "objectBrowser": {
     "cols": {

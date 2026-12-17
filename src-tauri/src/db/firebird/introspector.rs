@@ -164,6 +164,55 @@ pub fn format_firebird_type(
     }
 }
 
+/// Bit of each DDL trigger event in `RDB$TRIGGER_TYPE`. Bits 13 to 15 are
+/// the trigger kind; `ANY DDL STATEMENT` sets every event bit.
+const DDL_EVENTS: [(u32, &str); 44] = [
+    (1, "CREATE TABLE"),
+    (2, "ALTER TABLE"),
+    (3, "DROP TABLE"),
+    (4, "CREATE PROCEDURE"),
+    (5, "ALTER PROCEDURE"),
+    (6, "DROP PROCEDURE"),
+    (7, "CREATE FUNCTION"),
+    (8, "ALTER FUNCTION"),
+    (9, "DROP FUNCTION"),
+    (10, "CREATE TRIGGER"),
+    (11, "ALTER TRIGGER"),
+    (12, "DROP TRIGGER"),
+    (16, "CREATE EXCEPTION"),
+    (17, "ALTER EXCEPTION"),
+    (18, "DROP EXCEPTION"),
+    (19, "CREATE VIEW"),
+    (20, "ALTER VIEW"),
+    (21, "DROP VIEW"),
+    (22, "CREATE DOMAIN"),
+    (23, "ALTER DOMAIN"),
+    (24, "DROP DOMAIN"),
+    (25, "CREATE ROLE"),
+    (26, "ALTER ROLE"),
+    (27, "DROP ROLE"),
+    (28, "CREATE INDEX"),
+    (29, "ALTER INDEX"),
+    (30, "DROP INDEX"),
+    (31, "CREATE SEQUENCE"),
+    (32, "ALTER SEQUENCE"),
+    (33, "DROP SEQUENCE"),
+    (34, "CREATE USER"),
+    (35, "ALTER USER"),
+    (36, "DROP USER"),
+    (37, "CREATE COLLATION"),
+    (38, "DROP COLLATION"),
+    (39, "ALTER CHARACTER SET"),
+    (40, "CREATE PACKAGE"),
+    (41, "ALTER PACKAGE"),
+    (42, "DROP PACKAGE"),
+    (43, "CREATE PACKAGE BODY"),
+    (44, "DROP PACKAGE BODY"),
+    (45, "CREATE MAPPING"),
+    (46, "ALTER MAPPING"),
+    (47, "DROP MAPPING"),
+];
+
 /// Decodes Firebird `RDB$TRIGGER_TYPE` into `(timing, event)`.
 pub fn decode_trigger_type(trigger_type: i64) -> (String, String) {
     // Database triggers (8192..8196)
@@ -175,14 +224,25 @@ pub fn decode_trigger_type(trigger_type: i64) -> (String, String) {
         8196 => return ("ON".into(), "TRANSACTION ROLLBACK".into()),
         _ => {}
     }
-    // DDL triggers have bit 14 set (16384)
+    // DDL triggers have bit 14 set (16384); bit 0 is AFTER, and each event
+    // has its own bit (read from a Firebird 5 server, see DDL_EVENTS).
     if (trigger_type & 0x4000) != 0 {
         let timing = if (trigger_type & 1) == 0 {
             "BEFORE"
         } else {
             "AFTER"
         };
-        return (timing.into(), "DDL".into());
+        let set: Vec<&str> = DDL_EVENTS
+            .iter()
+            .filter(|(bit, _)| (trigger_type >> bit) & 1 == 1)
+            .map(|(_, event)| *event)
+            .collect();
+        let event = if set.is_empty() || set.len() == DDL_EVENTS.len() {
+            "ANY DDL STATEMENT".to_string()
+        } else {
+            set.join(" OR ")
+        };
+        return (timing.into(), event);
     }
     // Classic DML triggers:
     // Bit 0 (val & 1): 1 = BEFORE, 0 = AFTER
@@ -618,7 +678,8 @@ async fn trigger_definition(
     let sql = format!(
         "SELECT TRIM(RDB$TRIGGER_NAME), TRIM(RDB$RELATION_NAME), RDB$TRIGGER_TYPE, \
                 COALESCE(RDB$TRIGGER_INACTIVE, 0), COALESCE(RDB$TRIGGER_SEQUENCE, 0), \
-                RDB$TRIGGER_SOURCE \
+                RDB$TRIGGER_SOURCE, RDB$SQL_SECURITY, TRIM(RDB$ENGINE_NAME), \
+                TRIM(RDB$ENTRYPOINT) \
          FROM RDB$TRIGGERS \
          WHERE TRIM(RDB$TRIGGER_NAME) = {}",
         literal(name)
@@ -638,13 +699,31 @@ async fn trigger_definition(
     let seq = integer(r, 4);
     let source = text(r, 5);
     let q_trig = FIREBIRD_DIALECT.quote_name(&trig_name);
+    // ALTER keeps a trigger's SQL SECURITY when the clause is left out, but
+    // the script shows it so that it reads as the whole definition.
+    let security = match r.get(6) {
+        Some(Value::Bool(true)) => "\nSQL SECURITY DEFINER",
+        Some(Value::Bool(false)) => "\nSQL SECURITY INVOKER",
+        _ => "",
+    };
     let header = if rel_name.is_empty() {
-        format!("CREATE OR ALTER TRIGGER {q_trig}\n{active} {timing} {event} POSITION {seq}")
+        format!(
+            "CREATE OR ALTER TRIGGER {q_trig}\n{active} {timing} {event} POSITION {seq}{security}"
+        )
     } else {
         let q_rel = FIREBIRD_DIALECT.quote_name(&rel_name);
-        format!("CREATE OR ALTER TRIGGER {q_trig} FOR {q_rel}\n{active} {timing} {event} POSITION {seq}")
+        format!("CREATE OR ALTER TRIGGER {q_trig} FOR {q_rel}\n{active} {timing} {event} POSITION {seq}{security}")
     };
-    let ddl = format!("SET TERM ^ ;\n{header}\n{source}^\nSET TERM ; ^");
+    let body = match optional_text(r, 7) {
+        // UDR trigger: no PSQL body, only the external entry point.
+        Some(engine) => format!(
+            "EXTERNAL NAME {} ENGINE {}",
+            literal(&text(r, 8)),
+            FIREBIRD_DIALECT.quote_name(&engine)
+        ),
+        None => source,
+    };
+    let ddl = format!("SET TERM ^ ;\n{header}\n{body}^\nSET TERM ; ^");
     Ok(TriggerDetail {
         name: trig_name,
         table_name: rel_name,
@@ -1259,5 +1338,29 @@ mod tests {
             ("BEFORE".into(), "INSERT OR UPDATE".into())
         );
         assert_eq!(decode_trigger_type(8192), ("ON".into(), "CONNECT".into()));
+        assert_eq!(
+            decode_trigger_type(113),
+            ("BEFORE".into(), "INSERT OR UPDATE OR DELETE".into())
+        );
+        // Values read from Firebird 5.0.4.
+        assert_eq!(
+            decode_trigger_type(16399),
+            (
+                "AFTER".into(),
+                "CREATE TABLE OR ALTER TABLE OR DROP TABLE".into()
+            )
+        );
+        assert_eq!(
+            decode_trigger_type(9223372036854767614),
+            ("BEFORE".into(), "ANY DDL STATEMENT".into())
+        );
+        assert_eq!(
+            decode_trigger_type(549755830273),
+            ("AFTER".into(), "ALTER CHARACTER SET".into())
+        );
+        assert_eq!(
+            decode_trigger_type(140737488371713),
+            ("AFTER".into(), "DROP MAPPING".into())
+        );
     }
 }

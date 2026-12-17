@@ -51,8 +51,9 @@ export function calculateLiveRates(
   const bytesReceivedSec = calcRate(current.bytes_received, previous?.bytes_received);
   const bytesSentSec = calcRate(current.bytes_sent, previous?.bytes_sent);
 
-  const maxConn = current.max_connections > 0 ? current.max_connections : 151;
-  const connPct = Math.min(100, Math.round((current.threads_connected / maxConn) * 100));
+  // 0 = the engine reports no connection limit (Firebird, SQL Server).
+  const maxConn = Math.max(0, current.max_connections);
+  const connPct = maxConn > 0 ? Math.min(100, Math.round((current.threads_connected / maxConn) * 100)) : 0;
 
   return {
     timestampMs: currentTs,

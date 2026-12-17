@@ -66,7 +66,9 @@
     "dropConfirmTitle": "Eliminar Trigger",
     "dropConfirmMsg": "¿Estás seguro de eliminar el trigger '{{name}}' de la base de datos '{{database}}'?",
     "dropConfirmDetails": "Esta acción eliminará la definición del disparador permanentemente.",
-    "dropConfirmBtn": "Eliminar Trigger"
+    "dropConfirmBtn": "Eliminar Trigger",
+    "databaseLevel": "Base de datos (sin tabla)",
+    "ddlContextDesc": "objeto afectado por la sentencia DDL (también EVENT_TYPE, OBJECT_TYPE y SQL_TEXT)."
   },
   "objectBrowser": {
     "cols": {

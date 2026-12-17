@@ -493,7 +493,7 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
               ) : (
                 <>
                   <li>{t("routineEditor.tipCall")} <code className="text-accent-text font-mono">{isOracle ? `BEGIN ${name}; END;` : isFirebird ? `EXECUTE PROCEDURE ${name}(...)` : `CALL ${name}()`}</code>.</li>
-                  <li>{t("routineEditor.tipSelect")} <code className="text-accent-text font-mono">{isOracle ? `SELECT ${name} FROM dual` : isFirebird ? `SELECT * FROM ${name}(...)` : `SELECT ${name}()`}</code>.</li>
+                  <li>{t("routineEditor.tipSelect")} <code className="text-accent-text font-mono">{isOracle ? `SELECT ${name} FROM dual` : isFirebird ? `SELECT ${name}(...) FROM RDB$DATABASE` : `SELECT ${name}()`}</code>.</li>
                 </>
               )}
               <li>{t("routineEditor.tipTunnel")}</li>
