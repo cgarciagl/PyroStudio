@@ -234,7 +234,12 @@ async fn list_tables(
         .collect())
 }
 
-fn format_column_type(base_type: &str, max_length: i64, precision: i64, scale: i64) -> String {
+pub(super) fn format_column_type(
+    base_type: &str,
+    max_length: i64,
+    precision: i64,
+    scale: i64,
+) -> String {
     let lower = base_type.to_ascii_lowercase();
     match lower.as_str() {
         "nvarchar" | "nchar" => {

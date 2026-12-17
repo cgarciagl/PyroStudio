@@ -25,6 +25,7 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
     includeReplicationCoords,
     isPostgres,
     isOracle,
+    isSqlServer,
     sqlDumpOnly,
     includeRoutines,
     includeTriggers,
@@ -257,7 +258,7 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
               <span>
                 {t("contentOptions.includeCreateDb")}{" "}
                 <code className="text-accent-text text-[11px]">
-                  {isPostgres ? "CREATE SCHEMA IF NOT EXISTS" : "CREATE DATABASE IF NOT EXISTS"}
+                  {isPostgres || isSqlServer ? "CREATE SCHEMA IF NOT EXISTS" : "CREATE DATABASE IF NOT EXISTS"}
                 </code>
               </span>
             </label>

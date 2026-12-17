@@ -734,6 +734,8 @@ async fn write_sql_dump(
             dedicated.release().await;
             result
         }
+    } else if backend.engine() == DbEngine::SqlServer {
+        super::sqlserver::dump::write_dump(dump_backend, req, consistent_snapshot).await
     } else {
         write_sql_dump_inner(dump_backend, req, consistent_snapshot).await
     };

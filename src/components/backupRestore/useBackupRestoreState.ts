@@ -40,8 +40,10 @@ export function useBackupRestoreState() {
   const isPostgres = capabilities?.engine === "postgres";
   /** Oracle: single-file SQL dumps; schemas are users, so a restore never creates one. */
   const isOracle = capabilities?.engine === "oracle";
+  /** SQL Server: single-file T-SQL dumps; PyroStudio's database level is a schema. */
+  const isSqlServer = capabilities?.engine === "sqlserver";
   /** Engines whose backups are only the logical SQL dump. */
-  const sqlDumpOnly = isPostgres || isOracle;
+  const sqlDumpOnly = isPostgres || isOracle || isSqlServer;
   /** Firebird: native gbak backups (FirebirdGbakPanel), none of the shared flows. */
   const isFirebird = capabilities?.engine === "firebird";
   const hasServerBackups = !isSqlite && !sqlDumpOnly && !isFirebird;
@@ -280,6 +282,7 @@ export function useBackupRestoreState() {
     isSqlite,
     isPostgres,
     isOracle,
+    isSqlServer,
     sqlDumpOnly,
     hasServerBackups,
     databases,

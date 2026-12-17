@@ -457,6 +457,17 @@ async fn execute_sql_restore_on(
                 "CREATE SCHEMA IF NOT EXISTS {};",
                 engine.dialect().quote_identifier(target_db)?
             )
+        } else if engine == DbEngine::SqlServer {
+            // Also a schema in SQL Server; CREATE SCHEMA must start its batch.
+            format!(
+                "DECLARE @pyro_schema sysname = {};\n\
+                 IF SCHEMA_ID(@pyro_schema) IS NULL\n\
+                 BEGIN\n\
+                     DECLARE @pyro_create nvarchar(400) = N'CREATE SCHEMA ' + QUOTENAME(@pyro_schema);\n\
+                     EXEC (@pyro_create);\n\
+                 END",
+                engine.dialect().string_literal(target_db)
+            )
         } else {
             format!(
                 "CREATE DATABASE IF NOT EXISTS {} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;",
@@ -468,19 +479,31 @@ async fn execute_sql_restore_on(
 
     // With a missing schema the search path falls back to `public`, so the
     // file's statements would run against the wrong schema.
-    if engine == DbEngine::Postgres && !target_db.is_empty() {
-        let check = format!(
-            "SELECT 1 FROM pg_namespace WHERE nspname = {}",
-            engine.dialect().string_literal(target_db)
-        );
+    if matches!(engine, DbEngine::Postgres | DbEngine::SqlServer) && !target_db.is_empty() {
+        let check = if engine == DbEngine::Postgres {
+            format!(
+                "SELECT 1 FROM pg_namespace WHERE nspname = {}",
+                engine.dialect().string_literal(target_db)
+            )
+        } else {
+            format!(
+                "SELECT 1 WHERE SCHEMA_ID({}) IS NOT NULL",
+                engine.dialect().string_literal(target_db)
+            )
+        };
         let exists = backend
             .execute_query(&check, None)
             .await
             .map(|result| !result.rows.is_empty())
             .unwrap_or(false);
         if !exists {
+            let engine_name = if engine == DbEngine::Postgres {
+                "PostgreSQL"
+            } else {
+                "SQL Server"
+            };
             return Err(PyroError::InvalidOperation(format!(
-                "El esquema destino '{target_db}' no existe en PostgreSQL. Créelo o marque la opción para crearlo antes de restaurar."
+                "El esquema destino '{target_db}' no existe en {engine_name}. Créelo o marque la opción para crearlo antes de restaurar."
             )));
         }
     }
@@ -499,11 +522,26 @@ async fn execute_sql_restore_on(
             .await;
     }
 
-    // Split SQL content into executable statements off the async runtime thread
-    let statements =
-        tokio::task::spawn_blocking(move || split_sql_statements_for_engine(&sql_content, engine))
-            .await
-            .map_err(|e| PyroError::Io(format!("No se pudo analizar el archivo SQL: {e}")))?;
+    // Split SQL content into executable statements off the async runtime thread.
+    // A SQL Server dump names its schema in every statement, so restoring it
+    // into another schema renames them (`-- Source schema:` header).
+    let remap_target =
+        (engine == DbEngine::SqlServer && !target_db.is_empty()).then(|| target_db.to_string());
+    let statements = tokio::task::spawn_blocking(move || {
+        let statements = split_sql_statements_for_engine(&sql_content, engine);
+        let source = remap_target
+            .as_ref()
+            .and(super::sqlserver::dump::source_schema(&sql_content));
+        match (source, remap_target) {
+            (Some(source), Some(target)) if source != target => statements
+                .iter()
+                .map(|s| super::sqlserver::dump::remap_schema(s, &source, &target))
+                .collect(),
+            _ => statements,
+        }
+    })
+    .await
+    .map_err(|e| PyroError::Io(format!("No se pudo analizar el archivo SQL: {e}")))?;
     let total_stmts = statements.len();
 
     let mut successful_statements = 0;

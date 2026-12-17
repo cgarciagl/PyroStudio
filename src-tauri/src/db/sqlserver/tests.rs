@@ -346,3 +346,329 @@ async fn excel_import_new_table_upsert_ignore_and_identity_values() {
     let _ = std::fs::remove_dir_all(&dir);
     backend.close().await;
 }
+
+/// Drops every object of `schema` and the schema itself.
+const DROP_SCHEMA: &str = "DECLARE @s sysname = @@SCHEMA@@, @sql nvarchar(max) = N'';
+SELECT @sql += N'ALTER TABLE ' + QUOTENAME(SCHEMA_NAME(o.schema_id)) + N'.' + QUOTENAME(o.name) + N' DROP CONSTRAINT ' + QUOTENAME(f.name) + N'; '
+  FROM sys.foreign_keys f JOIN sys.objects o ON o.object_id = f.parent_object_id
+  WHERE SCHEMA_NAME(f.schema_id) = @s OR OBJECT_SCHEMA_NAME(f.referenced_object_id) = @s;
+SELECT @sql += N'DROP VIEW ' + QUOTENAME(@s) + N'.' + QUOTENAME(name) + N'; ' FROM sys.views WHERE SCHEMA_NAME(schema_id) = @s;
+SELECT @sql += N'DROP PROCEDURE ' + QUOTENAME(@s) + N'.' + QUOTENAME(name) + N'; ' FROM sys.procedures WHERE SCHEMA_NAME(schema_id) = @s;
+SELECT @sql += N'DROP TABLE ' + QUOTENAME(@s) + N'.' + QUOTENAME(name) + N'; ' FROM sys.tables WHERE SCHEMA_NAME(schema_id) = @s;
+SELECT @sql += N'DROP FUNCTION ' + QUOTENAME(@s) + N'.' + QUOTENAME(name) + N'; ' FROM sys.objects WHERE SCHEMA_NAME(schema_id) = @s AND type IN ('FN', 'IF', 'TF');
+SELECT @sql += N'DROP SEQUENCE ' + QUOTENAME(@s) + N'.' + QUOTENAME(name) + N'; ' FROM sys.sequences WHERE SCHEMA_NAME(schema_id) = @s;
+IF SCHEMA_ID(@s) IS NOT NULL SET @sql += N'DROP SCHEMA ' + QUOTENAME(@s) + N';';
+EXEC sys.sp_executesql @sql;";
+
+const DUMP_FIXTURE: &str = r#"
+CREATE SCHEMA pyro_dump_src
+GO
+CREATE SEQUENCE pyro_dump_src.ticket AS int START WITH 100 INCREMENT BY 5
+GO
+CREATE FUNCTION pyro_dump_src.double_it(@x int) RETURNS int AS BEGIN RETURN @x * 2 END
+GO
+CREATE TABLE pyro_dump_src.people (
+    id int IDENTITY(10, 3) NOT NULL CONSTRAINT pk_people PRIMARY KEY,
+    name nvarchar(50) NOT NULL,
+    qty int NOT NULL CONSTRAINT df_people_qty DEFAULT 1,
+    doubled AS pyro_dump_src.double_it(qty),
+    total AS (qty * 10) PERSISTED,
+    price decimal(12, 4) NULL,
+    ratio float NULL,
+    born datetime NULL,
+    stamp datetime2(3) NULL,
+    photo varbinary(max) NULL,
+    flag bit NOT NULL CONSTRAINT df_people_flag DEFAULT 0,
+    uid uniqueidentifier NULL,
+    doc xml NULL,
+    ticket int NOT NULL CONSTRAINT df_people_ticket DEFAULT (NEXT VALUE FOR pyro_dump_src.ticket),
+    rv rowversion,
+    CONSTRAINT ck_people_qty CHECK (qty >= 0)
+)
+GO
+CREATE UNIQUE INDEX ux_people_name ON pyro_dump_src.people (name DESC) INCLUDE (qty) WHERE name <> N''
+GO
+CREATE TABLE pyro_dump_src.[order's items] (
+    owner int NOT NULL,
+    line int NOT NULL,
+    label nvarchar(20) NULL,
+    CONSTRAINT pk_items PRIMARY KEY (owner, line DESC),
+    CONSTRAINT fk_items_people FOREIGN KEY (owner) REFERENCES pyro_dump_src.people (id) ON DELETE CASCADE,
+    CONSTRAINT uq_items_label UNIQUE (label)
+)
+GO
+CREATE TABLE pyro_dump_src.notes (body nvarchar(max) NULL, n int NULL)
+GO
+CREATE TABLE pyro_dump_src.audit (msg nvarchar(100) NOT NULL)
+GO
+CREATE VIEW pyro_dump_src.v_people AS SELECT id, name FROM pyro_dump_src.people WHERE flag = 1
+GO
+CREATE VIEW pyro_dump_src.v_people_names AS SELECT name FROM pyro_dump_src.v_people
+GO
+CREATE PROCEDURE pyro_dump_src.add_person @name nvarchar(50) AS
+    INSERT INTO pyro_dump_src.people (name) VALUES (@name)
+GO
+CREATE TRIGGER pyro_dump_src.people_audit ON pyro_dump_src.people AFTER INSERT AS
+    INSERT INTO pyro_dump_src.audit (msg) SELECT N'nuevo ' + name FROM inserted
+GO
+EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Gente',
+    @level0type = N'SCHEMA', @level0name = N'pyro_dump_src', @level1type = N'TABLE', @level1name = N'people'
+GO
+EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Nombre ''completo''',
+    @level0type = N'SCHEMA', @level0name = N'pyro_dump_src', @level1type = N'TABLE', @level1name = N'people',
+    @level2type = N'COLUMN', @level2name = N'name'
+GO
+INSERT INTO pyro_dump_src.people (name, qty, price, ratio, born, stamp, photo, flag, uid, doc) VALUES
+    (N'Ana ñ', 2, 12.3456, 0.5, '2024-02-29T13:45:00.997', '2024-01-02T03:04:05.678', 0xDEADBEEF, 1,
+     'B5D3C1A0-1111-2222-3333-444455556666', N'<a b="1"/>'),
+    (N'O''Neil [x]', 3, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL),
+    (N'Borrada', 1, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL)
+GO
+DELETE FROM pyro_dump_src.people WHERE name = N'Borrada'
+GO
+INSERT INTO pyro_dump_src.[order's items] (owner, line, label) VALUES (10, 1, N'uno'), (10, 2, NULL)
+GO
+INSERT INTO pyro_dump_src.[order's items] (owner, line, label)
+    SELECT TOP (2500) 13, n, CONCAT(N'l', n)
+    FROM (SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n
+          FROM sys.all_objects a CROSS JOIN sys.all_objects b) AS numbers
+GO
+INSERT INTO pyro_dump_src.notes (body, n) VALUES (N'sin clave', 1), (N'sin clave', 1), (NULL, NULL)
+"#;
+
+#[tokio::test]
+#[ignore = "Requires live SQL Server (set PYRO_TEST_MSSQL_HOST)"]
+async fn sqlserver_dump_restores_into_another_schema() {
+    use crate::db::models::{SqlDumpRequest, SqlRestoreRequest};
+    use serde_json::json;
+
+    let Some(cfg) = test_config() else {
+        return;
+    };
+    let (backend, _) = open_backend(&cfg).await.expect("connect to SQL Server");
+    let drop = |schema: &str| DROP_SCHEMA.replace("@@SCHEMA@@", &format!("N'{schema}'"));
+    for schema in ["pyro_dump_copy", "pyro_dump_src", "pyro_dump_missing"] {
+        backend
+            .execute_query(&drop(schema), None)
+            .await
+            .expect("clean up");
+    }
+    for batch in crate::db::sqlserver::sql::split_script(DUMP_FIXTURE) {
+        backend
+            .execute_query(&batch, None)
+            .await
+            .unwrap_or_else(|e| panic!("fixture: {e}\n{batch}"));
+    }
+
+    let dir = std::env::temp_dir().join(format!("pyro_mssql_dump_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("dump.sql");
+    let path_text = path.to_string_lossy().into_owned();
+    let summary = crate::db::sql_dump::export_sql_dump(
+        &backend,
+        SqlDumpRequest {
+            database: "pyro_dump_src".into(),
+            tables: None,
+            export_mode: "structure_and_data".into(),
+            include_drop_table: true,
+            include_routines: true,
+            include_triggers: true,
+            include_views: true,
+            include_create_database: Some(true),
+            insert_batch_size: Some(5000),
+            output_file_path: Some(path_text.clone()),
+            include_replication_coordinates: None,
+            masking: None,
+        },
+    )
+    .await
+    .expect("dump");
+    let sql = std::fs::read_to_string(&path).unwrap();
+    assert!(summary.consistent_snapshot);
+    assert_eq!(summary.total_tables, 4, "{sql}");
+    assert_eq!(summary.total_views, 2);
+    assert_eq!(summary.total_routines, 2);
+    assert_eq!(summary.total_triggers, 1);
+    assert_eq!(summary.total_rows_exported, 2 + 2502 + 3 + 3, "{sql}");
+    assert!(summary.warnings.is_empty(), "{:?}", summary.warnings);
+    assert!(sql.contains("-- Source schema: [pyro_dump_src]"), "{sql}");
+    assert!(sql.contains("SET IDENTITY_INSERT [pyro_dump_src].[people] ON;"));
+    assert!(sql.contains("RESEED, 16"), "{sql}");
+    assert!(sql.contains("RESTART WITH 115"), "{sql}");
+    assert!(sql.contains("N'2024-02-29T13:45:00.997'"), "{sql}");
+
+    // Restore into a new schema, twice: the second run drops and recreates.
+    for _ in 0..2 {
+        let restore = crate::db::restore::execute_sql_restore(
+            &backend,
+            None,
+            SqlRestoreRequest {
+                file_path: path_text.clone(),
+                target_database: "pyro_dump_copy".into(),
+                create_database_if_not_exists: true,
+                stop_on_error: true,
+                disable_foreign_keys: false,
+            },
+        )
+        .await
+        .unwrap_or_else(|e| panic!("restore: {e}\n{sql}"));
+        assert_eq!(restore.failed_statements, 0, "{:?}", restore.errors);
+    }
+
+    let query = |sql: &'static str| {
+        let backend = &backend;
+        async move {
+            backend
+                .execute_query(sql, None)
+                .await
+                .unwrap_or_else(|e| panic!("{sql}: {e}"))
+                .rows
+        }
+    };
+    // Nothing was created outside the target schema, and the source is intact.
+    assert_eq!(
+        query("SELECT COUNT(*) FROM sys.objects WHERE SCHEMA_NAME(schema_id) = N'pyro_dump_copy' AND type IN ('U', 'V', 'P', 'FN', 'TR', 'SO')").await,
+        vec![vec![json!(10)]]
+    );
+    assert_eq!(
+        query("SELECT COUNT(*) FROM pyro_dump_src.[order's items]").await,
+        vec![vec![json!(2502)]]
+    );
+
+    assert_eq!(
+        query(
+            "SELECT id, name, qty, doubled, total, CAST(price AS nvarchar(20)), ratio, \
+             CONVERT(nvarchar(30), born, 126), CONVERT(nvarchar(30), stamp, 126), \
+             CONVERT(nvarchar(20), photo, 1), flag, CAST(uid AS nvarchar(40)), CAST(doc AS nvarchar(40)), ticket \
+             FROM pyro_dump_copy.people ORDER BY id"
+        )
+        .await,
+        vec![
+            vec![
+                json!(10), json!("Ana ñ"), json!(2), json!(4), json!(20), json!("12.3456"), json!(0.5),
+                json!("2024-02-29T13:45:00.997"), json!("2024-01-02T03:04:05.678"), json!("0xDEADBEEF"),
+                json!(true), json!("B5D3C1A0-1111-2222-3333-444455556666"), json!("<a b=\"1\"/>"), json!(100)
+            ],
+            vec![
+                json!(13), json!("O'Neil [x]"), json!(3), json!(6), json!(30), serde_json::Value::Null,
+                serde_json::Value::Null, serde_json::Value::Null, serde_json::Value::Null,
+                serde_json::Value::Null, json!(false), serde_json::Value::Null, serde_json::Value::Null,
+                json!(105)
+            ],
+        ]
+    );
+    assert_eq!(
+        query("SELECT COUNT(*), MAX(line), SUM(CASE WHEN label IS NULL THEN 0 ELSE 1 END) FROM pyro_dump_copy.[order's items]").await,
+        vec![vec![json!(2502), json!(2500), json!(2501)]]
+    );
+    assert_eq!(
+        query("SELECT COUNT(*) FROM pyro_dump_copy.notes").await,
+        vec![vec![json!(3)]]
+    );
+
+    // The procedure, trigger, identity and sequence carry on where they were.
+    query("EXEC pyro_dump_copy.add_person @name = N'Nueva'").await;
+    assert_eq!(
+        query("SELECT id, ticket FROM pyro_dump_copy.people WHERE name = N'Nueva'").await,
+        vec![vec![json!(19), json!(115)]]
+    );
+    assert_eq!(
+        query("SELECT msg FROM pyro_dump_copy.audit ORDER BY msg").await,
+        vec![
+            vec![json!("nuevo Ana ñ")],
+            vec![json!("nuevo Borrada")],
+            vec![json!("nuevo Nueva")],
+            vec![json!("nuevo O'Neil [x]")],
+        ]
+    );
+    assert_eq!(
+        query("SELECT name FROM pyro_dump_copy.v_people_names").await,
+        vec![vec![json!("Ana ñ")]]
+    );
+    // Constraints are enforced and point at the copy.
+    assert!(backend
+        .execute_query(
+            "INSERT INTO pyro_dump_copy.[order's items] (owner, line) VALUES (999, 1)",
+            None
+        )
+        .await
+        .is_err());
+    assert!(backend
+        .execute_query(
+            "INSERT INTO pyro_dump_copy.people (name, qty) VALUES (N'neg', -1)",
+            None
+        )
+        .await
+        .is_err());
+    assert!(backend
+        .execute_query(
+            "INSERT INTO pyro_dump_copy.people (name) VALUES (N'Ana ñ')",
+            None
+        )
+        .await
+        .is_err());
+    assert_eq!(
+        query(
+            "SELECT OBJECT_SCHEMA_NAME(referenced_object_id), delete_referential_action_desc \
+             FROM sys.foreign_keys WHERE SCHEMA_NAME(schema_id) = N'pyro_dump_copy'"
+        )
+        .await,
+        vec![vec![json!("pyro_dump_copy"), json!("CASCADE")]]
+    );
+    assert_eq!(
+        query(
+            "SELECT i.filter_definition, ic.is_included_column, ic.is_descending_key \
+             FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id \
+             WHERE i.name = N'ux_people_name' AND OBJECT_SCHEMA_NAME(i.object_id) = N'pyro_dump_copy' \
+             ORDER BY ic.index_column_id"
+        )
+        .await,
+        vec![
+            vec![json!("([name]<>N'')"), json!(false), json!(true)],
+            vec![json!("([name]<>N'')"), json!(true), json!(false)],
+        ]
+    );
+    let computed = query(
+        "SELECT definition FROM sys.computed_columns WHERE OBJECT_SCHEMA_NAME(object_id) = N'pyro_dump_copy' AND name = N'doubled'",
+    )
+    .await;
+    assert!(
+        computed[0][0]
+            .as_str()
+            .unwrap()
+            .contains("[pyro_dump_copy].[double_it]"),
+        "{computed:?}"
+    );
+    assert_eq!(
+        query(
+            "SELECT CAST(ep.value AS nvarchar(100)) FROM sys.extended_properties ep \
+             WHERE ep.major_id = OBJECT_ID(N'pyro_dump_copy.people') ORDER BY ep.minor_id"
+        )
+        .await,
+        vec![vec![json!("Gente")], vec![json!("Nombre 'completo'")]]
+    );
+
+    // A missing target schema is refused instead of landing in `dbo`.
+    let missing = crate::db::restore::execute_sql_restore(
+        &backend,
+        None,
+        SqlRestoreRequest {
+            file_path: path_text.clone(),
+            target_database: "pyro_dump_missing".into(),
+            create_database_if_not_exists: false,
+            stop_on_error: true,
+            disable_foreign_keys: false,
+        },
+    )
+    .await;
+    assert!(missing.is_err());
+
+    for schema in ["pyro_dump_copy", "pyro_dump_src"] {
+        backend
+            .execute_query(&drop(schema), None)
+            .await
+            .expect("clean up");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    backend.close().await;
+}

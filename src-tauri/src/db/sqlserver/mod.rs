@@ -4,6 +4,7 @@
 
 pub mod backend;
 pub mod connect;
+pub mod dump;
 pub mod introspector;
 pub mod monitor;
 pub mod plan;
