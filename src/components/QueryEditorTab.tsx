@@ -1459,6 +1459,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
                 : undefined
             }
             jsonPlan={explainAnalysis?.json_plan}
+            estimatedTotalRows={explainAnalysis?.estimated_total_rows}
             treePlan={explainAnalysis?.tree_plan}
             visualNodes={explainAnalysis?.visual_nodes}
             bottlenecks={explainAnalysis?.bottlenecks}

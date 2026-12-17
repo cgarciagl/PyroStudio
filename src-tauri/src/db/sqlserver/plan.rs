@@ -28,6 +28,9 @@ pub struct RelOp {
     pub physical_op: String,
     pub logical_op: String,
     pub estimated_rows: f64,
+    /// Rows the operator reads to produce `estimated_rows` (SQL Server 2016+
+    /// reports it for scans and seeks); `None` on older servers.
+    pub estimated_rows_read: Option<f64>,
     pub estimated_cost: Option<f64>,
     pub object: Option<PlanObject>,
     pub children: Vec<RelOp>,
@@ -113,6 +116,8 @@ pub fn parse_showplan(xml: &str) -> ParsedPlan {
                     physical_op: attr(e, "PhysicalOp").unwrap_or_default(),
                     logical_op: attr(e, "LogicalOp").unwrap_or_default(),
                     estimated_rows: attr_f64(e, "EstimateRows").unwrap_or(0.0),
+                    estimated_rows_read: attr_f64(e, "EstimatedRowsRead")
+                        .or_else(|| attr_f64(e, "TableCardinality")),
                     estimated_cost: attr_f64(e, "EstimatedTotalSubtreeCost"),
                     object: None,
                     children: Vec::new(),
@@ -280,6 +285,10 @@ fn first_join(op: &RelOp) -> Option<String> {
     op.children.iter().find_map(first_join)
 }
 
+/// Rows above which a sort is worth an index that delivers them in order,
+/// as for PostgreSQL.
+const SORT_WARNING_ROWS: f64 = 1000.0;
+
 const ESTIMATED_NOTE: &str = "Plan estimado (SHOWPLAN_XML); la consulta no se ejecutó";
 
 /// Builds the analysis from the `<ShowPlanXML>` document.
@@ -360,10 +369,16 @@ pub fn analysis(sql: &str, xml: String) -> SlowQueryAnalysis {
         .iter()
         .filter(|a| access_type(&a.op.physical_op) == "ALL")
     {
+        // EstimateRows counts the rows the scan returns, after its
+        // predicate; the scan reads the whole table.
+        let read =
+            a.op.estimated_rows_read
+                .unwrap_or(a.op.estimated_rows)
+                .max(a.op.estimated_rows);
         bottlenecks.push(format!(
             "Full Table Scan en tabla '{}' (~{} filas examinadas)",
             a.object.table,
-            a.op.estimated_rows.round() as i64
+            read.round() as i64
         ));
         let suggestion = format!(
             "Crear un índice en '{}' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla (tipo 'ALL').",
@@ -373,7 +388,7 @@ pub fn analysis(sql: &str, xml: String) -> SlowQueryAnalysis {
             potential_optimizations.push(suggestion);
         }
     }
-    for rows in &sorts {
+    for rows in sorts.iter().filter(|rows| **rows >= SORT_WARNING_ROWS) {
         bottlenecks.push(format!(
             "Ordenamiento explícito de ~{} filas",
             rows.round() as i64
@@ -488,7 +503,7 @@ mod tests {
           <TopSort Rows="10">
             <RelOp NodeId="1" PhysicalOp="Nested Loops" LogicalOp="Inner Join" EstimateRows="120" EstimatedTotalSubtreeCost="0.05">
               <NestedLoops Optimized="0">
-                <RelOp NodeId="2" PhysicalOp="Clustered Index Scan" LogicalOp="Clustered Index Scan" EstimateRows="120" EstimatedTotalSubtreeCost="0.01">
+                <RelOp NodeId="2" PhysicalOp="Clustered Index Scan" LogicalOp="Clustered Index Scan" EstimateRows="120" EstimatedRowsRead="5000" EstimatedTotalSubtreeCost="0.01" TableCardinality="5000">
                   <IndexScan Ordered="0"><Object Database="[shop]" Schema="[dbo]" Table="[orders]" Index="[PK_orders]" Alias="[o]" IndexKind="Clustered" /></IndexScan>
                 </RelOp>
                 <RelOp NodeId="3" PhysicalOp="Clustered Index Seek" LogicalOp="Clustered Index Seek" EstimateRows="1" EstimatedTotalSubtreeCost="0.003">
@@ -563,10 +578,9 @@ mod tests {
         );
         assert_eq!(
             a.bottlenecks,
-            vec![
-                "Full Table Scan en tabla 'orders' (~120 filas examinadas)",
-                "Ordenamiento explícito de ~10 filas",
-            ]
+            // The scan returns 120 rows but reads all 5000; sorting the
+            // ten rows TOP keeps is not worth a warning.
+            vec!["Full Table Scan en tabla 'orders' (~5000 filas examinadas)"]
         );
         assert!(a.potential_optimizations.contains(
             &"SQL Server sugiere un índice en 'orders' (impacto estimado 84%): CREATE NONCLUSTERED INDEX [IX_orders_status] ON [dbo].[orders] ([status]) INCLUDE ([cust_id], [total])".to_string()

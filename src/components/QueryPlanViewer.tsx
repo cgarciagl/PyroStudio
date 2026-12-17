@@ -35,6 +35,8 @@ interface QueryPlanViewerProps {
     execution_time_ms: number;
   };
   jsonPlan?: any;
+  /** The backend's estimate of the rows the query yields; without it the rows of every step are added up. */
+  estimatedTotalRows?: number;
   treePlan?: string;
   visualNodes?: ExplainNode[];
   bottlenecks?: string[];
@@ -56,6 +58,7 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
   baselinePlanRows,
   rawResult,
   jsonPlan,
+  estimatedTotalRows,
   treePlan,
   visualNodes,
   bottlenecks,
@@ -111,9 +114,17 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
   // Firebird's optimizer gives no row estimates: its rows carry 0, which is
   // "unknown", not "zero rows".
   const hasRowEstimates = jsonPlan?.engine !== "firebird";
-  const totalEstimatedRows = rows.reduce((acc, r) => acc + (r.rows || 0), 0);
+  // Plans with a node per operator (PostgreSQL, SQL Server…) repeat the same
+  // rows at every level, so adding them up overstates: the backend knows
+  // the estimate that means something for each engine.
+  const totalEstimatedRows =
+    typeof estimatedTotalRows === "number" && Number.isFinite(estimatedTotalRows)
+      ? Math.round(estimatedTotalRows)
+      : rows.reduce((acc, r) => acc + (r.rows || 0), 0);
   const hasFullTableScan = rows.some((r) => r.type === "ALL");
-  const usesIndexes = rows.some((r) => r.key && r.key !== "NULL");
+  // A full scan names the clustered index it walks (SQL Server), but it
+  // does not use it to find rows.
+  const usesIndexes = rows.some((r) => r.key && r.key !== "NULL" && r.type !== "ALL");
   const hasFilesort = rows.some((r) => r.extra && r.extra.includes("Using filesort"));
   const hasTemporary = rows.some((r) => r.extra && r.extra.includes("Using temporary"));
   // A selectable procedure (Firebird) is planned on its own: the caller's plan
@@ -179,8 +190,11 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
       case "PROCEDURE":
         return { color: "text-fg-muted", label: t("plan.scan.procedure"), icon: Activity };
       case "ALL":
-      default:
         return { color: "text-danger", label: t("plan.scan.all"), icon: AlertTriangle };
+      default:
+        // Operators that read no table (PostgreSQL's SORT, HASH JOIN,
+        // AGGREGATE…): neither a warning nor a full scan.
+        return { color: "text-fg-muted", label: type, icon: Activity };
     }
   };
 

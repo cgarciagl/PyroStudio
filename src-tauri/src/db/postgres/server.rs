@@ -224,9 +224,14 @@ fn plan_row(node: &Value, index: usize) -> ExplainRow {
         "Bitmap Heap Scan" => "RANGE".to_string(),
         other => other.to_uppercase(),
     };
+    let plan_rows = node.get("Plan Rows").and_then(Value::as_f64).unwrap_or(0.0) as i64;
     let mut extra = Vec::new();
     if node_type == "Sort" {
-        extra.push("Using filesort".to_string());
+        // The viewer warns about "Using filesort" and suggests an index for
+        // ORDER BY: only worth it for sorts as big as the Seq Scan warning.
+        if plan_rows >= SEQ_SCAN_WARNING_ROWS {
+            extra.push("Using filesort".to_string());
+        }
         if let Some(keys) = node.get("Sort Key").and_then(Value::as_array) {
             let keys: Vec<&str> = keys.iter().filter_map(Value::as_str).collect();
             extra.push(format!("Sort Key: {}", keys.join(", ")));
@@ -253,7 +258,7 @@ fn plan_row(node: &Value, index: usize) -> ExplainRow {
         key: field("Index Name"),
         key_len: None,
         r#ref: field("Index Cond"),
-        rows: node.get("Plan Rows").and_then(Value::as_f64).unwrap_or(0.0) as i64,
+        rows: plan_rows,
         filtered: None,
         extra: (!extra.is_empty()).then(|| extra.join("; ")),
     }
@@ -646,5 +651,14 @@ mod tests {
         assert_eq!(rows[3].r#type, "REF");
         assert_eq!(rows[3].key.as_deref(), Some("customers_pkey"));
         assert_eq!(rows[3].r#ref.as_deref(), Some("(id = 1)"));
+    }
+
+    #[test]
+    fn small_sorts_are_not_flagged_as_filesort() {
+        let plan = json!({"Node Type": "Sort", "Plan Rows": 4, "Sort Key": ["n DESC"]});
+        assert_eq!(
+            plan_row(&plan, 0).extra.as_deref(),
+            Some("Sort Key: n DESC")
+        );
     }
 }

@@ -589,6 +589,13 @@ function sqlServerOperation(physical: string, logical: string): ExplainPlanTreeN
   return "other";
 }
 
+/**
+ * Rows from which an explicit sort is flagged as "Using filesort" in
+ * PostgreSQL and SQL Server plans, like the backend's own warning: sorting a
+ * handful of grouped rows is not worth an index.
+ */
+export const LARGE_SORT_ROWS = 1000;
+
 /** One SQL Server `<RelOp>` and the operators that feed it. */
 function buildTreeFromSqlServerOp(op: any, id: string): ExplainPlanTreeNode {
   const physical = String(op?.physical_op ?? "Operator");
@@ -605,7 +612,7 @@ function buildTreeFromSqlServerOp(op: any, id: string): ExplainPlanTreeNode {
     keyUsed: op?.object?.index ?? undefined,
     rowsProduced: typeof op?.estimated_rows === "number" ? op.estimated_rows : undefined,
     cost: typeof op?.estimated_cost === "number" ? `Cost: ${op.estimated_cost}` : undefined,
-    flags: physical === "Sort" ? ["Using filesort"] : [],
+    flags: physical === "Sort" && Number(op?.estimated_rows) >= LARGE_SORT_ROWS ? ["Using filesort"] : [],
     children: children.map((child, i) => buildTreeFromSqlServerOp(child, `${id}-${i}`)),
   };
 }
@@ -615,7 +622,7 @@ export function buildTreeFromPostgresPlan(node: any, id: string): ExplainPlanTre
   const nodeType = String(node?.["Node Type"] ?? "Plan");
   const relation = node?.["Relation Name"] as string | undefined;
   const flags: string[] = [];
-  if (nodeType === "Sort") flags.push("Using filesort");
+  if (nodeType === "Sort" && Number(node?.["Plan Rows"]) >= LARGE_SORT_ROWS) flags.push("Using filesort");
   if (nodeType === "Index Only Scan") flags.push("Using index (Covering)");
   if (node?.["Join Type"]) flags.push(`${node["Join Type"]} join`);
   const condition = node?.["Index Cond"] ?? node?.["Hash Cond"] ?? node?.["Filter"] ?? node?.["Join Filter"];

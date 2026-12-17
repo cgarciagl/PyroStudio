@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildExplainTree } from "../explainTreeParser";
+import { buildExplainTree, LARGE_SORT_ROWS } from "../explainTreeParser";
 import type { ExplainRow } from "../../types/database";
 
 describe("explainTreeParser", () => {
@@ -131,16 +131,23 @@ describe("explainTreeParser", () => {
 
 
 describe("PostgreSQL plans", () => {
+  it("flags only large sorts as filesort", () => {
+    const sortOf = (rows: number) =>
+      buildExplainTree({ jsonPlan: [{ Plan: { "Node Type": "Sort", "Plan Rows": rows } }] }).flags;
+    expect(sortOf(4)).not.toContain("Using filesort");
+    expect(sortOf(LARGE_SORT_ROWS)).toContain("Using filesort");
+  });
+
   it("builds the tree from EXPLAIN (FORMAT JSON)", () => {
     const tree = buildExplainTree({
       jsonPlan: [
         {
           Plan: {
             "Node Type": "Sort",
-            "Plan Rows": 10,
+            "Plan Rows": 5000,
             "Total Cost": 42.5,
             Plans: [
-              { "Node Type": "Seq Scan", "Relation Name": "orders", "Plan Rows": 10, Filter: "(total > 100)" },
+              { "Node Type": "Seq Scan", "Relation Name": "orders", "Plan Rows": 5000, Filter: "(total > 100)" },
             ],
           },
         },
@@ -263,6 +270,8 @@ describe("PostgreSQL plans", () => {
     });
     expect(tree.name).toBe("Sort (TopN Sort)");
     expect(tree.operationType).toBe("ordering");
+    // Ten rows are not worth a filesort warning.
+    expect(tree.flags).toEqual([]);
     const join = tree.children[0];
     expect(join.operationType).toBe("nested_loop");
     expect(join.children.map((c) => [c.name, c.operationType, c.keyUsed, c.accessType])).toEqual([
