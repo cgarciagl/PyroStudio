@@ -36,7 +36,9 @@ const CAP_STOP_ON_ERROR: &str = "stop-on-error";
 const CAP_STREAM: &str = "stream";
 /// Mirrors PYRO_MAX_QUERIES_PER_BATCH in pyro_tunnel.php.
 pub(crate) const MAX_SCRIPT_STATEMENTS: usize = 100;
-const PLAINTEXT_DB_HOP_WARNING: &str = "La conexión entre el túnel y la base de datos no está cifrada. Configure PYRO_TUNNEL_DB_TLS=preferred o required en el servidor del túnel.";
+fn plaintext_db_hop_warning() -> String {
+    crate::tr!("db.tunnel.__1")
+}
 static REQUEST_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug)]
@@ -72,8 +74,7 @@ impl TunnelClient {
                 .pool_idle_timeout(Duration::from_secs(90))
                 .user_agent(concat!("PyroStudio/", env!("CARGO_PKG_VERSION")))
         };
-        let build_error =
-            |_| PyroError::Tunnel("No se pudo configurar el cliente HTTP del túnel.".into());
+        let build_error = |_| PyroError::Tunnel(crate::tr!("db.tunnel.__2").into());
         let client = builder().timeout(timeout).build().map_err(build_error)?;
         let stream_client = builder()
             .read_timeout(timeout)
@@ -113,7 +114,7 @@ impl TunnelClient {
         // client checks the host too so a loopback target never warns.
         let mut warnings = Vec::new();
         if response.db_tls_off && !is_loopback_host(&self.config.host) {
-            warnings.push(PLAINTEXT_DB_HOP_WARNING.to_string());
+            warnings.push(plaintext_db_hop_warning());
         }
 
         let (current_user, current_database) = match self.sqlite_file() {
@@ -376,9 +377,10 @@ impl TunnelClient {
         }
         let sql_tagged = tag_query(sql, query_id);
         let results = self.execute_queries(&[&sql_tagged], database).await?;
-        results.into_iter().next().ok_or_else(|| {
-            PyroError::Tunnel("No se recibieron resultados de la consulta".to_string())
-        })
+        results
+            .into_iter()
+            .next()
+            .ok_or_else(|| PyroError::Tunnel(crate::tr!("db.tunnel.__3")))
     }
 
     /// Runs a multi-statement editor script in one request (one DB session),
@@ -390,9 +392,10 @@ impl TunnelClient {
         query_id: Option<&str>,
     ) -> Result<QueryExecutionResult, PyroError> {
         if statements.len() > MAX_SCRIPT_STATEMENTS {
-            return Err(PyroError::Tunnel(format!(
-                "El túnel admite hasta {MAX_SCRIPT_STATEMENTS} sentencias por ejecución; el script tiene {}.",
-                statements.len()
+            return Err(PyroError::Tunnel(crate::tr!(
+                "db.tunnel.__4",
+                max_script_statements = MAX_SCRIPT_STATEMENTS,
+                statements_len = statements.len()
             )));
         }
         let tagged: Vec<String> = statements
@@ -414,9 +417,10 @@ impl TunnelClient {
     ) -> Result<ScriptExecutionResult, PyroError> {
         let start = Instant::now();
         if statements.len() > MAX_SCRIPT_STATEMENTS {
-            return Err(PyroError::Tunnel(format!(
-                "El túnel admite hasta {MAX_SCRIPT_STATEMENTS} sentencias por ejecución; el script tiene {}.",
-                statements.len()
+            return Err(PyroError::Tunnel(crate::tr!(
+                "db.tunnel.__4",
+                max_script_statements = MAX_SCRIPT_STATEMENTS,
+                statements_len = statements.len()
             )));
         }
         let tagged: Vec<String> = statements
@@ -508,16 +512,15 @@ impl TunnelClient {
         }
         let done = outcomes.len();
         let message = if interruption.timed_out {
-            format!(
-                "La sentencia {} de {total} superó el tiempo límite de {} s; se pidió cancelarla en el servidor. Las {done} anteriores terminaron.",
-                done + 1,
-                self.timeout.as_secs()
+            crate::tr!(
+                "db.tunnel.__5",
+                v0 = done + 1,
+                total = total,
+                v1 = self.timeout.as_secs(),
+                done = done
             )
         } else {
-            format!(
-                "Se perdió la conexión con el túnel durante la sentencia {} de {total}. Las {done} anteriores terminaron.",
-                done + 1
-            )
+            crate::tr!("db.tunnel.__6", v0 = done + 1, total = total, done = done)
         };
         outcomes.push(Err(QueryFailure { errno: 0, message }));
         Ok(script_result(
@@ -688,17 +691,17 @@ impl TunnelClient {
         mut on_body: Option<&mut BodyObserver<'_>>,
     ) -> Result<TunnelResponse, PyroError> {
         let estimated_body_size = serde_json::to_vec(form)
-            .map_err(|_| PyroError::Tunnel("No se pudo preparar el formulario HTTP.".into()))?
+            .map_err(|_| PyroError::Tunnel(crate::tr!("db.tunnel.__7").into()))?
             .len()
             .saturating_mul(3);
         if estimated_body_size > MAX_REQUEST_BYTES {
-            return Err(PyroError::Tunnel(
-                "La solicitud al túnel supera el límite de 8 MiB.".into(),
-            ));
+            return Err(PyroError::Tunnel(crate::tr!("db.tunnel.__8").into()));
         }
-        let _request_slot = self.request_slots.acquire().await.map_err(|_| {
-            PyroError::Tunnel("El control de solicitudes del túnel se cerró.".into())
-        })?;
+        let _request_slot = self
+            .request_slots
+            .acquire()
+            .await
+            .map_err(|_| PyroError::Tunnel(crate::tr!("db.tunnel.__9").into()))?;
         let request_id = next_request_id();
         let client = if on_body.is_some() {
             &self.stream_client
@@ -727,13 +730,9 @@ impl TunnelClient {
 
         let mut response = request.send().await.map_err(|error| {
             if error.is_timeout() {
-                PyroError::Tunnel(format!(
-                    "Tiempo agotado en la solicitud HTTP del túnel (ID {request_id})."
-                ))
+                PyroError::Tunnel(crate::tr!("db.tunnel.__10", request_id = request_id))
             } else {
-                PyroError::Tunnel(format!(
-                    "No se pudo completar la solicitud HTTP del túnel (ID {request_id})."
-                ))
+                PyroError::Tunnel(crate::tr!("db.tunnel.__11", request_id = request_id))
             }
         })?;
         let status = response.status();
@@ -764,8 +763,9 @@ impl TunnelClient {
             .content_length()
             .is_some_and(|length| length > max_bytes as u64)
         {
-            return Err(PyroError::Tunnel(format!(
-                "La respuesta del túnel excede el límite de {max_bytes} bytes."
+            return Err(PyroError::Tunnel(crate::tr!(
+                "db.tunnel.__12",
+                max_bytes = max_bytes
             )));
         }
         let mut body = Vec::new();
@@ -782,14 +782,16 @@ impl TunnelClient {
                     break;
                 }
                 Err(_) => {
-                    return Err(PyroError::Tunnel(format!(
-                        "No se pudo leer la respuesta HTTP del túnel (ID {request_id})."
+                    return Err(PyroError::Tunnel(crate::tr!(
+                        "db.tunnel.__13",
+                        request_id = request_id
                     )))
                 }
             };
             if body.len().saturating_add(chunk.len()) > max_bytes {
-                return Err(PyroError::Tunnel(format!(
-                    "La respuesta del túnel excede el límite de {max_bytes} bytes."
+                return Err(PyroError::Tunnel(crate::tr!(
+                    "db.tunnel.__12",
+                    max_bytes = max_bytes
                 )));
             }
             body.extend_from_slice(&chunk);
@@ -810,8 +812,13 @@ impl TunnelClient {
                         if let Ok(err_code) = read_u32_be(&body, &mut offset) {
                             if let Ok(msg) = read_string_block(&body, &mut offset) {
                                 let hint = tunnel_error_hint(err_code);
-                                return Err(PyroError::Tunnel(format!(
-                                    "Error del túnel [{err_code}]: {msg} (HTTP {status}, ID {request_id}).{hint}"
+                                return Err(PyroError::Tunnel(crate::tr!(
+                                    "db.tunnel.__14",
+                                    err_code = err_code,
+                                    msg = msg,
+                                    status = status,
+                                    request_id = request_id,
+                                    hint = hint
                                 )));
                             }
                         }
@@ -822,13 +829,18 @@ impl TunnelClient {
             let text_snippet = String::from_utf8_lossy(&body);
             let cleaned = extract_html_error_text(&text_snippet);
             if !cleaned.is_empty() {
-                return Err(PyroError::Tunnel(format!(
-                    "El servidor del túnel respondió con HTTP {status}: {cleaned} (ID {request_id})."
+                return Err(PyroError::Tunnel(crate::tr!(
+                    "db.tunnel.__15",
+                    status = status,
+                    cleaned = cleaned,
+                    request_id = request_id
                 )));
             }
 
-            return Err(PyroError::Tunnel(format!(
-                "El servidor del túnel respondió con HTTP {status} (ID {request_id})."
+            return Err(PyroError::Tunnel(crate::tr!(
+                "db.tunnel.__16",
+                status = status,
+                request_id = request_id
             )));
         }
 
@@ -846,9 +858,7 @@ fn check_request_size(form: &[(String, String)]) -> Result<(), PyroError> {
         .map(|(key, value)| key.len() + value.len())
         .sum::<usize>();
     if request_bytes > MAX_REQUEST_BYTES {
-        return Err(PyroError::Tunnel(
-            "La consulta supera el límite de solicitud de 8 MiB del túnel.".into(),
-        ));
+        return Err(PyroError::Tunnel(crate::tr!("db.tunnel.__17").into()));
     }
     Ok(())
 }
@@ -866,9 +876,9 @@ impl StreamInterruption {
     fn into_error(self) -> PyroError {
         let id = self.request_id;
         PyroError::Tunnel(if self.timed_out {
-            format!("Tiempo agotado en la solicitud HTTP del túnel (ID {id}).")
+            crate::tr!("db.tunnel.__18", id = id)
         } else {
-            format!("No se pudo leer la respuesta HTTP del túnel (ID {id}).")
+            crate::tr!("db.tunnel.__19", id = id)
         })
     }
 }
@@ -1030,17 +1040,13 @@ fn extract_html_error_text(html: &str) -> String {
 
 fn validate_endpoint(endpoint: &str) -> Result<(), PyroError> {
     let url = reqwest::Url::parse(endpoint)
-        .map_err(|_| PyroError::Tunnel("La URL del túnel no es válida.".into()))?;
+        .map_err(|_| PyroError::Tunnel(crate::tr!("db.tunnel.__20").into()))?;
     let is_loopback = url.host_str().is_some_and(is_loopback_host);
     if url.scheme() != "https" && !(url.scheme() == "http" && is_loopback) {
-        return Err(PyroError::Tunnel(
-            "El túnel debe usar HTTPS. HTTP se permite únicamente para localhost.".into(),
-        ));
+        return Err(PyroError::Tunnel(crate::tr!("db.tunnel.__21").into()));
     }
     if url.username() != "" || url.password().is_some() || url.fragment().is_some() {
-        return Err(PyroError::Tunnel(
-            "La URL del túnel no debe incluir credenciales ni fragmentos.".into(),
-        ));
+        return Err(PyroError::Tunnel(crate::tr!("db.tunnel.__22").into()));
     }
     Ok(())
 }
@@ -1066,26 +1072,18 @@ fn next_request_id() -> String {
 // Helper: read a Block from bytes at offset
 fn read_block<'a>(data: &'a [u8], offset: &mut usize) -> Result<&'a [u8], PyroError> {
     if *offset >= data.len() {
-        return Err(PyroError::Tunnel(
-            "Fin inesperado del paquete al leer cabecera de bloque".to_string(),
-        ));
+        return Err(PyroError::Tunnel(crate::tr!("db.tunnel._b1")));
     }
     let first = data[*offset];
     *offset += 1;
 
     let len = if first == 0xFE {
         if *offset + 4 > data.len() {
-            return Err(PyroError::Tunnel(
-                "Fin inesperado del paquete al leer longitud de 32 bits".to_string(),
-            ));
+            return Err(PyroError::Tunnel(crate::tr!("db.tunnel._b2")));
         }
         let bytes: [u8; 4] = match data[*offset..*offset + 4].try_into() {
             Ok(b) => b,
-            Err(_) => {
-                return Err(PyroError::Tunnel(
-                    "Error convirtiendo slice a longitud de 32 bits".into(),
-                ))
-            }
+            Err(_) => return Err(PyroError::Tunnel(crate::tr!("db.tunnel._b3").into())),
         };
         *offset += 4;
         u32::from_be_bytes(bytes) as usize
@@ -1094,10 +1092,10 @@ fn read_block<'a>(data: &'a [u8], offset: &mut usize) -> Result<&'a [u8], PyroEr
     };
 
     if *offset > data.len() || len > data.len() - *offset {
-        return Err(PyroError::Tunnel(format!(
-            "Fin inesperado del paquete leyendo contenido: se requerían {} bytes, disponibles {}",
-            len,
-            data.len().saturating_sub(*offset)
+        return Err(PyroError::Tunnel(crate::tr!(
+            "db.tunnel.__23",
+            len = len,
+            v1 = data.len().saturating_sub(*offset)
         )));
     }
 
@@ -1113,13 +1111,11 @@ fn read_string_block(data: &[u8], offset: &mut usize) -> Result<String, PyroErro
 
 fn read_u64_be(data: &[u8], offset: &mut usize) -> Result<u64, PyroError> {
     if *offset + 8 > data.len() {
-        return Err(PyroError::Tunnel(
-            "Fin inesperado del paquete leyendo entero u64".to_string(),
-        ));
+        return Err(PyroError::Tunnel(crate::tr!("db.tunnel._b4")));
     }
     let bytes: [u8; 8] = match data[*offset..*offset + 8].try_into() {
         Ok(b) => b,
-        Err(_) => return Err(PyroError::Tunnel("Error decodificando u64 de bytes".into())),
+        Err(_) => return Err(PyroError::Tunnel(crate::tr!("db.tunnel._b5").into())),
     };
     *offset += 8;
     Ok(u64::from_be_bytes(bytes))
@@ -1127,13 +1123,11 @@ fn read_u64_be(data: &[u8], offset: &mut usize) -> Result<u64, PyroError> {
 
 fn read_u32_be(data: &[u8], offset: &mut usize) -> Result<u32, PyroError> {
     if *offset + 4 > data.len() {
-        return Err(PyroError::Tunnel(
-            "Fin inesperado del paquete leyendo entero u32".to_string(),
-        ));
+        return Err(PyroError::Tunnel(crate::tr!("db.tunnel._b6")));
     }
     let bytes: [u8; 4] = match data[*offset..*offset + 4].try_into() {
         Ok(b) => b,
-        Err(_) => return Err(PyroError::Tunnel("Error decodificando u32 de bytes".into())),
+        Err(_) => return Err(PyroError::Tunnel(crate::tr!("db.tunnel._b7").into())),
     };
     *offset += 4;
     Ok(u32::from_be_bytes(bytes))
@@ -1141,13 +1135,11 @@ fn read_u32_be(data: &[u8], offset: &mut usize) -> Result<u32, PyroError> {
 
 fn read_u16_be(data: &[u8], offset: &mut usize) -> Result<u16, PyroError> {
     if *offset + 2 > data.len() {
-        return Err(PyroError::Tunnel(
-            "Fin inesperado del paquete leyendo entero u16".to_string(),
-        ));
+        return Err(PyroError::Tunnel(crate::tr!("db.tunnel._b8")));
     }
     let bytes: [u8; 2] = match data[*offset..*offset + 2].try_into() {
         Ok(b) => b,
-        Err(_) => return Err(PyroError::Tunnel("Error decodificando u16 de bytes".into())),
+        Err(_) => return Err(PyroError::Tunnel(crate::tr!("db.tunnel._b9").into())),
     };
     *offset += 2;
     Ok(u16::from_be_bytes(bytes))
@@ -1155,31 +1147,32 @@ fn read_u16_be(data: &[u8], offset: &mut usize) -> Result<u16, PyroError> {
 
 fn parse_header(data: &[u8], offset: &mut usize) -> Result<u32, PyroError> {
     if data.len() < 10 {
-        return Err(PyroError::Tunnel(format!(
-            "Respuesta inválida del túnel: cabecera binaria incompleta ({} bytes).",
-            data.len()
+        return Err(PyroError::Tunnel(crate::tr!(
+            "db.tunnel.__24",
+            data_len = data.len()
         )));
     }
     let magic = read_u32_be(data, offset)?;
     if magic != PYRO_TUNNEL_MAGIC {
-        return Err(PyroError::Tunnel(format!(
-            "Firma de protocolo no válida (0x{magic:08X}, se esperaba PYRO 0x{PYRO_TUNNEL_MAGIC:08X}). Asegúrate de usar pyro_tunnel.php.",
+        return Err(PyroError::Tunnel(crate::tr!(
+            "db.tunnel.__25",
+            magic = format!("{:08X}", magic),
+            pyro_tunnel_magic = format!("{:08X}", PYRO_TUNNEL_MAGIC)
         )));
     }
     let version = read_u16_be(data, offset)?;
     if version != PYRO_TUNNEL_VERSION {
-        return Err(PyroError::Tunnel(format!(
-            "Versión de protocolo PyroTunnel no compatible: v{version} (se esperaba v{PYRO_TUNNEL_VERSION})."
+        return Err(PyroError::Tunnel(crate::tr!(
+            "db.tunnel.__26",
+            version = version,
+            pyro_tunnel_version = PYRO_TUNNEL_VERSION
         )));
     }
     let errno = read_u32_be(data, offset)?;
 
     if errno > 0 {
-        let error_msg = read_string_block(data, offset).map_err(|_| {
-            PyroError::Tunnel(format!(
-                "Respuesta de error malformada del servidor (código {errno})."
-            ))
-        })?;
+        let error_msg = read_string_block(data, offset)
+            .map_err(|_| PyroError::Tunnel(crate::tr!("db.tunnel.__27", errno = errno)))?;
         let hint = tunnel_error_hint(errno);
         return Err(PyroError::Database(format!(
             "MySQL Error [{}]: {}{}",
@@ -1238,7 +1231,7 @@ pub struct QueryFailure {
 
 impl QueryFailure {
     fn describe(&self) -> String {
-        format!("Error en consulta [{}]: {}", self.errno, self.message)
+        crate::tr!("db.tunnel.__28", errno = self.errno, message = self.message)
     }
 
     fn into_error(self) -> PyroError {
@@ -1280,9 +1273,7 @@ pub fn parse_query_outcomes(
     while offset < data.len() {
         // Result header: errno (4) + affected_rows (8) + insert_id (8) + num_fields (4) + num_rows (4) = 28 bytes
         if offset + 28 > data.len() {
-            return Err(PyroError::Tunnel(
-                "Respuesta incompleta leyendo el encabezado de resultados.".into(),
-            ));
+            return Err(PyroError::Tunnel(crate::tr!("db.tunnel._b10").into()));
         }
 
         let errno = read_u32_be(data, &mut offset)?;
@@ -1291,17 +1282,16 @@ pub fn parse_query_outcomes(
         let num_fields = read_u32_be(data, &mut offset)? as usize;
         let num_rows = read_u32_be(data, &mut offset)? as usize;
         if num_fields > MAX_TUNNEL_FIELDS || num_rows > MAX_TUNNEL_ROWS {
-            return Err(PyroError::Tunnel(format!(
-                "Respuesta fuera de límites: {num_fields} columnas y {num_rows} filas."
+            return Err(PyroError::Tunnel(crate::tr!(
+                "db.tunnel.__29",
+                num_fields = num_fields,
+                num_rows = num_rows
             )));
         }
 
         if errno > 0 {
-            let err_msg = read_string_block(data, &mut offset).map_err(|_| {
-                PyroError::Tunnel(format!(
-                    "Respuesta de error malformada del servidor (código {errno})."
-                ))
-            })?;
+            let err_msg = read_string_block(data, &mut offset)
+                .map_err(|_| PyroError::Tunnel(crate::tr!("db.tunnel.__27", errno = errno)))?;
             results.push(Err(QueryFailure {
                 errno,
                 message: err_msg,
@@ -1328,9 +1318,7 @@ pub fn parse_query_outcomes(
                 let mut row = Vec::with_capacity(num_fields.min(1000));
                 for col_idx in 0..num_fields {
                     if offset >= data.len() {
-                        return Err(PyroError::Tunnel(
-                            "Fin inesperado de datos leyendo celdas".to_string(),
-                        ));
+                        return Err(PyroError::Tunnel(crate::tr!("db.tunnel._b11")));
                     }
                     if data[offset] == 0xFF {
                         offset += 1;
@@ -1391,7 +1379,7 @@ pub fn parse_query_outcomes(
                 rows,
                 affected_rows,
                 execution_time_ms: total_elapsed,
-                message: format!("{} fila(s) retornada(s)", num_rows),
+                message: crate::tr!("db.tunnel._b12", num_rows = num_rows),
                 warning: None,
             }));
         } else {
@@ -1404,10 +1392,7 @@ pub fn parse_query_outcomes(
                 message: if !info.is_empty() {
                     info
                 } else {
-                    format!(
-                        "Consulta ejecutada exitosamente. Filas afectadas: {}",
-                        affected_rows
-                    )
+                    crate::tr!("db.tunnel._b13", affected_rows = affected_rows)
                 },
                 warning: None,
             }));
@@ -1540,8 +1525,7 @@ fn merge_script_results(
     let has_result_set = results.first().is_some_and(|r| !r.columns.is_empty());
     if has_result_set {
         let mut first = results.swap_remove(0);
-        first.warning =
-            failure.map(|f| format!("Error en una sentencia posterior: {}", f.describe()));
+        first.warning = failure.map(|f| crate::tr!("db.tunnel.__30", v0 = f.describe()));
         return Ok(first);
     }
     if let Some(failure) = failure {
@@ -1554,23 +1538,26 @@ fn merge_script_results(
         rows: vec![],
         affected_rows: affected,
         execution_time_ms: elapsed,
-        message: format!(
-            "{count} sentencias ejecutadas con éxito. {affected} fila(s) afectada(s) en {elapsed} ms"
+        message: crate::tr!(
+            "db.tunnel.__31",
+            count = count,
+            affected = affected,
+            elapsed = elapsed
         ),
         warning: None,
     })
 }
 
 /// Actionable guidance for tunnel error codes caused by server-side configuration.
-fn tunnel_error_hint(err_code: u32) -> &'static str {
+fn tunnel_error_hint(err_code: u32) -> String {
     match err_code {
-        212 => " Revise el token del túnel configurado en la conexión: debe coincidir con PYRO_TUNNEL_TOKEN (o $tunnelToken) del servidor.",
-        215 => " El script del túnel no tiene token del túnel configurado: defina PYRO_TUNNEL_TOKEN (o $tunnelToken, mínimo 16 caracteres) en el servidor y use el mismo valor en la conexión.",
-        206 => " El host de base de datos no está permitido: añádalo a PYRO_TUNNEL_ALLOWED_DB_HOSTS (o $allowedDbHosts) en el servidor, separado por comas. Admite host exacto, subdominios (*.miempresa.com), CIDR (10.0.0.0/8, fd00::/8) o '*' para cualquier host (mayor riesgo). Una lista explícita sustituye a localhost: inclúyalo si lo necesita. 169.254.0.0/16, 0.0.0.0/8, fe80::/10 y multicast siempre se bloquean, también si el nombre resuelve a ellas.",
-        218 => " El puerto de la base de datos no está permitido en el túnel: añádalo a PYRO_TUNNEL_ALLOWED_DB_PORTS (o $allowedDbPorts) en el servidor, separado por comas. Admite puertos (3306), rangos (3300-3310) o '*'. Por defecto solo 3306,3307.",
-        219 => " El servidor del túnel bloqueó temporalmente esta IP por demasiados intentos fallidos de token (5 en 5 minutos). Corrija el token del túnel y espere el tiempo indicado.",
-        217 => " El servidor del túnel exige TLS hacia la base de datos (PYRO_TUNNEL_DB_TLS=required) y la base de datos no lo ofrece o su certificado no se pudo verificar con PYRO_TUNNEL_DB_TLS_CA. Active TLS en MySQL/MariaDB o use PYRO_TUNNEL_DB_TLS=preferred.",
-        _ => "",
+        212 => crate::tr!("db.tunnel.__32"),
+        215 => crate::tr!("db.tunnel.__33"),
+        206 => crate::tr!("db.tunnel.__34"),
+        218 => crate::tr!("db.tunnel.__35"),
+        219 => crate::tr!("db.tunnel.__36"),
+        217 => crate::tr!("db.tunnel.__37"),
+        _ => String::new(),
     }
 }
 

@@ -66,7 +66,7 @@ pub fn build_connect_options(config: &ConnectionConfig) -> Result<PgConnectOptio
                 PgSslMode::Require
             } else {
                 return Err(PyroError::InvalidOperation(
-                    "Desactivar la validación de certificados requiere habilitar explícitamente «Permitir TLS inseguro».".into(),
+                    crate::tr!("common.db_mysql_connect___1").into(),
                 ));
             };
             let mut opts = opts.ssl_mode(mode);
@@ -133,9 +133,7 @@ pub async fn list_server_databases(config: &ConnectionConfig) -> Result<Vec<Stri
     let result = sqlx::query_scalar::<_, String>(LIST_SERVER_DATABASES_SQL)
         .fetch_all(&pool)
         .await
-        .map_err(|error| {
-            PyroError::Database(format!("Error listando bases de datos PostgreSQL: {error}"))
-        });
+        .map_err(|error| PyroError::Database(crate::tr!("db.postgres.connect._b1", error = error)));
     pool.close().await;
     result
 }
@@ -170,7 +168,7 @@ async fn fetch_server_info(
             .fetch_one(pool)
             .await
             .map_err(|error| {
-                PyroError::Database(format!("Error obteniendo metadatos del servidor: {error}"))
+                PyroError::Database(crate::tr!("db.postgres.connect.__2", error = error))
             })?;
     Ok(ServerInfo {
         version,

@@ -119,7 +119,7 @@ pub fn ensure_read_only_sql_for_engine(sql: &str, engine: DbEngine) -> Result<()
         .iter()
         .find(|t| matches!(t, Token::UnclosedSyntax(_)))
     {
-        return Err(read_only_error("la sentencia no se pudo analizar"));
+        return Err(read_only_error(&crate::tr!("db.read_only.__1")));
     }
     for statement in split_statements(&tokens) {
         check_statement(&statement)?;
@@ -129,7 +129,7 @@ pub fn ensure_read_only_sql_for_engine(sql: &str, engine: DbEngine) -> Result<()
 
 fn check_pragma(tokens: &[Token]) -> Result<(), PyroError> {
     if tokens.iter().any(|t| matches!(t, Token::Symbol('='))) {
-        return Err(read_only_error("PRAGMA con asignación"));
+        return Err(read_only_error(&crate::tr!("db.read_only.__2")));
     }
     // Extract pragma name, skipping optional `schema.` prefix.
     let mut i = 1;
@@ -138,19 +138,21 @@ fn check_pragma(tokens: &[Token]) -> Result<(), PyroError> {
     }
     let pragma_name = match tokens.get(i) {
         Some(Token::Word(w)) | Some(Token::BacktickIdentifier(w)) => w.to_ascii_uppercase(),
-        _ => return Err(read_only_error("PRAGMA inválido")),
+        _ => return Err(read_only_error(&crate::tr!("db.read_only.__3"))),
     };
     if !READ_ONLY_PRAGMAS.contains(&pragma_name.as_str()) {
-        return Err(read_only_error(&format!(
-            "PRAGMA '{pragma_name}' no permitido en solo lectura"
+        return Err(read_only_error(&crate::tr!(
+            "db.read_only._b1",
+            pragma_name = pragma_name
         )));
     }
     let has_parens = tokens
         .iter()
         .any(|t| matches!(t, Token::ParenthesisOpen | Token::ParenthesisClose));
     if has_parens && !INTROSPECTION_PRAGMAS_WITH_ARG.contains(&pragma_name.as_str()) {
-        return Err(read_only_error(&format!(
-            "PRAGMA '{pragma_name}(...)' modifica configuración"
+        return Err(read_only_error(&crate::tr!(
+            "db.read_only.__4",
+            pragma_name = pragma_name
         )));
     }
     Ok(())
@@ -165,8 +167,9 @@ fn check_statement(tokens: &[Token]) -> Result<(), PyroError> {
         return Ok(());
     };
     if !READ_LEADS.contains(&lead.as_str()) {
-        return Err(read_only_error(&format!(
-            "'{lead}' modifica datos o estado"
+        return Err(read_only_error(&crate::tr!(
+            "db.read_only._b2",
+            lead = lead
         )));
     }
     if lead == "PRAGMA" {
@@ -175,7 +178,7 @@ fn check_statement(tokens: &[Token]) -> Result<(), PyroError> {
     let mut first_after_lead = true;
     for (index, word) in words {
         if lead == "EXPLAIN" && first_after_lead && word == "ANALYZE" {
-            return Err(read_only_error("EXPLAIN ANALYZE ejecuta la sentencia"));
+            return Err(read_only_error(&crate::tr!("db.read_only.__5")));
         }
         first_after_lead = false;
         // REPLACE(), INSERT() and friends are string functions, not statements.

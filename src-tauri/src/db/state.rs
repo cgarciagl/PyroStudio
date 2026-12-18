@@ -134,10 +134,14 @@ pub(crate) fn audit_script_outcome(entry: &mut AuditEntry, res: &ScriptExecution
         if is_write(&stmt.sql) {
             total_affected += stmt.affected_rows;
             if let Some(err) = &stmt.error {
-                executed_writes.push(format!("{} -- [FALLÓ: {}]", stmt.sql, err));
+                executed_writes.push(crate::tr!("db.state.__1", sql = stmt.sql, err = err));
             } else if res.failed_statement_index == Some(stmt.statement_index) && !res.success {
                 let err_msg = res.error.as_deref().unwrap_or("error");
-                executed_writes.push(format!("{} -- [FALLÓ: {}]", stmt.sql, err_msg));
+                executed_writes.push(crate::tr!(
+                    "db.state.__2",
+                    sql = stmt.sql,
+                    err_msg = err_msg
+                ));
             } else {
                 executed_writes.push(stmt.sql.clone());
             }
@@ -158,7 +162,7 @@ pub(crate) fn audit_script_outcome(entry: &mut AuditEntry, res: &ScriptExecution
         entry.error = res
             .error
             .clone()
-            .or_else(|| Some("Una o más sentencias fallaron".to_string()));
+            .or_else(|| Some(crate::tr!("db.state.__3")));
     }
     true
 }
@@ -199,9 +203,11 @@ impl AuditedTransaction {
         }
         let end = if committed { "COMMIT" } else { "ROLLBACK" };
         let first = self.first_sql.as_deref().unwrap_or("");
-        entry.sql = audit::truncate(&format!(
-            "-- Transacción: {} sentencia(s), {end}\n{first}",
-            self.statements
+        entry.sql = audit::truncate(&crate::tr!(
+            "db.state.__4",
+            statements = self.statements,
+            end = end,
+            first = first
         ));
         entry.affected_rows = Some(self.rows);
         entry.duration_ms = self.start.elapsed().as_millis() as u64;
@@ -209,7 +215,7 @@ impl AuditedTransaction {
             (!committed).then(|| {
                 self.last_error
                     .clone()
-                    .unwrap_or_else(|| "Transacción revertida".to_string())
+                    .unwrap_or_else(|| crate::tr!("db.state.__5"))
             })
         });
         entry.success = error.is_none();
@@ -390,21 +396,21 @@ impl DatabaseBackend for SessionBackend {
         &'a self,
         req: &'a CellUpdateRequest,
     ) -> BoxFuture<'a, Result<(), PyroError>> {
-        if let Err(error) = self.guard_write("edición de celdas") {
+        if let Err(error) = self.guard_write(&crate::tr!("db.state.__6")) {
             return async move { Err(error) }.boxed();
         }
-        let description = format!(
-            "-- edición en grid\nUPDATE {}.{} SET {} = …",
-            quote_ident_mysql(&req.database),
-            quote_ident_mysql(&req.table),
-            quote_ident_mysql(&req.column_name)
+        let description = crate::tr!(
+            "db.state.__7",
+            v0 = quote_ident_mysql(&req.database),
+            v1 = quote_ident_mysql(&req.table),
+            v2 = quote_ident_mysql(&req.column_name)
         );
         let entry = self.audit_entry(Some(&req.database), &description);
         audited(entry, self.active().update_cell(req), |_| Some(1)).boxed()
     }
 
     fn delete_row<'a>(&'a self, req: &'a DeleteRowRequest) -> BoxFuture<'a, Result<(), PyroError>> {
-        if let Err(error) = self.guard_write("borrado de filas") {
+        if let Err(error) = self.guard_write(&crate::tr!("db.state._b1")) {
             return async move { Err(error) }.boxed();
         }
         let description = format!(
@@ -421,7 +427,7 @@ impl DatabaseBackend for SessionBackend {
         statements: &'a [String],
         database: Option<&'a str>,
     ) -> BoxFuture<'a, Result<usize, PyroError>> {
-        if let Err(error) = self.guard_write("transacción de escritura") {
+        if let Err(error) = self.guard_write(&crate::tr!("db.state.__8")) {
             return async move { Err(error) }.boxed();
         }
         let entry = self.audit_entry(database, &statements.join(";\n"));
@@ -466,7 +472,7 @@ impl DatabaseBackend for SessionBackend {
     }
 
     fn begin_transaction(&self) -> BoxFuture<'_, Result<Box<dyn BackendTransaction>, EngineError>> {
-        if let Err(error) = self.guard_write("transacción de escritura") {
+        if let Err(error) = self.guard_write(&crate::tr!("db.state.__8")) {
             return async move { Err(error.into()) }.boxed();
         }
         let label = self.audit_label.clone();
@@ -482,7 +488,7 @@ impl DatabaseBackend for SessionBackend {
         &'a self,
         query: &'a ParamQuery,
     ) -> BoxFuture<'a, Result<u64, EngineError>> {
-        if let Err(error) = self.guard_write("escritura con parámetros") {
+        if let Err(error) = self.guard_write(&crate::tr!("db.state.__9")) {
             return async move { Err(error.into()) }.boxed();
         }
         let mut entry = self.audit_entry(None, query.sql());
@@ -526,7 +532,7 @@ impl DatabaseBackend for SessionBackend {
     // `FOREIGN_KEY_CHECKS = 0` landed on one pooled connection (and stayed
     // there) while the statements ran on others.
     fn open_dedicated_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
-        if let Err(error) = self.guard_write("sesión dedicada") {
+        if let Err(error) = self.guard_write(&crate::tr!("db.state.__10")) {
             return async move { Err(error) }.boxed();
         }
         self.active().open_dedicated_session()

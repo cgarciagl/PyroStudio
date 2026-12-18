@@ -47,7 +47,7 @@ pub async fn export_csv(
                     parts.open_next(&header)?;
                     if let Some(rep) = reporter {
                         rep.reset_phase_timer();
-                        rep.emit(0, "Consultando y escribiendo filas".into());
+                        rep.emit(0, crate::tr!("common.excel_csv_export___1").into());
                         tokio::task::yield_now().await;
                     }
                     continue;
@@ -67,16 +67,16 @@ pub async fn export_csv(
 
             if total_rows.is_multiple_of(PROGRESS_INTERVAL_ROWS) {
                 if super::CANCEL_EXCEL_OPERATION.load(std::sync::atomic::Ordering::Relaxed) {
-                    return Err("Operación de exportación cancelada por el usuario.".to_string());
+                    return Err(crate::tr!("common.excel_csv_export___2"));
                 }
                 if let Some(rep) = reporter {
-                    rep.emit(total_rows, "Consultando y escribiendo filas".into());
+                    rep.emit(total_rows, crate::tr!("common.excel_csv_export___1").into());
                 }
                 tokio::task::yield_now().await;
             }
         }
         if let Some(rep) = reporter {
-            rep.emit(total_rows, "Guardando archivo CSV".into());
+            rep.emit(total_rows, crate::tr!("excel.csv_export._b1").into());
             tokio::task::yield_now().await;
         }
         if parts.current.is_none() {
@@ -137,8 +137,7 @@ impl PartWriter {
             self.base.clone()
         };
         let partial = partial_path(&target);
-        let file =
-            File::create(&partial).map_err(|e| format!("No se pudo crear el archivo CSV: {e}"))?;
+        let file = File::create(&partial).map_err(|e| crate::tr!("excel.csv_export.__3", e = e))?;
         let mut out: Box<dyn Write + Send> = if self.gzip {
             Box::new(flate2::write::GzEncoder::new(
                 BufWriter::with_capacity(CSV_BUFFER_SIZE, file),
@@ -167,7 +166,7 @@ impl PartWriter {
             out.flush().map_err(write_error)?;
             drop(out);
             std::fs::rename(&partial, &target)
-                .map_err(|e| format!("No se pudo guardar el archivo CSV: {e}"))?;
+                .map_err(|e| crate::tr!("excel.csv_export.__4", e = e))?;
             self.written.push(target);
         }
         Ok(())
@@ -207,7 +206,7 @@ fn partial_path(target: &Path) -> PathBuf {
 }
 
 fn write_error(error: std::io::Error) -> String {
-    format!("Error escribiendo el archivo CSV: {error}")
+    crate::tr!("excel.csv_export.__5", error = error)
 }
 
 /// Appends one row (RFC 4180, comma separated) without the line ending.

@@ -120,7 +120,7 @@ async fn find_routine(
 }
 
 fn not_found(name: &str) -> PyroError {
-    PyroError::InvalidOperation(format!("No existe la rutina '{name}' en este esquema."))
+    PyroError::InvalidOperation(crate::tr!("common.db_postgres_routines__b1", name = name))
 }
 
 pub async fn routine_definition(
@@ -220,9 +220,9 @@ async fn run_in_transaction(
     if result.success {
         Ok(())
     } else {
-        Err(PyroError::Database(format!(
-            "{} No se aplicó ningún cambio.",
-            result.error.unwrap_or_default()
+        Err(PyroError::Database(crate::tr!(
+            "db.postgres.routines.__1",
+            v0 = result.error.unwrap_or_default()
         )))
     }
 }

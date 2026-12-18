@@ -53,7 +53,7 @@ pub async fn table_operation(
                  ); END;"
             );
             backend.execute_query(&plsql, db).await?;
-            "Estadísticas actualizadas (DBMS_STATS.GATHER_TABLE_STATS).".to_string()
+            crate::tr!("db.oracle.server.__1")
         }
         "REINDEX" | "REBUILD_INDEXES" => {
             let tab_lit = literal(table);
@@ -68,7 +68,7 @@ pub async fn table_operation(
             )
             .await?;
             if idx_rows.is_empty() {
-                "La tabla no tiene índices reconstruibles.".to_string()
+                crate::tr!("db.oracle.server.__2")
             } else {
                 let mut rebuilt = 0usize;
                 for row in &idx_rows {
@@ -111,7 +111,7 @@ pub async fn table_operation(
                     }
                     rebuilt += 1;
                 }
-                format!("Se reconstruyeron {rebuilt} índice(s).")
+                crate::tr!("db.oracle.server.__3", rebuilt = rebuilt)
             }
         }
         "OPTIMIZE" | "SHRINK" => {
@@ -144,15 +144,15 @@ pub async fn table_operation(
                             db,
                         )
                         .await?;
-                    "Tabla particionada: estadísticas verificadas (VALIDATE STRUCTURE requiere la tabla INVALID_ROWS)."
-                        .to_string()
+                    crate::tr!("db.oracle.server.__4")
                 }
                 Err(err) => return Err(err),
             }
         }
         _ => {
-            return Err(PyroError::InvalidOperation(format!(
-                "La operación '{op}' no existe en Oracle."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.oracle.server.__5",
+                op = op
             )))
         }
     };
@@ -179,34 +179,27 @@ pub async fn kill_process(
         &format!("SELECT serial# FROM v$session WHERE sid = {sid} AND type = 'USER'"),
     )
     .await
-    .map_err(|err| {
-        PyroError::Database(format!(
-            "No se pudo consultar V$SESSION para localizar la sesión {sid}: {err}"
-        ))
-    })?;
+    .map_err(|err| PyroError::Database(crate::tr!("db.oracle.server.__6", sid = sid, err = err)))?;
     let serial = rows
         .first()
         .map(|row| number(row, 0) as u64)
         .ok_or_else(|| {
-            PyroError::InvalidOperation(format!(
-                "La sesión {sid} ya no existe o no es una sesión de usuario."
-            ))
+            PyroError::InvalidOperation(crate::tr!("db.oracle.server.__7", sid = sid))
         })?;
 
     let sql = match kill_type.to_uppercase().as_str() {
         "QUERY" => format!("ALTER SYSTEM CANCEL SQL '{sid},{serial}'"),
         "CONNECTION" | "PROCESS" => format!("ALTER SYSTEM KILL SESSION '{sid},{serial}' IMMEDIATE"),
         _ => {
-            return Err(PyroError::InvalidOperation(format!(
-                "Tipo de terminación '{kill_type}' no válido (debe ser 'QUERY' o 'CONNECTION')."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "common.db_operations___5",
+                kill_type = kill_type
             )))
         }
     };
 
     backend.execute_query(&sql, None).await?;
-    Ok(format!(
-        "Acción administrativa '{sql}' ejecutada con éxito sobre la sesión {sid}."
-    ))
+    Ok(crate::tr!("db.oracle.server.__9", sql = sql, sid = sid))
 }
 
 /// Top statements by elapsed time from `V$SQL` and active sessions from

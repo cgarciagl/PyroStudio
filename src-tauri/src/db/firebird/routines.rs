@@ -467,10 +467,10 @@ pub async fn routine_definition(
                 )])
             } else if body.is_empty() {
                 // Legacy UDF: no PSQL source.
-                format!(
-                    "-- UDF externa: módulo {}, punto de entrada {}.\n-- Se declara con DECLARE EXTERNAL FUNCTION; no se edita aquí.",
-                    text(row, 2),
-                    text(row, 3)
+                crate::tr!(
+                    "db.firebird.routines.__1",
+                    v0 = text(row, 2),
+                    v1 = text(row, 3)
                 )
             } else {
                 with_set_term(&[format!(
@@ -581,7 +581,7 @@ pub async fn save_routine(
     let statements = split_script(ddl);
     if statements.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "La definición de la rutina está vacía.".into(),
+            crate::tr!("common.db_oracle_routines___1").into(),
         ));
     }
     // A rename creates the new routine and drops the old one. Firebird
@@ -594,9 +594,10 @@ pub async fn save_routine(
     if let Some(old) = renamed_from {
         let users = dependents(backend, old, normalized_type(routine_type)).await?;
         if !users.is_empty() {
-            return Err(PyroError::InvalidOperation(format!(
-                "No se puede renombrar '{old}': lo usan {}. Cambie primero esos objetos o guarde la rutina con su nombre actual.",
-                users.join(", ")
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.firebird.routines.__3",
+                old = old,
+                v0 = users.join(", ")
             )));
         }
     }
@@ -621,8 +622,7 @@ pub async fn execute_routine(
     let r_type = normalized_type(routine_type);
     if r_type == "PACKAGE" {
         return Err(PyroError::InvalidOperation(
-            "Los paquetes no se ejecutan directamente; invoca uno de sus procedimientos o funciones desde el editor SQL."
-                .into(),
+            crate::tr!("common.db_oracle_routines___2").into(),
         ));
     }
     let target = quoted(name)?;

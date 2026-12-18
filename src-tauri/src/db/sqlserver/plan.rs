@@ -354,17 +354,17 @@ fn collect_telemetry(
         let severity = if ratio >= 10.0 && actual >= 100.0 {
             Some((
                 HealthSeverity::Critical,
-                "Filas reales (subestimación severa)",
+                &crate::tr!("common.db_postgres_server___15"),
             ))
         } else if ratio >= 3.0 && actual >= 50.0 {
             Some((
                 HealthSeverity::Warning,
-                "Filas reales (subestimación moderada)",
+                &crate::tr!("common.db_postgres_server___16"),
             ))
         } else if ratio <= 0.1 && estimated >= 500.0 && !under_top {
             Some((
                 HealthSeverity::Information,
-                "Filas reales (sobreestimación)",
+                &crate::tr!("common.db_postgres_server___17"),
             ))
         } else {
             None
@@ -377,16 +377,15 @@ fn collect_telemetry(
                 actual,
                 ratio,
                 severity,
-                description: format!(
-                    "{}: el optimizador estimó {estimated} filas y obtuvo {actual}.",
-                    op.physical_op
+                description: crate::tr!(
+                    "db.sqlserver.plan.__4",
+                    physical_op = op.physical_op,
+                    estimated = estimated,
+                    actual = actual
                 ),
                 recommendation: match &op.object {
-                    Some(object) => format!(
-                        "Ejecuta UPDATE STATISTICS sobre '{}' para actualizar sus estadísticas.",
-                        object.table
-                    ),
-                    None => "Actualiza las estadísticas de las tablas involucradas con UPDATE STATISTICS.".into(),
+                    Some(object) => crate::tr!("db.sqlserver.plan.__5", table = object.table),
+                    None => crate::tr!("db.sqlserver.plan.__6").into(),
                 },
             });
         }
@@ -423,12 +422,9 @@ pub fn analyze_result(
         collect_telemetry(root, false, &mut node_telemetry, &mut discrepancies);
     }
     let root = plan.statements.iter().find_map(|s| s.root.as_ref());
-    let mut warnings = vec![
-        "La sentencia se ejecutó dentro de una transacción que se revirtió: no quedaron cambios."
-            .to_string(),
-    ];
+    let mut warnings = vec![crate::tr!("common.db_postgres_server___14")];
     if xml.is_empty() {
-        warnings.push("SQL Server no devolvió un plan real; verifica el permiso SHOWPLAN.".into());
+        warnings.push(crate::tr!("db.sqlserver.plan.__8").into());
     }
     AnalyzeExecutionResult {
         sql: sql.to_string(),
@@ -484,7 +480,9 @@ fn statement_json(s: &PlanStatement) -> Value {
 /// as for PostgreSQL.
 const SORT_WARNING_ROWS: f64 = 1000.0;
 
-const ESTIMATED_NOTE: &str = "Plan estimado (SHOWPLAN_XML); la consulta no se ejecutó";
+fn estimated_note() -> String {
+    crate::tr!("db.sqlserver.plan.__9")
+}
 
 /// Builds the analysis from the `<ShowPlanXML>` document.
 pub fn analysis(sql: &str, xml: String) -> SlowQueryAnalysis {
@@ -556,10 +554,7 @@ pub fn analysis(sql: &str, xml: String) -> SlowQueryAnalysis {
     }
 
     let mut bottlenecks = Vec::new();
-    let mut potential_optimizations = vec![
-        "El plan de SQL Server es estimado (SET SHOWPLAN_XML ON) y no ejecutó la consulta."
-            .to_string(),
-    ];
+    let mut potential_optimizations = vec![crate::tr!("db.sqlserver.plan.__10")];
     for a in accesses
         .iter()
         .filter(|a| access_type(&a.op.physical_op) == "ALL")
@@ -570,16 +565,13 @@ pub fn analysis(sql: &str, xml: String) -> SlowQueryAnalysis {
             a.op.estimated_rows_read
                 .unwrap_or(a.op.estimated_rows)
                 .max(a.op.estimated_rows);
-        bottlenecks.push(format!(
-            "Full Table Scan en tabla '{}' (~{} filas examinadas)",
-            a.object.table,
-            read.round() as i64
+        bottlenecks.push(crate::tr!(
+            "db.sqlserver.plan.__11",
+            table = a.object.table,
+            v1 = read.round() as i64
         ));
         let suggestion = if a.op.has_predicate {
-            format!(
-                "Crear un índice en '{}' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla (tipo 'ALL').",
-                a.object.table
-            )
+            crate::tr!("common.db_explain___6", table = a.object.table)
         } else {
             crate::db::explain::unfiltered_scan_note(&a.object.table)
         };
@@ -588,23 +580,21 @@ pub fn analysis(sql: &str, xml: String) -> SlowQueryAnalysis {
         }
     }
     for rows in sorts.iter().filter(|rows| **rows >= SORT_WARNING_ROWS) {
-        bottlenecks.push(format!(
-            "Ordenamiento explícito de ~{} filas",
-            rows.round() as i64
+        bottlenecks.push(crate::tr!(
+            "db.sqlserver.plan.__13",
+            v0 = rows.round() as i64
         ));
     }
     for index in &plan.missing_indexes {
-        potential_optimizations.push(format!(
-            "SQL Server sugiere un índice en '{}' (impacto estimado {}%): {}",
-            index.table,
-            index.impact.map(|i| i.round() as i64).unwrap_or(0),
-            missing_index_sql(index)
+        potential_optimizations.push(crate::tr!(
+            "db.sqlserver.plan.__14",
+            table = index.table,
+            v1 = index.impact.map(|i| i.round() as i64).unwrap_or(0),
+            v2 = missing_index_sql(index)
         ));
     }
     if plan.missing_indexes.is_empty() && xml.contains("<MissingIndexes>") {
-        potential_optimizations.push(
-            "SQL Server detectó índices faltantes (<MissingIndexes>) en el plan XML; revísalo para crear el índice sugerido.".into(),
-        );
+        potential_optimizations.push(crate::tr!("db.sqlserver.plan.__15").into());
     }
 
     let estimated_total_rows = plan
@@ -657,7 +647,7 @@ fn native_plan_node() -> ExplainNode {
     ExplainNode {
         id: 1,
         select_type: "SQLSERVER".into(),
-        table_name: "Plan nativo de SQL Server".into(),
+        table_name: crate::tr!("db.sqlserver.plan._b1").into(),
         access_type: "SHOWPLAN_XML".into(),
         possible_keys: Vec::new(),
         key: None,
@@ -668,7 +658,7 @@ fn native_plan_node() -> ExplainNode {
         actual_rows: None,
         actual_time_ms: None,
         cost_info: None,
-        flags: vec![ESTIMATED_NOTE.into()],
+        flags: vec![estimated_note()],
         attached_condition: None,
         children: Vec::new(),
     }

@@ -40,11 +40,9 @@ impl AiProvider for GeminiProvider {
     > {
         let fut = self.inner.complete(req);
         Box::pin(async move {
-            let mut resp = fut.await.map_err(|e| {
-                PyroError::Ai(format!(
-                    "Error de conexión con Gemini API (Google AI Studio): {e}"
-                ))
-            })?;
+            let mut resp = fut
+                .await
+                .map_err(|e| PyroError::Ai(crate::tr!("db.ai.gemini.__1", e = e)))?;
             resp.provider = "Gemini".to_string();
             Ok(resp)
         })

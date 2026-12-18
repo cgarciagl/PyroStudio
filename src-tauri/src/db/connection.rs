@@ -114,7 +114,7 @@ pub async fn list_postgres_databases_for_config(
 ) -> Result<Vec<String>, PyroError> {
     if config.engine != DbEngine::Postgres {
         return Err(PyroError::InvalidOperation(
-            "Listar bases de datos del servidor solo está disponible para PostgreSQL.".into(),
+            crate::tr!("db.connection.__1").into(),
         ));
     }
 
@@ -222,8 +222,7 @@ pub async fn list_postgres_databases(
             })
         }
         _ => Err(PyroError::InvalidOperation(
-            "Listar bases de datos del servidor solo está disponible para PostgreSQL y SQL Server."
-                .into(),
+            crate::tr!("db.connection.__2").into(),
         )),
     }
 }
@@ -238,7 +237,7 @@ pub async fn switch_postgres_database(
     let target = database.trim().to_string();
     if target.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "Indica el nombre de la base de datos.".into(),
+            crate::tr!("db.connection.__3").into(),
         ));
     }
 
@@ -248,8 +247,7 @@ pub async fn switch_postgres_database(
         DbEngine::Postgres | DbEngine::SqlServer
     ) {
         return Err(PyroError::InvalidOperation(
-            "Cambiar de base de datos de sesión solo está disponible para PostgreSQL y SQL Server."
-                .into(),
+            crate::tr!("db.connection.__4").into(),
         ));
     }
 
@@ -417,7 +415,7 @@ fn ensure_single_tunnel(config: &ConnectionConfig) -> Result<(), PyroError> {
         .is_some_and(|tunnel| tunnel.enabled);
     if http_enabled && ssh_enabled {
         return Err(PyroError::InvalidOperation(
-            "Selecciona HTTP Tunnel o SSH Tunnel; no se pueden combinar.".into(),
+            crate::tr!("db.connection.__5").into(),
         ));
     }
     Ok(())
@@ -430,9 +428,7 @@ fn sqlite_file(config: &ConnectionConfig) -> Result<&str, PyroError> {
         .as_deref()
         .map(str::trim)
         .filter(|path| !path.is_empty())
-        .ok_or_else(|| {
-            PyroError::InvalidOperation("Selecciona el archivo de la base de datos SQLite.".into())
-        })
+        .ok_or_else(|| PyroError::InvalidOperation(crate::tr!("common.db_connection___6").into()))
 }
 
 fn active_http_tunnel(config: &ConnectionConfig) -> Option<&HttpTunnelConfig> {

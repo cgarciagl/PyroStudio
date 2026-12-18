@@ -43,7 +43,7 @@ pub async fn workspace_create_dialog(
     name: String,
     state: State<'_, WorkspaceState>,
 ) -> WsResult<Option<WorkspaceStatus>> {
-    let Some(folder) = pick_folder("Elegir carpeta para el nuevo workspace").await else {
+    let Some(folder) = pick_folder(&crate::tr!("workspace.commands.__1")).await else {
         return Ok(None);
     };
     blocking(&state, move |m| m.create(&folder, &name).map(Some)).await
@@ -53,7 +53,7 @@ pub async fn workspace_create_dialog(
 pub async fn workspace_open_dialog(
     state: State<'_, WorkspaceState>,
 ) -> WsResult<Option<WorkspaceStatus>> {
-    let Some(folder) = pick_folder("Abrir carpeta de workspace de PyroStudio").await else {
+    let Some(folder) = pick_folder(&crate::tr!("workspace.commands._b1")).await else {
         return Ok(None);
     };
     blocking(&state, move |m| m.open(&folder).map(Some)).await
@@ -63,7 +63,7 @@ pub async fn workspace_open_dialog(
 pub async fn workspace_relocate_dialog(
     state: State<'_, WorkspaceState>,
 ) -> WsResult<Option<WorkspaceStatus>> {
-    let Some(folder) = pick_folder("Localizar la carpeta del workspace").await else {
+    let Some(folder) = pick_folder(&crate::tr!("workspace.commands.__2")).await else {
         return Ok(None);
     };
     blocking(&state, move |m| m.relocate(&folder).map(Some)).await
@@ -210,12 +210,12 @@ pub async fn workspace_export_package(state: State<'_, WorkspaceState>) -> WsRes
     let root = blocking(&state, |m| m.root()).await?;
     let name = blocking(&state, |m| Ok(m.status().name)).await?;
     let Some(target) = rfd::AsyncFileDialog::new()
-        .set_title("Exportar workspace")
+        .set_title(&crate::tr!("workspace.commands._b2"))
         .set_file_name(format!(
             "{}.pyrows",
             name.unwrap_or_else(|| "workspace".into())
         ))
-        .add_filter("Workspace de PyroStudio", &["pyrows"])
+        .add_filter(&crate::tr!("workspace.commands._b3"), &["pyrows"])
         .save_file()
         .await
         .map(|h| h.path().to_path_buf())
@@ -235,16 +235,15 @@ pub async fn workspace_import_package(
     state: State<'_, WorkspaceState>,
 ) -> WsResult<Option<WorkspaceStatus>> {
     let Some(package) = rfd::AsyncFileDialog::new()
-        .set_title("Importar workspace")
-        .add_filter("Workspace de PyroStudio", &["pyrows"])
+        .set_title(&crate::tr!("workspace.commands._b5"))
+        .add_filter(&crate::tr!("workspace.commands._b3"), &["pyrows"])
         .pick_file()
         .await
         .map(|h| h.path().to_path_buf())
     else {
         return Ok(None);
     };
-    let Some(folder) = pick_folder("Elegir carpeta vacía para el workspace importado").await
-    else {
+    let Some(folder) = pick_folder(&crate::tr!("workspace.commands.__3")).await else {
         return Ok(None);
     };
     blocking(&state, move |m| {

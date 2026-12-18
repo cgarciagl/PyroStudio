@@ -19,17 +19,14 @@ pub async fn diagnose_query_with_metadata(
 
     // 1. Check for SELECT * anti-pattern
     if upper.starts_with("SELECT *") || upper.contains("SELECT\n*") || upper.contains("SELECT  *") {
-        issues.push(
-            "Uso de 'SELECT *': recupera todas las columnas de la tabla innecesariamente."
-                .to_string(),
-        );
-        explanation_points.push("Especificar solo las columnas requeridas reduce el ancho de banda transferido, el consumo de memoria en cliente y permite al optimizador usar índices que cubren la consulta.".to_string());
+        issues.push(crate::tr!("db.assistant.__1"));
+        explanation_points.push(crate::tr!("db.assistant.__2"));
     }
 
     // 2. Check for missing LIMIT in interactive SELECT
     if upper.starts_with("SELECT") && !upper.contains("LIMIT ") && !upper.contains(" COUNT(") {
-        issues.push("Consulta SELECT sin cláusula LIMIT: riesgo de desbordamiento de memoria con datasets grandes.".to_string());
-        explanation_points.push("Agregar un LIMIT razonable (p.ej. LIMIT 100) para consultas interactivas evita transferencias masivas de datos no deseadas.".to_string());
+        issues.push(crate::tr!("db.assistant.__3"));
+        explanation_points.push(crate::tr!("db.assistant.__4"));
         if !trimmed.ends_with(';') {
             suggested_rewrite = Some(format!("{trimmed} LIMIT 100;"));
         } else {
@@ -39,25 +36,22 @@ pub async fn diagnose_query_with_metadata(
 
     // 3. Check for leading wildcard in LIKE ('%term')
     if upper.contains("LIKE '%") || upper.contains("LIKE \"%") {
-        issues.push(
-            "Uso de comodín inicial 'LIKE \'%...\'': invalida el uso de índices B-Tree estándar."
-                .to_string(),
-        );
+        issues.push(crate::tr!("db.assistant.__5"));
         let text_search = match backend.engine() {
-            DbEngine::Postgres => {
-                "un índice GIN con pg_trgm o búsqueda de texto completo (tsvector)"
-            }
-            DbEngine::Sqlite => "una tabla virtual FTS5",
-            _ => "un índice FULLTEXT con MATCH() AGAINST()",
+            DbEngine::Postgres => &crate::tr!("db.assistant.__6"),
+            DbEngine::Sqlite => &crate::tr!("db.assistant.__7"),
+            _ => &crate::tr!("db.assistant.__8"),
         };
-        explanation_points.push(format!("Los índices B-Tree no pueden acelerar búsquedas que comiencen con comodín '%'. Para búsquedas de texto complejas, considera {text_search}."));
+        explanation_points.push(crate::tr!("db.assistant.__9", text_search = text_search));
     }
 
     // 4. Run EXPLAIN to get optimizer bottlenecks
     if upper.starts_with("SELECT") {
         if let Ok(analysis) = analyze_slow_query(backend, database, trimmed).await {
             for opt in analysis.potential_optimizations {
-                if !suggested_indexes.contains(&opt) && !opt.contains("está optimizada") {
+                if !suggested_indexes.contains(&opt)
+                    && !crate::i18n::is_message(&opt, "common.db_explain___13")
+                {
                     suggested_indexes.push(opt);
                 }
             }
@@ -70,10 +64,7 @@ pub async fn diagnose_query_with_metadata(
     }
 
     let explanation = if explanation_points.is_empty() {
-        format!(
-            "La consulta sigue buenas prácticas de optimización para {}.",
-            backend.engine().display_name()
-        )
+        crate::tr!("db.assistant.__10", v0 = backend.engine().display_name())
     } else {
         explanation_points.join(" ")
     };

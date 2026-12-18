@@ -116,15 +116,15 @@ fn redundant_indexes(
             {
                 recommendations.push(IndexRecommendation {
                     table_name: table_name.to_string(),
-                    recommendation: format!("Eliminar índice duplicado '{}'", idx_a.key_name),
-                    reason: format!(
-                        "El índice '{}' tiene exactamente las mismas columnas ({}) que el índice '{}'.",
-                        idx_a.key_name,
-                        cols_a.join(", "),
-                        idx_b.key_name
+                    recommendation: crate::tr!("db.advisor.__1", key_name = idx_a.key_name),
+                    reason: crate::tr!(
+                        "db.advisor.__2",
+                        key_name = idx_a.key_name,
+                        v1 = cols_a.join(", "),
+                        key_name2 = idx_b.key_name
                     ),
-                    estimated_benefit: "Ahorro de espacio en disco y reducción de sobrecarga de I/O en INSERT/UPDATE/DELETE.".to_string(),
-                    potential_cost: "Ninguno (el índice equivalente cubre todas las consultas).".to_string(),
+                    estimated_benefit: crate::tr!("db.advisor.__3"),
+                    potential_cost: crate::tr!("db.advisor.__4"),
                     sql_proposal: proposals.drop_index(table_name, &idx_a.key_name),
                     index_name: idx_a.key_name.clone(),
                     columns: cols_a.iter().map(|s| s.to_string()).collect(),
@@ -142,16 +142,16 @@ fn redundant_indexes(
             {
                 recommendations.push(IndexRecommendation {
                     table_name: table_name.to_string(),
-                    recommendation: format!("Eliminar índice redundante por prefijo izquierdo '{}'", idx_a.key_name),
-                    reason: format!(
-                        "El índice '{}' ({}) es un prefijo exacto del índice más amplio '{}' ({}). {} puede usar el índice compuesto para búsquedas por prefijo.",
-                        idx_a.key_name,
-                        cols_a.join(", "),
-                        idx_b.key_name,
-                        cols_b.join(", "),
-                        proposals.engine.display_name()
+                    recommendation: crate::tr!("db.advisor.__5", key_name = idx_a.key_name),
+                    reason: crate::tr!(
+                        "db.advisor.__6",
+                        key_name = idx_a.key_name,
+                        v1 = cols_a.join(", "),
+                        key_name2 = idx_b.key_name,
+                        v3 = cols_b.join(", "),
+                        v4 = proposals.engine.display_name()
                     ),
-                    estimated_benefit: "Liberación de memoria en buffer pool y aceleración de escrituras.".to_string(),
+                    estimated_benefit: crate::tr!("db.advisor.__7"),
                     potential_cost: "Bajo o nulo.".to_string(),
                     sql_proposal: proposals.drop_index(table_name, &idx_a.key_name),
                     index_name: idx_a.key_name.clone(),
@@ -497,12 +497,14 @@ fn build_report(
                     missing_count += 1;
                     recommendations.push(IndexRecommendation {
                         table_name: table_name.clone(),
-                        recommendation: format!("Crear índice sobre Foreign Key '{col_name}'"),
-                        reason: format!(
-                            "La columna '{col_name}' referencia a '{ref_tbl}' pero no tiene un índice como columna líder. Esto puede causar bloqueos de tabla completa y JOINs lentos.",
+                        recommendation: crate::tr!("db.advisor.__8", col_name = col_name),
+                        reason: crate::tr!(
+                            "db.advisor.__9",
+                            col_name = col_name,
+                            ref_tbl = ref_tbl
                         ),
-                        estimated_benefit: "Alta aceleración en JOINs, eliminaciones y comprobaciones de integridad referencial.".to_string(),
-                        potential_cost: "Leve incremento en almacenamiento y costo de escritura.".to_string(),
+                        estimated_benefit: crate::tr!("db.advisor.__10"),
+                        potential_cost: crate::tr!("db.advisor._b1"),
                         sql_proposal: proposals.add_index(table_name, &new_idx_name, col_name),
                         index_name: new_idx_name,
                         columns: vec![col_name.clone()],

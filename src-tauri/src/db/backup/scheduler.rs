@@ -171,9 +171,9 @@ pub fn start_scheduler_task(state: DbState, app_handle: Option<tauri::AppHandle>
                                 profile_id: profile.id.clone(),
                                 profile_name: profile.name.clone(),
                                 event_type: "started".to_string(),
-                                message: format!(
-                                    "Iniciando respaldo programado de {}",
-                                    profile.database
+                                message: crate::tr!(
+                                    "db.backup.scheduler._b1",
+                                    database = profile.database
                                 ),
                                 timestamp: Utc::now().to_rfc3339(),
                             },
@@ -190,11 +190,12 @@ pub fn start_scheduler_task(state: DbState, app_handle: Option<tauri::AppHandle>
                                 let (event_type, msg) = match &res {
                                     Ok(_) => (
                                         "completed".to_string(),
-                                        "Respaldo completado con éxito".to_string(),
+                                        crate::tr!("db.backup.scheduler.__1"),
                                     ),
-                                    Err(e) => {
-                                        ("failed".to_string(), format!("Error en respaldo: {e}"))
-                                    }
+                                    Err(e) => (
+                                        "failed".to_string(),
+                                        crate::tr!("db.backup.scheduler._b3", e = e),
+                                    ),
                                 };
                                 let _ = handle.emit(
                                     "backup-scheduler-event",

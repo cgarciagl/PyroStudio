@@ -159,7 +159,7 @@ impl SqlServerBackend {
             .acquire_owned()
             .await
             .map_err(|_| {
-                PyroError::InvalidOperation("El pool de conexiones está cerrado.".into())
+                PyroError::InvalidOperation(crate::tr!("db.sqlserver.backend.__1").into())
             })?;
 
         let existing = self.shared.idle.lock().await.pop();
@@ -872,9 +872,7 @@ impl DatabaseBackend for SqlServerBackend {
                 .acquire_owned()
                 .await
                 .map_err(|_| {
-                    PyroError::InvalidOperation(
-                        "No se pudo reservar un espacio de segundo plano.".into(),
-                    )
+                    PyroError::InvalidOperation(crate::tr!("db.sqlserver.backend.__2").into())
                 })?;
             Ok(BackgroundSlotGuard::from_permit(permit))
         }
@@ -912,7 +910,7 @@ struct SqlServerTransaction {
 impl SqlServerTransaction {
     async fn finish(mut self: Box<Self>, sql_text: &'static str) -> Result<(), EngineError> {
         let Some(mut lease) = self.lease.take() else {
-            return Err(EngineError::new("La transacción de SQL Server ya terminó."));
+            return Err(EngineError::new(&crate::tr!("db.sqlserver.backend.__3")));
         };
         let result = execute_single_batch(&mut lease, sql_text, None, None, Instant::now()).await;
         if result.is_err() {
@@ -937,7 +935,7 @@ impl BackendTransaction for SqlServerTransaction {
             let lease = self
                 .lease
                 .as_mut()
-                .ok_or_else(|| EngineError::new("La transacción de SQL Server ya terminó."))?;
+                .ok_or_else(|| EngineError::new(&crate::tr!("db.sqlserver.backend.__3")))?;
             execute_single_batch(lease, &sql_text, None, Some(0), Instant::now())
                 .await
                 .map(|res| res.affected_rows)
@@ -979,7 +977,7 @@ impl PinnedSession for SqlServerPinnedSession {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
         async move {
             let lease = self.lease.as_mut().ok_or_else(|| {
-                PyroError::InvalidOperation("La sesión de SQL Server ya fue cerrada.".into())
+                PyroError::InvalidOperation(crate::tr!("db.sqlserver.backend.__4").into())
             })?;
             execute_single_batch(
                 lease,
@@ -1045,18 +1043,23 @@ pub fn tds_error(error: TdsError) -> PyroError {
                 let line_suffix = first
                     .line_number
                     .filter(|&l| l > 0)
-                    .map(|l| format!(", línea {l}"))
+                    .map(|l| crate::tr!("db.sqlserver.backend.__5", l = l))
                     .unwrap_or_default();
-                PyroError::Database(format!(
-                    "Msg {} (nivel {}, estado {}{proc_suffix}{line_suffix}): {}",
-                    first.number, first.class, first.state, first.message
+                PyroError::Database(crate::tr!(
+                    "db.sqlserver.backend._b1",
+                    number = first.number,
+                    class = first.class,
+                    state = first.state,
+                    proc_suffix = proc_suffix,
+                    line_suffix = line_suffix,
+                    message = first.message
                 ))
             } else {
-                PyroError::Database("Error de SQL Server".into())
+                PyroError::Database(crate::tr!("db.sqlserver.backend._b2").into())
             }
         }
         TdsError::OperationCancelledError(_) => {
-            PyroError::InvalidOperation("Consulta cancelada por el usuario.".into())
+            PyroError::InvalidOperation(crate::tr!("db.sqlserver.backend._b3").into())
         }
         other => PyroError::Database(other.to_string()),
     }

@@ -74,11 +74,9 @@ impl AiProvider for OllamaProvider {
     > {
         let fut = self.inner.complete(req);
         Box::pin(async move {
-            let mut resp = fut.await.map_err(|e| {
-                PyroError::Ai(format!(
-                    "No se pudo conectar con el servidor local Ollama. Verifica que Ollama esté ejecutándose: {e}"
-                ))
-            })?;
+            let mut resp = fut
+                .await
+                .map_err(|e| PyroError::Ai(crate::tr!("db.ai.ollama.__1", e = e)))?;
             resp.provider = "Ollama (Local)".to_string();
             Ok(resp)
         })
@@ -139,8 +137,9 @@ pub async fn list_local_models(custom_endpoint: Option<&str>) -> Result<Vec<Stri
         }
     }
 
-    Err(PyroError::Ai(format!(
-        "No se detectaron modelos en {base_url}. Verifica que Ollama esté activo (ej: 'ollama serve') o que el servidor local compatible (LM Studio / vLLM) esté iniciado."
+    Err(PyroError::Ai(crate::tr!(
+        "db.ai.ollama.__2",
+        base_url = base_url
     )))
 }
 

@@ -460,18 +460,17 @@ pub async fn health_report(
             id: "mssql-missing-pk".into(),
             category: "TablesStorage".into(),
             severity: HealthSeverity::Warning,
-            title: "Tablas sin clave primaria (heaps)".into(),
-            description: format!(
-                "{} tabla(s) en '{database}' no tienen clave primaria: {}.",
-                names.len(),
-                names.join(", ")
+            title: crate::tr!("db.sqlserver.monitor._b1").into(),
+            description: crate::tr!(
+                "db.sqlserver.monitor._b2",
+                names_len = names.len(),
+                database = database,
+                v1 = names.join(", ")
             ),
             metric_name: Some("tables_without_pk".into()),
             metric_value: Some(names.len().to_string()),
             threshold: Some("0".into()),
-            suggestion: Some(
-                "Agrega una clave primaria (por ejemplo BIGINT IDENTITY(1,1)) a cada tabla.".into(),
-            ),
+            suggestion: Some(crate::tr!("db.sqlserver.monitor.__1").into()),
         });
     }
 

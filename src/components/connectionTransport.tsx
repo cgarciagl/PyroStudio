@@ -44,8 +44,13 @@ export const canSwitchLiveTunnel = (cfg: LiveConfig): boolean => liveTunnelConfi
  */
 export const isTunnelTimeoutError = (message: string | null | undefined): boolean =>
   !!message &&
-  (/Tiempo agotado en la solicitud HTTP del túnel/i.test(message) ||
-    /servidor del túnel respondió con HTTP (408|502|503|504|522|524)\b/i.test(message) ||
+  // The backend renders these in the active language (es / en / pt).
+  (/Tiempo agotado en la solicitud HTTP del túnel|Timed out on the tunnel HTTP request|Tempo esgotado na solicitação HTTP do túnel/i.test(
+    message,
+  ) ||
+    /(?:servidor del túnel respondió|tunnel server responded|servidor do túnel respondeu) (?:con|with|com) HTTP (408|502|503|504|522|524)\b/i.test(
+      message,
+    ) ||
     /Maximum execution time/i.test(message));
 
 /**

@@ -103,9 +103,10 @@ pub fn compare_columns(
                     diff_type: DiffType::Added,
                     source_column: Some(src.clone()),
                     target_column: None,
-                    change_details: vec![format!(
-                        "Columna '{}' ({}) presente en origen y faltante en destino",
-                        col_name, src.column_type
+                    change_details: vec![crate::tr!(
+                        "db.diff._b1",
+                        col_name = col_name,
+                        column_type = src.column_type
                     )],
                 });
             }
@@ -115,18 +116,20 @@ pub fn compare_columns(
                     diff_type: DiffType::Removed,
                     source_column: None,
                     target_column: Some(tgt.clone()),
-                    change_details: vec![format!(
-                        "Columna '{}' ({}) eliminada en origen",
-                        col_name, tgt.column_type
+                    change_details: vec![crate::tr!(
+                        "db.diff._b2",
+                        col_name = col_name,
+                        column_type = tgt.column_type
                     )],
                 });
             }
             (Some(&src), Some(&tgt)) => {
                 let mut changes = Vec::new();
                 if !src.column_type.eq_ignore_ascii_case(&tgt.column_type) {
-                    changes.push(format!(
-                        "Tipo de dato: '{}' -> '{}'",
-                        tgt.column_type, src.column_type
+                    changes.push(crate::tr!(
+                        "db.diff._b3",
+                        column_type = tgt.column_type,
+                        column_type2 = src.column_type
                     ));
                 }
                 if src.is_nullable != tgt.is_nullable {
@@ -137,7 +140,7 @@ pub fn compare_columns(
                 if src.column_default != tgt.column_default {
                     let s_def = src.column_default.as_deref().unwrap_or("NULL");
                     let t_def = tgt.column_default.as_deref().unwrap_or("NULL");
-                    changes.push(format!("Valor por defecto: '{t_def}' -> '{s_def}'"));
+                    changes.push(crate::tr!("db.diff._b4", t_def = t_def, s_def = s_def));
                 }
                 if !src.extra.eq_ignore_ascii_case(&tgt.extra) {
                     changes.push(format!("Extra: '{}' -> '{}'", tgt.extra, src.extra));
@@ -216,10 +219,10 @@ pub fn compare_indexes(
                     diff_type: DiffType::Added,
                     source_index: Some(src.clone()),
                     target_index: None,
-                    change_details: vec![format!(
-                        "Índice '{}' ({}) agregado",
-                        key_name,
-                        cols.join(", ")
+                    change_details: vec![crate::tr!(
+                        "db.diff.__1",
+                        key_name = key_name,
+                        v1 = cols.join(", ")
                     )],
                 });
             }
@@ -230,10 +233,10 @@ pub fn compare_indexes(
                     diff_type: DiffType::Removed,
                     source_index: None,
                     target_index: Some(tgt.clone()),
-                    change_details: vec![format!(
-                        "Índice '{}' ({}) eliminado",
-                        key_name,
-                        cols.join(", ")
+                    change_details: vec![crate::tr!(
+                        "db.diff.__2",
+                        key_name = key_name,
+                        v1 = cols.join(", ")
                     )],
                 });
             }
@@ -252,12 +255,17 @@ pub fn compare_indexes(
                     ));
                 }
                 if src.is_unique != tgt.is_unique {
-                    changes.push(format!("Único: {} -> {}", tgt.is_unique, src.is_unique));
+                    changes.push(crate::tr!(
+                        "db.diff.__3",
+                        is_unique = tgt.is_unique,
+                        is_unique2 = src.is_unique
+                    ));
                 }
                 if src.index_type != tgt.index_type {
-                    changes.push(format!(
-                        "Tipo de índice: {} -> {}",
-                        tgt.index_type, src.index_type
+                    changes.push(crate::tr!(
+                        "db.diff.__4",
+                        index_type = tgt.index_type,
+                        index_type2 = src.index_type
                     ));
                 }
 
@@ -449,7 +457,7 @@ pub async fn compare_schemas(
                         diff_type: DiffType::Added,
                         source_column: Some(c),
                         target_column: None,
-                        change_details: vec!["Nueva columna en tabla agregada".to_string()],
+                        change_details: vec![crate::tr!("db.diff.__5")],
                     })
                     .collect();
 
@@ -460,7 +468,7 @@ pub async fn compare_schemas(
                         diff_type: DiffType::Added,
                         source_index: Some(i),
                         target_index: None,
-                        change_details: vec!["Nuevo índice en tabla agregada".to_string()],
+                        change_details: vec![crate::tr!("db.diff.__6")],
                     })
                     .collect();
 
@@ -471,7 +479,7 @@ pub async fn compare_schemas(
                         diff_type: DiffType::Added,
                         source_fk: Some(f),
                         target_fk: None,
-                        change_details: vec!["Nueva FK en tabla agregada".to_string()],
+                        change_details: vec![crate::tr!("db.diff._b5")],
                     })
                     .collect();
 
@@ -486,7 +494,7 @@ pub async fn compare_schemas(
                     target_engine: None,
                     source_collation: src_tbl.collation.clone(),
                     target_collation: None,
-                    change_details: vec![format!("Tabla `{tbl_name}` agregada en origen")],
+                    change_details: vec![crate::tr!("db.diff._b6", tbl_name = tbl_name)],
                 });
             }
             (None, Some(&tgt_tbl)) => {
@@ -509,7 +517,7 @@ pub async fn compare_schemas(
                         diff_type: DiffType::Removed,
                         source_column: None,
                         target_column: Some(c),
-                        change_details: vec!["Columna en tabla eliminada".to_string()],
+                        change_details: vec![crate::tr!("db.diff._b7")],
                     })
                     .collect();
 
@@ -520,7 +528,7 @@ pub async fn compare_schemas(
                         diff_type: DiffType::Removed,
                         source_index: None,
                         target_index: Some(i),
-                        change_details: vec!["Índice en tabla eliminada".to_string()],
+                        change_details: vec![crate::tr!("db.diff.__7")],
                     })
                     .collect();
 
@@ -531,7 +539,7 @@ pub async fn compare_schemas(
                         diff_type: DiffType::Removed,
                         source_fk: None,
                         target_fk: Some(f),
-                        change_details: vec!["FK en tabla eliminada".to_string()],
+                        change_details: vec![crate::tr!("db.diff._b8")],
                     })
                     .collect();
 
@@ -546,7 +554,7 @@ pub async fn compare_schemas(
                     target_engine: tgt_tbl.engine.clone(),
                     source_collation: None,
                     target_collation: tgt_tbl.collation.clone(),
-                    change_details: vec![format!("Tabla `{tbl_name}` eliminada en origen")],
+                    change_details: vec![crate::tr!("db.diff._b9", tbl_name = tbl_name)],
                 });
             }
             (Some(&src_tbl), Some(&tgt_tbl)) => {

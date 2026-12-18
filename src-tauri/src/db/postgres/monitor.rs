@@ -256,13 +256,15 @@ pub async fn health_report(
             } else {
                 HealthSeverity::Warning
             },
-            "Uso alto de conexiones",
-            format!(
-                "Hay {} conexiones abiertas de un máximo de {} ({usage:.1}%).",
-                server.connections, server.max_connections
+            &crate::tr!("db.postgres.monitor._b1"),
+            crate::tr!(
+                "db.postgres.monitor.__1",
+                connections = server.connections,
+                max_connections = server.max_connections,
+                usage = format!("{:.1}", usage)
             ),
             Some(("connections_usage_pct", format!("{usage:.1}%"), "< 75%")),
-            Some("Use un pool de conexiones (PgBouncer) o aumente max_connections con cuidado: cada conexión reserva memoria."),
+            Some(&crate::tr!("db.postgres.monitor.__2")),
         ));
     }
 
@@ -275,13 +277,17 @@ pub async fn health_report(
             } else {
                 HealthSeverity::Warning
             },
-            "Proporción baja de aciertos en caché",
-            format!(
-                "Solo el {:.2}% de los bloques leídos de esta base de datos estaban en shared_buffers.",
-                server.hit_ratio
+            &crate::tr!("db.postgres.monitor.__3"),
+            crate::tr!(
+                "db.postgres.monitor.__4",
+                hit_ratio = format!("{:.2}", server.hit_ratio)
             ),
-            Some(("cache_hit_ratio", format!("{:.2}%", server.hit_ratio), ">= 90%")),
-            Some("Aumente shared_buffers (suele rondar el 25% de la RAM) o revise consultas que recorren tablas grandes completas."),
+            Some((
+                "cache_hit_ratio",
+                format!("{:.2}%", server.hit_ratio),
+                ">= 90%",
+            )),
+            Some(&crate::tr!("db.postgres.monitor.__5")),
         ));
     }
 
@@ -290,13 +296,17 @@ pub async fn health_report(
             "pg-idle-in-transaction",
             "LocksContention",
             HealthSeverity::Warning,
-            "Sesiones inactivas con una transacción abierta",
-            format!(
-                "{} sesión(es) llevan más de 5 minutos en 'idle in transaction'; retienen bloqueos e impiden que VACUUM limpie filas.",
-                server.idle_in_transaction
+            &crate::tr!("db.postgres.monitor.__6"),
+            crate::tr!(
+                "db.postgres.monitor.__7",
+                idle_in_transaction = server.idle_in_transaction
             ),
-            Some(("idle_in_transaction", server.idle_in_transaction.to_string(), "0")),
-            Some("Confirme o revierta esas transacciones; idle_in_transaction_session_timeout las cierra automáticamente."),
+            Some((
+                "idle_in_transaction",
+                server.idle_in_transaction.to_string(),
+                "0",
+            )),
+            Some(&crate::tr!("db.postgres.monitor.__8")),
         ));
     }
 
@@ -305,15 +315,10 @@ pub async fn health_report(
             "pg-lock-waits",
             "LocksContention",
             HealthSeverity::Warning,
-            "Sesiones esperando bloqueos",
-            format!(
-                "{} solicitud(es) de bloqueo esperan a otra transacción.",
-                server.lock_waits
-            ),
+            &crate::tr!("db.postgres.monitor._b2"),
+            crate::tr!("db.postgres.monitor.__9", lock_waits = server.lock_waits),
             Some(("lock_waits", server.lock_waits.to_string(), "0")),
-            Some(
-                "Revise la lista de procesos para ver qué sesión bloquea y si conviene cancelarla.",
-            ),
+            Some(&crate::tr!("db.postgres.monitor.__10")),
         ));
     }
 
@@ -333,18 +338,19 @@ pub async fn health_report(
             &format!("pg-dead-tuples-{table}"),
             "TablesStorage",
             HealthSeverity::Warning,
-            "Muchas filas muertas sin limpiar",
-            format!(
-                "La tabla '{table}' tiene {} filas muertas frente a {} vivas.",
-                num(row, 1) as u64,
-                num(row, 2) as u64
+            &crate::tr!("db.postgres.monitor.__11"),
+            crate::tr!(
+                "db.postgres.monitor.__12",
+                table = table,
+                v0 = num(row, 1) as u64,
+                v1 = num(row, 2) as u64
             ),
             Some((
                 "n_dead_tup",
                 (num(row, 1) as u64).to_string(),
-                "< 20% de las filas vivas",
+                &crate::tr!("db.postgres.monitor.__13"),
             )),
-            Some("Ejecute VACUUM (ANALYZE) en la tabla y revise que autovacuum esté activo."),
+            Some(&crate::tr!("db.postgres.monitor.__14")),
         ));
     }
 
@@ -365,10 +371,10 @@ pub async fn health_report(
             "pg-tables-without-pk",
             "TablesStorage",
             HealthSeverity::Warning,
-            "Tablas sin clave primaria",
-            format!("Sin clave primaria: {}.", names.join(", ")),
+            &crate::tr!("common.db_postgres_monitor__b3"),
+            crate::tr!("common.db_postgres_monitor__b4", v0 = names.join(", ")),
             Some(("tables_without_pk", names.len().to_string(), "0")),
-            Some("Agregue una clave primaria (por ejemplo, una columna identity) para editar filas con seguridad y replicar."),
+            Some(&crate::tr!("db.postgres.monitor.__15")),
         ));
     }
 
@@ -389,13 +395,10 @@ pub async fn health_report(
             &format!("pg-unused-index-{index}"),
             "TablesStorage",
             HealthSeverity::Information,
-            "Índice sin usar",
-            format!(
-                "El índice '{index}' de la tabla '{}' no se ha usado desde que se reiniciaron las estadísticas.",
-                text(row, 1)
-            ),
+            &crate::tr!("db.postgres.monitor.__16"),
+            crate::tr!("db.postgres.monitor.__17", index = index, v0 = text(row, 1)),
             Some(("idx_scan", "0".into(), "> 0")),
-            Some("Si sigue sin usarse tras un ciclo completo de carga, bórrelo: cada índice encarece las escrituras."),
+            Some(&crate::tr!("db.postgres.monitor.__18")),
         ));
     }
 
@@ -405,8 +408,8 @@ pub async fn health_report(
         "server-uptime-info",
         "General",
         HealthSeverity::Information,
-        "Disponibilidad del Servidor (Uptime)",
-        format!("El servidor ha estado operativo durante {days} día(s), {hours} hora(s)."),
+        &crate::tr!("common.db_health__b14"),
+        crate::tr!("common.db_health___21", days = days, hours = hours),
         Some(("uptime_seconds", format!("{}s", server.uptime), "")),
         None,
     ));

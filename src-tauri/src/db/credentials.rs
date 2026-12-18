@@ -63,7 +63,7 @@ impl KeyStore for OsKeyStore {
         match Self::entry()?.get_secret() {
             Ok(bytes) => MasterKey::try_from(bytes.as_slice())
                 .map(Some)
-                .map_err(|_| "la clave del llavero tiene una longitud inválida".to_string()),
+                .map_err(|_| crate::tr!("db.credentials.__1")),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(e.to_string()),
         }
@@ -104,9 +104,10 @@ impl Vault {
         &self,
         f: impl FnOnce(&Path, &MasterKey) -> Result<T, PyroError>,
     ) -> Result<T, PyroError> {
-        let mut state = self.state.lock().map_err(|_| {
-            PyroError::Vault("Error de bloqueo de concurrencia en almacén seguro".into())
-        })?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| PyroError::Vault(crate::tr!("db.credentials.__2").into()))?;
         if state.is_none() {
             *state = Some(self.resolve_master_key()?);
         }
@@ -119,9 +120,10 @@ impl Vault {
     /// Reports where the master key is stored.
     pub fn status(&self) -> Result<KeyStorage, PyroError> {
         self.with_key(|_, _| Ok(()))?;
-        let state = self.state.lock().map_err(|_| {
-            PyroError::Vault("Error de bloqueo de concurrencia en almacén seguro".into())
-        })?;
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| PyroError::Vault(crate::tr!("db.credentials.__2").into()))?;
         state
             .as_ref()
             .map(|(_, storage)| storage.clone())
@@ -168,21 +170,13 @@ impl Vault {
 
         if let Some(key) = file_key {
             if !decrypts(&key) {
-                return Err(PyroError::Vault(
-                    "La clave de 'master.key' no descifra el almacén de credenciales. No se ha \
-                     migrado al llavero del sistema ni se ha modificado ningún archivo."
-                        .into(),
-                ));
+                return Err(PyroError::Vault(crate::tr!("db.credentials.__3").into()));
             }
             return Ok(self.store_in_keychain(key, Some(&key_path)));
         }
 
         if stored.is_some() {
-            return Err(PyroError::Vault(
-                "La clave maestra del llavero del sistema no descifra el almacén de credenciales. \
-                 No se ha modificado ningún archivo."
-                    .into(),
-            ));
+            return Err(PyroError::Vault(crate::tr!("db.credentials.__4").into()));
         }
         if vault_exists {
             return Err(missing_key_error());
@@ -210,7 +204,7 @@ impl Vault {
             .and_then(|read_back| {
                 (read_back == Some(key))
                     .then_some(())
-                    .ok_or_else(|| "la clave leída del llavero no coincide".to_string())
+                    .ok_or_else(|| crate::tr!("db.credentials.__5"))
             });
         match verified {
             Ok(()) => {
@@ -219,9 +213,7 @@ impl Vault {
                         return (
                             key,
                             KeyStorage::FileFallback {
-                                reason: format!(
-                                    "no se pudo borrar 'master.key' tras migrarla: {e}"
-                                ),
+                                reason: crate::tr!("db.credentials._b1", e = e),
                             },
                         );
                     }
@@ -231,9 +223,7 @@ impl Vault {
             Err(reason) => (
                 key,
                 KeyStorage::FileFallback {
-                    reason: format!(
-                        "no se pudo guardar la clave en el llavero del sistema: {reason}"
-                    ),
+                    reason: crate::tr!("db.credentials.__6", reason = reason),
                 },
             ),
         }
@@ -251,11 +241,9 @@ impl Vault {
     pub fn get(&self, credential_id: &str) -> Result<String, PyroError> {
         let id = non_empty_id(credential_id)?;
         self.with_key(|path, key| {
-            load_vault_map(path, key)?.remove(id).ok_or_else(|| {
-                PyroError::Vault(format!(
-                    "No se encontró la credencial segura '{id}' en el almacén cifrado."
-                ))
-            })
+            load_vault_map(path, key)?
+                .remove(id)
+                .ok_or_else(|| PyroError::Vault(crate::tr!("db.credentials.__7", id = id)))
         })
     }
 
@@ -286,20 +274,14 @@ fn non_empty_id(credential_id: &str) -> Result<&str, PyroError> {
     let id = credential_id.trim();
     if id.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "El ID de credencial no puede estar vacío.".into(),
+            crate::tr!("db.credentials.__8").into(),
         ));
     }
     Ok(id)
 }
 
 fn missing_key_error() -> PyroError {
-    PyroError::Vault(
-        "Existe un almacén de credenciales pero no se encuentra su clave maestra (ni en el llavero \
-         del sistema ni en 'master.key'). No se ha generado una clave nueva para no perder las \
-         credenciales cifradas. Restaure la clave, o mueva 'secrets.vault' fuera de la carpeta del \
-         almacén para empezar con uno vacío y volver a introducir las contraseñas."
-            .into(),
-    )
+    PyroError::Vault(crate::tr!("db.credentials.__9").into())
 }
 
 /// Reads a legacy `master.key`. A file with an invalid length is an error while a
@@ -308,20 +290,13 @@ fn read_key_file(key_path: &Path, vault_exists: bool) -> Result<Option<MasterKey
     if !key_path.exists() {
         return Ok(None);
     }
-    let bytes = fs::read(key_path).map_err(|e| {
-        PyroError::Vault(format!("Error al leer la clave maestra del almacén: {e}"))
-    })?;
+    let bytes = fs::read(key_path)
+        .map_err(|e| PyroError::Vault(crate::tr!("db.credentials.__10", e = e)))?;
     if let Ok(key) = MasterKey::try_from(bytes.as_slice()) {
         return Ok(Some(key));
     }
     if vault_exists {
-        return Err(PyroError::Vault(
-            "La clave maestra del almacén está dañada (longitud inválida). No se ha regenerado \
-             para no perder las credenciales cifradas. Restaure 'master.key' desde una copia \
-             de seguridad, o mueva 'master.key' y 'secrets.vault' fuera de la carpeta del \
-             almacén para empezar con uno vacío y volver a introducir las contraseñas."
-                .into(),
-        ));
+        return Err(PyroError::Vault(crate::tr!("db.credentials.__11").into()));
     }
     let backup = key_path.with_file_name(format!(
         "{KEY_FILE}.invalid-{}",
@@ -355,11 +330,8 @@ fn write_file_restricted(path: &Path, data: &[u8]) -> std::io::Result<()> {
 fn write_key_file(dir: &Path, key: &MasterKey) -> Result<(), PyroError> {
     ensure_dir(dir)?;
     let key_path = dir.join(KEY_FILE);
-    write_file_restricted(&key_path, key).map_err(|e| {
-        PyroError::Vault(format!(
-            "Error al guardar la clave maestra del almacén: {e}"
-        ))
-    })?;
+    write_file_restricted(&key_path, key)
+        .map_err(|e| PyroError::Vault(crate::tr!("db.credentials.__12", e = e)))?;
     Ok(())
 }
 
@@ -371,7 +343,7 @@ fn wipe_file(path: &Path) -> Result<(), PyroError> {
         .unwrap_or(KEY_LEN);
     let mut noise = vec![0u8; len.max(KEY_LEN)];
     getrandom::fill(&mut noise)
-        .map_err(|e| PyroError::Vault(format!("Error generando entropía aleatoria segura: {e}")))?;
+        .map_err(|e| PyroError::Vault(crate::tr!("db.credentials.__13", e = e)))?;
     let overwrite = fs::OpenOptions::new()
         .write(true)
         .open(path)
@@ -415,11 +387,8 @@ fn set_restricted_permissions(_path: &Path, _is_dir: bool) {
 
 fn ensure_dir(dir: &Path) -> Result<(), PyroError> {
     if !dir.exists() {
-        fs::create_dir_all(dir).map_err(|e| {
-            PyroError::Vault(format!(
-                "No se pudo crear el directorio del almacén seguro: {e}"
-            ))
-        })?;
+        fs::create_dir_all(dir)
+            .map_err(|e| PyroError::Vault(crate::tr!("db.credentials.__14", e = e)))?;
         set_restricted_permissions(dir, true);
     }
     Ok(())
@@ -429,7 +398,7 @@ fn ensure_dir(dir: &Path) -> Result<(), PyroError> {
 fn generate_random_bytes<const N: usize>() -> Result<[u8; N], PyroError> {
     let mut buf = [0u8; N];
     getrandom::fill(&mut buf)
-        .map_err(|e| PyroError::Vault(format!("Error generando entropía aleatoria segura: {e}")))?;
+        .map_err(|e| PyroError::Vault(crate::tr!("db.credentials.__13", e = e)))?;
     Ok(buf)
 }
 
@@ -443,7 +412,7 @@ fn load_vault_map(
     }
 
     let encrypted_data = fs::read(vault_path)
-        .map_err(|e| PyroError::Vault(format!("Error leyendo el archivo del almacén: {e}")))?;
+        .map_err(|e| PyroError::Vault(crate::tr!("db.credentials.__15", e = e)))?;
 
     if encrypted_data.len() < NONCE_LEN {
         return Ok(HashMap::new());
@@ -452,21 +421,18 @@ fn load_vault_map(
     let (nonce_slice, ciphertext) = encrypted_data.split_at(NONCE_LEN);
     let nonce_arr: [u8; NONCE_LEN] = nonce_slice
         .try_into()
-        .map_err(|_| PyroError::Vault("Longitud de nonce inválida en almacén".into()))?;
+        .map_err(|_| PyroError::Vault(crate::tr!("db.credentials.__16").into()))?;
 
     let key = Key::<Aes256Gcm>::from(*master_key);
     let cipher = Aes256Gcm::new(&key);
     let nonce = Nonce::from(nonce_arr);
 
-    let decrypted_bytes = cipher.decrypt(&nonce, ciphertext).map_err(|e| {
-        PyroError::Vault(format!("Error descifrando el almacén de credenciales: {e}"))
-    })?;
+    let decrypted_bytes = cipher
+        .decrypt(&nonce, ciphertext)
+        .map_err(|e| PyroError::Vault(crate::tr!("db.credentials.__17", e = e)))?;
 
-    serde_json::from_slice(&decrypted_bytes).map_err(|e| {
-        PyroError::Vault(format!(
-            "Error analizando las credenciales del almacén: {e}"
-        ))
-    })
+    serde_json::from_slice(&decrypted_bytes)
+        .map_err(|e| PyroError::Vault(crate::tr!("db.credentials.__18", e = e)))
 }
 
 /// Encrypts and atomically writes the credentials map to the vault file.
@@ -477,12 +443,11 @@ fn save_vault_map(
 ) -> Result<(), PyroError> {
     let vault_dir = vault_path
         .parent()
-        .ok_or_else(|| PyroError::Vault("Ruta del almacén inválida".into()))?;
+        .ok_or_else(|| PyroError::Vault(crate::tr!("db.credentials.__19").into()))?;
     ensure_dir(vault_dir)?;
 
-    let json_bytes = serde_json::to_vec(map).map_err(|e| {
-        PyroError::Vault(format!("Error serializando credenciales del almacén: {e}"))
-    })?;
+    let json_bytes = serde_json::to_vec(map)
+        .map_err(|e| PyroError::Vault(crate::tr!("db.credentials.__20", e = e)))?;
 
     let key = Key::<Aes256Gcm>::from(*master_key);
     let cipher = Aes256Gcm::new(&key);
@@ -491,7 +456,7 @@ fn save_vault_map(
 
     let ciphertext = cipher
         .encrypt(&nonce, json_bytes.as_ref())
-        .map_err(|e| PyroError::Vault(format!("Error cifrando el almacén con AES-256-GCM: {e}")))?;
+        .map_err(|e| PyroError::Vault(crate::tr!("db.credentials.__21", e = e)))?;
 
     let mut payload = Vec::with_capacity(NONCE_LEN + ciphertext.len());
     payload.extend_from_slice(&nonce_bytes);
@@ -499,11 +464,8 @@ fn save_vault_map(
 
     let tmp_path = vault_dir.join(format!("{VAULT_FILE}.{}.tmp", std::process::id()));
 
-    write_file_restricted(&tmp_path, &payload).map_err(|e| {
-        PyroError::Vault(format!(
-            "Error escribiendo archivo temporal del almacén: {e}"
-        ))
-    })?;
+    write_file_restricted(&tmp_path, &payload)
+        .map_err(|e| PyroError::Vault(crate::tr!("db.credentials.__22", e = e)))?;
 
     // Atomic replace
     if let Err(e) = fs::rename(&tmp_path, vault_path) {
@@ -511,7 +473,7 @@ fn save_vault_map(
         let _ = fs::remove_file(vault_path);
         fs::rename(&tmp_path, vault_path).map_err(|e2| {
             let _ = fs::remove_file(&tmp_path);
-            PyroError::Vault(format!("Error actualizando el almacén seguro: {e} / {e2}"))
+            PyroError::Vault(crate::tr!("db.credentials.__23", e = e, e2 = e2))
         })?;
     }
     set_restricted_permissions(vault_path, false);

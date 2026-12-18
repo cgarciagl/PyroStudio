@@ -1,5 +1,6 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+import { invoke } from "@tauri-apps/api/core";
 import esCommon from "./locales/es/common.json";
 import esSettings from "./locales/es/settings.json";
 import esModals from "./locales/es/modals.json";
@@ -141,6 +142,21 @@ export const resolveLanguage = (language: AppLanguage): ResolvedLanguage => {
   return language === "en" || language === "pt" ? language : "es";
 };
 
+/**
+ * Tells the Rust backend which language to use for its own messages (errors,
+ * warnings, progress, dialog titles). No-op outside Tauri (tests, browser preview).
+ */
+const syncBackendLanguage = (language: ResolvedLanguage): void => {
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+  try {
+    void Promise.resolve(invoke("set_app_language", { language })).catch(() => {
+      /* older backend without the command: keep its default language */
+    });
+  } catch {
+    /* invoke unavailable */
+  }
+};
+
 export const applyLanguageToDom = (language: AppLanguage): ResolvedLanguage => {
   const resolved = resolveLanguage(language);
   if (typeof document !== "undefined" && document.documentElement) {
@@ -150,6 +166,7 @@ export const applyLanguageToDom = (language: AppLanguage): ResolvedLanguage => {
   if (i18n.isInitialized && i18n.language !== resolved) {
     void i18n.changeLanguage(resolved);
   }
+  syncBackendLanguage(resolved);
   return resolved;
 };
 

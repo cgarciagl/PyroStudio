@@ -194,12 +194,12 @@ pub fn read_query_file(root: &Path, path: &Path) -> WsResult<WorkspaceQuery> {
     }
     if meta.len() > MAX_FILE_BYTES {
         return Err(WorkspaceError::InvalidData(
-            "archivo SQL demasiado grande".into(),
+            crate::tr!("workspace.query_files._b1").into(),
         ));
     }
     let bytes = fs::read(path)?;
     let text = String::from_utf8(bytes.clone())
-        .map_err(|_| WorkspaceError::InvalidData("el archivo no es UTF-8".into()))?;
+        .map_err(|_| WorkspaceError::InvalidData(crate::tr!("workspace.query_files.__1").into()))?;
     let parsed = parse_sql_file(&text);
     let rel = rel_string(root, path);
 
@@ -295,9 +295,10 @@ pub fn list_queries(root: &Path) -> WsResult<QueryListing> {
                     listing.queries.push(q);
                 } else {
                     // e.g. a sync-provider conflict copy carrying the same pyro-id.
-                    listing.errors.push(format!(
-                        "{}: id duplicado '{}' (posible copia de conflicto; no se ha modificado)",
-                        q.rel_path, q.id
+                    listing.errors.push(crate::tr!(
+                        "workspace.query_files._b2",
+                        rel_path = q.rel_path,
+                        id = q.id
                     ));
                 }
             }
@@ -392,7 +393,7 @@ pub fn save_query(root: &Path, input: &SaveQueryInput) -> WsResult<WorkspaceQuer
     let title = input.title.trim();
     if title.is_empty() {
         return Err(WorkspaceError::InvalidData(
-            "el título es obligatorio".into(),
+            crate::tr!("workspace.query_files.__2").into(),
         ));
     }
     let category = match input.category.trim() {

@@ -8,45 +8,43 @@ use thiserror::Error;
 /// and avoid absolute paths unless strictly necessary for recovery.
 #[derive(Debug, Error)]
 pub enum WorkspaceError {
-    #[error("No hay un workspace de carpeta activo.")]
+    #[error("{}", crate::i18n::translate("workspace.error.noActiveWorkspace", &[]))]
     NoActiveWorkspace,
 
-    #[error("La carpeta del workspace no está disponible (desconectada, movida o sin permisos).")]
+    #[error("{}", crate::i18n::translate("workspace.error.unavailable", &[]))]
     Unavailable,
 
-    #[error("El manifiesto del workspace no es válido: {0}")]
+    #[error("{}", crate::i18n::translate("workspace.error.invalidManifest", &[("value", .0.clone())]))]
     InvalidManifest(String),
 
-    #[error("El workspace usa la versión de formato {found}, pero esta versión de PyroStudio solo admite hasta la {supported}. Actualice PyroStudio; el workspace no se ha modificado.")]
+    #[error("{}", crate::i18n::translate("workspace.error.incompatibleVersion", &[("found", .found.to_string()), ("supported", .supported.to_string())]))]
     IncompatibleVersion { found: u32, supported: u32 },
 
-    #[error("La carpeta seleccionada ya contiene un workspace de PyroStudio.")]
+    #[error("{}", crate::i18n::translate("workspace.error.alreadyExists", &[]))]
     AlreadyExists,
 
-    #[error(
-        "La carpeta seleccionada no contiene un workspace de PyroStudio (falta workspace.json)."
-    )]
+    #[error("{}", crate::i18n::translate("workspace.error.notAWorkspace", &[]))]
     NotAWorkspace,
 
-    #[error("Identificador no válido: {0}")]
+    #[error("{}", crate::i18n::translate("workspace.error.invalidId", &[("value", .0.clone())]))]
     InvalidId(String),
 
-    #[error("Ruta no permitida fuera del workspace.")]
+    #[error("{}", crate::i18n::translate("workspace.error.pathEscape", &[]))]
     PathEscape,
 
-    #[error("El recurso no existe: {0}")]
+    #[error("{}", crate::i18n::translate("workspace.error.notFound", &[("value", .0.clone())]))]
     NotFound(String),
 
-    #[error("El archivo cambió en disco desde que se abrió ({0}). Recargue o guarde una copia.")]
+    #[error("{}", crate::i18n::translate("workspace.error.conflict", &[("value", .0.clone())]))]
     Conflict(String),
 
-    #[error("Ya existe un archivo con ese nombre: {0}")]
+    #[error("{}", crate::i18n::translate("workspace.error.duplicate", &[("value", .0.clone())]))]
     Duplicate(String),
 
-    #[error("Datos no válidos: {0}")]
+    #[error("{}", crate::i18n::translate("workspace.error.invalidData", &[("value", .0.clone())]))]
     InvalidData(String),
 
-    #[error("Error de E/S en el workspace: {0}")]
+    #[error("{}", crate::i18n::translate("workspace.error.io", &[("value", .0.clone())]))]
     Io(String),
 }
 
@@ -74,10 +72,8 @@ impl From<std::io::Error> for WorkspaceError {
     fn from(e: std::io::Error) -> Self {
         use std::io::ErrorKind;
         match e.kind() {
-            ErrorKind::PermissionDenied => {
-                Self::Io("permiso denegado al acceder a la carpeta del workspace".into())
-            }
-            ErrorKind::NotFound => Self::Io("archivo o carpeta no encontrados".into()),
+            ErrorKind::PermissionDenied => Self::Io(crate::tr!("workspace.error.__1").into()),
+            ErrorKind::NotFound => Self::Io(crate::tr!("workspace.error.__2").into()),
             _ => Self::Io(e.kind().to_string()),
         }
     }
@@ -85,7 +81,7 @@ impl From<std::io::Error> for WorkspaceError {
 
 impl From<serde_json::Error> for WorkspaceError {
     fn from(e: serde_json::Error) -> Self {
-        Self::InvalidData(format!("JSON no válido (línea {})", e.line()))
+        Self::InvalidData(crate::tr!("common.workspace_error___3", v0 = e.line()))
     }
 }
 

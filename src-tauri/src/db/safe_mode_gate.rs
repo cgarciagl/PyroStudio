@@ -30,8 +30,9 @@ impl ConfirmationStore {
     /// Issues a token that authorizes running `sql` once.
     pub fn issue(&self, sql: &str) -> Result<String, PyroError> {
         let mut buf = [0u8; 24];
-        getrandom::fill(&mut buf)
-            .map_err(|_| PyroError::InvalidOperation("entropía no disponible".into()))?;
+        getrandom::fill(&mut buf).map_err(|_| {
+            PyroError::InvalidOperation(crate::tr!("common.workspace_repository___1").into())
+        })?;
         let token: String = buf.iter().map(|b| format!("{b:02x}")).collect();
 
         let mut tokens = self.lock();

@@ -160,7 +160,7 @@ impl TableCatalog {
             .find(|row| text(row, 0) == "table")
             .map(|row| text(row, 1))
             .ok_or_else(|| {
-                PyroError::InvalidOperation(format!("No se encontró la tabla '{table}'."))
+                PyroError::InvalidOperation(crate::tr!("common.db_table___2", table = table))
             })?;
         let dependents = objects
             .iter()
@@ -202,7 +202,7 @@ impl TableCatalog {
             .iter()
             .find(|column| column.name.eq_ignore_ascii_case(name))
             .ok_or_else(|| {
-                PyroError::InvalidOperation(format!("No se encontró la columna '{name}'."))
+                PyroError::InvalidOperation(crate::tr!("db.sqlite.alter.__2", name = name))
             })
     }
 }
@@ -298,9 +298,9 @@ fn rewrite_create_table(
         })
         .collect::<Vec<_>>();
     if !found {
-        return Err(PyroError::InvalidOperation(format!(
-            "No se encontró la columna '{}' en la definición de la tabla.",
-            req.column
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.sqlite.alter.__3",
+            column = req.column
         )));
     }
     Ok(format!(
@@ -348,9 +348,9 @@ pub fn rewrite_for_design(
                     .any(|token| unquote(&token.text).eq_ignore_ascii_case(column))
             });
             if uses_dropped {
-                return Err(PyroError::InvalidOperation(format!(
-                    "Una restricción de la tabla usa una columna que se eliminaría: {}",
-                    item.trim()
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.sqlite.alter.__4",
+                    item = item.trim()
                 )));
             }
             constraints.push(item.trim().to_string());
@@ -394,9 +394,7 @@ struct TableBody {
 
 impl TableBody {
     fn parse(create_sql: &str) -> Result<Self, PyroError> {
-        let malformed = || {
-            PyroError::InvalidOperation("No se pudo interpretar la definición de la tabla.".into())
-        };
+        let malformed = || PyroError::InvalidOperation(crate::tr!("db.sqlite.alter.__5").into());
         let tokens = tokenize(create_sql);
         let open = tokens
             .iter()

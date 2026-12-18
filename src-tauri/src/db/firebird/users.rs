@@ -63,8 +63,9 @@ fn quote(name: &str) -> Result<String, PyroError> {
 
 fn validate_username(name: &str) -> Result<(), PyroError> {
     if name.trim().is_empty() || name.chars().count() > 63 || name.contains('\0') {
-        return Err(PyroError::InvalidIdentifier(format!(
-            "Nombre de usuario no válido: '{name}'."
+        return Err(PyroError::InvalidIdentifier(crate::tr!(
+            "common.db_sqlserver_users___1",
+            name = name
         )));
     }
     Ok(())
@@ -73,7 +74,7 @@ fn validate_username(name: &str) -> Result<(), PyroError> {
 fn password_literal(password: &str) -> Result<String, PyroError> {
     if password.contains('\0') {
         return Err(PyroError::InvalidOperation(
-            "La contraseña no puede contener el carácter nulo.".into(),
+            crate::tr!("db.firebird.users.__2").into(),
         ));
     }
     Ok(FIREBIRD_DIALECT.string_literal(password))
@@ -154,9 +155,9 @@ pub async fn permissions(
         ),
     )
     .await?;
-    let account = account
-        .first()
-        .ok_or_else(|| PyroError::InvalidOperation(format!("No existe el usuario '{user}'.")))?;
+    let account = account.first().ok_or_else(|| {
+        PyroError::InvalidOperation(crate::tr!("common.db_oracle_users__b1", user = user))
+    })?;
     let is_admin = integer(account, 1) == 1;
     let attributes = AccountAttributes {
         plugin: optional_text(account, 2).filter(|p| !p.is_empty()),
@@ -325,16 +326,16 @@ fn check_privileges(
                 Ok(())
             } else {
                 Err(PyroError::InvalidOperation(
-                    "Firebird aplica privilegios a nivel global (DDL) o sobre tablas y vistas, no a toda la base."
-                        .into(),
+                    crate::tr!("db.firebird.users.__3").into(),
                 ))
             };
         }
         PrivilegeScope::Table { .. } => TABLE_PRIVILEGES.iter().map(|p| p.to_string()).collect(),
     };
     match privileges.iter().find(|p| !allowed.contains(p)) {
-        Some(bad) => Err(PyroError::InvalidOperation(format!(
-            "Firebird no admite el privilegio '{bad}' en este ámbito."
+        Some(bad) => Err(PyroError::InvalidOperation(crate::tr!(
+            "db.firebird.users.__4",
+            bad = bad
         ))),
         None => Ok(()),
     }
@@ -373,7 +374,7 @@ pub fn build_plan(
 
     if request.attributes.password_expired && !current_state.attributes.password_expired {
         return Err(PyroError::InvalidOperation(
-            "Firebird no tiene caducidad de contraseñas.".into(),
+            crate::tr!("db.firebird.users.__5").into(),
         ));
     }
 
@@ -383,9 +384,7 @@ pub fn build_plan(
             .as_deref()
             .filter(|p| !p.is_empty())
             .ok_or_else(|| {
-                PyroError::InvalidOperation(
-                    "Firebird requiere una contraseña para crear un usuario.".into(),
-                )
+                PyroError::InvalidOperation(crate::tr!("db.firebird.users.__6").into())
             })?;
         let mut tail = String::new();
         if request.attributes.account_locked {

@@ -686,7 +686,7 @@ async fn trigger_definition(
     );
     let rows = fetch_rows(backend, &sql).await?;
     let r = rows.first().ok_or_else(|| {
-        PyroError::InvalidOperation(format!("No se encontró el trigger '{name}'."))
+        PyroError::InvalidOperation(crate::tr!("common.db_trigger___1", name = name))
     })?;
     let trig_name = text(r, 0);
     let rel_name = text(r, 1);

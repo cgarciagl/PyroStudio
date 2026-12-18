@@ -290,7 +290,7 @@ async fn sqlite_session(state: &DbState) -> Result<ActiveSession, PyroError> {
     let session = get_session(state).await?;
     if session.backend.engine() != DbEngine::Sqlite {
         return Err(PyroError::InvalidOperation(
-            "La operación solo aplica a bases SQLite.".into(),
+            crate::tr!("db.service.__1").into(),
         ));
     }
     Ok(session)
@@ -729,15 +729,14 @@ pub async fn backup_sqlite(destination_path: &str, state: &DbState) -> Result<()
     let session = get_session(state).await?;
     let crate::db::state::SessionTransport::Sqlite(backend) = &session.backend.transport else {
         return Err(PyroError::InvalidOperation(
-            "El respaldo por archivo (VACUUM INTO) solo está disponible en conexiones SQLite locales."
-                .into(),
+            crate::tr!("db.service.__2").into(),
         ));
     };
 
     let dest_path = std::path::Path::new(destination_path);
     if is_same_file(dest_path, std::path::Path::new(backend.file_path())) {
         return Err(PyroError::InvalidOperation(
-            "El destino del respaldo no puede ser la base de datos abierta.".into(),
+            crate::tr!("db.service.__3").into(),
         ));
     }
 
@@ -758,14 +757,15 @@ pub async fn backup_sqlite(destination_path: &str, state: &DbState) -> Result<()
         // `rename` does not overwrite existing files on every platform.
         if let Err(e) = std::fs::remove_file(dest_path) {
             let _ = std::fs::remove_file(&tmp_path);
-            return Err(PyroError::InvalidOperation(format!(
-                "No se pudo reemplazar el archivo de respaldo existente: {e}"
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.service.__4",
+                e = e
             )));
         }
     }
     std::fs::rename(&tmp_path, dest_path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp_path);
-        PyroError::InvalidOperation(format!("No se pudo guardar el archivo de respaldo: {e}"))
+        PyroError::InvalidOperation(crate::tr!("db.service.__5", e = e))
     })
 }
 
@@ -987,7 +987,7 @@ fn optional_ai_provider(
                 let prefix = match cfg.language_code() {
                     "en" => "Generated without AI",
                     "pt" => "Gerado sem IA",
-                    _ => "Se generó sin IA",
+                    _ => &crate::tr!("db.service.__6"),
                 };
                 (None, Some(format!("{prefix}: {e}")))
             }
@@ -1230,11 +1230,7 @@ pub async fn apply_schema_migration(
         confirmation_token.as_deref(),
         super::safe_mode_gate::ConfirmationStore::global(),
     )
-    .map_err(|error| {
-        PyroError::InvalidOperation(format!(
-            "{error} Si la base cambió después de revisar la migración, vuelve a revisarla."
-        ))
-    })?;
+    .map_err(|error| PyroError::InvalidOperation(crate::tr!("db.service.__7", error = error)))?;
     super::schema_design::run_migration(&session.backend, &database, &migration).await
 }
 
@@ -1484,7 +1480,7 @@ pub async fn save_user_permissions(
     let plan = user_change_plan(&session, &request).await?;
     if plan.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "No hay cambios que aplicar.".into(),
+            crate::tr!("db.service._b1").into(),
         ));
     }
     let preview = crate::db::user::preview_script(&plan);
@@ -1528,8 +1524,7 @@ fn require_confirmation(token: Option<&str>, preview: &str) -> Result<(), PyroEr
     match token {
         Some(token) if store.consume(token, preview) => Ok(()),
         _ => Err(PyroError::InvalidOperation(
-            "Confirmación no válida: la cuenta cambió después de revisar el SQL. Vuelve a revisarlo."
-                .into(),
+            crate::tr!("db.service.__8").into(),
         )),
     }
 }
@@ -1543,17 +1538,18 @@ async fn run_account_script(
         .execute_script(statements, None, None, true)
         .await?;
     if !result.success && statements.first().is_some_and(|s| s == "BEGIN") {
-        return Err(PyroError::InvalidOperation(format!(
-            "No se aplicó ningún cambio (la transacción se revirtió): {}",
-            result.error.as_deref().unwrap_or("error desconocido")
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.service.__9",
+            v0 = result.error.as_deref().unwrap_or("error desconocido")
         )));
     }
     if !result.success {
         let done = result.failed_statement_index.unwrap_or(0);
-        return Err(PyroError::InvalidOperation(format!(
-            "Se aplicaron {done} de {} sentencias; falló la siguiente: {}",
-            statements.len(),
-            result.error.as_deref().unwrap_or("error desconocido")
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.service.__10",
+            done = done,
+            statements_len = statements.len(),
+            v1 = result.error.as_deref().unwrap_or("error desconocido")
         )));
     }
     Ok(result)

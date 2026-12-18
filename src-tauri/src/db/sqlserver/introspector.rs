@@ -488,8 +488,10 @@ async fn trigger_definition(
     );
     let rows = fetch_rows(backend, &sql).await?;
     let row = rows.first().ok_or_else(|| {
-        PyroError::InvalidOperation(format!(
-            "Trigger '{name}' no encontrado en el esquema '{database}'."
+        PyroError::InvalidOperation(crate::tr!(
+            "db.sqlserver.introspector._b1",
+            name = name,
+            database = database
         ))
     })?;
     Ok(TriggerDetail {

@@ -222,9 +222,11 @@ pub async fn smart_search(
             data_type: Some(engine.clone()),
             comment: comment.clone(),
             relevance_score: 0.9,
-            snippet: format!(
-                "Tabla `{tbl}` [{engine}]{}",
-                comment.map(|c| format!(" - {c}")).unwrap_or_default()
+            snippet: crate::tr!(
+                "db.ai.intelligence._b1",
+                tbl = tbl,
+                engine = engine,
+                v0 = comment.map(|c| format!(" - {c}")).unwrap_or_default()
             ),
         });
     }
@@ -264,7 +266,7 @@ pub async fn smart_search(
                     ai_notice = Some(if en {
                         format!("AI suggestion is unavailable: {e}")
                     } else {
-                        format!("La sugerencia de IA no está disponible: {e}")
+                        crate::tr!("db.ai.intelligence.__1", e = e)
                     });
                     None
                 }
@@ -330,20 +332,22 @@ pub async fn summarize_database_health(
             health.summary.info_count
         ));
     } else {
-        observed_facts.push(format!(
-            "Puntuación general de salud: {}/100 (Estado: {})",
-            health.overall_score, status_str
+        observed_facts.push(crate::tr!(
+            "db.ai.intelligence.__2",
+            overall_score = health.overall_score,
+            status_str = status_str
         ));
-        observed_facts.push(format!(
-            "Versión del servidor: {} (Uptime: {}s)",
-            health.server_version, health.uptime_seconds
+        observed_facts.push(crate::tr!(
+            "db.ai.intelligence.__3",
+            server_version = health.server_version,
+            uptime_seconds = health.uptime_seconds
         ));
-        observed_facts.push(format!(
-            "Total observaciones: {} (Críticos: {}, Advertencias: {}, Info: {})",
-            health.issues.len(),
-            health.summary.critical_count,
-            health.summary.warning_count,
-            health.summary.info_count
+        observed_facts.push(crate::tr!(
+            "db.ai.intelligence.__4",
+            issues_len = health.issues.len(),
+            critical_count = health.summary.critical_count,
+            warning_count = health.summary.warning_count,
+            info_count = health.summary.info_count
         ));
     }
 
@@ -395,7 +399,7 @@ pub async fn summarize_database_health(
                 ai_notice = Some(if en {
                     format!("AI interpretation failed: {e}")
                 } else {
-                    format!("La interpretación de IA falló: {e}")
+                    crate::tr!("db.ai.intelligence.__5", e = e)
                 });
                 rule_based_summary(&health, en)
             }
@@ -423,10 +427,10 @@ fn rule_based_summary(health: &crate::db::models::HealthReport, en: bool) -> Str
             health.issues.len()
         )
     } else {
-        format!(
-            "Auditoría basada en reglas: puntuación de salud {}/100 con {} problema(s) detectado(s).",
-            health.overall_score,
-            health.issues.len()
+        crate::tr!(
+            "db.ai.intelligence.__6",
+            overall_score = health.overall_score,
+            issues_len = health.issues.len()
         )
     }
 }
@@ -478,7 +482,7 @@ pub async fn review_schema_migration(
     };
 
     Ok(MigrationReviewResult {
-        summary: "Revisión de migración de esquema completada.".to_string(),
+        summary: crate::tr!("db.ai.intelligence.__7"),
         risk_level: risk_level.to_string(),
         potential_impacts: Vec::new(),
         suggested_migration_strategy: Vec::new(),

@@ -286,30 +286,34 @@ pub async fn get_health_report(
             id: "conn-usage-critical".to_string(),
             category: "Connections".to_string(),
             severity: HealthSeverity::Critical,
-            title: "Uso Crítico del Pool de Conexiones".to_string(),
-            description: format!(
-                "El servidor está utilizando {threads_conn} de {max_conn} conexiones permitidas ({conn_usage_pct:.1}%)."
+            title: crate::tr!("db.health.__1"),
+            description: crate::tr!(
+                "db.health.__2",
+                threads_conn = threads_conn,
+                max_conn = max_conn,
+                conn_usage_pct = format!("{:.1}", conn_usage_pct)
             ),
             metric_name: Some("threads_connected / max_connections".to_string()),
             metric_value: Some(format!("{conn_usage_pct:.1}%")),
             threshold: Some(">= 90%".to_string()),
-            suggestion: Some(
-                "Aumentar 'max_connections' o verificar fugas de conexiones y consultas colgadas.".to_string(),
-            ),
+            suggestion: Some(crate::tr!("db.health.__3")),
         });
     } else if conn_usage_pct >= 75.0 {
         issues.push(HealthIssue {
             id: "conn-usage-warning".to_string(),
             category: "Connections".to_string(),
             severity: HealthSeverity::Warning,
-            title: "Elevado Uso de Conexiones".to_string(),
-            description: format!(
-                "Conexiones activas ({threads_conn}) representan el {conn_usage_pct:.1}% del límite ({max_conn})."
+            title: crate::tr!("db.health._b1"),
+            description: crate::tr!(
+                "db.health.__4",
+                threads_conn = threads_conn,
+                conn_usage_pct = format!("{:.1}", conn_usage_pct),
+                max_conn = max_conn
             ),
             metric_name: Some("threads_connected".to_string()),
             metric_value: Some(format!("{threads_conn}")),
             threshold: Some(">= 75%".to_string()),
-            suggestion: Some("Supervisar el tamaño del pool de conexiones de la aplicación.".to_string()),
+            suggestion: Some(crate::tr!("db.health.__5")),
         });
     } else {
         issues.push(HealthIssue {
@@ -317,8 +321,11 @@ pub async fn get_health_report(
             category: "Connections".to_string(),
             severity: HealthSeverity::Information,
             title: "Conexiones Saludables".to_string(),
-            description: format!(
-                "Conexiones activas: {threads_conn} de {max_conn} ({conn_usage_pct:.1}% de capacidad)."
+            description: crate::tr!(
+                "db.health._b2",
+                threads_conn = threads_conn,
+                max_conn = max_conn,
+                conn_usage_pct = format!("{:.1}", conn_usage_pct)
             ),
             metric_name: Some("threads_connected".to_string()),
             metric_value: Some(format!("{threads_conn}")),
@@ -332,16 +339,12 @@ pub async fn get_health_report(
             id: "threads-running-high".to_string(),
             category: "Connections".to_string(),
             severity: HealthSeverity::Warning,
-            title: "Hilos en Ejecución Simultánea Elevados".to_string(),
-            description: format!(
-                "Hay {threads_run} hilos ejecutando consultas concurrentemente en CPU."
-            ),
+            title: crate::tr!("db.health.__6"),
+            description: crate::tr!("db.health._b3", threads_run = threads_run),
             metric_name: Some("threads_running".to_string()),
             metric_value: Some(threads_run.to_string()),
             threshold: Some("> 20".to_string()),
-            suggestion: Some(
-                "Verificar contención en consultas lentas o bloqueos de tablas.".to_string(),
-            ),
+            suggestion: Some(crate::tr!("db.health.__7")),
         });
     }
 
@@ -361,39 +364,32 @@ pub async fn get_health_report(
                 id: "buffer-hit-rate-critical".to_string(),
                 category: "MemoryBuffer".to_string(),
                 severity: HealthSeverity::Critical,
-                title: "Baja Tasa de Acierto en InnoDB Buffer Pool".to_string(),
-                description: format!(
-                    "La tasa de acierto en caché es de solo {hit_rate:.2}%. La base de datos está leyendo excesivamente desde disco."
-                ),
+                title: crate::tr!("db.health._b4"),
+                description: crate::tr!("db.health.__8", hit_rate = format!("{:.2}", hit_rate)),
                 metric_name: Some("innodb_buffer_pool_hit_rate".to_string()),
                 metric_value: Some(format!("{hit_rate:.2}%")),
                 threshold: Some("< 85%".to_string()),
-                suggestion: Some(
-                    "Incrementar 'innodb_buffer_pool_size' para permitir que el conjunto de datos de trabajo resida en memoria RAM.".to_string(),
-                ),
+                suggestion: Some(crate::tr!("db.health.__9")),
             });
         } else if hit_rate < 95.0 {
             issues.push(HealthIssue {
                 id: "buffer-hit-rate-warning".to_string(),
                 category: "MemoryBuffer".to_string(),
                 severity: HealthSeverity::Warning,
-                title: "Tasa de Acierto en Búfer Subóptima".to_string(),
-                description: format!("La tasa de acierto en el Buffer Pool es de {hit_rate:.2}%."),
+                title: crate::tr!("db.health.__10"),
+                description: crate::tr!("db.health._b5", hit_rate = format!("{:.2}", hit_rate)),
                 metric_name: Some("innodb_buffer_pool_hit_rate".to_string()),
                 metric_value: Some(format!("{hit_rate:.2}%")),
                 threshold: Some("< 95%".to_string()),
-                suggestion: Some(
-                    "Revisar consultas que realizan escaneos completos de tablas grandes."
-                        .to_string(),
-                ),
+                suggestion: Some(crate::tr!("db.health._b6")),
             });
         } else {
             issues.push(HealthIssue {
                 id: "buffer-hit-rate-ok".to_string(),
                 category: "MemoryBuffer".to_string(),
                 severity: HealthSeverity::Information,
-                title: "Excelente Rendimiento de Memoria Caché".to_string(),
-                description: format!("Tasa de acierto del Buffer Pool en {hit_rate:.2}% (servido directamente desde RAM)."),
+                title: crate::tr!("db.health.__11"),
+                description: crate::tr!("db.health._b7", hit_rate = format!("{:.2}", hit_rate)),
                 metric_name: Some("innodb_buffer_pool_hit_rate".to_string()),
                 metric_value: Some(format!("{hit_rate:.2}%")),
                 threshold: Some(">= 95%".to_string()),
@@ -430,14 +426,15 @@ pub async fn get_health_report(
                 id: "tables-no-pk".to_string(),
                 category: "TablesStorage".to_string(),
                 severity: HealthSeverity::Warning,
-                title: format!("{} Tabla(s) sin Clave Primaria", tables_without_pk.len()),
-                description: format!("Las siguientes tablas no tienen Primary Key definida: {names}."),
+                title: crate::tr!(
+                    "db.health._b8",
+                    tables_without_pk_len = tables_without_pk.len()
+                ),
+                description: crate::tr!("db.health._b9", names = names),
                 metric_name: Some("tables_without_primary_key".to_string()),
                 metric_value: Some(tables_without_pk.len().to_string()),
                 threshold: Some("0".to_string()),
-                suggestion: Some(
-                    "Definir una clave primaria en cada tabla para garantizar integridad, optimizar búsquedas y permitir replicación eficiente.".to_string(),
-                ),
+                suggestion: Some(crate::tr!("db.health.__12")),
             });
         }
     }
@@ -465,18 +462,12 @@ pub async fn get_health_report(
                 id: "tables-fragmented".to_string(),
                 category: "TablesStorage".to_string(),
                 severity: HealthSeverity::Warning,
-                title: format!(
-                    "{} Tabla(s) con Fragmentación de Espacio",
-                    frag_tables.len()
-                ),
-                description: format!("Tablas con alto espacio libre no reclamado (>20%): {names}."),
+                title: crate::tr!("db.health.__13", frag_tables_len = frag_tables.len()),
+                description: crate::tr!("db.health._b10", names = names),
                 metric_name: Some("fragmented_tables_count".to_string()),
                 metric_value: Some(frag_tables.len().to_string()),
                 threshold: Some("0".to_string()),
-                suggestion: Some(
-                    "Ejecutar 'OPTIMIZE TABLE' para desfragmentar páginas de datos e índices."
-                        .to_string(),
-                ),
+                suggestion: Some(crate::tr!("db.health.__14")),
             });
         }
     }
@@ -497,16 +488,17 @@ pub async fn get_health_report(
                 id: "tmp-tables-disk-high".to_string(),
                 category: "SlowQueriesErrors".to_string(),
                 severity: HealthSeverity::Warning,
-                title: "Alto Porcentaje de Tablas Temporales en Disco".to_string(),
-                description: format!(
-                    "El {disk_ratio:.1}% de las tablas temporales ({tmp_disk:.0} de {tmp_total:.0}) se escribieron a disco por exceder 'tmp_table_size' o contener columnas BLOB/TEXT."
+                title: crate::tr!("db.health._b11"),
+                description: crate::tr!(
+                    "db.health.__15",
+                    disk_ratio = format!("{:.1}", disk_ratio),
+                    tmp_disk = format!("{:.0}", tmp_disk),
+                    tmp_total = format!("{:.0}", tmp_total)
                 ),
                 metric_name: Some("tmp_disk_tables_ratio".to_string()),
                 metric_value: Some(format!("{disk_ratio:.1}%")),
                 threshold: Some("< 25%".to_string()),
-                suggestion: Some(
-                    "Incrementar 'tmp_table_size' y 'max_heap_table_size', u optimizar consultas que usen GROUP BY / DISTINCT sobre campos de texto largos.".to_string(),
-                ),
+                suggestion: Some(crate::tr!("db.health._b12")),
             });
         }
     }
@@ -528,16 +520,16 @@ pub async fn get_health_report(
                 id: "slow-queries-high".to_string(),
                 category: "SlowQueriesErrors".to_string(),
                 severity: HealthSeverity::Warning,
-                title: "Proporción Elevada de Consultas Lentas".to_string(),
-                description: format!(
-                    "{slow_queries} consultas lentas registradas ({slow_ratio:.2}% del total de consultas)."
+                title: crate::tr!("db.health.__16"),
+                description: crate::tr!(
+                    "db.health._b13",
+                    slow_queries = slow_queries,
+                    slow_ratio = format!("{:.2}", slow_ratio)
                 ),
                 metric_name: Some("slow_queries_ratio".to_string()),
                 metric_value: Some(format!("{slow_ratio:.2}%")),
                 threshold: Some("< 1.0%".to_string()),
-                suggestion: Some(
-                    "Utilizar el analizador de consultas lentas de PyroStudio para agregar los índices recomendados.".to_string(),
-                ),
+                suggestion: Some(crate::tr!("db.health.__17")),
             });
         }
     }
@@ -556,16 +548,16 @@ pub async fn get_health_report(
             id: "locks-waited-warning".to_string(),
             category: "LocksContention".to_string(),
             severity: HealthSeverity::Warning,
-            title: "Contención de Bloqueos Detectada".to_string(),
-            description: format!(
-                "Se han registrado {lock_waited} esperas de bloqueo de tabla y {row_lock_waits} esperas de bloqueo de fila InnoDB."
+            title: crate::tr!("db.health.__18"),
+            description: crate::tr!(
+                "db.health.__19",
+                lock_waited = lock_waited,
+                row_lock_waits = row_lock_waits
             ),
             metric_name: Some("innodb_row_lock_waits".to_string()),
             metric_value: Some(row_lock_waits.to_string()),
             threshold: Some("< 100".to_string()),
-            suggestion: Some(
-                "Revisar transacciones largas no confirmadas y optimizar índices para reducir el tiempo de retención de bloqueos.".to_string(),
-            ),
+            suggestion: Some(crate::tr!("db.health.__20")),
         });
     }
 
@@ -576,10 +568,8 @@ pub async fn get_health_report(
         id: "server-uptime-info".to_string(),
         category: "General".to_string(),
         severity: HealthSeverity::Information,
-        title: "Disponibilidad del Servidor (Uptime)".to_string(),
-        description: format!(
-            "El servidor ha estado operativo durante {days} día(s), {hours} hora(s)."
-        ),
+        title: crate::tr!("common.db_health__b14"),
+        description: crate::tr!("common.db_health___21", days = days, hours = hours),
         metric_name: Some("uptime_seconds".to_string()),
         metric_value: Some(format!("{uptime}s")),
         threshold: None,

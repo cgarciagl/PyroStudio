@@ -67,8 +67,13 @@ pub(crate) enum ChunkEncoder {
 
 impl ChunkEncoder {
     pub(crate) fn create(path: &Path, compression: CompressionFormat) -> Result<Self, PyroError> {
-        let file = File::create(path)
-            .map_err(|e| PyroError::Io(format!("No se pudo crear el archivo '{path:?}': {e}")))?;
+        let file = File::create(path).map_err(|e| {
+            PyroError::Io(crate::tr!(
+                "common.db_sql_dump___1",
+                path = format!("{:?}", path),
+                e = e
+            ))
+        })?;
         let counting = CountingHashWriter::new(BufWriter::with_capacity(128 * 1024, file));
 
         match compression {
@@ -104,20 +109,20 @@ impl ChunkEncoder {
     pub(crate) fn finish(self) -> Result<(String, u64), PyroError> {
         match self {
             Self::Zstd(enc) => {
-                let counting = enc.finish().map_err(|e| {
-                    PyroError::Io(format!("Error finalizando compresión zstd: {e}"))
-                })?;
+                let counting = enc
+                    .finish()
+                    .map_err(|e| PyroError::Io(crate::tr!("db.backup.engine.__2", e = e)))?;
                 Ok(counting.finalize())
             }
             Self::Gzip(enc) => {
-                let counting = enc.finish().map_err(|e| {
-                    PyroError::Io(format!("Error finalizando compresión gzip: {e}"))
-                })?;
+                let counting = enc
+                    .finish()
+                    .map_err(|e| PyroError::Io(crate::tr!("db.backup.engine.__3", e = e)))?;
                 Ok(counting.finalize())
             }
             Self::Plain(mut enc) => {
                 enc.flush()
-                    .map_err(|e| PyroError::Io(format!("Error vaciando buffer del chunk: {e}")))?;
+                    .map_err(|e| PyroError::Io(crate::tr!("db.backup.engine._b1", e = e)))?;
                 Ok(enc.finalize())
             }
         }
@@ -153,7 +158,7 @@ impl<'a> DatabaseBackend for DedicatedBackend<'a> {
     ) -> BoxFuture<'b, Result<(), PyroError>> {
         async move {
             Err(PyroError::ReadOnlyConnection(
-                "Operación no permitida durante el backup.".into(),
+                crate::tr!("db.backup.engine.__4").into(),
             ))
         }
         .boxed()
@@ -165,7 +170,7 @@ impl<'a> DatabaseBackend for DedicatedBackend<'a> {
     ) -> BoxFuture<'b, Result<(), PyroError>> {
         async move {
             Err(PyroError::ReadOnlyConnection(
-                "Operación no permitida durante el backup.".into(),
+                crate::tr!("db.backup.engine.__4").into(),
             ))
         }
         .boxed()
@@ -178,7 +183,7 @@ impl<'a> DatabaseBackend for DedicatedBackend<'a> {
     ) -> BoxFuture<'b, Result<usize, PyroError>> {
         async move {
             Err(PyroError::ReadOnlyConnection(
-                "Operación no permitida durante el backup.".into(),
+                crate::tr!("db.backup.engine.__4").into(),
             ))
         }
         .boxed()
@@ -230,13 +235,10 @@ pub fn save_manifest(dir: &Path, manifest: &BackupManifest) -> Result<(), PyroEr
         .map_err(|e| PyroError::InvalidOperation(format!("Error serializando manifiesto: {e}")))?;
 
     std::fs::write(&tmp_path, json)
-        .map_err(|e| PyroError::Io(format!("No se pudo escribir el manifiesto temporal: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.engine.__5", e = e)))?;
 
-    std::fs::rename(&tmp_path, &final_path).map_err(|e| {
-        PyroError::Io(format!(
-            "No se pudo reemplazar el archivo 'manifest.json': {e}"
-        ))
-    })?;
+    std::fs::rename(&tmp_path, &final_path)
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.engine.__6", e = e)))?;
 
     Ok(())
 }
@@ -308,17 +310,29 @@ async fn run_backup(
     let target_dir = &options.output_dir;
 
     std::fs::create_dir_all(target_dir).map_err(|e| {
-        PyroError::Io(format!(
-            "No se pudo crear el directorio de backup '{target_dir:?}': {e}"
+        PyroError::Io(crate::tr!(
+            "db.backup.engine.__7",
+            target_dir = format!("{:?}", target_dir),
+            e = e
         ))
     })?;
 
     let schema_dir = target_dir.join("schema");
     let data_dir = target_dir.join("data");
-    std::fs::create_dir_all(&schema_dir)
-        .map_err(|e| PyroError::Io(format!("No se pudo crear '{schema_dir:?}': {e}")))?;
-    std::fs::create_dir_all(&data_dir)
-        .map_err(|e| PyroError::Io(format!("No se pudo crear '{data_dir:?}': {e}")))?;
+    std::fs::create_dir_all(&schema_dir).map_err(|e| {
+        PyroError::Io(crate::tr!(
+            "db.backup.engine._b2",
+            schema_dir = format!("{:?}", schema_dir),
+            e = e
+        ))
+    })?;
+    std::fs::create_dir_all(&data_dir).map_err(|e| {
+        PyroError::Io(crate::tr!(
+            "db.backup.engine._b3",
+            data_dir = format!("{:?}", data_dir),
+            e = e
+        ))
+    })?;
 
     let req_backup_type = options.backup_type.clone().unwrap_or(BackupType::Full);
     let mut base_manifest: Option<BackupManifest> = None;
@@ -451,8 +465,10 @@ async fn run_backup(
                     .any(|t| t.name.eq_ignore_ascii_case(t_name))
                 {
                     manifest.non_transactional_tables.push(t_name.to_string());
-                    manifest.warnings.push(format!(
-                        "Tabla '{t_name}' usa motor {eng} (no transaccional)."
+                    manifest.warnings.push(crate::tr!(
+                        "db.backup.engine._b4",
+                        t_name = t_name,
+                        eng = eng
                     ));
                 }
             }
@@ -485,7 +501,7 @@ async fn run_backup(
             }
         }
         std::fs::write(target_dir.join(views_file), views_sql)
-            .map_err(|e| PyroError::Io(format!("Error guardando vistas: {e}")))?;
+            .map_err(|e| PyroError::Io(crate::tr!("db.backup.engine._b5", e = e)))?;
         manifest.views_file = Some(views_file.to_string());
     }
 
@@ -588,9 +604,10 @@ async fn run_backup(
                         .map(|s| s.to_string())
                         .unwrap_or_default(),
                     Err(e) => {
-                        return Err(PyroError::Database(format!(
-                            "No se pudo obtener la estructura de `{}`: {e}",
-                            tbl.name
+                        return Err(PyroError::Database(crate::tr!(
+                            "common.db_sql_dump___10",
+                            name = tbl.name,
+                            e = e
                         )));
                     }
                 };
@@ -600,7 +617,7 @@ async fn run_backup(
                 );
                 let schema_path = resolve_contained_path(target_dir, &schema_file)?;
                 std::fs::write(&schema_path, full_schema).map_err(|e| {
-                    PyroError::Io(format!("Error guardando esquema de '{}': {e}", tbl.name))
+                    PyroError::Io(crate::tr!("db.backup.engine._b6", name = tbl.name, e = e))
                 })?;
                 let schema_sha256 = calculate_file_sha256(&schema_path)?;
 
@@ -789,9 +806,11 @@ async fn run_backup(
                 .execute_query(&fetch_sql, Some(database))
                 .await
                 .map_err(|e| {
-                    PyroError::Database(format!(
-                        "Error leyendo datos de `{}` (fila {offset}): {e}",
-                        tbl.name
+                    PyroError::Database(crate::tr!(
+                        "db.backup.engine._b7",
+                        name = tbl.name,
+                        offset = offset,
+                        e = e
                     ))
                 })?;
 

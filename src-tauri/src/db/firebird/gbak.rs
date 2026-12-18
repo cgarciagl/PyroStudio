@@ -57,26 +57,22 @@ pub async fn resolve_gbak(custom: Option<&str>) -> Result<GbakInstallation, Pyro
     if let Some(path) = custom.map(str::trim).filter(|path| !path.is_empty()) {
         let executable = PathBuf::from(path);
         if !executable.is_file() {
-            return Err(PyroError::InvalidOperation(format!(
-                "No existe el ejecutable de gbak indicado: {path}"
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.firebird.gbak._b1",
+                path = path
             )));
         }
         let version = probe_version(&executable).await.ok_or_else(|| {
-            PyroError::InvalidOperation(format!(
-                "El archivo indicado no responde como gbak de Firebird: {path}"
-            ))
+            PyroError::InvalidOperation(crate::tr!("db.firebird.gbak._b2", path = path))
         })?;
         return Ok(GbakInstallation {
             executable,
             version,
         });
     }
-    detect_gbak().await.ok_or_else(|| {
-        PyroError::InvalidOperation(
-            "No se encontró gbak. Instala las herramientas cliente de Firebird 4 o 5 (o indica la ruta de gbak) para respaldar y restaurar."
-                .into(),
-        )
-    })
+    detect_gbak()
+        .await
+        .ok_or_else(|| PyroError::InvalidOperation(crate::tr!("db.firebird.gbak.__1").into()))
 }
 
 async fn probe_version(executable: &Path) -> Option<String> {
@@ -355,7 +351,7 @@ async fn run_gbak(
     let (cancel_sender, mut cancel_receiver) = oneshot::channel();
     RUNNING
         .lock()
-        .map_err(|_| PyroError::InvalidOperation("Registro de gbak bloqueado.".into()))?
+        .map_err(|_| PyroError::InvalidOperation(crate::tr!("db.firebird.gbak._b3").into()))?
         .insert(operation_id.to_string(), cancel_sender);
     let _guard = RunningGuard(operation_id.to_string());
 
@@ -370,7 +366,7 @@ async fn run_gbak(
         .kill_on_drop(true);
     let mut child = command
         .spawn()
-        .map_err(|error| PyroError::Io(format!("No se pudo ejecutar gbak: {error}")))?;
+        .map_err(|error| PyroError::Io(crate::tr!("db.firebird.gbak._b4", error = error)))?;
 
     let (line_sender, mut line_receiver) = mpsc::channel::<String>(256);
     if let Some(stdout) = child.stdout.take() {
@@ -415,7 +411,7 @@ async fn run_gbak(
         push_line(line, &mut log);
     }
     let status =
-        status.map_err(|error| PyroError::Io(format!("gbak terminó con un error: {error}")))?;
+        status.map_err(|error| PyroError::Io(crate::tr!("db.firebird.gbak.__2", error = error)))?;
     Ok(GbakOutcome {
         exit_code: status.code(),
         cancelled,
@@ -433,12 +429,12 @@ fn finish(
     let error = if success {
         None
     } else if outcome.cancelled {
-        Some("Operación cancelada.".into())
+        Some(crate::tr!("db.firebird.gbak.__3").into())
     } else {
         error_lines(&outcome.log).or_else(|| {
-            Some(format!(
-                "gbak terminó con código {}",
-                outcome
+            Some(crate::tr!(
+                "db.firebird.gbak.__4",
+                v0 = outcome
                     .exit_code
                     .map_or_else(|| "desconocido".to_string(), |code| code.to_string())
             ))
@@ -474,7 +470,7 @@ pub async fn backup(
     let file = request.file_path.trim();
     if file.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "Indica el archivo de respaldo.".into(),
+            crate::tr!("db.firebird.gbak.__5").into(),
         ));
     }
     let started = Instant::now();
@@ -531,14 +527,12 @@ pub async fn backup(
                 // `rename` does not overwrite on every platform.
                 std::fs::remove_file(&destination).map_err(|error| {
                     let _ = std::fs::remove_file(&temporary);
-                    PyroError::Io(format!(
-                        "No se pudo reemplazar el respaldo existente: {error}"
-                    ))
+                    PyroError::Io(crate::tr!("db.firebird.gbak.__6", error = error))
                 })?;
             }
             std::fs::rename(&temporary, &destination).map_err(|error| {
                 let _ = std::fs::remove_file(&temporary);
-                PyroError::Io(format!("No se pudo guardar el respaldo: {error}"))
+                PyroError::Io(crate::tr!("db.firebird.gbak.__7", error = error))
             })?;
             let size = std::fs::metadata(&destination).ok().map(|meta| meta.len());
             Ok(finish(outcome, started, installation, size))
@@ -556,18 +550,20 @@ pub async fn restore(
     let target = request.target_database.trim();
     if file.is_empty() || target.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "Indica el archivo de respaldo y la base de datos destino.".into(),
+            crate::tr!("db.firebird.gbak.__8").into(),
         ));
     }
     if request.location == GbakFileLocation::Local && !Path::new(file).is_file() {
-        return Err(PyroError::InvalidOperation(format!(
-            "No existe el archivo de respaldo: {file}"
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.firebird.gbak.__9",
+            file = file
         )));
     }
     if let Some(page_size) = request.page_size {
         if ![4096, 8192, 16384, 32768].contains(&page_size) {
-            return Err(PyroError::InvalidOperation(format!(
-                "Tamaño de página no válido para Firebird 4+: {page_size}"
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.firebird.gbak.__10",
+                page_size = page_size
             )));
         }
     }

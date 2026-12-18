@@ -61,14 +61,15 @@ pub fn sanitize(input: &DatabaseGroups) -> WsResult<DatabaseGroups> {
     for (db, kinds) in input {
         if !valid_name(db) {
             return Err(WorkspaceError::InvalidData(
-                "nombre de base de datos inválido".into(),
+                crate::tr!("workspace.groups.__1").into(),
             ));
         }
         let mut kinds_out = BTreeMap::new();
         for (kind, folders) in kinds {
             if !KINDS.contains(&kind.as_str()) {
-                return Err(WorkspaceError::InvalidData(format!(
-                    "tipo de objeto desconocido: {kind}"
+                return Err(WorkspaceError::InvalidData(crate::tr!(
+                    "workspace.groups._b1",
+                    kind = kind
                 )));
             }
             let mut seen = std::collections::HashSet::new();
@@ -76,7 +77,7 @@ pub fn sanitize(input: &DatabaseGroups) -> WsResult<DatabaseGroups> {
             for (folder, items) in folders {
                 if !valid_name(folder) {
                     return Err(WorkspaceError::InvalidData(
-                        "nombre de carpeta inválido".into(),
+                        crate::tr!("workspace.groups.__2").into(),
                     ));
                 }
                 let mut list = Vec::new();
@@ -84,7 +85,7 @@ pub fn sanitize(input: &DatabaseGroups) -> WsResult<DatabaseGroups> {
                     let name = item.trim();
                     if !valid_name(name) {
                         return Err(WorkspaceError::InvalidData(
-                            "nombre de objeto inválido".into(),
+                            crate::tr!("workspace.groups.__3").into(),
                         ));
                     }
                     if seen.insert(name.to_string()) {
@@ -105,7 +106,7 @@ pub fn sanitize(input: &DatabaseGroups) -> WsResult<DatabaseGroups> {
     }
     if total > MAX_ITEMS {
         return Err(WorkspaceError::InvalidData(
-            "demasiados objetos agrupados".into(),
+            crate::tr!("workspace.groups._b2").into(),
         ));
     }
     Ok(out)

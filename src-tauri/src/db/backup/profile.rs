@@ -85,14 +85,14 @@ pub fn load_profiles() -> Result<Vec<BackupProfile>, PyroError> {
     }
 
     let content = fs::read_to_string(&path)
-        .map_err(|e| PyroError::Io(format!("Error leyendo perfiles de backup: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.profile._b1", e = e)))?;
 
     if content.trim().is_empty() {
         return Ok(Vec::new());
     }
 
     let profiles: Vec<BackupProfile> = serde_json::from_str(&content)
-        .map_err(|e| PyroError::InvalidOperation(format!("Perfiles de backup corruptos: {e}")))?;
+        .map_err(|e| PyroError::InvalidOperation(crate::tr!("db.backup.profile._b2", e = e)))?;
 
     Ok(profiles)
 }
@@ -100,7 +100,7 @@ pub fn load_profiles() -> Result<Vec<BackupProfile>, PyroError> {
 pub fn save_profile(profile: BackupProfile) -> Result<(), PyroError> {
     let dir = backup_meta_dir();
     fs::create_dir_all(&dir)
-        .map_err(|e| PyroError::Io(format!("No se pudo crear carpeta de backups: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.profile._b3", e = e)))?;
 
     let mut profiles = load_profiles().unwrap_or_default();
     if let Some(existing) = profiles.iter_mut().find(|p| p.id == profile.id) {
@@ -113,14 +113,11 @@ pub fn save_profile(profile: BackupProfile) -> Result<(), PyroError> {
         .map_err(|e| PyroError::InvalidOperation(format!("Error serializando perfiles: {e}")))?;
 
     let tmp_path = dir.join("profiles.tmp");
-    fs::write(&tmp_path, json.as_bytes()).map_err(|e| {
-        PyroError::Io(format!(
-            "No se pudo escribir archivo temporal de perfiles: {e}"
-        ))
-    })?;
+    fs::write(&tmp_path, json.as_bytes())
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.profile.__1", e = e)))?;
 
     fs::rename(&tmp_path, profiles_file_path())
-        .map_err(|e| PyroError::Io(format!("No se pudo guardar perfiles de backup: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.profile._b4", e = e)))?;
 
     Ok(())
 }
@@ -139,11 +136,8 @@ pub fn delete_profile(id: &str) -> Result<(), PyroError> {
         .map_err(|e| PyroError::InvalidOperation(format!("Error serializando perfiles: {e}")))?;
 
     let tmp_path = dir.join("profiles.tmp");
-    fs::write(&tmp_path, json.as_bytes()).map_err(|e| {
-        PyroError::Io(format!(
-            "No se pudo escribir archivo temporal de perfiles: {e}"
-        ))
-    })?;
+    fs::write(&tmp_path, json.as_bytes())
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.profile.__1", e = e)))?;
 
     fs::rename(&tmp_path, profiles_file_path())
         .map_err(|e| PyroError::Io(format!("No se pudo actualizar perfiles: {e}")))?;
@@ -153,9 +147,10 @@ pub fn delete_profile(id: &str) -> Result<(), PyroError> {
 
 pub fn find_profile(id: &str) -> Result<BackupProfile, PyroError> {
     let profiles = load_profiles()?;
-    profiles.into_iter().find(|p| p.id == id).ok_or_else(|| {
-        PyroError::InvalidOperation(format!("Perfil de backup con ID {id} no encontrado."))
-    })
+    profiles
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| PyroError::InvalidOperation(crate::tr!("db.backup.profile._b5", id = id)))
 }
 
 pub fn update_profile_status(id: &str, status: &str) -> Result<(), PyroError> {

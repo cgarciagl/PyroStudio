@@ -47,10 +47,7 @@ pub fn require(path: &str) -> Result<(), String> {
     if allowed {
         Ok(())
     } else {
-        Err(
-            "Ruta de archivo no autorizada: seleccione el archivo con el diálogo de PyroStudio."
-                .into(),
-        )
+        Err(crate::tr!("file_grants.__1").into())
     }
 }
 

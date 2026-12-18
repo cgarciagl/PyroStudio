@@ -90,11 +90,10 @@ pub async fn get_event_definition(
     let sql = format!("SHOW CREATE EVENT {q_db}.{q_ev}");
 
     let res = backend.execute_query(&sql, Some(database)).await?;
-    let row = res.rows.first().ok_or_else(|| {
-        PyroError::Database(format!(
-            "No se encontró la definición del evento '{event_name}'"
-        ))
-    })?;
+    let row = res
+        .rows
+        .first()
+        .ok_or_else(|| PyroError::Database(crate::tr!("db.event.__1", event_name = event_name)))?;
 
     // SHOW CREATE EVENT returns: Event, sql_mode, time_zone, Create Event, character_set_client, ...
     let ddl = row
@@ -107,7 +106,7 @@ pub async fn get_event_definition(
             }
             None
         })
-        .unwrap_or_else(|| format!("-- No se pudo extraer DDL completo para '{event_name}'"));
+        .unwrap_or_else(|| crate::tr!("db.event.__2", event_name = event_name));
 
     // Also get info from information_schema
     let clean_db = sql_string_literal(backend.engine().dialect(), database);

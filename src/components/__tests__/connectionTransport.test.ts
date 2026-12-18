@@ -40,6 +40,11 @@ describe("live session transport switch", () => {
   it("detects tunnel timeouts but not ordinary SQL errors", () => {
     expect(isTunnelTimeoutError("Tiempo agotado en la solicitud HTTP del túnel (ID 7).")).toBe(true);
     expect(isTunnelTimeoutError("El servidor del túnel respondió con HTTP 504 Gateway Timeout (ID 3).")).toBe(true);
+    expect(isTunnelTimeoutError("Timed out on the tunnel HTTP request (ID 7).")).toBe(true);
+    expect(isTunnelTimeoutError("The tunnel server responded with HTTP 504 (ID 3).")).toBe(true);
+    expect(isTunnelTimeoutError("Tempo esgotado na solicitação HTTP do túnel (ID 7).")).toBe(true);
+    expect(isTunnelTimeoutError("O servidor do túnel respondeu com HTTP 502 (ID 3).")).toBe(true);
+    expect(isTunnelTimeoutError("The tunnel server responded with HTTP 500 (ID 3).")).toBe(false);
     expect(isTunnelTimeoutError("El servidor del túnel respondió con HTTP 403 Forbidden (ID 3).")).toBe(false);
     expect(isTunnelTimeoutError("You have an error in your SQL syntax")).toBe(false);
     expect(isTunnelTimeoutError(null)).toBe(false);

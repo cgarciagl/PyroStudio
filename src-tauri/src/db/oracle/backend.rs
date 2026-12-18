@@ -147,10 +147,7 @@ impl Lease {
             ORACLE_DIALECT.quote_name(schema)
         );
         self.conn().execute(&sql, &[]).map_err(|error| {
-            PyroError::Database(format!(
-                "No se pudo seleccionar el esquema: {}",
-                error_text(&error)
-            ))
+            PyroError::Database(crate::tr!("db.oracle.backend.__1", v0 = error_text(&error)))
         })?;
         self.schema = schema.to_string();
         Ok(())
@@ -190,9 +187,9 @@ impl Drop for Lease {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, PyroError> + Send + 'static,
 ) -> Result<T, PyroError> {
-    tokio::task::spawn_blocking(work).await.map_err(|error| {
-        PyroError::Database(format!("La tarea de Oracle se interrumpió: {error}"))
-    })?
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| PyroError::Database(crate::tr!("db.oracle.backend.__2", error = error)))?
 }
 
 pub fn error_text(error: &oracledb::Error) -> String {
@@ -262,7 +259,7 @@ impl OracleBackend {
             .clone()
             .acquire_owned()
             .await
-            .map_err(|_| PyroError::Connection("La conexión Oracle está cerrada.".into()))?;
+            .map_err(|_| PyroError::Connection(crate::tr!("db.oracle.backend.__3").into()))?;
         let idle = self.shared.idle.lock().ok().and_then(|mut idle| idle.pop());
         let shared = self.shared.clone();
         let target = non_blank(schema).map(str::to_string);
@@ -453,10 +450,11 @@ fn ensure_single_row(affected: u64) -> Result<(), PyroError> {
     match affected {
         1 => Ok(()),
         0 => Err(PyroError::Database(
-            "La fila ya no existe o cambió su clave; recarga los datos.".into(),
+            crate::tr!("common.db_postgres_backend___6").into(),
         )),
-        n => Err(PyroError::Database(format!(
-            "La clave no identifica una sola fila ({n} filas afectadas)."
+        n => Err(PyroError::Database(crate::tr!(
+            "common.db_postgres_backend___7",
+            n = n
         ))),
     }
 }

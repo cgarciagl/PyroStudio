@@ -54,8 +54,9 @@ fn quote(name: &str) -> String {
 
 fn validate_username(name: &str) -> Result<(), PyroError> {
     if name.trim().is_empty() || name.len() > 128 || name.contains('\0') {
-        return Err(PyroError::InvalidIdentifier(format!(
-            "Nombre de usuario no válido: '{name}'."
+        return Err(PyroError::InvalidIdentifier(crate::tr!(
+            "common.db_sqlserver_users___1",
+            name = name
         )));
     }
     Ok(())
@@ -64,7 +65,7 @@ fn validate_username(name: &str) -> Result<(), PyroError> {
 fn quote_password(password: &str) -> Result<String, PyroError> {
     if password.contains('"') || password.contains('\0') || password.contains('\n') {
         return Err(PyroError::InvalidOperation(
-            "La contraseña de Oracle no puede contener comillas dobles ni saltos de línea.".into(),
+            crate::tr!("db.oracle.users.__2").into(),
         ));
     }
     Ok(format!("\"{password}\""))
@@ -124,7 +125,9 @@ pub async fn permissions(
     let status = user_rows
         .first()
         .map(|r| text(r, 0).to_ascii_uppercase())
-        .ok_or_else(|| PyroError::InvalidOperation(format!("No existe el usuario '{user}'.")))?;
+        .ok_or_else(|| {
+            PyroError::InvalidOperation(crate::tr!("common.db_oracle_users__b1", user = user))
+        })?;
 
     let attributes = AccountAttributes {
         plugin: None,
@@ -290,16 +293,16 @@ fn check_privileges(
                 Ok(())
             } else {
                 Err(PyroError::InvalidOperation(
-                    "Oracle aplica privilegios a nivel global (sistema) o sobre objetos concretos, no a nivel de esquema."
-                        .into(),
+                    crate::tr!("db.oracle.users._b2").into(),
                 ))
             };
         }
         PrivilegeScope::Table { .. } => &OBJECT_PRIVILEGES,
     };
     match privileges.iter().find(|p| !allowed.contains(&p.as_str())) {
-        Some(bad) => Err(PyroError::InvalidOperation(format!(
-            "Oracle no admite el privilegio '{bad}' en este ámbito."
+        Some(bad) => Err(PyroError::InvalidOperation(crate::tr!(
+            "db.oracle.users.__3",
+            bad = bad
         ))),
         None => Ok(()),
     }
@@ -335,11 +338,7 @@ pub fn build_plan(
             .password
             .as_deref()
             .filter(|p| !p.is_empty())
-            .ok_or_else(|| {
-                PyroError::InvalidOperation(
-                    "Oracle requiere una contraseña para crear un usuario.".into(),
-                )
-            })?;
+            .ok_or_else(|| PyroError::InvalidOperation(crate::tr!("db.oracle.users.__4").into()))?;
         let quoted_pwd = quote_password(pwd)?;
         let lock_clause = if request.attributes.account_locked {
             " ACCOUNT LOCK"

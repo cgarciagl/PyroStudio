@@ -2,6 +2,7 @@ pub mod db;
 pub mod diagnostics;
 pub mod excel;
 pub mod file_grants;
+pub mod i18n;
 pub mod logging;
 pub mod updater;
 pub mod workspace;
@@ -84,6 +85,7 @@ pub fn run() {
         ))
         .invoke_handler(tauri::generate_handler![
             show_main_window,
+            i18n::set_app_language,
             db::save_credential,
             db::get_credential,
             db::has_credential,

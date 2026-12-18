@@ -205,25 +205,18 @@ pub async fn check_binlog_requirements(
 
     // 5. Generate configuration suggestions
     if !log_bin_enabled {
-        suggestions.push(
-            "El registro binario (log_bin) está desactivado. Actívalo en my.cnf / mariadb.cnf añadiendo:\n[mysqld]\nlog_bin = /var/log/mysql/mysql-bin.log\nserver_id = 1"
-                .to_string(),
-        );
+        suggestions.push(crate::tr!("db.backup.binlog.__1"));
     }
 
     if binlog_format != "ROW" && binlog_format != "MIXED" {
-        suggestions.push(
-            format!(
-                "El formato binlog actual es '{binlog_format}'. Para copias incrementales y recuperación consistente se requiere binlog_format = ROW."
-            ),
-        );
+        suggestions.push(crate::tr!(
+            "db.backup.binlog.__2",
+            binlog_format = binlog_format
+        ));
     }
 
     if !has_replication_client || !has_replication_slave {
-        suggestions.push(
-            "El usuario conectado carece de privilegios de replicación. Ejecuta en el servidor:\nGRANT REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO CURRENT_USER();\nFLUSH PRIVILEGES;"
-                .to_string(),
-        );
+        suggestions.push(crate::tr!("db.backup.binlog.__3"));
     }
 
     let can_use_binlog = log_bin_enabled && has_replication_client && current_binlog_file.is_some();
@@ -250,39 +243,32 @@ pub async fn verify_binlog_chain(
 ) -> Result<BinlogChainCheck, PyroError> {
     let manifest_path = base_backup_dir.join("manifest.json");
     if !manifest_path.exists() {
-        return Err(PyroError::InvalidOperation(format!(
-            "No se encontró manifest.json en el directorio base '{base_backup_dir:?}'"
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.backup.binlog.__4",
+            base_backup_dir = format!("{:?}", base_backup_dir)
         )));
     }
 
     let content = fs::read_to_string(&manifest_path)
-        .map_err(|e| PyroError::Io(format!("No se pudo leer el manifest del backup base: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.binlog.__5", e = e)))?;
 
-    let base_manifest: BackupManifest = serde_json::from_str(&content).map_err(|e| {
-        PyroError::InvalidOperation(format!("Manifest de backup base inválido: {e}"))
-    })?;
+    let base_manifest: BackupManifest = serde_json::from_str(&content)
+        .map_err(|e| PyroError::InvalidOperation(crate::tr!("db.backup.binlog.__6", e = e)))?;
 
-    let coords = base_manifest.binlog_coordinates.as_deref().ok_or_else(|| {
-        PyroError::InvalidOperation(
-            "El backup base no contiene coordenadas de replicación binlog registradas.".to_string(),
-        )
-    })?;
+    let coords = base_manifest
+        .binlog_coordinates
+        .as_deref()
+        .ok_or_else(|| PyroError::InvalidOperation(crate::tr!("db.backup.binlog.__7")))?;
 
     let (base_file, base_pos) = parse_binlog_coordinates(coords).ok_or_else(|| {
-        PyroError::InvalidOperation(format!(
-            "Coordenadas binlog inválidas en el backup base: '{coords}'"
-        ))
+        PyroError::InvalidOperation(crate::tr!("db.backup.binlog.__8", coords = coords))
     })?;
 
     // Query current logs on server
     let res = backend
         .execute_query("SHOW BINARY LOGS", None)
         .await
-        .map_err(|e| {
-            PyroError::Database(format!(
-                "Error consultando 'SHOW BINARY LOGS' en el servidor: {e}"
-            ))
-        })?;
+        .map_err(|e| PyroError::Database(crate::tr!("db.backup.binlog.__9", e = e)))?;
 
     let mut found_base_file = false;
     for row in &res.rows {
@@ -324,9 +310,7 @@ pub async fn verify_binlog_chain(
             current_file,
             current_pos,
             missing_file: Some(base_file.clone()),
-            message: format!(
-                "El archivo binlog inicial '{base_file}' fue purgado por el servidor (binlog_expire_logs_seconds). La cadena incremental está rota; se requiere ejecutar un nuevo Backup Completo."
-            ),
+            message: crate::tr!("db.backup.binlog.__10", base_file = base_file),
         })
     } else {
         Ok(BinlogChainCheck {
@@ -336,7 +320,7 @@ pub async fn verify_binlog_chain(
             current_file,
             current_pos,
             missing_file: None,
-            message: "Cadena binlog íntegra. Todos los eventos requeridos están disponibles en el servidor.".to_string(),
+            message: crate::tr!("db.backup.binlog.__11"),
         })
     }
 }
@@ -352,7 +336,7 @@ pub async fn execute_binlog_backup(
     let reqs = check_binlog_requirements(backend).await?;
     if reqs.binlog_format.eq_ignore_ascii_case("ROW") {
         return Err(PyroError::InvalidOperation(
-            "El servidor utiliza binlog_format = ROW. SHOW BINLOG EVENTS no expone sentencias SQL para eventos ROW (Write_rows/Update_rows/Delete_rows), por lo que el respaldo incremental perdería todos los INSERT/UPDATE/DELETE. Use binlog_format = STATEMENT/MIXED o mysqlbinlog para respaldos incrementales ROW.".into(),
+            crate::tr!("db.backup.binlog.__12").into(),
         ));
     }
 
@@ -364,17 +348,16 @@ pub async fn execute_binlog_backup(
     // 2. Read base manifest
     let base_manifest_path = options.base_backup_dir.join("manifest.json");
     let base_content = fs::read_to_string(&base_manifest_path)
-        .map_err(|e| PyroError::Io(format!("No se pudo leer manifest del backup base: {e}")))?;
-    let base_manifest: BackupManifest = serde_json::from_str(&base_content).map_err(|e| {
-        PyroError::InvalidOperation(format!("Manifest de backup base inválido: {e}"))
-    })?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.binlog.__13", e = e)))?;
+    let base_manifest: BackupManifest = serde_json::from_str(&base_content)
+        .map_err(|e| PyroError::InvalidOperation(crate::tr!("db.backup.binlog.__6", e = e)))?;
 
     // 3. Create target directory
     fs::create_dir_all(&options.output_dir)
-        .map_err(|e| PyroError::Io(format!("No se pudo crear directorio destino: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.binlog._b1", e = e)))?;
     let events_dir = options.output_dir.join("events");
     fs::create_dir_all(&events_dir)
-        .map_err(|e| PyroError::Io(format!("No se pudo crear directorio 'events': {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.binlog._b2", e = e)))?;
 
     let backup_id = format!("incr-{}", Utc::now().format("%Y%m%dT%H%M%S"));
     let mut manifest = BackupManifest::new(
@@ -552,7 +535,7 @@ pub async fn execute_point_in_time_restore(
         .is_some_and(|ts| !ts.trim().is_empty())
     {
         return Err(PyroError::InvalidOperation(
-            "El filtrado exacto por marca de tiempo (target_timestamp) aún no está soportado con SHOW BINLOG EVENTS; omita target_timestamp para reproducir la cadena completa o use mysqlbinlog --stop-datetime.".into(),
+            crate::tr!("db.backup.binlog.__14").into(),
         ));
     }
 

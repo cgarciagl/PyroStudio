@@ -112,8 +112,9 @@ pub async fn draft_from_database(
     };
     let columns = intro.table_columns(backend, database, table).await?;
     if columns.is_empty() {
-        return Err(PyroError::InvalidOperation(format!(
-            "La tabla '{table}' no existe o no tiene columnas."
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.ragnos.__1",
+            table = table
         )));
     }
     let foreign_keys = intro
@@ -680,7 +681,7 @@ fn number_value(raw: &str) -> Option<Value> {
 /// `serde_json::Value` would sort).
 pub fn parse_spec_text(text: &str) -> Result<Value, PyroError> {
     serde_json::from_str(text)
-        .map_err(|e| PyroError::InvalidOperation(format!("La spec no es JSON válido: {e}")))
+        .map_err(|e| PyroError::InvalidOperation(crate::tr!("db.ragnos.__2", e = e)))
 }
 
 /// Spec text as written to disk: as given, with exactly one final newline.

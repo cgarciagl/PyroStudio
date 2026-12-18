@@ -19,8 +19,9 @@ fn quote(name: &str) -> Result<String, PyroError> {
 
 fn validate_username(name: &str) -> Result<(), PyroError> {
     if name.trim().is_empty() || name.chars().count() > 128 || name.contains('\0') {
-        return Err(PyroError::InvalidIdentifier(format!(
-            "Nombre de usuario no válido: '{name}'."
+        return Err(PyroError::InvalidIdentifier(crate::tr!(
+            "common.db_sqlserver_users___1",
+            name = name
         )));
     }
     Ok(())
@@ -275,8 +276,9 @@ fn scope_privileges(
             } else if allowed.contains(&upper.as_str()) {
                 set.insert(upper);
             } else {
-                return Err(PyroError::InvalidOperation(format!(
-                    "SQL Server no admite el privilegio '{privilege}' en este ámbito."
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.sqlserver.users.__2",
+                    privilege = privilege
                 )));
             }
         }
@@ -383,8 +385,9 @@ pub fn build_plan(
                 &pass,
             )),
             (Some(_), Some(login)) => {
-                return Err(PyroError::InvalidOperation(format!(
-                    "Ya existe el inicio de sesión '{login}' en el servidor. Deja la contraseña vacía para darle acceso a esta base de datos."
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.sqlserver.users.__3",
+                    login = login
                 )))
             }
             (Some(pass), None) => {

@@ -215,7 +215,7 @@ fn display_table(access: &TableAccess) -> String {
 
 /// Builds the analysis from the plans `statement_plan` returned.
 pub fn analysis(sql: &str, brief: Option<String>, detailed: Option<String>) -> SlowQueryAnalysis {
-    let brief = brief.unwrap_or_else(|| "El servidor no devolvió un plan breve.".into());
+    let brief = brief.unwrap_or_else(|| crate::tr!("db.firebird.plan.__1").into());
     let detailed = detailed.unwrap_or_else(|| brief.clone());
     let tree_plan = format!("PLAN (BRIEF)\n{brief}\n\nPLAN (DETAILED)\n{detailed}");
     let expressions = parse_explained(&detailed);
@@ -292,9 +292,7 @@ pub fn analysis(sql: &str, brief: Option<String>, detailed: Option<String>) -> S
     }
 
     let mut bottlenecks = Vec::new();
-    let mut potential_optimizations = vec![
-        "El plan de Firebird es estimado. Revisa el uso de índices y la estrategia de acceso; esta operación no ejecuta la consulta.".to_string(),
-    ];
+    let mut potential_optimizations = vec![crate::tr!("db.firebird.plan.__2")];
     // System tables (RDB$DATABASE, MON$…) cannot take user indexes, so a full
     // scan there is not something to fix.
     let is_system = |name: &str| ["RDB$", "MON$", "SEC$"].iter().any(|p| name.starts_with(p));
@@ -302,14 +300,8 @@ pub fn analysis(sql: &str, brief: Option<String>, detailed: Option<String>) -> S
         .iter()
         .filter(|t| t.access_type == "ALL" && !is_system(&t.table))
     {
-        bottlenecks.push(format!(
-            "Full Scan en tabla '{}' (lectura completa sin índice)",
-            t.table
-        ));
-        let suggestion = format!(
-            "Crear un índice en '{}' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla (tipo 'ALL').",
-            t.table
-        );
+        bottlenecks.push(crate::tr!("db.firebird.plan.__3", table = t.table));
+        let suggestion = crate::tr!("common.db_explain___6", table = t.table);
         if !potential_optimizations.contains(&suggestion) {
             potential_optimizations.push(suggestion);
         }
@@ -345,7 +337,7 @@ fn native_plan_node(brief: &str) -> ExplainNode {
     ExplainNode {
         id: 1,
         select_type: "FIREBIRD".into(),
-        table_name: "Plan nativo de Firebird".into(),
+        table_name: crate::tr!("db.firebird.plan._b1").into(),
         access_type: "PLAN".into(),
         possible_keys: Vec::new(),
         key: None,
@@ -356,7 +348,7 @@ fn native_plan_node(brief: &str) -> ExplainNode {
         actual_rows: None,
         actual_time_ms: None,
         cost_info: None,
-        flags: vec!["Plan estimado; la consulta no se ejecutó".into()],
+        flags: vec![crate::tr!("db.firebird.plan.__5").into()],
         attached_condition: Some(brief.to_string()),
         children: Vec::new(),
     }

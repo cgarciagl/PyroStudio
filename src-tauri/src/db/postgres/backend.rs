@@ -53,7 +53,7 @@ impl PostgresBackend {
 
     async fn acquire(&self) -> Result<PoolConnection<Postgres>, PyroError> {
         self.pool.acquire().await.map_err(|error| {
-            PyroError::Connection(format!("Error obteniendo la conexión PostgreSQL: {error}"))
+            PyroError::Connection(crate::tr!("db.postgres.backend.__1", error = error))
         })
     }
 
@@ -158,7 +158,7 @@ async fn set_search_path(conn: &mut PgConnection, schema: Option<&str>) -> Resul
         None => "RESET search_path".to_string(),
     };
     conn.execute(sql.as_str()).await.map_err(|error| {
-        PyroError::Database(format!("No se pudo seleccionar el esquema: {error}"))
+        PyroError::Database(crate::tr!("db.postgres.backend.__2", error = error))
     })?;
     Ok(())
 }
@@ -247,7 +247,7 @@ impl DatabaseBackend for PostgresBackend {
                 .fetch_one(&self.pool)
                 .await
                 .map_err(|error| {
-                    PyroError::Database(format!("No se pudo cancelar la consulta: {error}"))
+                    PyroError::Database(crate::tr!("db.postgres.backend.__3", error = error))
                 })?;
             Ok(cancelled)
         }
@@ -284,7 +284,7 @@ impl DatabaseBackend for PostgresBackend {
             )?;
             self.edit_single_row(&query)
                 .await
-                .map_err(|error| prefix_error("Error eliminando fila", error))
+                .map_err(|error| prefix_error(&crate::tr!("common.db_postgres_backend__b1"), error))
         }
         .boxed()
     }
@@ -373,8 +373,9 @@ impl DatabaseBackend for PostgresBackend {
             let mut conn = self.acquire().await?;
             if let Err(error) = conn.execute("BEGIN").await {
                 conn.close_on_drop();
-                return Err(PyroError::Database(format!(
-                    "No se pudo iniciar la transacción: {error}"
+                return Err(PyroError::Database(crate::tr!(
+                    "common.db_mysql_backend___11",
+                    error = error
                 )));
             }
             Ok(Box::new(PostgresSession::new(conn, SessionEnd::Rollback))
@@ -391,8 +392,9 @@ impl DatabaseBackend for PostgresBackend {
                 .await
             {
                 conn.close_on_drop();
-                return Err(PyroError::Database(format!(
-                    "No se pudo iniciar la transacción consistente: {error}"
+                return Err(PyroError::Database(crate::tr!(
+                    "common.db_mysql_backend___14",
+                    error = error
                 )));
             }
             Ok(Box::new(PostgresSession::new(conn, SessionEnd::Rollback))
@@ -452,10 +454,11 @@ fn ensure_single_row(affected: u64) -> Result<(), PyroError> {
     match affected {
         1 => Ok(()),
         0 => Err(PyroError::Database(
-            "La fila ya no existe o cambió su clave; recarga los datos.".into(),
+            crate::tr!("common.db_postgres_backend___6").into(),
         )),
-        n => Err(PyroError::Database(format!(
-            "La clave no identifica una sola fila ({n} filas afectadas)."
+        n => Err(PyroError::Database(crate::tr!(
+            "common.db_postgres_backend___7",
+            n = n
         ))),
     }
 }
@@ -507,9 +510,9 @@ pub fn inline_params(query: &ParamQuery) -> Result<String, EngineError> {
                     out.push(ch);
                 }
                 '?' => {
-                    let param = params.get(next).ok_or_else(|| {
-                        EngineError::new("La consulta tiene más marcadores que parámetros.")
-                    })?;
+                    let param = params
+                        .get(next)
+                        .ok_or_else(|| EngineError::new(&crate::tr!("db.postgres.backend.__8")))?;
                     out.push_str(&param_literal(param));
                     next += 1;
                 }
@@ -518,9 +521,7 @@ pub fn inline_params(query: &ParamQuery) -> Result<String, EngineError> {
         }
     }
     if next != params.len() {
-        return Err(EngineError::new(
-            "La consulta tiene menos marcadores que parámetros.",
-        ));
+        return Err(EngineError::new(&crate::tr!("db.postgres.backend.__9")));
     }
     Ok(out)
 }
@@ -564,7 +565,7 @@ impl PinnedSession for PostgresSession {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
         async move {
             let conn = self.conn.as_mut().ok_or_else(|| {
-                PyroError::InvalidOperation("La sesión dedicada ya fue liberada.".into())
+                PyroError::InvalidOperation(crate::tr!("common.db_backend___5").into())
             })?;
             if non_blank(database).is_some() {
                 set_search_path(conn, database).await?;
@@ -650,10 +651,9 @@ async fn run_query(
         describe_empty_result(conn, sql, &mut result).await;
         return Ok(result);
     }
-    let result = conn
-        .execute(sqlx::raw_sql(sql))
-        .await
-        .map_err(|error| PyroError::Database(format!("Error de ejecución: {error}")))?;
+    let result = conn.execute(sqlx::raw_sql(sql)).await.map_err(|error| {
+        PyroError::Database(crate::tr!("common.db_mysql_backend___22", error = error))
+    })?;
     Ok(statement_result(result.rows_affected(), start))
 }
 
@@ -693,7 +693,9 @@ async fn run_script(
             conn.execute(sqlx::raw_sql(sql))
                 .await
                 .map(|r| vec![statement_result(r.rows_affected(), stmt_start)])
-                .map_err(|error| PyroError::Database(format!("Error de ejecución: {error}")))
+                .map_err(|error| {
+                    PyroError::Database(crate::tr!("common.db_mysql_backend___22", error = error))
+                })
         };
         match res {
             Ok(query_results) if query_results.is_empty() => {
@@ -704,7 +706,7 @@ async fn run_script(
                     rows: vec![],
                     affected_rows: 0,
                     execution_time_ms: stmt_start.elapsed().as_millis() as u64,
-                    message: "Sentencia ejecutada con éxito.".into(),
+                    message: crate::tr!("common.db_mysql_backend___20").into(),
                     warning: None,
                     is_result_set: false,
                     error: None,
@@ -768,9 +770,8 @@ fn spawn_text_row_stream(mut conn: PoolConnection<Postgres>, sql: String) -> Row
                 Ok(None) => break,
                 Err(error) => {
                     let _ = sender
-                        .send(Err(
-                            EngineError::from(error).with_context("Error leyendo fila de consulta")
-                        ))
+                        .send(Err(EngineError::from(error)
+                            .with_context(&crate::tr!("common.db_sqlx_support___5"))))
                         .await;
                     break;
                 }

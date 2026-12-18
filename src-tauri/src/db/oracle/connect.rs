@@ -52,12 +52,12 @@ pub fn connect_string(config: &ConnectionConfig) -> String {
 pub fn build_config(config: &ConnectionConfig) -> Result<oracledb::Config, PyroError> {
     if config.tls.as_ref().is_some_and(|tls| tls.enabled) {
         return Err(PyroError::InvalidOperation(
-            "TLS (TCPS) para Oracle todavía no está disponible; usa un túnel SSH.".into(),
+            crate::tr!("db.oracle.connect.__1").into(),
         ));
     }
     if config.user.trim().is_empty() {
         return Err(PyroError::InvalidOperation(
-            "Oracle requiere un usuario.".into(),
+            crate::tr!("db.oracle.connect.__2").into(),
         ));
     }
     oracledb::Config::default()
@@ -65,7 +65,7 @@ pub fn build_config(config: &ConnectionConfig) -> Result<oracledb::Config, PyroE
         .set_connect_string(&connect_string(config))
         .and_then(|config| config.set_program("PyroStudio"))
         .map_err(|error| {
-            PyroError::InvalidOperation(format!("Cadena de conexión Oracle inválida: {error}"))
+            PyroError::InvalidOperation(crate::tr!("db.oracle.connect.__3", error = error))
         })
 }
 
@@ -116,22 +116,27 @@ pub fn major_version(version: &str) -> Option<u32> {
 
 pub fn version_warnings(version: &str) -> Vec<String> {
     match major_minor_version(version) {
-        Some(parsed) if parsed < MINIMUM_VERSION => vec![format!(
-            "Oracle {version} es anterior a {}.{}: algunas funciones pueden fallar.",
-            MINIMUM_MAJOR_VERSION, MINIMUM_MINOR_VERSION
+        Some(parsed) if parsed < MINIMUM_VERSION => vec![crate::tr!(
+            "db.oracle.connect._b1",
+            version = version,
+            minimum_major_version = MINIMUM_MAJOR_VERSION,
+            minimum_minor_version = MINIMUM_MINOR_VERSION
         )],
         Some(_) => Vec::new(),
         None => {
             let trimmed = version.trim();
             if trimmed.is_empty() {
-                vec![format!(
-                    "No se pudo determinar la versión de Oracle; se recomienda {}.{} o superior.",
-                    MINIMUM_MAJOR_VERSION, MINIMUM_MINOR_VERSION
+                vec![crate::tr!(
+                    "db.oracle.connect.__4",
+                    minimum_major_version = MINIMUM_MAJOR_VERSION,
+                    minimum_minor_version = MINIMUM_MINOR_VERSION
                 )]
             } else {
-                vec![format!(
-                    "No se pudo determinar la versión de Oracle («{trimmed}»); se recomienda {}.{} o superior.",
-                    MINIMUM_MAJOR_VERSION, MINIMUM_MINOR_VERSION
+                vec![crate::tr!(
+                    "db.oracle.connect.__5",
+                    trimmed = trimmed,
+                    minimum_major_version = MINIMUM_MAJOR_VERSION,
+                    minimum_minor_version = MINIMUM_MINOR_VERSION
                 )]
             }
         }

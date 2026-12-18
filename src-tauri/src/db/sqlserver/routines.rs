@@ -273,7 +273,7 @@ pub async fn save_routine(
     let mut batches = split_script(ddl);
     if batches.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "El DDL de la rutina está vacío.".into(),
+            crate::tr!("db.sqlserver.routines.__1").into(),
         ));
     }
     let header = batches

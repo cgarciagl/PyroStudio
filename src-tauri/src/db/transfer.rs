@@ -560,10 +560,12 @@ fn build_table_ddl_parts(
             dc.default_value = def_val;
             dc.default_is_expression = def_expr;
             if let Some(dropped) = adapt_cross_engine_default(target_engine, &mut dc) {
-                warnings.push(format!(
-                    "Tabla `{table_name}`: se omitió el valor por defecto `{dropped}` de `{}` porque {} no lo reconoce.",
-                    dc.name,
-                    target_engine.display_name()
+                warnings.push(crate::tr!(
+                    "db.transfer.__1",
+                    table_name = table_name,
+                    dropped = dropped,
+                    name = dc.name,
+                    v1 = target_engine.display_name()
                 ));
             }
             if target_engine == DbEngine::MySql
@@ -590,9 +592,10 @@ fn build_table_ddl_parts(
     }
 
     if !generated_cols.is_empty() {
-        warnings.push(format!(
-            "Tabla `{table_name}`: columnas generadas omitidas ({}).",
-            generated_cols.join(", ")
+        warnings.push(crate::tr!(
+            "db.transfer._b1",
+            table_name = table_name,
+            v0 = generated_cols.join(", ")
         ));
     }
 
@@ -608,9 +611,10 @@ fn build_table_ddl_parts(
         if target_engine.dialect().ddl().auto_increment_is_primary_key && dc.auto_increment {
             if !single_pk || !dc.primary_key {
                 dc.auto_increment = false;
-                warnings.push(format!(
-                    "Tabla `{table_name}`: AUTO_INCREMENT en `{}` omitido (SQLite solo lo soporta en PK simple).",
-                    dc.name
+                warnings.push(crate::tr!(
+                    "db.transfer._b2",
+                    table_name = table_name,
+                    name = dc.name
                 ));
             } else {
                 dc.column_type = "INTEGER".to_string();
@@ -696,9 +700,10 @@ fn build_table_ddl_parts(
                     .iter()
                     .all(|c| !c.column_name.contains('(') || is_safe_expression(&c.column_name));
             if !expressions_fit {
-                warnings.push(format!(
-                    "Tabla `{table_name}`: se omitió el índice de expresión `{}`.",
-                    idx.key_name
+                warnings.push(crate::tr!(
+                    "db.transfer.__2",
+                    table_name = table_name,
+                    key_name = idx.key_name
                 ));
                 continue;
             }
@@ -897,9 +902,10 @@ fn adapt_view_sql(
     // Only PostgreSQL has materialized views; elsewhere they become plain views.
     let keep_materialized = materialized && target_engine == DbEngine::Postgres;
     if materialized && !keep_materialized {
-        warnings.push(format!(
-            "Vista `{view_name}`: la vista materializada se creó como vista normal en {}.",
-            target_engine.display_name()
+        warnings.push(crate::tr!(
+            "db.transfer.__3",
+            view_name = view_name,
+            v0 = target_engine.display_name()
         ));
     }
 
@@ -921,10 +927,11 @@ fn adapt_view_sql(
     }
 
     if source_engine != target_engine {
-        warnings.push(format!(
-            "Vista `{view_name}`: se tradujeron identificadores entre {} y {}; revise funciones específicas del motor si falla.",
-            source_engine.display_name(),
-            target_engine.display_name()
+        warnings.push(crate::tr!(
+            "db.transfer.__4",
+            view_name = view_name,
+            v0 = source_engine.display_name(),
+            v1 = target_engine.display_name()
         ));
         let source_quote = source_engine.dialect().identifier_quote();
         let target_quote = target_engine.dialect().identifier_quote();
@@ -1122,22 +1129,13 @@ async fn build_transfer_preview(
     }
 
     if cross_engine && (!request.routines.is_empty() || !request.events.is_empty()) {
-        warnings.push(
-            "Rutinas (funciones/procedimientos) y eventos no se copian entre motores distintos y serán omitidos."
-                .to_string(),
-        );
+        warnings.push(crate::tr!("db.transfer.__5"));
     }
     if cross_engine && !request.triggers.is_empty() {
-        warnings.push(
-            "Los triggers no se copian entre motores distintos: su sintaxis difiere y requieren traducción manual."
-                .to_string(),
-        );
+        warnings.push(crate::tr!("db.transfer.__6"));
     }
     if cross_engine && target_engine == DbEngine::Oracle && !request.tables.is_empty() {
-        warnings.push(
-            "Oracle guarda las cadenas vacías como NULL: los textos vacíos del origen llegarán como NULL (y fallarán en columnas NOT NULL)."
-                .to_string(),
-        );
+        warnings.push(crate::tr!("db.transfer.__7"));
     }
 
     Ok(TransferPreview {
@@ -1294,9 +1292,7 @@ pub async fn execute_data_transfer(
 
     if endpoints.target_config().read_only {
         endpoints.close().await;
-        return Err(read_only_error(
-            "La conexión destino está en modo solo lectura; no se puede ejecutar la migración.",
-        ));
+        return Err(read_only_error(&crate::tr!("db.transfer.__8")));
     }
 
     let result = run_transfer(endpoints.source(), endpoints.target(), &request).await;
@@ -1376,7 +1372,7 @@ async fn run_transfer_inner(
         current_rows: 0,
         total_rows_transferred: 0,
         status: "running".into(),
-        message: "Preparando migración...".into(),
+        message: crate::tr!("db.transfer.__9").into(),
     });
 
     let src_schema = introspector(source);
@@ -1425,7 +1421,7 @@ async fn run_transfer_inner(
             current_rows: 0,
             total_rows_transferred,
             status: "running".into(),
-            message: format!("Procesando tabla `{}`...", item.name),
+            message: crate::tr!("db.transfer._b3", name = item.name),
         });
 
         let cols_res = src_schema
@@ -1493,7 +1489,7 @@ async fn run_transfer_inner(
                     Ok(tref) => {
                         let trunc_sql = target_engine.dialect().truncate_table(&tref);
                         if let Err(err) = target.execute_query(&trunc_sql, target_db_arg).await {
-                            table_err = Some(format!("Error al vaciar tabla destino: {err}"));
+                            table_err = Some(crate::tr!("db.transfer.__10", err = err));
                         }
                     }
                     Err(err) => {
@@ -1536,16 +1532,22 @@ async fn run_transfer_inner(
         } else if !table_warnings.is_empty() {
             (
                 "warning".to_string(),
-                format!("{} ({table_rows} filas)", table_warnings.join(" ")),
+                crate::tr!(
+                    "db.transfer._b4",
+                    v0 = table_warnings.join(" "),
+                    table_rows = table_rows
+                ),
             )
         } else {
             (
                 "success".to_string(),
                 match item.mode {
                     TableTransferMode::StructureOnly => "Estructura creada".to_string(),
-                    TableTransferMode::DataOnly => format!("{table_rows} filas copiadas"),
+                    TableTransferMode::DataOnly => {
+                        crate::tr!("db.transfer._b5", table_rows = table_rows)
+                    }
                     TableTransferMode::StructureAndData => {
-                        format!("Estructura y {table_rows} filas copiadas")
+                        crate::tr!("db.transfer.__11", table_rows = table_rows)
                     }
                 },
             )
@@ -1575,7 +1577,7 @@ async fn run_transfer_inner(
     // 1b. Foreign keys that had to wait for every table (PostgreSQL).
     for (table, sql) in &deferred_fks {
         if let Err(err) = target.execute_query(sql, target_db_arg).await {
-            let message = format!("Clave foránea no creada: {err}");
+            let message = crate::tr!("db.transfer.__12", err = err);
             match items
                 .iter_mut()
                 .find(|i| i.object_type == "table" && &i.name == table)
@@ -1607,7 +1609,7 @@ async fn run_transfer_inner(
                 break;
             }
             let mut status = "success".to_string();
-            let mut message = "Vista migrada".to_string();
+            let mut message = crate::tr!("db.transfer._b6");
 
             if let Some(view) = views_map.get(view_name) {
                 match adapt_view_sql(
@@ -1646,7 +1648,7 @@ async fn run_transfer_inner(
                 }
             } else {
                 status = "error".into();
-                message = "No se encontró la definición de la vista en origen.".into();
+                message = crate::tr!("db.transfer.__13").into();
             }
 
             completed_objects += 1;
@@ -1677,17 +1679,11 @@ async fn run_transfer_inner(
             break;
         }
         let (status, message) = if cross_engine {
-            (
-                "skipped".to_string(),
-                "Las rutinas no se copian entre motores distintos: su lenguaje difiere y requieren traducción manual.".to_string(),
-            )
+            ("skipped".to_string(), crate::tr!("db.transfer.__14"))
         } else if !EngineFeature::supported_by(target_engine).contains(&EngineFeature::Routines) {
             (
                 "skipped".to_string(),
-                format!(
-                    "{} no soporta procedimientos ni funciones almacenadas.",
-                    target_engine.display_name()
-                ),
+                crate::tr!("db.transfer._b7", v0 = target_engine.display_name()),
             )
         } else {
             match get_routine_definition(source, &request.source_database, &r.name, &r.routine_type)
@@ -1786,10 +1782,7 @@ async fn run_transfer_inner(
                 _ => trig_name.clone(),
             };
             let (status, message) = if cross_engine {
-                (
-                    "skipped".to_string(),
-                    "Los triggers entre motores diferentes requieren traducción manual de cuerpo PL/SQL.".to_string(),
-                )
+                ("skipped".to_string(), crate::tr!("db.transfer.__15"))
             } else {
                 match get_trigger_definition(
                     source,
@@ -1943,7 +1936,7 @@ async fn run_transfer_inner(
                 current_rows: 0,
                 total_rows_transferred,
                 status: "running".into(),
-                message: "Verificando integridad de datos en destino...".into(),
+                message: crate::tr!("db.transfer._b8").into(),
             });
 
             for tbl in data_tables {
@@ -1995,8 +1988,13 @@ async fn run_transfer_inner(
             "success"
         }
         .into(),
-        message: format!(
-            "Migración finalizada en {elapsed_ms} ms ({succeeded} exitosos, {warnings} advertencias, {failed} errores, verificación: {verification_status})."
+        message: crate::tr!(
+            "db.transfer.__16",
+            elapsed_ms = elapsed_ms,
+            succeeded = succeeded,
+            warnings = warnings,
+            failed = failed,
+            verification_status = verification_status
         ),
     });
 
@@ -2173,7 +2171,7 @@ pub(crate) async fn verify_transferred_table(
                 target_rows: 0,
                 sampled_rows: 0,
                 column_discrepancies: vec![],
-                message: format!("No se pudo calificar la tabla para verificación: {e}"),
+                message: crate::tr!("db.transfer.__17", e = e),
             };
         }
     };
@@ -2209,7 +2207,7 @@ pub(crate) async fn verify_transferred_table(
                 target_rows: 0,
                 sampled_rows: 0,
                 column_discrepancies: vec![],
-                message: format!("Error contando filas en origen: {e}"),
+                message: crate::tr!("db.transfer._b9", e = e),
             };
         }
         (_, Err(e)) => {
@@ -2220,7 +2218,7 @@ pub(crate) async fn verify_transferred_table(
                 target_rows: 0,
                 sampled_rows: 0,
                 column_discrepancies: vec![],
-                message: format!("Error contando filas en destino: {e}"),
+                message: crate::tr!("db.transfer._b10", e = e),
             };
         }
     };
@@ -2240,10 +2238,12 @@ pub(crate) async fn verify_transferred_table(
             sampled_rows: 0,
             column_discrepancies: vec![],
             message: if verified {
-                format!("Verificada: {source_rows} filas coinciden en origen y destino.")
+                crate::tr!("db.transfer.__18", source_rows = source_rows)
             } else {
-                format!(
-                    "Discrepancia de conteo: origen tiene {source_rows} filas y destino tiene {target_rows}."
+                crate::tr!(
+                    "db.transfer.__19",
+                    source_rows = source_rows,
+                    target_rows = target_rows
                 )
             },
         };
@@ -2306,7 +2306,7 @@ pub(crate) async fn verify_transferred_table(
                 target_rows,
                 sampled_rows: 0,
                 column_discrepancies: vec![],
-                message: format!("No se pudieron preparar las columnas para verificación: {error}"),
+                message: crate::tr!("db.transfer.__20", error = error),
             };
         }
     };
@@ -2343,7 +2343,7 @@ pub(crate) async fn verify_transferred_table(
                 target_rows,
                 sampled_rows: 0,
                 column_discrepancies: vec![],
-                message: format!("Error leyendo muestra para verificación: {e}"),
+                message: crate::tr!("db.transfer.__21", e = e),
             };
         }
     };
@@ -2373,15 +2373,24 @@ pub(crate) async fn verify_transferred_table(
 
     let verified = source_rows == target_rows && discrepancies.is_empty();
     let message = if verified {
-        format!(
-            "Verificada: {source_rows} filas y muestra de {sampled_rows} filas coinciden por columna."
+        crate::tr!(
+            "db.transfer.__22",
+            source_rows = source_rows,
+            sampled_rows = sampled_rows
         )
     } else if source_rows != target_rows && discrepancies.is_empty() {
-        format!("Discrepancia de conteo: origen={source_rows}, destino={target_rows}.")
+        crate::tr!(
+            "db.transfer._b11",
+            source_rows = source_rows,
+            target_rows = target_rows
+        )
     } else {
-        format!(
-            "Discrepancias detectadas: origen={source_rows}, destino={target_rows}, {} diferencias en columnas (muestra de {sampled_rows} filas).",
-            discrepancies.len()
+        crate::tr!(
+            "db.transfer._b12",
+            source_rows = source_rows,
+            target_rows = target_rows,
+            discrepancies_len = discrepancies.len(),
+            sampled_rows = sampled_rows
         )
     };
 
@@ -2641,9 +2650,9 @@ async fn transfer_table_rows(
                                     let _ = transaction.execute(&restore_checks).await;
                                 }
                                 let _ = transaction.rollback().await;
-                                return Err(PyroError::Database(format!(
-                                    "Valor binario inesperado en la columna {} durante la transferencia.",
-                                    insertable_cols[idx].name
+                                return Err(PyroError::Database(crate::tr!(
+                                    "db.transfer.__23",
+                                    v0 = insertable_cols[idx].name
                                 )));
                             }
                         }
@@ -2732,7 +2741,7 @@ async fn transfer_table_rows(
             current_rows: copied,
             total_rows_transferred: total_rows_so_far + copied,
             status: "running".into(),
-            message: format!("Copiando `{table_name}` ({copied} filas)..."),
+            message: crate::tr!("db.transfer._b13", table_name = table_name, copied = copied),
         });
 
         if firebird_stream.is_some() {
@@ -2825,18 +2834,13 @@ fn should_sync_transfer_sequence(source_engine: DbEngine, column: &ColumnMetadat
 /// Decodes hexadecimal bytes from a source engine without text conversion.
 fn decode_transfer_hex(hex: &str) -> Result<Vec<u8>, PyroError> {
     if hex.len() % 2 != 0 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(PyroError::Database(
-            "La fuente devolvió un valor binario hexadecimal inválido.".into(),
-        ));
+        return Err(PyroError::Database(crate::tr!("db.transfer.__24").into()));
     }
     (0..hex.len())
         .step_by(2)
         .map(|index| {
-            u8::from_str_radix(&hex[index..index + 2], 16).map_err(|_| {
-                PyroError::Database(
-                    "La fuente devolvió un valor binario hexadecimal inválido.".into(),
-                )
-            })
+            u8::from_str_radix(&hex[index..index + 2], 16)
+                .map_err(|_| PyroError::Database(crate::tr!("db.transfer.__24").into()))
         })
         .collect()
 }

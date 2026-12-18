@@ -807,18 +807,12 @@ async fn write_module(
     warnings: &mut Vec<String>,
 ) -> Result<bool, PyroError> {
     let Some(definition) = module.definition.as_deref() else {
-        warnings.push(format!(
-            "{} cifrado o sin definición: no se incluye en el respaldo.",
-            module.name
-        ));
+        warnings.push(crate::tr!("db.sqlserver.dump.__1", name = module.name));
         return Ok(false);
     };
     let name = qualified(schema, &module.name);
     let statement = rewrite_module_header(definition, &name, None).unwrap_or_else(|| {
-        warnings.push(format!(
-            "No se pudo leer el encabezado de {}: se copia tal cual.",
-            module.name
-        ));
+        warnings.push(crate::tr!("db.sqlserver.dump.__2", name = module.name));
         definition.to_string()
     });
     let options = session_options(module);
@@ -915,16 +909,10 @@ pub async fn write_dump(
     })
     .map(|row| {
         if integer(row, 2) != 0 {
-            warnings.push(format!(
-                "{}: la versión de sistema (tabla temporal) no se incluye; se respalda como tabla normal.",
-                text(row, 1)
-            ));
+            warnings.push(crate::tr!("db.sqlserver.dump.__3", v0 = text(row, 1)));
         }
         if flag(row, 3) {
-            warnings.push(format!(
-                "{}: es una tabla optimizada para memoria; se respalda como tabla normal.",
-                text(row, 1)
-            ));
+            warnings.push(crate::tr!("db.sqlserver.dump.__4", v0 = text(row, 1)));
         }
         DumpTable {
             object_id: integer(row, 0),
@@ -1315,9 +1303,11 @@ pub async fn write_dump(
                             .unwrap_or_default()
                     )
                 } else {
-                    warnings.push(format!(
-                        "{}: el índice {} ({}) no se incluye en el respaldo.",
-                        t.name, index.name, index.type_desc
+                    warnings.push(crate::tr!(
+                        "db.sqlserver.dump.__5",
+                        name = t.name,
+                        name2 = index.name,
+                        type_desc = index.type_desc
                     ));
                     continue;
                 };
@@ -1378,8 +1368,9 @@ pub async fn write_dump(
             }
         }
         if skipped_views > 0 {
-            warnings.push(format!(
-                "{skipped_views} vista(s) no incluidas en el respaldo."
+            warnings.push(crate::tr!(
+                "db.sqlserver.dump._b1",
+                skipped_views = skipped_views
             ));
         }
 
@@ -1403,17 +1394,13 @@ pub async fn write_dump(
                 }
                 let (table, name) = (qualified(&schema, &text(&row, 1)), text(&row, 2));
                 let Some(definition) = optional_text(&row, 3) else {
-                    warnings.push(format!(
-                        "Trigger {name} cifrado o sin definición: no se incluye en el respaldo."
-                    ));
+                    warnings.push(crate::tr!("db.sqlserver.dump.__6", name = name));
                     continue;
                 };
                 let trigger = qualified(&schema, &name);
                 let statement = rewrite_module_header(&definition, &trigger, Some(&table))
                     .unwrap_or_else(|| {
-                        warnings.push(format!(
-                            "No se pudo leer el encabezado del trigger {name}: se copia tal cual."
-                        ));
+                        warnings.push(crate::tr!("db.sqlserver.dump.__7", name = name));
                         definition.clone()
                     });
                 let module = DumpModule {
@@ -1608,10 +1595,7 @@ async fn write_table_data(
         return Ok((0, 0));
     }
     if columns.iter().any(|c| c.base_type == "sql_variant") {
-        warnings.push(format!(
-            "{}: los valores sql_variant se respaldan como texto.",
-            table.name
-        ));
+        warnings.push(crate::tr!("db.sqlserver.dump.__8", name = table.name));
     }
     let table_ref = qualified(schema, &table.name);
     let column_names: Vec<String> = columns.iter().map(|c| c.name.clone()).collect();
@@ -1708,9 +1692,11 @@ async fn write_table_data(
             )
         };
         let chunk = backend.execute_query(&sql, None).await.map_err(|e| {
-            PyroError::Database(format!(
-                "Fallo al leer datos de {} (fila {offset}): {e}",
-                table.name
+            PyroError::Database(crate::tr!(
+                "common.db_postgres_dump__b2",
+                name = table.name,
+                offset = offset,
+                e = e
             ))
         })?;
         let count = chunk.rows.len();

@@ -14,9 +14,10 @@ pub fn export_row(row: &MySqlRow) -> Result<Vec<ExportCell>, EngineError> {
 fn export_cell(row: &MySqlRow, index: usize) -> Result<ExportCell, EngineError> {
     let column = &row.columns()[index];
     let raw = row.try_get_raw(index).map_err(|error| {
-        EngineError::new(format!(
-            "Error leyendo columna '{}': {error}",
-            column.name()
+        EngineError::new(crate::tr!(
+            "db.mysql.export._b1",
+            v0 = column.name(),
+            error = error
         ))
     })?;
     if raw.is_null() {
@@ -73,9 +74,10 @@ fn text_fallback_cell(row: &MySqlRow, index: usize) -> Result<ExportCell, Engine
             .or_else(|| decode::<String>(row, index)),
     };
     value.map(ExportCell::unsized_text).ok_or_else(|| {
-        EngineError::new(format!(
-            "No se pudo convertir la columna '{}' (tipo SQL '{type_name}') al formato Excel.",
-            column.name()
+        EngineError::new(crate::tr!(
+            "db.mysql.export.__1",
+            v0 = column.name(),
+            type_name = type_name
         ))
     })
 }

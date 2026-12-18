@@ -30,25 +30,21 @@ pub struct BackupExecutionRecord {
 
 pub fn append_history(record: &BackupExecutionRecord) -> Result<(), PyroError> {
     let dir = backup_meta_dir();
-    fs::create_dir_all(&dir).map_err(|e| {
-        PyroError::Io(format!(
-            "Error creando carpeta para historial de backups: {e}"
-        ))
-    })?;
+    fs::create_dir_all(&dir)
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.history._b1", e = e)))?;
 
     let path = history_file_path();
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
-        .map_err(|e| PyroError::Io(format!("Error abriendo historial de backups: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.history._b2", e = e)))?;
 
-    let line = serde_json::to_string(record).map_err(|e| {
-        PyroError::InvalidOperation(format!("Error serializando registro de backup: {e}"))
-    })?;
+    let line = serde_json::to_string(record)
+        .map_err(|e| PyroError::InvalidOperation(crate::tr!("db.backup.history._b3", e = e)))?;
 
     writeln!(file, "{line}")
-        .map_err(|e| PyroError::Io(format!("Error escribiendo registro de historial: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.history._b4", e = e)))?;
 
     Ok(())
 }
@@ -59,11 +55,8 @@ pub fn load_history(limit: Option<usize>) -> Result<Vec<BackupExecutionRecord>, 
         return Ok(Vec::new());
     }
 
-    let file = fs::File::open(&path).map_err(|e| {
-        PyroError::Io(format!(
-            "Error leyendo archivo de historial de backups: {e}"
-        ))
-    })?;
+    let file = fs::File::open(&path)
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.history._b5", e = e)))?;
 
     let reader = BufReader::new(file);
     let mut records: Vec<BackupExecutionRecord> = Vec::new();

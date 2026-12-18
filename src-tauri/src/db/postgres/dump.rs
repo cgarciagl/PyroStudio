@@ -349,9 +349,9 @@ pub async fn write_dump(
             }
         }
     } else if structure && !views.is_empty() {
-        warnings.push(format!(
-            "{} vista(s) no incluidas en el respaldo.",
-            views.len()
+        warnings.push(crate::tr!(
+            "common.db_postgres_dump__b1",
+            views_len = views.len()
         ));
     }
 
@@ -775,9 +775,11 @@ async fn write_table_data(
             .execute_query(&sql, Some(schema))
             .await
             .map_err(|e| {
-                PyroError::Database(format!(
-                    "Fallo al leer datos de {} (fila {offset}): {e}",
-                    table.name
+                PyroError::Database(crate::tr!(
+                    "common.db_postgres_dump__b2",
+                    name = table.name,
+                    offset = offset,
+                    e = e
                 ))
             })?;
         let count = chunk.rows.len();

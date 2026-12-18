@@ -103,13 +103,13 @@ pub struct TestDataSummary {
 pub fn ensure_allowed(config: &ConnectionConfig) -> Result<(), PyroError> {
     if config.read_only {
         return Err(PyroError::ReadOnlyConnection(
-            "La conexión es de solo lectura: no se generan datos de prueba.".into(),
+            crate::tr!("db.test_data.__1").into(),
         ));
     }
     let env = config.environment.as_deref().unwrap_or_default();
     if env.eq_ignore_ascii_case("production") || env.eq_ignore_ascii_case("prod") {
         return Err(PyroError::InvalidOperation(
-            "El generador de datos de prueba está bloqueado en conexiones de producción.".into(),
+            crate::tr!("db.test_data.__2").into(),
         ));
     }
     Ok(())
@@ -695,9 +695,10 @@ async fn prepare_sources(
                     .filter_map(|r| r.into_iter().next())
                     .collect();
                 if source.fk_values.is_empty() && !plan.is_nullable {
-                    return Err(PyroError::InvalidOperation(format!(
-                        "'{table}' no tiene filas: genere primero datos ahí para rellenar '{}'.",
-                        plan.column
+                    return Err(PyroError::InvalidOperation(crate::tr!(
+                        "db.test_data.__3",
+                        table = table,
+                        column = plan.column
                     )));
                 }
             }
@@ -738,8 +739,9 @@ pub async fn generate_test_data(
     request: &TestDataRequest,
 ) -> Result<TestDataSummary, PyroError> {
     if request.rows == 0 || request.rows > MAX_ROWS {
-        return Err(PyroError::InvalidOperation(format!(
-            "El número de filas debe estar entre 1 y {MAX_ROWS}."
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.test_data.__4",
+            max_rows = MAX_ROWS
         )));
     }
     let started = Instant::now();
@@ -748,7 +750,7 @@ pub async fn generate_test_data(
     let active = active_columns(&request.columns);
     if active.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "No hay columnas que rellenar: todas usan su valor por defecto.".into(),
+            crate::tr!("db.test_data._b1").into(),
         ));
     }
     let column_list = active

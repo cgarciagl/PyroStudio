@@ -54,7 +54,7 @@ impl SqliteBackend {
 
     async fn acquire(&self) -> Result<PoolConnection<Sqlite>, PyroError> {
         self.pool.acquire().await.map_err(|error| {
-            PyroError::Connection(format!("Error obteniendo la conexión SQLite: {error}"))
+            PyroError::Connection(crate::tr!("db.sqlite.backend.__1", error = error))
         })
     }
 
@@ -207,9 +207,9 @@ impl DatabaseBackend for SqliteBackend {
     fn delete_row<'a>(&'a self, req: &'a DeleteRowRequest) -> BoxFuture<'a, Result<(), PyroError>> {
         async move {
             let query = row_delete_query(&SQLITE_DIALECT, req)?;
-            self.execute_params(&query)
-                .await
-                .map_err(|error| PyroError::Database(format!("Error eliminando fila: {error}")))?;
+            self.execute_params(&query).await.map_err(|error| {
+                PyroError::Database(crate::tr!("common.db_mysql_backend__b1", error = error))
+            })?;
             Ok(())
         }
         .boxed()
@@ -237,7 +237,7 @@ impl DatabaseBackend for SqliteBackend {
     ) -> BoxFuture<'a, Result<RowStream, EngineError>> {
         async move {
             let conn = self.pool.acquire().await.map_err(|error| {
-                EngineError::from(error).with_context("Error adquiriendo conexión para exportación")
+                EngineError::from(error).with_context(&crate::tr!("common.db_mysql_backend___8"))
             })?;
             Ok(spawn_row_stream(conn, sql.to_string(), export_row))
         }
@@ -337,7 +337,7 @@ impl crate::db::backend::PinnedSession for SqliteDedicatedSession {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
         async move {
             let conn = self.conn.as_mut().ok_or_else(|| {
-                PyroError::InvalidOperation("La sesión dedicada ya fue liberada.".into())
+                PyroError::InvalidOperation(crate::tr!("common.db_backend___5").into())
             })?;
             run_query(conn, sql, Instant::now()).await
         }
@@ -389,10 +389,9 @@ async fn run_query(
     }
     // Scripts run statement by statement and stop at the first error, like
     // the `sqlite3` shell with `.bail on`.
-    let result = conn
-        .execute(sql)
-        .await
-        .map_err(|error| PyroError::Database(format!("Error de ejecución: {error}")))?;
+    let result = conn.execute(sql).await.map_err(|error| {
+        PyroError::Database(crate::tr!("common.db_mysql_backend___22", error = error))
+    })?;
     Ok(statement_result(result.rows_affected(), start))
 }
 
@@ -425,7 +424,9 @@ async fn run_script_sqlite(
             conn.execute(sql.as_str())
                 .await
                 .map(|r| vec![statement_result(r.rows_affected(), stmt_start)])
-                .map_err(|error| PyroError::Database(format!("Error de ejecución: {error}")))
+                .map_err(|error| {
+                    PyroError::Database(crate::tr!("common.db_mysql_backend___22", error = error))
+                })
         };
 
         match res {
@@ -438,7 +439,7 @@ async fn run_script_sqlite(
                         rows: vec![],
                         affected_rows: 0,
                         execution_time_ms: stmt_start.elapsed().as_millis() as u64,
-                        message: "Sentencia ejecutada con éxito.".into(),
+                        message: crate::tr!("common.db_mysql_backend___20").into(),
                         warning: None,
                         is_result_set: false,
                         error: None,

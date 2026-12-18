@@ -44,8 +44,9 @@ pub async fn probe_file(file_path: &str) -> Result<ServerInfo, PyroError> {
 /// Creates a new, empty database file. Never overwrites an existing file.
 pub async fn create_database_file(file_path: &str) -> Result<(), PyroError> {
     if Path::new(file_path).exists() {
-        return Err(PyroError::InvalidOperation(format!(
-            "El archivo '{file_path}' ya existe; ábrelo en lugar de crearlo."
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.sqlite.connect.__1",
+            file_path = file_path
         )));
     }
     let pool = open_pool(file_path, true).await?;
@@ -53,7 +54,7 @@ pub async fn create_database_file(file_path: &str) -> Result<(), PyroError> {
     sqlx::query("PRAGMA user_version = 0")
         .execute(&pool)
         .await
-        .map_err(|error| PyroError::Database(format!("Error creando la base SQLite: {error}")))?;
+        .map_err(|error| PyroError::Database(crate::tr!("db.sqlite.connect._b1", error = error)))?;
     pool.close().await;
     Ok(())
 }
@@ -70,12 +71,13 @@ async fn open_pool_with(
     let file_path = file_path.trim();
     if file_path.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "Selecciona el archivo de la base de datos SQLite.".into(),
+            crate::tr!("common.db_connection___6").into(),
         ));
     }
     if !create && !Path::new(file_path).is_file() {
-        return Err(PyroError::Connection(format!(
-            "No se encontró el archivo SQLite '{file_path}'."
+        return Err(PyroError::Connection(crate::tr!(
+            "db.sqlite.connect.__3",
+            file_path = file_path
         )));
     }
     let options = SqliteConnectOptions::new()
@@ -90,7 +92,7 @@ async fn open_pool_with(
         .acquire_timeout(ACQUIRE_TIMEOUT)
         .connect_with(options)
         .await
-        .map_err(|error| PyroError::Connection(format!("Error abriendo la base SQLite: {error}")))
+        .map_err(|error| PyroError::Connection(crate::tr!("db.sqlite.connect._b2", error = error)))
 }
 
 async fn server_info(
@@ -104,11 +106,7 @@ async fn server_info(
     )
     .fetch_one(pool)
     .await
-    .map_err(|error| {
-        PyroError::Database(format!(
-            "El archivo no es una base de datos SQLite válida: {error}"
-        ))
-    })?;
+    .map_err(|error| PyroError::Database(crate::tr!("db.sqlite.connect.__4", error = error)))?;
     Ok(ServerInfo {
         version: format!("SQLite {version}"),
         current_user: file_name(file_path),

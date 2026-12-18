@@ -67,7 +67,7 @@ fn validate_single_analyzable(trimmed: &str) -> Result<String, PyroError> {
     let statements = crate::db::safe_mode::split_statements(&tokens);
     let [statement] = statements.as_slice() else {
         return Err(PyroError::InvalidOperation(
-            "EXPLAIN ANALYZE solo admite una sentencia a la vez.".into(),
+            crate::tr!("common.db_postgres_server___11").into(),
         ));
     };
     let lead = statement.iter().find_map(|token| match token {
@@ -336,13 +336,13 @@ async fn explain_on(
             .join("; ");
         let predicates = (!predicates_str.is_empty()).then_some(predicates_str);
         if full_scan && cardinality >= FULL_SCAN_WARNING_ROWS {
-            bottlenecks.push(format!(
-                "TABLE ACCESS FULL en tabla '{object}' (~{cardinality} filas estimadas)"
+            bottlenecks.push(crate::tr!(
+                "db.oracle.explain.__2",
+                object = object,
+                cardinality = cardinality
             ));
             potential_optimizations.push(if predicates.is_some() {
-                format!(
-                    "Crear un índice en '{object}' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido completo."
-                )
+                crate::tr!("db.oracle.explain.__3", object = object)
             } else {
                 crate::db::explain::unfiltered_scan_note(&object)
             });
@@ -392,10 +392,7 @@ async fn explain_on(
         });
     }
     if potential_optimizations.is_empty() {
-        potential_optimizations.push(
-            "La consulta está optimizada y utiliza los índices disponibles eficazmente."
-                .to_string(),
-        );
+        potential_optimizations.push(crate::tr!("common.db_explain___13"));
     }
     let join_strategy = rows
         .iter()
@@ -438,12 +435,7 @@ async fn plan_statistics(
             None,
         )
         .await
-        .map_err(|err| {
-            PyroError::Database(format!(
-                "No se pudo leer V$SQL_PLAN_STATISTICS_ALL \
-                 (requiere SELECT_CATALOG_ROLE o SELECT ON V$SQL_PLAN_STATISTICS_ALL): {err}"
-            ))
-        })?
+        .map_err(|err| PyroError::Database(crate::tr!("db.oracle.explain.__5", err = err)))?
         .rows)
 }
 
@@ -507,12 +499,7 @@ async fn analyze_execution_on(
             None,
         )
         .await
-        .map_err(|err| {
-            PyroError::Database(format!(
-                "No se pudo leer V$SESSION para obtener el cursor ejecutado \
-                 (requiere SELECT_CATALOG_ROLE o SELECT ON V$SESSION / V$SQL_PLAN): {err}"
-            ))
-        })?
+        .map_err(|err| PyroError::Database(crate::tr!("db.oracle.explain.__6", err = err)))?
         .rows;
 
     if used_session_level {
@@ -524,11 +511,7 @@ async fn analyze_execution_on(
     let (mut sql_id, mut child_number) = cursor_rows
         .first()
         .and_then(|row| Some((text(row, 0)?, number(row, 1))))
-        .ok_or_else(|| {
-            PyroError::Database(
-                "Oracle no devolvió el cursor (prev_sql_id) de la sentencia.".into(),
-            )
-        })?;
+        .ok_or_else(|| PyroError::Database(crate::tr!("db.oracle.explain.__7").into()))?;
 
     let mut stat_rows = plan_statistics(session, &sql_id, child_number).await?;
     if stat_rows.is_empty() {
@@ -596,28 +579,26 @@ async fn analyze_execution_on(
             let severity = if r >= 10.0 && a >= 100.0 {
                 Some((
                     HealthSeverity::Critical,
-                    "Filas reales (subestimación severa)",
+                    &crate::tr!("common.db_postgres_server___15"),
                 ))
             } else if r >= 3.0 && a >= 50.0 {
                 Some((
                     HealthSeverity::Warning,
-                    "Filas reales (subestimación moderada)",
+                    &crate::tr!("common.db_postgres_server___16"),
                 ))
             } else if r <= 0.1 && estimated >= 500.0 {
                 Some((
                     HealthSeverity::Information,
-                    "Filas reales (sobreestimación)",
+                    &crate::tr!("common.db_postgres_server___17"),
                 ))
             } else {
                 None
             };
             if let Some((severity, metric)) = severity {
                 let recommendation = if !object.is_empty() {
-                    format!(
-                        "Ejecuta DBMS_STATS.GATHER_TABLE_STATS sobre '{object}' para actualizar sus estadísticas."
-                    )
+                    crate::tr!("db.oracle.explain.__11", object = object)
                 } else {
-                    "Actualiza las estadísticas de las tablas involucradas con DBMS_STATS.GATHER_TABLE_STATS.".into()
+                    crate::tr!("db.oracle.explain.__12").into()
                 };
                 discrepancies.push(PlanDiscrepancy {
                     target: target.clone(),
@@ -626,8 +607,11 @@ async fn analyze_execution_on(
                     actual: a,
                     ratio: r,
                     severity,
-                    description: format!(
-                        "{access_type}: el optimizador estimó {estimated} filas y obtuvo {a}."
+                    description: crate::tr!(
+                        "db.oracle.explain.__13",
+                        access_type = access_type,
+                        estimated = estimated,
+                        a = a
                     ),
                     recommendation,
                 });
@@ -686,9 +670,7 @@ async fn analyze_execution_on(
         discrepancies,
         node_telemetry,
         rows_affected: exec_res.affected_rows,
-        warnings: vec![
-            "La sentencia se ejecutó dentro de una transacción que se revirtió: no quedaron cambios.".into(),
-        ],
+        warnings: vec![crate::tr!("common.db_postgres_server___14").into()],
     })
 }
 

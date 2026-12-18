@@ -617,8 +617,9 @@ impl Dialect for SqliteDialect {
             "UNIQUE" => "UNIQUE INDEX",
             "INDEX" | "BTREE" | "" => "INDEX",
             other => {
-                return Err(PyroError::InvalidOperation(format!(
-                    "SQLite no admite índices de tipo {other}."
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.dialect.__1",
+                    other = other
                 )))
             }
         };
@@ -636,7 +637,7 @@ impl Dialect for SqliteDialect {
     ) -> Result<String, PyroError> {
         if index == "PRIMARY" {
             return Err(PyroError::InvalidOperation(
-                "SQLite no permite eliminar la clave primaria; hay que recrear la tabla.".into(),
+                crate::tr!("db.dialect.__2").into(),
             ));
         }
         Ok(format!(
@@ -757,8 +758,9 @@ impl Dialect for PostgresDialect {
             "GIST" | "SPATIAL" => ("INDEX", " USING gist"),
             "BRIN" => ("INDEX", " USING brin"),
             other => {
-                return Err(PyroError::InvalidOperation(format!(
-                    "PostgreSQL no admite índices de tipo {other}."
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.dialect.__3",
+                    other = other
                 )))
             }
         };
@@ -938,8 +940,9 @@ impl Dialect for OracleDialect {
             "INDEX" | "BTREE" | "NORMAL" | "" => "INDEX",
             "BITMAP" => "BITMAP INDEX",
             other => {
-                return Err(PyroError::InvalidOperation(format!(
-                    "Oracle no admite índices de tipo {other}."
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.dialect.__4",
+                    other = other
                 )))
             }
         };
@@ -952,8 +955,9 @@ impl Dialect for OracleDialect {
             let column = column.trim();
             if column.contains('(') {
                 if !crate::db::schema_design::is_safe_expression(column) {
-                    return Err(PyroError::InvalidOperation(format!(
-                        "Expresión de índice no válida: {column}"
+                    return Err(PyroError::InvalidOperation(crate::tr!(
+                        "db.dialect.__5",
+                        column = column
                     )));
                 }
                 parts.push(column.to_string());
@@ -1126,8 +1130,9 @@ impl Dialect for FirebirdDialect {
             "DESC" | "DESCENDING" => ("", "DESCENDING "),
             "INDEX" | "BTREE" | "ASC" | "ASCENDING" | "NORMAL" | "" => ("", ""),
             other => {
-                return Err(PyroError::InvalidOperation(format!(
-                    "Firebird no admite índices de tipo {other}."
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.dialect.__6",
+                    other = other
                 )))
             }
         };
@@ -1140,8 +1145,9 @@ impl Dialect for FirebirdDialect {
         if req.columns.len() == 1 && req.columns[0].trim().contains('(') {
             let expr = req.columns[0].trim();
             if !crate::db::schema_design::is_safe_expression(expr) {
-                return Err(PyroError::InvalidOperation(format!(
-                    "Expresión de índice no válida: {expr}"
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.dialect.__7",
+                    expr = expr
                 )));
             }
             return Ok(format!(
@@ -1162,7 +1168,7 @@ impl Dialect for FirebirdDialect {
     ) -> Result<String, PyroError> {
         if index == "PRIMARY" {
             return Err(PyroError::InvalidOperation(
-                "En Firebird debes eliminar la restricción PRIMARY KEY por su nombre con ALTER TABLE … DROP CONSTRAINT.".into(),
+                crate::tr!("db.dialect.__8").into(),
             ));
         }
         let _ = table;
@@ -1176,7 +1182,7 @@ impl Dialect for FirebirdDialect {
         _new_name: &str,
     ) -> Result<String, PyroError> {
         Err(PyroError::InvalidOperation(
-            "Firebird no tiene RENAME TABLE: para cambiar el nombre, duplica la tabla con el nombre nuevo (estructura y datos) y luego borra la original.".into(),
+            crate::tr!("db.dialect.__9").into(),
         ))
     }
 
@@ -1296,8 +1302,9 @@ impl Dialect for SqlServerDialect {
             "UNIQUE CLUSTERED" => "UNIQUE CLUSTERED INDEX",
             "NONCLUSTERED" | "INDEX" | "" => "NONCLUSTERED INDEX",
             other => {
-                return Err(PyroError::InvalidOperation(format!(
-                    "Tipo de índice '{other}' no soportado en SQL Server."
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.dialect.__10",
+                    other = other
                 )));
             }
         };
@@ -1340,7 +1347,7 @@ impl Dialect for SqlServerDialect {
 fn quoted_index_columns(dialect: &dyn Dialect, columns: &[String]) -> Result<String, PyroError> {
     if columns.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "Debes especificar al menos una columna para el índice.".into(),
+            crate::tr!("db.dialect.__11").into(),
         ));
     }
     let quoted = columns

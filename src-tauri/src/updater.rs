@@ -35,9 +35,7 @@ fn old_backup_path(exe_path: &Path) -> PathBuf {
 }
 
 fn temp_download_path(exe_path: &Path, version: &str) -> Result<PathBuf, String> {
-    let parent = exe_path
-        .parent()
-        .ok_or_else(|| "No se pudo determinar la carpeta del ejecutable.".to_string())?;
+    let parent = exe_path.parent().ok_or_else(|| crate::tr!("updater.__1"))?;
     let file_name = exe_path
         .file_name()
         .and_then(|n| n.to_str())
@@ -116,7 +114,7 @@ fn sanitize_version(raw: &str) -> Result<String, String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '+')
     {
-        return Err(format!("Versión inválida para actualización: {raw}"));
+        return Err(crate::tr!("updater.__2", raw = raw));
     }
     Ok(trimmed.to_string())
 }
@@ -139,11 +137,8 @@ fn parse_sha256_file(text: &str) -> Option<String> {
 
 /// Expected digest from the downloaded `.sha256` file; any failure aborts the update.
 pub(crate) fn require_sha256(body: Option<&str>) -> Result<String, String> {
-    body.and_then(parse_sha256_file).ok_or_else(|| {
-        "No se pudo obtener o validar el checksum SHA-256 publicado; la actualización se canceló \
-         por seguridad. Inténtalo de nuevo más tarde."
-            .to_string()
-    })
+    body.and_then(parse_sha256_file)
+        .ok_or_else(|| crate::tr!("updater.__3"))
 }
 
 #[tauri::command]
@@ -159,16 +154,15 @@ pub async fn install_portable_update(app: AppHandle, version: String) -> Result<
     #[cfg(not(target_os = "windows"))]
     {
         let _ = (app, version);
-        return Err("La actualización portable in-place solo aplica a Windows.".to_string());
+        return Err(crate::tr!("updater.__4"));
     }
 
     #[cfg(target_os = "windows")]
     {
-        let current_exe = std::env::current_exe()
-            .map_err(|e| format!("No se pudo localizar el ejecutable actual: {e}"))?;
+        let current_exe = std::env::current_exe().map_err(|e| crate::tr!("updater.__5", e = e))?;
 
         if !detect_portable_mode_for_exe(&current_exe) {
-            return Err("La aplicación no se está ejecutando en modo portable.".to_string());
+            return Err(crate::tr!("updater.__6"));
         }
 
         let clean_version = sanitize_version(&version)?;
@@ -178,7 +172,7 @@ pub async fn install_portable_update(app: AppHandle, version: String) -> Result<
         let client = reqwest::Client::builder()
             .user_agent("PyroStudio-Portable-Updater")
             .build()
-            .map_err(|e| format!("No se pudo inicializar el cliente HTTP: {e}"))?;
+            .map_err(|e| crate::tr!("updater.__7", e = e))?;
 
         // The release workflow always publishes `<asset>.sha256`. It is mandatory
         // (fail-closed, #35): without it the executable is never replaced.
@@ -192,13 +186,10 @@ pub async fn install_portable_update(app: AppHandle, version: String) -> Result<
             .get(&url)
             .send()
             .await
-            .map_err(|e| format!("Error al descargar la actualización portable: {e}"))?;
+            .map_err(|e| crate::tr!("updater.__8", e = e))?;
 
         if !response.status().is_success() {
-            return Err(format!(
-                "No se pudo descargar el ejecutable portable (HTTP {}).",
-                response.status()
-            ));
+            return Err(crate::tr!("updater.__9", v0 = response.status()));
         }
 
         let total = response.content_length();
@@ -210,12 +201,8 @@ pub async fn install_portable_update(app: AppHandle, version: String) -> Result<
             },
         );
 
-        let mut file = File::create(&tmp_path).map_err(|e| {
-            format!(
-                "No se pudo escribir en la carpeta del ejecutable portable ({}): {e}",
-                tmp_path.display()
-            )
-        })?;
+        let mut file = File::create(&tmp_path)
+            .map_err(|e| crate::tr!("updater.__10", tmp_path = tmp_path.display(), e = e))?;
 
         let mut hasher = Sha256::new();
         let mut downloaded: u64 = 0;
@@ -224,10 +211,10 @@ pub async fn install_portable_update(app: AppHandle, version: String) -> Result<
             while let Some(chunk) = response
                 .chunk()
                 .await
-                .map_err(|e| format!("Error durante la descarga: {e}"))?
+                .map_err(|e| crate::tr!("updater._b1", e = e))?
             {
                 file.write_all(&chunk)
-                    .map_err(|e| format!("Error al guardar la descarga: {e}"))?;
+                    .map_err(|e| crate::tr!("updater.__11", e = e))?;
                 hasher.update(&chunk);
                 downloaded += chunk.len() as u64;
                 let _ = app.emit(
@@ -236,7 +223,7 @@ pub async fn install_portable_update(app: AppHandle, version: String) -> Result<
                 );
             }
             file.flush()
-                .map_err(|e| format!("Error al finalizar la escritura del archivo: {e}"))?;
+                .map_err(|e| crate::tr!("updater.__12", e = e))?;
             Ok(())
         }
         .await;
@@ -251,10 +238,7 @@ pub async fn install_portable_update(app: AppHandle, version: String) -> Result<
         // Validate PE header ("MZ") and minimum binary size.
         if downloaded < MIN_PORTABLE_EXE_BYTES {
             let _ = fs::remove_file(&tmp_path);
-            return Err(
-                "El archivo descargado es demasiado pequeño y no parece un ejecutable válido."
-                    .to_string(),
-            );
+            return Err(crate::tr!("updater.__13"));
         }
 
         let header_ok = fs::read(&tmp_path)
@@ -263,16 +247,13 @@ pub async fn install_portable_update(app: AppHandle, version: String) -> Result<
             .unwrap_or(false);
         if !header_ok {
             let _ = fs::remove_file(&tmp_path);
-            return Err(
-                "El archivo descargado no tiene una cabecera de ejecutable Windows válida."
-                    .to_string(),
-            );
+            return Err(crate::tr!("updater.__14"));
         }
 
         let actual = format!("{:x}", hasher.finalize());
         if actual != expected_sha256 {
             let _ = fs::remove_file(&tmp_path);
-            return Err("La verificación SHA-256 del ejecutable portable falló.".to_string());
+            return Err(crate::tr!("updater.__15"));
         }
 
         // Replace the running executable in-place:
@@ -284,21 +265,19 @@ pub async fn install_portable_update(app: AppHandle, version: String) -> Result<
 
         fs::rename(&current_exe, &old_path).map_err(|e| {
             let _ = fs::remove_file(&tmp_path);
-            format!("No se pudo reemplazar el ejecutable portable actual: {e}")
+            crate::tr!("updater.__16", e = e)
         })?;
 
         if let Err(e) = fs::rename(&tmp_path, &current_exe) {
             // Rollback so the user is never left without their executable.
             let _ = fs::rename(&old_path, &current_exe);
             let _ = fs::remove_file(&tmp_path);
-            return Err(format!("No se pudo activar la nueva versión portable: {e}"));
+            return Err(crate::tr!("updater.__17", e = e));
         }
 
         // Relaunch the updated executable from the exact same path.
         if let Err(e) = std::process::Command::new(&current_exe).spawn() {
-            return Err(format!(
-                "El ejecutable se actualizó correctamente, pero no se pudo reiniciar automáticamente: {e}"
-            ));
+            return Err(crate::tr!("updater.__18", e = e));
         }
 
         app.exit(0);

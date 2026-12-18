@@ -619,12 +619,12 @@ fn validate_account(user: &str, host: &str) -> Result<(), PyroError> {
     let bad = |s: &str| s.chars().any(|c| c.is_control());
     if user.trim().is_empty() || user.chars().count() > 80 || bad(user) {
         return Err(PyroError::InvalidOperation(
-            "Nombre de usuario no válido (1-80 caracteres, sin caracteres de control).".into(),
+            crate::tr!("db.user.__1").into(),
         ));
     }
     if host.trim().is_empty() || host.chars().count() > 255 || bad(host) {
         return Err(PyroError::InvalidOperation(
-            "Host no válido (por ejemplo: %, localhost, 10.0.0.%).".into(),
+            crate::tr!("db.user.__2").into(),
         ));
     }
     Ok(())
@@ -658,8 +658,9 @@ fn validate_privilege(p: &str) -> Result<String, PyroError> {
     if ok {
         Ok(upper)
     } else {
-        Err(PyroError::InvalidOperation(format!(
-            "Privilegio no válido: {p}"
+        Err(PyroError::InvalidOperation(crate::tr!(
+            "db.user.__3",
+            p = p
         )))
     }
 }
@@ -671,8 +672,9 @@ fn validate_plugin(p: &str) -> Result<(), PyroError> {
     if ok {
         Ok(())
     } else {
-        Err(PyroError::InvalidOperation(format!(
-            "Plugin de autenticación no válido: {p}"
+        Err(PyroError::InvalidOperation(crate::tr!(
+            "db.user.__4",
+            p = p
         )))
     }
 }
@@ -680,8 +682,9 @@ fn validate_plugin(p: &str) -> Result<(), PyroError> {
 fn scope_sql(scope: &PrivilegeScope) -> Result<String, PyroError> {
     let name = |s: &str| -> Result<String, PyroError> {
         if s.is_empty() || s.chars().count() > 64 || s.chars().any(|c| c.is_control()) {
-            return Err(PyroError::InvalidOperation(format!(
-                "Nombre de objeto no válido: {s}"
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.user.__5",
+                s = s
             )));
         }
         Ok(quote_ident_mysql(s))
@@ -705,8 +708,9 @@ fn password_clause(
         None => None,
         Some(p) if AUTH_PLUGINS.contains(&p) => Some(p),
         Some(p) => {
-            return Err(PyroError::InvalidOperation(format!(
-                "Plugin de autenticación no soportado: {p}"
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.user.__6",
+                p = p
             )))
         }
     };
@@ -807,8 +811,9 @@ pub fn build_user_plan(
             &default_attrs
         }
         (Some(_), Some(_)) => {
-            return Err(PyroError::InvalidOperation(format!(
-                "La cuenta {acct} ya existe."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.user._b1",
+                acct = acct
             )))
         }
         (None, None) => {

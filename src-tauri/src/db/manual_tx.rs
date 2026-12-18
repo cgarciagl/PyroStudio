@@ -55,9 +55,12 @@ fn fresh_status() -> ManualTxStatus {
 }
 
 async fn tab(tab_id: &str) -> Result<Arc<Mutex<TabTransaction>>, PyroError> {
-    registry().lock().await.get(tab_id).cloned().ok_or_else(|| {
-        PyroError::InvalidOperation("La pestaña no tiene una transacción manual abierta.".into())
-    })
+    registry()
+        .lock()
+        .await
+        .get(tab_id)
+        .cloned()
+        .ok_or_else(|| PyroError::InvalidOperation(crate::tr!("db.manual_tx.__1").into()))
 }
 
 /// Reserves a connection for `tab_id`. Idempotent: an open transaction is kept.

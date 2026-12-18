@@ -63,7 +63,7 @@ pub fn enforce_retention_for_database(
     let mut discovered: Vec<DiscoveredBackup> = Vec::new();
 
     let entries = fs::read_dir(target_dir)
-        .map_err(|e| PyroError::Io(format!("Error leyendo directorio de respaldos: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.retention._b1", e = e)))?;
 
     for entry in entries.flatten() {
         let path = entry.path();

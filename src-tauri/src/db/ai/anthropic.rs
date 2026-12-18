@@ -95,7 +95,7 @@ impl AiProvider for AnthropicProvider {
                     Err(e) => {
                         let sanitized_err = redact_sensitive_text(&e.to_string());
                         last_error_msg =
-                            format!("Error conectando con Anthropic API: {sanitized_err}");
+                            crate::tr!("db.ai.anthropic._b1", sanitized_err = sanitized_err);
                         if attempt < max_retries {
                             tokio::time::sleep(std::time::Duration::from_millis(
                                 1500 * (attempt as u64 + 1),
@@ -123,12 +123,17 @@ impl AiProvider for AnthropicProvider {
                         || clean_err.to_lowercase().contains("busy");
 
                     if is_busy {
-                        last_error_msg = format!(
-                            "El modelo de IA está ocupado por alta demanda (Status {status}): {clean_err}"
+                        last_error_msg = crate::tr!(
+                            "common.db_ai_anthropic___1",
+                            status = status,
+                            clean_err = clean_err
                         );
                     } else {
-                        last_error_msg =
-                            format!("Anthropic API devolvió error {status}: {clean_err}");
+                        last_error_msg = crate::tr!(
+                            "db.ai.anthropic.__2",
+                            status = status,
+                            clean_err = clean_err
+                        );
                     }
 
                     if is_busy && attempt < max_retries {
@@ -149,9 +154,7 @@ impl AiProvider for AnthropicProvider {
                         break;
                     }
                     Err(e) => {
-                        return Err(PyroError::Ai(format!(
-                            "Respuesta JSON inválida de Anthropic: {e}"
-                        )));
+                        return Err(PyroError::Ai(crate::tr!("db.ai.anthropic.__3", e = e)));
                     }
                 }
             }

@@ -354,12 +354,15 @@ pub(crate) async fn replace_with_rollback(
         return Err(error);
     };
     match backend.execute_query(original, db_arg).await {
-        Ok(_) => Err(PyroError::Database(format!(
-            "{error}. Se restauró la definición original."
+        Ok(_) => Err(PyroError::Database(crate::tr!(
+            "db.routine.__1",
+            error = error
         ))),
-        Err(restore_error) => Err(PyroError::Database(format!(
-            "{error}. No se pudo restaurar la definición original ({restore_error}). \
-             Definición original:\n{original}"
+        Err(restore_error) => Err(PyroError::Database(crate::tr!(
+            "db.routine.__2",
+            error = error,
+            restore_error = restore_error,
+            original = original
         ))),
     }
 }

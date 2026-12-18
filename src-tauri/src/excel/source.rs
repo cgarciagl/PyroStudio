@@ -41,10 +41,10 @@ pub fn load_sheet(path: &str, sheet: Option<&str>) -> Result<LoadedSheet, String
             let sheet = sheet
                 .map(str::to_string)
                 .or_else(|| sheets.first().cloned())
-                .ok_or_else(|| "El archivo Excel no contiene hojas.".to_string())?;
+                .ok_or_else(|| crate::tr!("excel.source._b1"))?;
             let range = workbook
                 .worksheet_range(&sheet)
-                .map_err(|error| format!("Error leyendo hoja '{sheet}': {error}"))?;
+                .map_err(|error| crate::tr!("excel.source._b2", sheet = sheet, error = error))?;
             Ok(LoadedSheet {
                 sheets,
                 sheet,
@@ -53,7 +53,7 @@ pub fn load_sheet(path: &str, sheet: Option<&str>) -> Result<LoadedSheet, String
         }
         SourceKind::Delimited => {
             let bytes = std::fs::read(path)
-                .map_err(|error| format!("Error leyendo el archivo: {error}"))?;
+                .map_err(|error| crate::tr!("common.excel_importer___52", error = error))?;
             let (text, encoding) = decode_text(&bytes);
             let delimiter = detect_delimiter(&text);
             let rows = parse_delimited(&text, delimiter);
@@ -75,10 +75,10 @@ pub fn load_sheet(path: &str, sheet: Option<&str>) -> Result<LoadedSheet, String
         }
         SourceKind::Json => {
             let bytes = std::fs::read(path)
-                .map_err(|error| format!("Error leyendo el archivo: {error}"))?;
+                .map_err(|error| crate::tr!("common.excel_importer___52", error = error))?;
             let (text, _) = decode_text(&bytes);
             let records = parse_json_records(&text)?;
-            let label = format!("JSON · {} registros", records.len());
+            let label = crate::tr!("excel.source._b3", records_len = records.len());
             Ok(LoadedSheet {
                 sheets: vec![label.clone()],
                 sheet: label,
@@ -228,7 +228,7 @@ impl<'de> serde::Deserialize<'de> for Json {
         impl<'de> serde::de::Visitor<'de> for JsonVisitor {
             type Value = Json;
             fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("un valor JSON")
+                f.write_str(&crate::tr!("excel.source._b4"))
             }
             fn visit_bool<E>(self, v: bool) -> Result<Json, E> {
                 Ok(Json::Scalar(v.into()))
@@ -298,7 +298,7 @@ fn parse_json_records(text: &str) -> Result<Vec<Record>, String> {
             .enumerate()
             .map(|(i, item)| match item {
                 Json::Object(entries) => Ok(entries),
-                _ => Err(format!("El elemento {} no es un objeto JSON.", i + 1)),
+                _ => Err(crate::tr!("excel.source._b5", v0 = i + 1)),
             })
             .collect()
     };
@@ -315,7 +315,7 @@ fn parse_json_records(text: &str) -> Result<Vec<Record>, String> {
                 _ => into_records(vec![Json::Object(entries)]),
             }
         }
-        Ok(_) => Err("El JSON debe ser una lista de objetos.".into()),
+        Ok(_) => Err(crate::tr!("excel.source.__2").into()),
         // Not a single document: try JSON Lines.
         Err(whole_error) => {
             let mut items = Vec::new();
@@ -325,10 +325,7 @@ fn parse_json_records(text: &str) -> Result<Vec<Record>, String> {
                 .filter(|(_, l)| !l.trim().is_empty())
             {
                 let value = serde_json::from_str::<Json>(line).map_err(|_| {
-                    format!(
-                        "JSON no válido: {whole_error} (tampoco es JSON Lines: línea {})",
-                        i + 1
-                    )
+                    crate::tr!("excel.source.__3", whole_error = whole_error, v0 = i + 1)
                 })?;
                 items.push(value);
             }

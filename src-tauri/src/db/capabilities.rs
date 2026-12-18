@@ -155,20 +155,21 @@ impl CapabilityAvailability {
 
     pub fn explanation(&self) -> String {
         match self {
-            Self::Compatible => {
-                "Funcionalidad totalmente compatible y disponible en este servidor.".into()
-            }
+            Self::Compatible => crate::tr!("db.capabilities.__1").into(),
             Self::UnsupportedVersion {
                 min_version,
                 current_version,
             } => {
-                format!(
-                    "Requiere al menos versión {min_version} (servidor actual: {current_version})."
+                crate::tr!(
+                    "db.capabilities.__2",
+                    min_version = min_version,
+                    current_version = current_version
                 )
             }
             Self::InsufficientPrivileges { required_privilege } => {
-                format!(
-                    "El usuario conectado no tiene el privilegio requerido: {required_privilege}."
+                crate::tr!(
+                    "db.capabilities._b1",
+                    required_privilege = required_privilege
                 )
             }
             Self::DisabledByConfig {
@@ -176,7 +177,12 @@ impl CapabilityAvailability {
                 current_value,
                 expected_value,
             } => {
-                format!("Deshabilitado por configuración del servidor: {variable_name} está en '{current_value}' (se esperaba '{expected_value}').")
+                crate::tr!(
+                    "db.capabilities.__3",
+                    variable_name = variable_name,
+                    current_value = current_value,
+                    expected_value = expected_value
+                )
             }
             Self::Unverified { reason } => {
                 format!("Estado no verificado: {reason}")
@@ -188,22 +194,23 @@ impl CapabilityAvailability {
     pub fn resolution_hint(&self) -> Option<String> {
         match self {
             Self::Compatible => None,
-            Self::UnsupportedVersion { min_version, .. } => Some(format!(
-                "Actualiza el servidor MariaDB a la versión {min_version} o superior."
-            )),
-            Self::InsufficientPrivileges { required_privilege } => Some(format!(
-                "Ejecuta 'GRANT {required_privilege} ON *.* TO ...' con un usuario administrador."
+            Self::UnsupportedVersion { min_version, .. } => {
+                Some(crate::tr!("db.capabilities.__4", min_version = min_version))
+            }
+            Self::InsufficientPrivileges { required_privilege } => Some(crate::tr!(
+                "db.capabilities.__5",
+                required_privilege = required_privilege
             )),
             Self::DisabledByConfig {
                 variable_name,
                 expected_value,
                 ..
-            } => Some(format!(
-                "Ejecuta 'SET GLOBAL {variable_name} = {expected_value};' o configúralo en my.cnf."
+            } => Some(crate::tr!(
+                "db.capabilities.__6",
+                variable_name = variable_name,
+                expected_value = expected_value
             )),
-            Self::Unverified { .. } => {
-                Some("Verifica la conectividad y los permisos de usuario.".into())
-            }
+            Self::Unverified { .. } => Some(crate::tr!("db.capabilities.__7").into()),
             Self::UnsupportedEngine { .. } => None,
         }
     }
@@ -277,8 +284,8 @@ impl ServerCapabilities {
 
         let analyze_format_json = CapabilityItem {
             id: "analyze_format_json".into(),
-            name: "ANALYZE FORMAT=JSON (Ejecución y telemetría real)".into(),
-            description: "Permite inspeccionar loops, filas reales leídas y discrepancias con el optimizador.".into(),
+            name: crate::tr!("db.capabilities.__8").into(),
+            description: crate::tr!("db.capabilities.__9").into(),
             status: analyze_status,
             category: "Diagnostics".into(),
         };
@@ -303,8 +310,8 @@ impl ServerCapabilities {
 
         let system_versioning = CapabilityItem {
             id: "system_versioning".into(),
-            name: "Tablas con Versionado Temporal (System-Versioned)".into(),
-            description: "Soporte nativo para cláusula FOR SYSTEM_TIME (AS OF, BETWEEN, ALL) e historial de datos.".into(),
+            name: crate::tr!("db.capabilities._b2").into(),
+            description: crate::tr!("db.capabilities.__10").into(),
             status: system_versioning_status,
             category: "Storage".into(),
         };
@@ -333,8 +340,8 @@ impl ServerCapabilities {
 
         let vector_search = CapabilityItem {
             id: "vector_search".into(),
-            name: "Tipos y Funciones Vectoriales (VECTOR, VEC_DISTANCE)".into(),
-            description: "Almacenamiento de embeddings, cálculo de distancias euclidianas y cosenos vectoriales.".into(),
+            name: crate::tr!("db.capabilities._b3").into(),
+            description: crate::tr!("db.capabilities.__11").into(),
             status: vector_status,
             category: "AI & Vectors".into(),
         };
@@ -366,8 +373,8 @@ impl ServerCapabilities {
 
         let scheduled_events = CapabilityItem {
             id: "scheduled_events".into(),
-            name: "Programador de Eventos (Event Scheduler)".into(),
-            description: "Creación, programación y monitoreo de eventos recurrentes y diferidos en el servidor.".into(),
+            name: crate::tr!("db.capabilities._b4").into(),
+            description: crate::tr!("db.capabilities.__12").into(),
             status: events_status,
             category: "Automation".into(),
         };
@@ -393,7 +400,7 @@ impl ServerCapabilities {
         let sequences = CapabilityItem {
             id: "sequences".into(),
             name: "Secuencias MariaDB (CREATE SEQUENCE)".into(),
-            description: "Generadores de números continuos independientes con control de ciclo, incremento y cache.".into(),
+            description: crate::tr!("db.capabilities.__13").into(),
             status: seq_status,
             category: "Storage".into(),
         };
@@ -410,10 +417,8 @@ impl ServerCapabilities {
 
         let partitions = CapabilityItem {
             id: "partitions".into(),
-            name: "Tablas Particionadas (RANGE, LIST, HASH, SYSTEM_TIME)".into(),
-            description:
-                "Inspección de rangos, límites y distribución de registros entre particiones."
-                    .into(),
+            name: crate::tr!("db.capabilities._b5").into(),
+            description: crate::tr!("db.capabilities.__14").into(),
             status: partitions_status,
             category: "Storage".into(),
         };
@@ -442,7 +447,7 @@ impl ServerCapabilities {
         let modern_collations = CapabilityItem {
             id: "modern_collations".into(),
             name: "Collation Unicode Moderna (UCA-1400 / utf8mb4)".into(),
-            description: "Soporte para ordenamientos Unicode 14.0 (utf8mb4_uca1400_ai_ci) de alto rendimiento.".into(),
+            description: crate::tr!("db.capabilities._b6").into(),
             status: collations_status,
             category: "Storage".into(),
         };
@@ -466,8 +471,8 @@ impl ServerCapabilities {
 
         let parsec_auth = CapabilityItem {
             id: "parsec_auth".into(),
-            name: "Autenticación Endurecida PARSEC".into(),
-            description: "Esquema moderno de autenticación criptográfica resistente a ataques de diccionario.".into(),
+            name: crate::tr!("db.capabilities.__15").into(),
+            description: crate::tr!("db.capabilities.__16").into(),
             status: parsec_status,
             category: "Security".into(),
         };
@@ -678,10 +683,9 @@ async fn detect_oracle_capabilities(
     capabilities.sequences.name = "Secuencias (CREATE SEQUENCE)".into();
 
     capabilities.partitions.status = CapabilityAvailability::Compatible;
-    capabilities.partitions.name = "Tablas Particionadas (RANGE, LIST, HASH)".into();
+    capabilities.partitions.name = crate::tr!("db.capabilities._b7").into();
 
-    capabilities.analyze_format_json.name =
-        "Ejecución y telemetría real (GATHER_PLAN_STATISTICS)".into();
+    capabilities.analyze_format_json.name = crate::tr!("db.capabilities.__17").into();
     capabilities.analyze_format_json.status = if privs.v_sql_plan {
         CapabilityAvailability::Compatible
     } else {
@@ -781,7 +785,7 @@ async fn detect_mysql_capabilities(
     let row = base_res
         .rows
         .first()
-        .ok_or_else(|| PyroError::Database("No se pudo obtener información del servidor".into()))?;
+        .ok_or_else(|| PyroError::Database(crate::tr!("db.capabilities.__18").into()))?;
 
     let raw_ver = row.first().and_then(|v| v.as_str()).unwrap_or("Unknown");
     let current_user = row

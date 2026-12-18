@@ -437,8 +437,9 @@ pub async fn duplicate_table(
             if create_only.starts_with(&old_header) {
                 format!("{}{}", new_header, &create_only[old_header.len()..])
             } else {
-                return Err(PyroError::InvalidOperation(format!(
-                    "No se pudo reconstruir el DDL de '{table}' para duplicarla."
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.table.__1",
+                    table = table
                 )));
             }
         }
@@ -456,7 +457,7 @@ pub async fn duplicate_table(
                 .and_then(|row| row.first())
                 .and_then(|value| value.as_str())
                 .ok_or_else(|| {
-                    PyroError::InvalidOperation(format!("No se encontró la tabla '{table}'."))
+                    PyroError::InvalidOperation(crate::tr!("common.db_table___2", table = table))
                 })?;
             sqlite_create_with_name(original, &target)?
         }
@@ -483,9 +484,9 @@ pub async fn duplicate_table(
 
 /// Rewrites a SQLite `CREATE TABLE <name> (...)` statement for another name.
 fn sqlite_create_with_name(create_sql: &str, target: &str) -> Result<String, PyroError> {
-    let body_start = create_sql.find('(').ok_or_else(|| {
-        PyroError::InvalidOperation("No se pudo leer la definición de la tabla.".into())
-    })?;
+    let body_start = create_sql
+        .find('(')
+        .ok_or_else(|| PyroError::InvalidOperation(crate::tr!("db.table.__3").into()))?;
     Ok(format!(
         "CREATE TABLE {target} {};",
         &create_sql[body_start..]

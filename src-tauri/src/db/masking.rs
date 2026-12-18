@@ -143,8 +143,8 @@ impl MaskingStrategy {
 #[derive(Debug, Clone, Serialize)]
 pub struct MaskingPreset {
     pub strategy: MaskingStrategy,
-    pub label: &'static str,
-    pub description: &'static str,
+    pub label: String,
+    pub description: String,
     pub example: &'static str,
     /// Safe for primary/foreign keys and unique indexes.
     pub key_safe: bool,
@@ -152,27 +152,92 @@ pub struct MaskingPreset {
 
 pub fn presets() -> Vec<MaskingPreset> {
     use MaskingStrategy as S;
-    let entry = |strategy, label, description, example| MaskingPreset {
+    let entry = |strategy, label: &str, description: &str, example| MaskingPreset {
         strategy,
-        label,
-        description,
+        label: label.to_string(),
+        description: description.to_string(),
         example,
         key_safe: MaskingStrategy::is_key_safe(strategy),
     };
     vec![
-        entry(S::Keep, "Conservar", "Exporta el valor sin cambios.", "—"),
-        entry(S::FullName, "Nombre completo", "Nombre y apellido realistas de un catálogo.", "Lucía Torres"),
-        entry(S::FirstName, "Nombre", "Nombre de pila realista de un catálogo.", "Javier"),
-        entry(S::LastName, "Apellido", "Apellido realista de un catálogo.", "Navarro"),
-        entry(S::EmailPartial, "Correo parcial", "Conserva el dominio y oculta el usuario. Puede repetir valores: no lo use en columnas únicas.", "j***e@dominio.com"),
-        entry(S::EmailSynthetic, "Correo sintético", "Alias único y determinista; respeta índices únicos.", "user_1a2b3c4d5e6f@test.local"),
-        entry(S::PhoneDigits, "Dígitos permutados", "Mantiene el formato (longitud y separadores) con dígitos distintos.", "+52 (55) 8193-0274"),
-        entry(S::DigitsZero, "Ceros fijos", "Mantiene el formato; dígitos a 0 y letras a X.", "00000000X"),
-        entry(S::DateShift, "Desplazar fecha", "Mueve la fecha unos días (±30 por defecto) para conservar la distribución.", "1987-04-02 → 1987-04-19"),
-        entry(S::CardMask, "Máscara de tarjeta", "Solo conserva los últimos cuatro dígitos.", "**** **** **** 1234"),
-        entry(S::Hash, "Hash irreversible", "SHA-256 con semilla, truncado a 16 caracteres. Válido para claves.", "9f86d081884c7d65"),
-        entry(S::Fixed, "Valor fijo", "Sustituye todos los valores por un texto constante.", "REDACTADO"),
-        entry(S::Null, "Vaciar (NULL)", "Exporta NULL o una celda vacía.", "NULL"),
+        entry(
+            S::Keep,
+            &crate::tr!("db.masking.label.keep"),
+            &crate::tr!("db.masking.__1"),
+            "—",
+        ),
+        entry(
+            S::FullName,
+            &crate::tr!("db.masking.label.fullName"),
+            &crate::tr!("db.masking.__2"),
+            "Lucía Torres",
+        ),
+        entry(
+            S::FirstName,
+            &crate::tr!("db.masking.label.firstName"),
+            &crate::tr!("db.masking.__3"),
+            "Javier",
+        ),
+        entry(
+            S::LastName,
+            &crate::tr!("db.masking.label.lastName"),
+            &crate::tr!("db.masking.__4"),
+            "Navarro",
+        ),
+        entry(
+            S::EmailPartial,
+            &crate::tr!("db.masking.label.emailPartial"),
+            &crate::tr!("db.masking.__5"),
+            "j***e@dominio.com",
+        ),
+        entry(
+            S::EmailSynthetic,
+            &crate::tr!("db.masking.__6"),
+            &crate::tr!("db.masking.__7"),
+            "user_1a2b3c4d5e6f@test.local",
+        ),
+        entry(
+            S::PhoneDigits,
+            &crate::tr!("db.masking.__8"),
+            &crate::tr!("db.masking.__9"),
+            "+52 (55) 8193-0274",
+        ),
+        entry(
+            S::DigitsZero,
+            &crate::tr!("db.masking.label.digitsZero"),
+            &crate::tr!("db.masking.__10"),
+            "00000000X",
+        ),
+        entry(
+            S::DateShift,
+            &crate::tr!("db.masking.label.dateShift"),
+            &crate::tr!("db.masking.__11"),
+            "1987-04-02 → 1987-04-19",
+        ),
+        entry(
+            S::CardMask,
+            &crate::tr!("db.masking.__12"),
+            &crate::tr!("db.masking.__13"),
+            "**** **** **** 1234",
+        ),
+        entry(
+            S::Hash,
+            &crate::tr!("db.masking.label.hash"),
+            &crate::tr!("db.masking.__14"),
+            "9f86d081884c7d65",
+        ),
+        entry(
+            S::Fixed,
+            &crate::tr!("db.masking.label.fixed"),
+            &crate::tr!("db.masking.__15"),
+            "REDACTADO",
+        ),
+        entry(
+            S::Null,
+            &crate::tr!("db.masking.label.null"),
+            &crate::tr!("db.masking.__16"),
+            "NULL",
+        ),
     ]
 }
 
@@ -251,11 +316,8 @@ pub fn resolve_seed(req: &MaskingRequest) -> Result<[u8; SEED_LEN], PyroError> {
 
 fn random_seed() -> Result<[u8; SEED_LEN], PyroError> {
     let mut seed = [0u8; SEED_LEN];
-    getrandom::fill(&mut seed).map_err(|e| {
-        PyroError::InvalidOperation(format!(
-            "No se pudo generar la semilla de enmascaramiento: {e}"
-        ))
-    })?;
+    getrandom::fill(&mut seed)
+        .map_err(|e| PyroError::InvalidOperation(crate::tr!("db.masking.__17", e = e)))?;
     Ok(seed)
 }
 
@@ -317,7 +379,7 @@ impl Masker {
     pub fn new(req: &MaskingRequest, seed: [u8; SEED_LEN]) -> Result<Self, PyroError> {
         if req.rules.len() > MAX_RULES {
             return Err(PyroError::InvalidOperation(
-                "El perfil de enmascaramiento tiene demasiadas reglas.".into(),
+                crate::tr!("db.masking._b1").into(),
             ));
         }
         let mut rules = HashMap::new();
@@ -325,7 +387,7 @@ impl Masker {
         for rule in &req.rules {
             if rule.table.trim().is_empty() || rule.column.trim().is_empty() {
                 return Err(PyroError::InvalidOperation(
-                    "Cada regla de enmascaramiento necesita tabla y columna.".into(),
+                    crate::tr!("db.masking.__18").into(),
                 ));
             }
             if rule.strategy == MaskingStrategy::Keep {
@@ -335,18 +397,21 @@ impl Masker {
             if rule.strategy == MaskingStrategy::DateShift
                 && !(1..=MAX_SHIFT_DAYS).contains(&shift_days)
             {
-                return Err(PyroError::InvalidOperation(format!(
-                    "El desplazamiento de fechas de {}.{} debe estar entre 1 y {MAX_SHIFT_DAYS} días.",
-                    rule.table, rule.column
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.masking.__19",
+                    table = rule.table,
+                    column = rule.column,
+                    max_shift_days = MAX_SHIFT_DAYS
                 )));
             }
             let key = key_of(&rule.table, &rule.column);
             if rule.strategy == MaskingStrategy::Fixed {
                 let value = rule.fixed_value.clone().unwrap_or_default();
                 if value.len() > MAX_FIXED_LEN {
-                    return Err(PyroError::InvalidOperation(format!(
-                        "El valor fijo de {}.{} es demasiado largo.",
-                        rule.table, rule.column
+                    return Err(PyroError::InvalidOperation(crate::tr!(
+                        "db.masking._b2",
+                        table = rule.table,
+                        column = rule.column
                     )));
                 }
                 fixed_values.insert(key.clone(), value);
@@ -430,13 +495,13 @@ impl Masker {
                         changed = true;
                     }
                 }
-                let note = format!(
-                    "{}.{} ↔ {}.{}: clave foránea enmascarada con «{}» en ambos lados.",
-                    child.0,
-                    child.1,
-                    parent.0,
-                    parent.1,
-                    chosen.strategy.tag()
+                let note = crate::tr!(
+                    "db.masking.__20",
+                    v0 = child.0,
+                    v1 = child.1,
+                    v2 = parent.0,
+                    v3 = parent.1,
+                    v4 = chosen.strategy.tag()
                 );
                 if !self.notes.contains(&note) {
                     self.notes.push(note);
@@ -522,9 +587,7 @@ impl Masker {
                     self.rules.remove(side);
                     self.fk_max_len.remove(side);
                 }
-                let note = format!(
-                    "{pk_tbl}.{pk_col}: clave primaria numérica en relación foránea; se conserva sin enmascarar en toda la relación."
-                );
+                let note = crate::tr!("db.masking.__21", pk_tbl = pk_tbl, pk_col = pk_col);
                 if !self.notes.contains(&note) {
                     self.notes.push(note);
                 }
@@ -603,23 +666,20 @@ impl Masker {
                 && !matches!(rule.strategy, MaskingStrategy::Hash | MaskingStrategy::Null)
             {
                 rule.strategy = MaskingStrategy::Hash;
-                self.notes.push(format!(
-                    "{table}.{name}: columna binaria, se usa hash irreversible."
-                ));
+                self.notes
+                    .push(crate::tr!("db.masking.__22", table = table, name = name));
             }
             if is_pk(name) {
                 if is_numeric_type(data_type) {
-                    self.notes.push(format!(
-                        "{table}.{name}: clave primaria numérica, se conserva (no es dato personal)."
-                    ));
+                    self.notes
+                        .push(crate::tr!("db.masking.__23", table = table, name = name));
                     plan.push(None);
                     continue;
                 }
                 if !rule.strategy.is_key_safe() {
                     rule.strategy = MaskingStrategy::Hash;
-                    self.notes.push(format!(
-                        "{table}.{name}: clave primaria, se usa hash irreversible para mantenerla única."
-                    ));
+                    self.notes
+                        .push(crate::tr!("db.masking.__24", table = table, name = name));
                 }
             }
             rule.max_len = match (char_limit(data_type), self.fk_max_len.get(&key).copied()) {

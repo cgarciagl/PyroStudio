@@ -156,7 +156,7 @@ pub fn build_kill_sql(
 ) -> Result<String, PyroError> {
     if thread_id == 0 {
         return Err(PyroError::InvalidOperation(
-            "El ID de hilo debe ser mayor que 0.".into(),
+            crate::tr!("db.locks._b1").into(),
         ));
     }
     if engine == DbEngine::Postgres {
@@ -319,9 +319,7 @@ pub async fn get_active_locks_and_transactions(
             }
         }
         Err(err) => {
-            warnings.push(format!(
-                "No se pudo consultar information_schema.innodb_trx (requiere privilegio PROCESS): {err}"
-            ));
+            warnings.push(crate::tr!("db.locks.__1", err = err));
         }
     }
 
@@ -409,9 +407,7 @@ pub async fn get_active_locks_and_transactions(
                     "information_schema.innodb_lock_waits + innodb_trx".to_string(),
                 ),
                 Err(err) => {
-                    warnings.push(format!(
-                        "innodb_lock_waits no disponible en este servidor ({err}); mostrando transacciones activas de innodb_trx."
-                    ));
+                    warnings.push(crate::tr!("db.locks._b2", err = err));
                     (Vec::new(), "information_schema.innodb_trx".to_string())
                 }
             }
@@ -809,13 +805,11 @@ async fn inspect_sqlite_locks(
     };
 
     let note = if write_lock_active {
-        "Se detectó un bloqueo de escritura activo en el archivo SQLite por otro proceso o conexión."
-            .to_string()
+        crate::tr!("db.locks.__2")
     } else if journal_mode.eq_ignore_ascii_case("wal") {
-        "SQLite opera en modo WAL: las lecturas concurrentes no bloquean escrituras.".to_string()
+        crate::tr!("db.locks._b3")
     } else {
-        "SQLite usa bloqueo a nivel de archivo; considera habilitar PRAGMA journal_mode = WAL para mejor concurrencia."
-            .to_string()
+        crate::tr!("db.locks.__3")
     };
 
     Ok(LocksAndTransactionsReport {

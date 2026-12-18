@@ -29,8 +29,9 @@ impl TunnelScriptKind {
             "oracle" | "oci" | "oci8" => Ok(Self::Oracle),
             "firebird" | "fb" | "pdo_firebird" => Ok(Self::Firebird),
             "sqlserver" | "mssql" | "pdo_sqlsrv" | "sqlsrv" => Ok(Self::SqlServer),
-            other => Err(PyroError::InvalidOperation(format!(
-                "Tipo de script de túnel no soportado: {other}"
+            other => Err(PyroError::InvalidOperation(crate::tr!(
+                "db.tunnel_script.__1",
+                other = other
             ))),
         }
     }
@@ -83,20 +84,21 @@ pub fn render_tunnel_script(
     }
 
     if trimmed.len() < MIN_TOKEN_LENGTH {
-        return Err(PyroError::InvalidOperation(format!(
-            "El token del túnel debe tener al menos {MIN_TOKEN_LENGTH} caracteres."
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.tunnel_script.__2",
+            min_token_length = MIN_TOKEN_LENGTH
         )));
     }
     if trimmed.chars().any(|c| c.is_control()) {
-        return Err(PyroError::InvalidOperation(
-            "El token del túnel no puede contener caracteres de control.".to_string(),
-        ));
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.tunnel_script.__3"
+        )));
     }
 
     if !source.contains(TOKEN_PLACEHOLDER) {
-        return Err(PyroError::InvalidOperation(
-            "No se encontró el marcador de token en el script embebido.".to_string(),
-        ));
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.tunnel_script.__4"
+        )));
     }
 
     let escaped = escape_php_single_quoted(trimmed);

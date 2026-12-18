@@ -36,7 +36,7 @@ pub fn build_config(config: &ConnectionConfig) -> Result<SqlServerConfig, PyroEr
     let host = config.host.trim();
     if host.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "SQL Server requiere un host o instancia de servidor.".into(),
+            crate::tr!("db.sqlserver.connect.__1").into(),
         ));
     }
 

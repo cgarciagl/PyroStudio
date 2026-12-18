@@ -845,9 +845,7 @@ pub async fn export_masked_dump(
             .any(|r| r.strategy != masking::MaskingStrategy::Keep)
     });
     if !has_rules {
-        return Err(PyroError::InvalidOperation(
-            "Defina al menos una regla de enmascaramiento antes de exportar.".into(),
-        ));
+        return Err(PyroError::InvalidOperation(crate::tr!("db._b1").into()));
     }
     export_sql_dump(req, state).await
 }
@@ -900,10 +898,7 @@ pub async fn save_backup_profile(
             .into_iter()
             .any(|p| p.id == profile.id && p.target_dir == profile.target_dir);
         if !existing_same_dir {
-            return Err(PyroError::InvalidOperation(
-                "Ruta de destino no autorizada: seleccione la carpeta con el diálogo de PyroStudio."
-                    .into(),
-            ));
+            return Err(PyroError::InvalidOperation(crate::tr!("db.__1").into()));
         }
     }
     service::save_backup_profile(profile)
@@ -985,7 +980,7 @@ pub async fn execute_point_in_time_restore(
 pub async fn pick_backup_directory_dialog(
     default_path: Option<String>,
 ) -> Result<Option<String>, String> {
-    let mut dialog = rfd::AsyncFileDialog::new().set_title("Seleccionar carpeta para el respaldo");
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(&crate::tr!("db.__2"));
     // Start in the folder the field already shows (#66: the argument was ignored).
     if let Some(dir) = default_path
         .as_deref()
@@ -1019,7 +1014,7 @@ pub async fn save_sql_dialog(
     let file = rfd::AsyncFileDialog::new()
         .add_filter("SQL Script (*.sql)", &["sql"])
         .set_file_name(&file_name)
-        .set_title("Guardar Script SQL exportado")
+        .set_title(&crate::tr!("db._b2"))
         .save_file()
         .await;
 
@@ -1028,14 +1023,19 @@ pub async fn save_sql_dialog(
 
 // ─── SQLite files ────────────────────────────────────────────────────────────
 
-const SQLITE_FILTER_NAME: &str = "Base de datos SQLite";
+fn sqlite_filter_name() -> String {
+    crate::tr!("db._b3")
+}
 
 /// Asks for an existing SQLite database file.
 #[tauri::command]
 pub async fn open_sqlite_file_dialog() -> Result<Option<String>, String> {
     let file = rfd::AsyncFileDialog::new()
-        .add_filter(SQLITE_FILTER_NAME, &sqlite::connect::SQLITE_FILE_EXTENSIONS)
-        .set_title("Abrir base de datos SQLite")
+        .add_filter(
+            sqlite_filter_name(),
+            &sqlite::connect::SQLITE_FILE_EXTENSIONS,
+        )
+        .set_title(&crate::tr!("db._b4"))
         .pick_file()
         .await;
     Ok(file.map(|f| crate::file_grants::grant(f.path())))
@@ -1045,9 +1045,12 @@ pub async fn open_sqlite_file_dialog() -> Result<Option<String>, String> {
 #[tauri::command]
 pub async fn create_sqlite_file_dialog() -> Result<Option<String>, PyroError> {
     let file = rfd::AsyncFileDialog::new()
-        .add_filter(SQLITE_FILTER_NAME, &sqlite::connect::SQLITE_FILE_EXTENSIONS)
+        .add_filter(
+            sqlite_filter_name(),
+            &sqlite::connect::SQLITE_FILE_EXTENSIONS,
+        )
         .set_file_name("nueva.sqlite3")
-        .set_title("Crear base de datos SQLite")
+        .set_title(&crate::tr!("db._b5"))
         .save_file()
         .await;
     let Some(file) = file else {
@@ -1079,7 +1082,8 @@ pub async fn save_tunnel_script(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("Guardar script de túnel PHP");
+        .map(str::to_string)
+        .unwrap_or_else(|| crate::tr!("db.__3"));
 
     let file = rfd::AsyncFileDialog::new()
         .add_filter("PHP", &["php"])
@@ -1094,7 +1098,7 @@ pub async fn save_tunnel_script(
 
     tokio::fs::write(file.path(), content.as_bytes())
         .await
-        .map_err(|e| PyroError::Io(format!("No se pudo guardar el script: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.__4", e = e)))?;
 
     Ok(Some(file.path().to_string_lossy().to_string()))
 }
@@ -1105,9 +1109,12 @@ pub async fn save_sqlite_backup_dialog(
 ) -> Result<Option<String>, String> {
     let file_name = default_filename.unwrap_or_else(|| "backup.sqlite3".to_string());
     let file = rfd::AsyncFileDialog::new()
-        .add_filter(SQLITE_FILTER_NAME, &sqlite::connect::SQLITE_FILE_EXTENSIONS)
+        .add_filter(
+            sqlite_filter_name(),
+            &sqlite::connect::SQLITE_FILE_EXTENSIONS,
+        )
         .set_file_name(&file_name)
-        .set_title("Guardar copia de seguridad SQLite")
+        .set_title(&crate::tr!("db._b6"))
         .save_file()
         .await;
     Ok(file.map(|f| crate::file_grants::grant(f.path())))
@@ -1125,9 +1132,7 @@ async fn firebird_gbak_target(
 ) -> Result<(firebird::gbak::GbakConnection, String, bool), PyroError> {
     let session = session::get_session(state).await?;
     let state::SessionTransport::Firebird { backend, .. } = &session.backend.transport else {
-        return Err(PyroError::InvalidOperation(
-            "El respaldo con gbak solo está disponible en conexiones Firebird.".into(),
-        ));
+        return Err(PyroError::InvalidOperation(crate::tr!("db.__5").into()));
     };
     let config = backend.config();
     Ok((
@@ -1202,14 +1207,10 @@ pub async fn firebird_gbak_restore(
     }
     let (connection, database, read_only) = firebird_gbak_target(&state).await?;
     if read_only {
-        return Err(read_only::read_only_error(
-            "La conexión es de solo lectura: no se puede restaurar un respaldo.",
-        ));
+        return Err(read_only::read_only_error(&crate::tr!("db.__6")));
     }
     if request.replace && same_firebird_database(&request.target_database, &database) {
-        return Err(PyroError::InvalidOperation(
-            "No se puede reemplazar la base de datos que está abierta en esta conexión. Restaura en otro archivo o alias y conéctate a él.".into(),
-        ));
+        return Err(PyroError::InvalidOperation(crate::tr!("db.__7").into()));
     }
     let installation = firebird::gbak::resolve_gbak(request.gbak_path.as_deref()).await?;
     firebird::gbak::restore(
@@ -1264,7 +1265,7 @@ pub async fn pick_gbak_executable_dialog() -> Result<Option<String>, String> {
 pub async fn open_sql_dialog() -> Result<Option<String>, String> {
     let file = rfd::AsyncFileDialog::new()
         .add_filter("SQL Script (*.sql)", &["sql"])
-        .set_title("Seleccionar Archivo SQL de Respaldo")
+        .set_title(&crate::tr!("db._b7"))
         .pick_file()
         .await;
 
@@ -1671,9 +1672,7 @@ pub async fn create_user(
     state: State<'_, DbState>,
 ) -> Result<ScriptExecutionResult, PyroError> {
     if request.create.is_none() {
-        return Err(PyroError::InvalidOperation(
-            "Faltan los datos de la cuenta nueva.".into(),
-        ));
+        return Err(PyroError::InvalidOperation(crate::tr!("db.__8").into()));
     }
     service::save_user_permissions(request, confirmation_token, &state).await
 }
@@ -1795,15 +1794,14 @@ pub async fn save_ragnos_spec_dialog(
 ) -> Result<Option<String>, PyroError> {
     let spec = ragnos::parse_spec_text(&spec_text)?;
     if !ragnos::validate_spec(&spec).is_empty() {
-        return Err(PyroError::InvalidOperation(
-            "La spec no es válida según el esquema de Ragnos: no se guardó.".into(),
-        ));
+        return Err(PyroError::InvalidOperation(crate::tr!("db.__9").into()));
     }
     let title = dialog_title
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("Guardar spec de dataset Ragnos");
+        .map(str::to_string)
+        .unwrap_or_else(|| crate::tr!("db._b8"));
     let file = rfd::AsyncFileDialog::new()
         .add_filter("JSON", &["json"])
         .set_file_name(ragnos::suggested_file_name(&spec))
@@ -1815,7 +1813,7 @@ pub async fn save_ragnos_spec_dialog(
     };
     tokio::fs::write(file.path(), ragnos::normalize_file_text(&spec_text))
         .await
-        .map_err(|e| PyroError::Io(format!("No se pudo guardar la spec: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.__10", e = e)))?;
     Ok(Some(file.path().to_string_lossy().to_string()))
 }
 
@@ -1830,7 +1828,7 @@ pub async fn pick_ragnos_project_dialog(
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .unwrap_or("Carpeta del proyecto Ragnos"),
+            .unwrap_or(&crate::tr!("db._b9")),
     );
     if let Some(dir) = default_path
         .as_deref()
@@ -1845,9 +1843,9 @@ pub async fn pick_ragnos_project_dialog(
         return Ok(None);
     };
     if !ragnos::make::is_ragnos_project(folder.path()) {
-        return Err(PyroError::InvalidOperation(format!(
-            "'{}' no parece un proyecto Ragnos: falta el archivo 'spark'.",
-            folder.path().display()
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.__11",
+            v0 = folder.path().display()
         )));
     }
     Ok(Some(crate::file_grants::grant(folder.path())))

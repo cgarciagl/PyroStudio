@@ -90,7 +90,8 @@ pub async fn list_routines(
                 created: optional_text(row, 3),
                 last_altered: optional_text(row, 4),
                 security_type: Some("DEFINER".into()),
-                comment: (status != "VALID").then(|| format!("Estado: {status}")),
+                comment: (status != "VALID")
+                    .then(|| crate::tr!("db.oracle.routines._b2", status = status)),
             })
         })
         .collect())
@@ -140,7 +141,7 @@ pub async fn routine_definition(
     let spec = read_source(backend, &owner, name, r_type)
         .await?
         .ok_or_else(|| {
-            PyroError::InvalidOperation(format!("No existe la rutina '{name}' en este esquema."))
+            PyroError::InvalidOperation(crate::tr!("common.db_postgres_routines__b1", name = name))
         })?;
 
     let ddl = if r_type == "PACKAGE" {
@@ -237,7 +238,7 @@ pub async fn save_routine(
     let statements = split_script(ddl);
     if statements.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "La definición de la rutina está vacía.".into(),
+            crate::tr!("common.db_oracle_routines___1").into(),
         ));
     }
 
@@ -267,8 +268,7 @@ pub async fn execute_routine(
     let r_type = normalized_type(routine_type);
     if r_type == "PACKAGE" {
         return Err(PyroError::InvalidOperation(
-            "Los paquetes no se ejecutan directamente; invoca uno de sus procedimientos o funciones desde el editor SQL."
-                .into(),
+            crate::tr!("common.db_oracle_routines___2").into(),
         ));
     }
     let db = target_database(database);

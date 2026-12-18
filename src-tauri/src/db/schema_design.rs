@@ -373,10 +373,10 @@ pub(crate) fn is_generated_extra(extra: &str) -> bool {
 
 static SQLITE_REBUILD_BLOCKERS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     [
-        (r"(?i)\bCHECK\b", "restricciones CHECK"),
-        (r"(?i)\bUNIQUE\b", "restricciones UNIQUE"),
-        (r"(?i)\bCOLLATE\b", "intercalaciones (COLLATE)"),
-        (r"(?i)\bGENERATED\b|\bAS\s*\(", "columnas generadas"),
+        (r"(?i)\bCHECK\b", "db.schema_design.blocker.check"),
+        (r"(?i)\bUNIQUE\b", "db.schema_design.blocker.unique"),
+        (r"(?i)\bCOLLATE\b", "db.schema_design.blocker.collate"),
+        (r"(?i)\bGENERATED\b|\bAS\s*\(", "db.schema_design._b1"),
         (r"(?i)\bWITHOUT\s+ROWID\b", "WITHOUT ROWID"),
     ]
     .into_iter()
@@ -386,10 +386,11 @@ static SQLITE_REBUILD_BLOCKERS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock:
 
 /// Why recreating a SQLite table from the design model would drop part of its definition.
 fn sqlite_rebuild_blocker(table_sql: &str) -> Option<String> {
-    let found: Vec<&str> = SQLITE_REBUILD_BLOCKERS
+    // Labels are catalog keys; a label that is not one ("WITHOUT ROWID") is shown as is.
+    let found: Vec<String> = SQLITE_REBUILD_BLOCKERS
         .iter()
         .filter(|(regex, _)| regex.is_match(table_sql))
-        .map(|(_, label)| *label)
+        .map(|(_, label)| crate::i18n::translate(label, &[]))
         .collect();
     (!found.is_empty()).then(|| found.join(", "))
 }
@@ -723,9 +724,7 @@ fn normalize_action(action: &str) -> Result<String, PyroError> {
     if FK_ACTIONS.contains(&upper.as_str()) {
         Ok(upper)
     } else {
-        Err(invalid(format!(
-            "Acción de clave foránea no válida: {action}"
-        )))
+        Err(invalid(crate::tr!("db.schema_design.__1", action = action)))
     }
 }
 
@@ -735,10 +734,13 @@ fn normalize_design(design: &DesignedSchema) -> Result<DesignedSchema, PyroError
     let mut table_names = HashSet::new();
     for table in &schema.tables {
         if table.name.trim().is_empty() {
-            return Err(invalid("Hay una tabla sin nombre."));
+            return Err(invalid(&crate::tr!("db.schema_design.__2")));
         }
         if !table_names.insert(key(&table.name)) {
-            return Err(invalid(format!("Tabla duplicada: `{}`.", table.name)));
+            return Err(invalid(crate::tr!(
+                "db.schema_design._b2",
+                name = table.name
+            )));
         }
     }
     let snapshot = schema.clone();
@@ -747,30 +749,32 @@ fn normalize_design(design: &DesignedSchema) -> Result<DesignedSchema, PyroError
     let mut fk_names: HashSet<String> = HashSet::new();
     for table in &mut schema.tables {
         if table.columns.is_empty() {
-            return Err(invalid(format!(
-                "La tabla `{}` necesita al menos una columna.",
-                table.name
+            return Err(invalid(crate::tr!(
+                "db.schema_design.__3",
+                name = table.name
             )));
         }
         let mut column_names = HashSet::new();
         let mut auto_increment = 0;
         for column in &table.columns {
             if column.name.trim().is_empty() {
-                return Err(invalid(format!(
-                    "La tabla `{}` tiene una columna sin nombre.",
-                    table.name
+                return Err(invalid(crate::tr!(
+                    "db.schema_design.__4",
+                    name = table.name
                 )));
             }
             if !column_names.insert(key(&column.name)) {
-                return Err(invalid(format!(
-                    "Columna duplicada `{}` en `{}`.",
-                    column.name, table.name
+                return Err(invalid(crate::tr!(
+                    "db.schema_design._b3",
+                    name = column.name,
+                    name2 = table.name
                 )));
             }
             if !is_safe_column_type(&column.column_type) {
-                return Err(invalid(format!(
-                    "Tipo de dato no válido para `{}.{}`.",
-                    table.name, column.name
+                return Err(invalid(crate::tr!(
+                    "db.schema_design.__5",
+                    name = table.name,
+                    name2 = column.name
                 )));
             }
             if column.default_is_expression
@@ -779,9 +783,10 @@ fn normalize_design(design: &DesignedSchema) -> Result<DesignedSchema, PyroError
                     .as_deref()
                     .is_some_and(|d| !is_safe_expression(d))
             {
-                return Err(invalid(format!(
-                    "Valor por defecto no válido para `{}.{}`.",
-                    table.name, column.name
+                return Err(invalid(crate::tr!(
+                    "db.schema_design.__6",
+                    name = table.name,
+                    name2 = column.name
                 )));
             }
             if column
@@ -794,40 +799,43 @@ fn normalize_design(design: &DesignedSchema) -> Result<DesignedSchema, PyroError
                     .is_some_and(|v| !is_safe_word(v))
                 || column.charset.as_deref().is_some_and(|v| !is_safe_word(v))
             {
-                return Err(invalid(format!(
-                    "Atributos no válidos para `{}.{}`.",
-                    table.name, column.name
+                return Err(invalid(crate::tr!(
+                    "db.schema_design.__7",
+                    name = table.name,
+                    name2 = column.name
                 )));
             }
             if column.auto_increment {
                 auto_increment += 1;
                 if !column.primary_key {
-                    return Err(invalid(format!(
-                        "`{}.{}` es autoincremental y debe ser clave primaria.",
-                        table.name, column.name
+                    return Err(invalid(crate::tr!(
+                        "db.schema_design.__8",
+                        name = table.name,
+                        name2 = column.name
                     )));
                 }
             }
         }
         if auto_increment > 1 {
-            return Err(invalid(format!(
-                "La tabla `{}` solo admite una columna autoincremental.",
-                table.name
+            return Err(invalid(crate::tr!(
+                "db.schema_design.__9",
+                name = table.name
             )));
         }
 
         for fk in &mut table.foreign_keys {
             if fk.columns.is_empty() || fk.columns.len() != fk.referenced_columns.len() {
-                return Err(invalid(format!(
-                    "Clave foránea incompleta en `{}`.",
-                    table.name
+                return Err(invalid(crate::tr!(
+                    "db.schema_design.__10",
+                    name = table.name
                 )));
             }
             for column in &fk.columns {
                 if !column_names.contains(&key(column)) {
-                    return Err(invalid(format!(
-                        "La clave foránea usa la columna inexistente `{}.{}`.",
-                        table.name, column
+                    return Err(invalid(crate::tr!(
+                        "db.schema_design.__11",
+                        name = table.name,
+                        column = column
                     )));
                 }
             }
@@ -840,16 +848,18 @@ fn normalize_design(design: &DesignedSchema) -> Result<DesignedSchema, PyroError
                 .iter()
                 .find(|t| key(&t.name) == key(&fk.referenced_table))
                 .ok_or_else(|| {
-                    invalid(format!(
-                        "La clave foránea de `{}` apunta a la tabla inexistente `{}`.",
-                        table.name, fk.referenced_table
+                    invalid(crate::tr!(
+                        "db.schema_design.__12",
+                        name = table.name,
+                        referenced_table = fk.referenced_table
                     ))
                 })?;
             for column in &fk.referenced_columns {
                 if !target.columns.iter().any(|c| key(&c.name) == key(column)) {
-                    return Err(invalid(format!(
-                        "La clave foránea apunta a la columna inexistente `{}.{}`.",
-                        target.name, column
+                    return Err(invalid(crate::tr!(
+                        "db.schema_design.__13",
+                        name = target.name,
+                        column = column
                     )));
                 }
             }
@@ -1097,8 +1107,9 @@ fn creation_order<'a>(tables: &[&'a DesignTable]) -> Result<Vec<&'a DesignTable>
                     .map(|t| format!("`{}`", t.name))
                     .collect::<Vec<_>>()
                     .join(", ");
-                return Err(invalid(format!(
-                    "Dependencia circular entre tablas ({involved}): ninguna puede crearse antes que las demás."
+                return Err(invalid(crate::tr!(
+                    "db.schema_design.__14",
+                    involved = involved
                 )));
             }
         }
@@ -1301,24 +1312,16 @@ fn firebird_type_class(column_type: &str) -> FirebirdTypeClass {
 /// Why Firebird 4/5 refuses `ALTER COLUMN … TYPE` from `from` to `to`, if it
 /// does: BLOB columns, text to a non-text type, shorter text, and narrower
 /// integer storage (verified on Firebird 4 and 5).
-fn firebird_type_change_refusal(from: &str, to: &str) -> Option<&'static str> {
+fn firebird_type_change_refusal(from: &str, to: &str) -> Option<String> {
     use FirebirdTypeClass::*;
     if from.trim().eq_ignore_ascii_case(to.trim()) {
         return None;
     }
     match (firebird_type_class(from), firebird_type_class(to)) {
-        (Blob, _) | (_, Blob) => {
-            Some("no permite cambiar el tipo de una columna BLOB ni convertir a BLOB.")
-        }
-        (Text(_), Integer(_) | Other) => {
-            Some("no permite convertir texto a un tipo que no sea texto.")
-        }
-        (Text(old), Text(new)) if new < old => {
-            Some("no permite que un texto sea más corto que su tamaño actual.")
-        }
-        (Integer(old), Integer(new)) if new < old => {
-            Some("no permite reducir el tamaño de almacenamiento de un número entero.")
-        }
+        (Blob, _) | (_, Blob) => Some(crate::tr!("db.schema_design.__15")),
+        (Text(_), Integer(_) | Other) => Some(crate::tr!("db.schema_design.textToNonText")),
+        (Text(old), Text(new)) if new < old => Some(crate::tr!("db.schema_design.__16")),
+        (Integer(old), Integer(new)) if new < old => Some(crate::tr!("db.schema_design.__17")),
         _ => None,
     }
 }
@@ -1334,9 +1337,11 @@ pub(crate) fn data_loss_risks(from: &DesignColumn, to: &DesignColumn) -> Vec<Str
         if from_family == to_family {
             match from_family {
                 TypeFamily::Integer if integer_rank(&to_base) < integer_rank(&from_base) => {
-                    risks.push(format!(
-                        "Reducir `{}` de {} a {} puede desbordar valores existentes.",
-                        from.name, from_base, to_base
+                    risks.push(crate::tr!(
+                        "db.schema_design._b4",
+                        name = from.name,
+                        from_base = from_base,
+                        to_base = to_base
                     ));
                 }
                 TypeFamily::Text => {
@@ -1345,21 +1350,21 @@ pub(crate) fn data_loss_risks(from: &DesignColumn, to: &DesignColumn) -> Vec<Str
                         text_capacity(&to_base, to_len),
                     ) {
                         if new < old {
-                            risks.push(format!(
-                                "Reducir la capacidad de `{}` ({} → {}) puede truncar datos.",
-                                from.name,
-                                from.column_type.trim(),
-                                to.column_type.trim()
+                            risks.push(crate::tr!(
+                                "db.schema_design.__18",
+                                name = from.name,
+                                column_type = from.column_type.trim(),
+                                column_type2 = to.column_type.trim()
                             ));
                         }
                     }
                 }
                 TypeFamily::Fractional if from_base != to_base || to_len < from_len => {
-                    risks.push(format!(
-                        "Cambiar `{}` de {} a {} puede perder precisión.",
-                        from.name,
-                        from.column_type.trim(),
-                        to.column_type.trim()
+                    risks.push(crate::tr!(
+                        "db.schema_design.__19",
+                        name = from.name,
+                        column_type = from.column_type.trim(),
+                        column_type2 = to.column_type.trim()
                     ));
                 }
                 _ => {}
@@ -1374,20 +1379,17 @@ pub(crate) fn data_loss_risks(from: &DesignColumn, to: &DesignColumn) -> Vec<Str
                     )
             );
             if !widening {
-                risks.push(format!(
-                    "Cambiar `{}` de {} a {} es incompatible y puede fallar o perder datos.",
-                    from.name,
-                    from.column_type.trim(),
-                    to.column_type.trim()
+                risks.push(crate::tr!(
+                    "db.schema_design.__20",
+                    name = from.name,
+                    column_type = from.column_type.trim(),
+                    column_type2 = to.column_type.trim()
                 ));
             }
         }
     }
     if from.nullable && !to.nullable {
-        risks.push(format!(
-            "`{}` pasará a NOT NULL: fallará si existen filas con NULL.",
-            from.name
-        ));
+        risks.push(crate::tr!("db.schema_design.__21", name = from.name));
     }
     risks
 }
@@ -1701,7 +1703,7 @@ fn table_column_ops(
         let add = ddl(engine).add_column;
         out.push(statement(
             format!("ALTER TABLE {table} {add} {definition}{suffix}{position};"),
-            format!("Agregar columna `{}` en `{}`", column.name, to.name),
+            crate::tr!("db.schema_design._b5", name = column.name, name2 = to.name),
             DangerLevel::Safe,
             false,
             &to.name,
@@ -1710,7 +1712,7 @@ fn table_column_ops(
             if let Some(sql) = comment_on_column(engine, &to.name, &column.name, &column.comment) {
                 out.push(statement(
                     sql,
-                    format!("Comentar columna `{}` en `{}`", column.name, to.name),
+                    crate::tr!("db.schema_design._b6", name = column.name, name2 = to.name),
                     DangerLevel::Safe,
                     false,
                     &to.name,
@@ -1743,10 +1745,7 @@ fn table_column_ops(
                     for sql in early_sql {
                         out.push(statement(
                             sql,
-                            format!(
-                                "Quitar autoincremento de `{}` en `{}`",
-                                column.name, to.name
-                            ),
+                            crate::tr!("db.schema_design._b7", name = column.name, name2 = to.name),
                             DangerLevel::Medium,
                             false,
                             &to.name,
@@ -1800,15 +1799,12 @@ fn table_column_ops(
             (false, false) => vec![format!("ALTER TABLE {table} {drop_pk}, {add_pk};")],
         };
         if from_pk.is_empty() {
-            warnings.push(format!(
-                "`{}` recibirá una clave primaria: fallará si hay valores duplicados o NULL.",
-                to.name
-            ));
+            warnings.push(crate::tr!("db.schema_design.__22", name = to.name));
         }
         for sql in sqls {
             out.push(statement(
                 sql,
-                format!("Cambiar la clave primaria de `{}`", to.name),
+                crate::tr!("db.schema_design._b8", name = to.name),
                 DangerLevel::Medium,
                 false,
                 &to.name,
@@ -1824,9 +1820,10 @@ fn table_column_ops(
         }
         let changed = match from_columns.get(&column_key) {
             Some(old) if old.generated && !columns_equal(old, column) => {
-                return Err(invalid(format!(
-                    "`{}.{}` es una columna generada: modifícala desde el editor de estructura, no desde el diseñador.",
-                    to.name, column.name
+                return Err(invalid(crate::tr!(
+                    "db.schema_design.__23",
+                    name = to.name,
+                    name2 = column.name
                 )));
             }
             Some(old) => !columns_equal(old, column),
@@ -1844,15 +1841,15 @@ fn table_column_ops(
                 if let Some(reason) =
                     firebird_type_change_refusal(&old.column_type, &column.column_type)
                 {
-                    return Err(invalid(format!(
-                        "Firebird no puede cambiar `{}.{}` de {} a {}: {reason} Para hacerlo, agrega una columna nueva con el tipo deseado, copia los datos (UPDATE … SET nueva = CAST({} AS {})), borra la columna vieja y renombra la nueva (ALTER COLUMN nueva TO {}).",
-                        to.name,
-                        column.name,
-                        old.column_type,
-                        column.column_type,
-                        qi(engine, &old.name),
-                        column.column_type,
-                        qi(engine, &column.name),
+                    return Err(invalid(crate::tr!(
+                        "db.schema_design.__24",
+                        name = to.name,
+                        name2 = column.name,
+                        column_type = old.column_type,
+                        column_type2 = column.column_type,
+                        reason = reason,
+                        v4 = qi(engine, &old.name),
+                        v6 = qi(engine, &column.name)
                     )));
                 }
             }
@@ -1885,7 +1882,7 @@ fn table_column_ops(
         for sql in statements {
             out.push(statement(
                 sql,
-                format!("Modificar columna `{}` en `{}`", column.name, to.name),
+                crate::tr!("db.schema_design._b9", name = column.name, name2 = to.name),
                 if risky {
                     DangerLevel::Critical
                 } else {
@@ -1902,16 +1899,18 @@ fn table_column_ops(
         if to_columns.contains(&key(&column.name)) {
             continue;
         }
-        warnings.push(format!(
-            "Se eliminará la columna `{}.{}` junto con todos sus datos.",
-            from.name, column.name
+        warnings.push(crate::tr!(
+            "db.schema_design.__25",
+            name = from.name,
+            name2 = column.name
         ));
         if engine == DbEngine::SqlServer && column.default_value.is_some() {
             out.push(statement(
                 tsql_drop_default(&from.name, &column.name),
-                format!(
-                    "Quitar el valor por defecto de `{}` en `{}`",
-                    column.name, from.name
+                crate::tr!(
+                    "db.schema_design._b10",
+                    name = column.name,
+                    name2 = from.name
                 ),
                 DangerLevel::Medium,
                 false,
@@ -1923,9 +1922,10 @@ fn table_column_ops(
                 "ALTER TABLE {table} DROP COLUMN {};",
                 qi(engine, &column.name)
             ),
-            format!(
-                "Eliminar columna `{}` en `{}` (¡PÉRDIDA DE DATOS!)",
-                column.name, from.name
+            crate::tr!(
+                "db.schema_design.__26",
+                name = column.name,
+                name2 = from.name
             ),
             DangerLevel::Critical,
             true,
@@ -1978,9 +1978,9 @@ fn apply_renames(
             .iter()
             .any(|t| key(&t.name) == key(&target.name))
         {
-            return Err(invalid(format!(
-                "No se puede renombrar a `{}`: ya existe una tabla con ese nombre.",
-                target.name
+            return Err(invalid(crate::tr!(
+                "db.schema_design.__27",
+                name = target.name
             )));
         }
         let old_name = renamed.tables[index].name.clone();
@@ -2001,10 +2001,9 @@ fn apply_renames(
         ));
         renamed.tables[index].name = target.name.clone();
         if !renamed.tables[index].preserved_sql.is_empty() {
-            renamed.tables[index].rebuild_blocker.get_or_insert_with(|| {
-                "sus índices o triggers usan el nombre anterior; aplica primero el renombre por separado"
-                    .to_string()
-            });
+            renamed.tables[index]
+                .rebuild_blocker
+                .get_or_insert_with(|| crate::tr!("db.schema_design.__28"));
         }
         for table in &mut renamed.tables {
             for fk in &mut table.foreign_keys {
@@ -2037,16 +2036,18 @@ fn apply_renames(
                 .iter()
                 .any(|c| key(&c.name) == key(&column.name))
             {
-                return Err(invalid(format!(
-                    "No se puede renombrar a `{}.{}`: la columna ya existe.",
-                    target.name, column.name
+                return Err(invalid(crate::tr!(
+                    "db.schema_design.__29",
+                    name = target.name,
+                    name2 = column.name
                 )));
             }
             let old = table.columns[col_index].clone();
             if old.generated {
-                return Err(invalid(format!(
-                    "`{}.{}` es una columna generada: renómbrala desde el editor de estructura.",
-                    target.name, old.name
+                return Err(invalid(crate::tr!(
+                    "db.schema_design.__30",
+                    name = target.name,
+                    name2 = old.name
                 )));
             }
             let table_sql = qt(engine, &table.name);
@@ -2102,12 +2103,9 @@ fn apply_renames(
                 .iter()
                 .any(|sql| mentions_identifier(sql, &old.name))
             {
-                table.rebuild_blocker.get_or_insert_with(|| {
-                    format!(
-                        "la columna renombrada `{}` aparece en índices o triggers; aplica primero el renombre por separado",
-                        old.name
-                    )
-                });
+                table
+                    .rebuild_blocker
+                    .get_or_insert_with(|| crate::tr!("db.schema_design.__31", name = old.name));
             }
             for fk in &mut table.foreign_keys {
                 for c in &mut fk.columns {
@@ -2199,13 +2197,13 @@ fn diff_schemas(
             let head: Vec<MigrationStatement> = [
                 (
                     "PRAGMA foreign_keys = OFF;",
-                    "Desactivar temporalmente claves foráneas para recreación segura de tablas",
+                    &crate::tr!("db.schema_design.__32"),
                 ),
                 (
                     "PRAGMA legacy_alter_table = ON;",
-                    "Renombrar sin revalidar vistas durante la recreación",
+                    &crate::tr!("db.schema_design.__33"),
                 ),
-                ("BEGIN;", "Iniciar transacción"),
+                ("BEGIN;", &crate::tr!("db.schema_design.__34")),
             ]
             .into_iter()
             .map(|(sql, description)| {
@@ -2226,13 +2224,10 @@ fn diff_schemas(
         let mut drop_order = creation_order(&dropped)?;
         drop_order.reverse();
         for table in drop_order {
-            warnings.push(format!(
-                "Se eliminará la tabla `{}` junto con todos sus datos.",
-                table.name
-            ));
+            warnings.push(crate::tr!("db.schema_design.__35", name = table.name));
             statements.push(statement(
                 format!("DROP TABLE {};", qi(engine, &table.name)),
-                format!("Eliminar tabla `{}` (¡PÉRDIDA DE DATOS!)", table.name),
+                crate::tr!("db.schema_design.__36", name = table.name),
                 DangerLevel::Critical,
                 true,
                 &table.name,
@@ -2243,7 +2238,7 @@ fn diff_schemas(
         for table in creation_order(&created)? {
             statements.push(statement(
                 create_table_sql(engine, table),
-                format!("Crear tabla `{}`", table.name),
+                crate::tr!("db.schema_design._b11", name = table.name),
                 DangerLevel::Safe,
                 false,
                 &table.name,
@@ -2265,9 +2260,10 @@ fn diff_schemas(
             }
             for old_col in &old.columns {
                 if !to_columns.contains(&key(&old_col.name)) {
-                    warnings.push(format!(
-                        "Se eliminará la columna `{}.{}` junto con todos sus datos.",
-                        old.name, old_col.name
+                    warnings.push(crate::tr!(
+                        "db.schema_design.__25",
+                        name = old.name,
+                        name2 = old_col.name
                     ));
                 }
             }
@@ -2276,10 +2272,7 @@ fn diff_schemas(
             // A previous run that stopped half-way may have left the copy behind.
             statements.push(statement(
                 format!("DROP TABLE IF EXISTS {};", qi(engine, &temp_name)),
-                format!(
-                    "Eliminar restos de una recreación anterior de `{}`",
-                    new.name
-                ),
+                crate::tr!("db.schema_design.__37", name = new.name),
                 DangerLevel::Safe,
                 false,
                 &new.name,
@@ -2291,9 +2284,10 @@ fn diff_schemas(
                     && column.default_value.is_none()
                     && !column.auto_increment
                 {
-                    warnings.push(format!(
-                        "{}: la nueva columna `{}` es NOT NULL sin valor por defecto; la copia fallará si la tabla tiene filas.",
-                        new.name, column.name
+                    warnings.push(crate::tr!(
+                        "db.schema_design.__38",
+                        name = new.name,
+                        name2 = column.name
                     ));
                 }
             }
@@ -2351,9 +2345,10 @@ fn diff_schemas(
                 }
                 _ => {
                     if let Some(blocker) = &old.rebuild_blocker {
-                        return Err(invalid(format!(
-                            "La tabla `{}` no puede recrearse con otra clave primaria, claves foráneas o autoincremento sin perder parte de su definición ({blocker}). Haz ese cambio desde el editor SQL.",
-                            old.name
+                        return Err(invalid(crate::tr!(
+                            "db.schema_design.__39",
+                            name = old.name,
+                            blocker = blocker
                         )));
                     }
                     create_table_sql_named(engine, &temp_name, new)
@@ -2361,10 +2356,7 @@ fn diff_schemas(
             };
             statements.push(statement(
                 create_rebuilt,
-                format!(
-                    "Crear tabla temporal `{}` con la nueva estructura",
-                    temp_name
-                ),
+                crate::tr!("db.schema_design.__40", temp_name = temp_name),
                 DangerLevel::Safe,
                 false,
                 &new.name,
@@ -2387,9 +2379,10 @@ fn diff_schemas(
                         cols_list,
                         qi(engine, &old.name)
                     ),
-                    format!(
-                        "Copiar datos de columnas comunes de `{}` a `{}`",
-                        old.name, temp_name
+                    crate::tr!(
+                        "db.schema_design._b12",
+                        name = old.name,
+                        temp_name = temp_name
                     ),
                     DangerLevel::Safe,
                     false,
@@ -2399,7 +2392,7 @@ fn diff_schemas(
 
             statements.push(statement(
                 format!("DROP TABLE {};", qi(engine, &old.name)),
-                format!("Eliminar tabla anterior `{}` tras migrar datos", old.name),
+                crate::tr!("db.schema_design._b13", name = old.name),
                 DangerLevel::Critical,
                 true,
                 &old.name,
@@ -2426,16 +2419,17 @@ fn diff_schemas(
                 .collect();
             for sql in &old.preserved_sql {
                 if let Some(column) = dropped_columns.iter().find(|c| mentions_identifier(sql, c)) {
-                    warnings.push(format!(
-                        "{}: se omitirá un índice o trigger que usa la columna eliminada `{}`.",
-                        new.name, column
+                    warnings.push(crate::tr!(
+                        "db.schema_design.__41",
+                        name = new.name,
+                        column = column
                     ));
                     continue;
                 }
                 let sql = sql.trim().trim_end_matches(';');
                 statements.push(statement(
                     format!("{sql};"),
-                    format!("Recrear índice o trigger de `{}`", new.name),
+                    crate::tr!("db.schema_design.__42", name = new.name),
                     DangerLevel::Safe,
                     false,
                     &new.name,
@@ -2447,16 +2441,16 @@ fn diff_schemas(
             for (sql, description) in [
                 (
                     "CREATE TABLE temp.pyro_fk_guard (violations INTEGER CONSTRAINT \"foreign_key_check sin violaciones\" CHECK (violations = 0));",
-                    "Preparar verificación de integridad referencial",
+                    &crate::tr!("db.schema_design.__43"),
                 ),
                 (
                     "INSERT INTO temp.pyro_fk_guard SELECT count(*) FROM pragma_foreign_key_check;",
-                    "Abortar si quedan claves foráneas rotas",
+                    &crate::tr!("db.schema_design.__44"),
                 ),
-                ("DROP TABLE temp.pyro_fk_guard;", "Limpiar verificación"),
-                ("COMMIT;", "Confirmar transacción"),
-                ("PRAGMA legacy_alter_table = OFF;", "Restaurar renombre estándar"),
-                ("PRAGMA foreign_keys = ON;", "Reactivar claves foráneas"),
+                ("DROP TABLE temp.pyro_fk_guard;", &crate::tr!("db.schema_design.__45")),
+                ("COMMIT;", &crate::tr!("db.schema_design.__46")),
+                ("PRAGMA legacy_alter_table = OFF;", &crate::tr!("db.schema_design.__47")),
+                ("PRAGMA foreign_keys = ON;", &crate::tr!("db.schema_design.__48")),
             ] {
                 statements.push(statement(
                     sql.to_string(),
@@ -2522,7 +2516,7 @@ fn diff_schemas(
                         ddl(engine).drop_foreign_key,
                         qi(engine, &fk.name)
                     ),
-                    format!("Eliminar clave foránea `{}` en `{}`", fk.name, old.name),
+                    crate::tr!("db.schema_design.__49", name = fk.name, name2 = old.name),
                     DangerLevel::Medium,
                     false,
                     &old.name,
@@ -2535,13 +2529,10 @@ fn diff_schemas(
     let mut drop_order = creation_order(&dropped)?;
     drop_order.reverse();
     for table in drop_order {
-        warnings.push(format!(
-            "Se eliminará la tabla `{}` junto con todos sus datos.",
-            table.name
-        ));
+        warnings.push(crate::tr!("db.schema_design.__35", name = table.name));
         statements.push(statement(
             format!("DROP TABLE {};", qt(engine, &table.name)),
-            format!("Eliminar tabla `{}` (¡PÉRDIDA DE DATOS!)", table.name),
+            crate::tr!("db.schema_design.__36", name = table.name),
             DangerLevel::Critical,
             true,
             &table.name,
@@ -2558,7 +2549,7 @@ fn diff_schemas(
     for table in creation_order(&created)? {
         statements.push(statement(
             create_table_sql(engine, table),
-            format!("Crear tabla `{}`", table.name),
+            crate::tr!("db.schema_design._b11", name = table.name),
             DangerLevel::Safe,
             false,
             &table.name,
@@ -2568,7 +2559,11 @@ fn diff_schemas(
             {
                 statements.push(statement(
                     sql,
-                    format!("Comentar columna `{}` en `{}`", column.name, table.name),
+                    crate::tr!(
+                        "db.schema_design._b6",
+                        name = column.name,
+                        name2 = table.name
+                    ),
                     DangerLevel::Safe,
                     false,
                     &table.name,
@@ -2592,7 +2587,7 @@ fn diff_schemas(
                         qt(engine, &new.name),
                         foreign_key_clause(engine, fk)
                     ),
-                    format!("Agregar clave foránea `{}` en `{}`", fk.name, new.name),
+                    crate::tr!("db.schema_design.__50", name = fk.name, name2 = new.name),
                     DangerLevel::Safe,
                     false,
                     &new.name,
@@ -2617,9 +2612,7 @@ fn render_script(
     } else {
         ""
     };
-    let mut sql = format!(
-        "-- ----------------------------------------------------------------------------\n-- {title} generado por el Diseñador de esquemas de PyroStudio\n-- Base de datos: {database}\n-- ----------------------------------------------------------------------------\n\n"
-    );
+    let mut sql = crate::tr!("db.schema_design.__51", title = title, database = database);
     for stmt in statements {
         sql.push_str(&format!(
             "-- {}\n{}{batch_end}\n\n",
@@ -2636,15 +2629,17 @@ fn validate_sqlite_autoincrement(design: &DesignedSchema) -> Result<(), PyroErro
             continue;
         };
         if !column.column_type.trim().eq_ignore_ascii_case("INTEGER") {
-            return Err(invalid(format!(
-                "En SQLite, `{}.{}` debe ser de tipo INTEGER para ser autoincremental.",
-                table.name, column.name
+            return Err(invalid(crate::tr!(
+                "db.schema_design.__52",
+                name = table.name,
+                name2 = column.name
             )));
         }
         if primary_key_columns(table).len() != 1 {
-            return Err(invalid(format!(
-                "En SQLite, `{}.{}` solo puede ser autoincremental si es la única columna de la clave primaria.",
-                table.name, column.name
+            return Err(invalid(crate::tr!(
+                "db.schema_design.__53",
+                name = table.name,
+                name2 = column.name
             )));
         }
     }
@@ -2731,14 +2726,15 @@ pub async fn run_migration(
         .await?;
     if !result.success {
         let rolled_back = if transactional {
-            " No se aplicó ningún cambio (la transacción se revirtió).".to_string()
+            crate::tr!("db.schema_design.__54")
         } else {
             // Each DDL statement commits on its own: say how far it got.
             match result.failed_statement_index {
-                Some(0) => " No se aplicó ningún cambio.".to_string(),
-                Some(applied) => format!(
-                    " Ya se aplicaron {applied} de {} sentencias; las anteriores no se revierten.",
-                    statements.len()
+                Some(0) => crate::tr!("db.schema_design.__55"),
+                Some(applied) => crate::tr!(
+                    "db.schema_design.__56",
+                    applied = applied,
+                    statements_len = statements.len()
                 ),
                 None => String::new(),
             }
@@ -2747,11 +2743,13 @@ pub async fn run_migration(
             .failed_statement_index
             .and_then(|i| i.checked_sub(offset))
             .and_then(|i| statements.get(i))
-            .map(|sql| format!(" Sentencia: {sql}"))
+            .map(|sql| crate::tr!("db.schema_design._b14", sql = sql))
             .unwrap_or_default();
-        return Err(PyroError::InvalidOperation(format!(
-            "La migración se detuvo: {}.{failed}{rolled_back}",
-            result.error.as_deref().unwrap_or("error desconocido")
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.schema_design.__57",
+            v0 = result.error.as_deref().unwrap_or("error desconocido"),
+            failed = failed,
+            rolled_back = rolled_back
         )));
     }
     Ok(result)
@@ -2788,17 +2786,17 @@ fn prepare_sqlserver_design(
 ) -> Result<(), PyroError> {
     let added = identity_additions(current, desired);
     if !added.is_empty() {
-        return Err(invalid(format!(
-            "SQL Server no puede convertir una columna existente en IDENTITY ({}): agrega una columna nueva con identidad.",
-            added.join(", ")
+        return Err(invalid(crate::tr!(
+            "db.schema_design.__58",
+            v0 = added.join(", ")
         )));
     }
     let (down_from, down_to) = reverse_for_down(current, desired);
     let removed = identity_additions(&down_from, &down_to);
     if !removed.is_empty() {
-        return Err(invalid(format!(
-            "SQL Server no puede quitar IDENTITY de una columna existente ({}): crea una columna nueva sin identidad y copia los datos.",
-            removed.join(", ")
+        return Err(invalid(crate::tr!(
+            "db.schema_design.__59",
+            v0 = removed.join(", ")
         )));
     }
     for fk in desired
@@ -2830,9 +2828,10 @@ fn prepare_uppercase_design(
     };
     let blocked = identity_additions(current, desired);
     if !blocked.is_empty() {
-        return Err(invalid(format!(
-            "{engine_name} no puede convertir una columna existente en identidad ({}): agrega una columna nueva con identidad.",
-            blocked.join(", ")
+        return Err(invalid(crate::tr!(
+            "db.schema_design.__60",
+            engine_name = engine_name,
+            v0 = blocked.join(", ")
         )));
     }
     let plain_lowercase = |name: &str| {
@@ -2924,9 +2923,10 @@ fn prepare_uppercase_design(
     Ok(if renamed.is_empty() {
         Vec::new()
     } else {
-        vec![format!(
-            "{engine_name} guarda en MAYÚSCULAS los nombres sin comillas; los nombres nuevos se crearán así para poder usarlos sin comillas: {}.",
-            renamed.join(", ")
+        vec![crate::tr!(
+            "db.schema_design.__61",
+            engine_name = engine_name,
+            v0 = renamed.join(", ")
         )]
     })
 }
@@ -2960,26 +2960,27 @@ pub fn build_migration(
         } else {
             "Firebird"
         };
-        warnings.push(format!(
-            "El script DOWN no puede devolver la identidad a una columna existente ({engine_name} no lo permite)."
+        warnings.push(crate::tr!(
+            "db.schema_design.__62",
+            engine_name = engine_name
         ));
     }
     let (down_from, down_to) = reverse_for_down(current, &desired);
     let (down, down_dropped) = match diff_schemas(engine, &down_from, &down_to) {
         Ok((statements, down_warnings)) => (
             statements,
-            down_warnings.iter().any(|w| w.starts_with("Se eliminará")),
+            down_warnings.iter().any(|w| {
+                crate::i18n::is_message(w, "db.schema_design.__25")
+                    || crate::i18n::is_message(w, "db.schema_design.__35")
+            }),
         ),
         Err(error) => {
-            warnings.push(format!("No se pudo generar el script DOWN: {error}"));
+            warnings.push(crate::tr!("db.schema_design.__63", error = error));
             (Vec::new(), false)
         }
     };
     if down_dropped || up.iter().any(|s| s.is_destructive) {
-        warnings.push(
-            "El script DOWN restaura la estructura, pero no los datos eliminados por UP."
-                .to_string(),
-        );
+        warnings.push(crate::tr!("db.schema_design.__64"));
     }
     let up_sql = render_script(engine, "Script UP", database, &up);
     let down_sql = render_script(engine, "Script DOWN", database, &down);

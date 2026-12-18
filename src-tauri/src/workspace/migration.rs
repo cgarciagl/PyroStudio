@@ -38,7 +38,9 @@ pub fn import_legacy(root: &Path, data: &LegacyImport) -> WsResult<MigrationRepo
             Ok(c) => c,
             Err(e) => {
                 let id = conn.get("id").and_then(|v| v.as_str()).unwrap_or("?");
-                report.invalid.push(format!("conexión {id}: {e}"));
+                report
+                    .invalid
+                    .push(crate::tr!("workspace.migration.__1", id = id, e = e));
                 continue;
             }
         };
@@ -49,7 +51,9 @@ pub fn import_legacy(root: &Path, data: &LegacyImport) -> WsResult<MigrationRepo
                 report.connections_skipped += 1;
                 expected_conn_ids.push((id, clean_value));
             }
-            Some(_) => report.conflicts.push(format!("conexión {id}")),
+            Some(_) => report
+                .conflicts
+                .push(crate::tr!("workspace.migration.__2", id = id)),
             None => {
                 repository::save_connection(root, &clean_value)?;
                 report.connections_written += 1;
@@ -63,13 +67,13 @@ pub fn import_legacy(root: &Path, data: &LegacyImport) -> WsResult<MigrationRepo
         let Some(id) = q.id.as_deref() else {
             report
                 .invalid
-                .push(format!("consulta '{}': sin id", q.title));
+                .push(crate::tr!("workspace.migration.__3", title = q.title));
             continue;
         };
         if validate_id(id).is_err() || q.title.trim().is_empty() {
             report
                 .invalid
-                .push(format!("consulta '{}': id o título inválido", q.title));
+                .push(crate::tr!("workspace.migration.__4", title = q.title));
             continue;
         }
         match query_files::find_query(root, id) {
@@ -77,7 +81,9 @@ pub fn import_legacy(root: &Path, data: &LegacyImport) -> WsResult<MigrationRepo
                 report.queries_skipped += 1;
                 expected_queries.push(q.clone());
             }
-            Ok(_) => report.conflicts.push(format!("consulta {id}")),
+            Ok(_) => report
+                .conflicts
+                .push(crate::tr!("workspace.migration._b1", id = id)),
             Err(WorkspaceError::NotFound(_)) => {
                 let mut input = q.clone();
                 input.expected_hash = None;

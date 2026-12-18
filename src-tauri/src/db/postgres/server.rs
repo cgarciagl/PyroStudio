@@ -36,8 +36,9 @@ pub async fn table_operation(
         "OPTIMIZE" | "VACUUM_FULL" => format!("VACUUM (FULL, ANALYZE) {table_ref}"),
         "REINDEX" => format!("REINDEX TABLE {table_ref}"),
         _ => {
-            return Err(PyroError::InvalidOperation(format!(
-                "La operación '{operation}' no existe en PostgreSQL."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.postgres.server.__1",
+                operation = operation
             )))
         }
     };
@@ -65,8 +66,9 @@ pub async fn kill_process(
         "QUERY" => "pg_cancel_backend",
         "CONNECTION" | "PROCESS" => "pg_terminate_backend",
         _ => {
-            return Err(PyroError::InvalidOperation(format!(
-                "Tipo de terminación '{kill_type}' no válido (debe ser 'QUERY' o 'CONNECTION')."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "common.db_operations___5",
+                kill_type = kill_type
             )))
         }
     };
@@ -77,13 +79,12 @@ pub async fn kill_process(
         .and_then(|row| row.first())
         .is_some_and(|value| matches!(value, Value::Bool(true)) || text_is_true(value));
     if !signalled {
-        return Err(PyroError::InvalidOperation(format!(
-            "El proceso {pid} ya no existe o no tienes permiso para detenerlo."
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.postgres.server.__3",
+            pid = pid
         )));
     }
-    Ok(format!(
-        "Acción administrativa '{sql}' ejecutada con éxito sobre el proceso {pid}."
-    ))
+    Ok(crate::tr!("db.postgres.server.__4", sql = sql, pid = pid))
 }
 
 fn text_is_true(value: &Value) -> bool {
@@ -310,11 +311,11 @@ pub async fn analyze_query(
             Value::String(raw) => serde_json::from_str::<Value>(raw).ok(),
             other => Some(other.clone()),
         })
-        .ok_or_else(|| PyroError::Database("PostgreSQL no devolvió un plan.".into()))?;
+        .ok_or_else(|| PyroError::Database(crate::tr!("db.postgres.server.__5").into()))?;
     let root = json_plan
         .get(0)
         .and_then(|entry| entry.get("Plan"))
-        .ok_or_else(|| PyroError::Database("El plan de PostgreSQL no tiene nodos.".into()))?;
+        .ok_or_else(|| PyroError::Database(crate::tr!("db.postgres.server._b1").into()))?;
 
     let mut execution_plan = Vec::new();
     flatten_plan(root, &mut execution_plan);
@@ -339,33 +340,25 @@ pub async fn analyze_query(
             row.rows
         };
         if row.r#type == "ALL" && scanned >= SEQ_SCAN_WARNING_ROWS {
-            bottlenecks.push(format!(
-                "Seq Scan en tabla '{}' (~{} filas leídas)",
-                row.table, scanned
+            bottlenecks.push(crate::tr!(
+                "db.postgres.server.__6",
+                table = row.table,
+                scanned = scanned
             ));
             let filtered = row.extra.as_deref().is_some_and(|e| e.contains("Filter:"));
             potential_optimizations.push(if filtered {
-                format!(
-                    "Crear un índice en '{}' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido secuencial.",
-                    row.table
-                )
+                crate::tr!("db.postgres.server.__7", table = row.table)
             } else {
                 crate::db::explain::unfiltered_scan_note(&row.table)
             });
         }
         if row.select_type == "Sort" && row.rows >= SEQ_SCAN_WARNING_ROWS {
-            bottlenecks.push(format!("Ordenamiento explícito de ~{} filas", row.rows));
-            potential_optimizations.push(
-                "Un índice con las columnas de ORDER BY puede entregar las filas ya ordenadas."
-                    .into(),
-            );
+            bottlenecks.push(crate::tr!("db.postgres.server.__8", rows = row.rows));
+            potential_optimizations.push(crate::tr!("db.postgres.server.__9").into());
         }
     }
     if potential_optimizations.is_empty() {
-        potential_optimizations.push(
-            "La consulta está optimizada y utiliza los índices disponibles eficazmente."
-                .to_string(),
-        );
+        potential_optimizations.push(crate::tr!("common.db_explain___13"));
     }
 
     let join_strategy = execution_plan
@@ -424,7 +417,7 @@ pub async fn analyze_execution(
     let statements = crate::db::safe_mode::split_statements(&tokens);
     let [statement] = statements.as_slice() else {
         return Err(PyroError::InvalidOperation(
-            "EXPLAIN ANALYZE solo admite una sentencia a la vez.".into(),
+            crate::tr!("common.db_postgres_server___11").into(),
         ));
     };
     let lead = statement.iter().find_map(|token| match token {
@@ -457,7 +450,7 @@ pub async fn analyze_execution(
         return Err(PyroError::Database(
             result
                 .error
-                .unwrap_or_else(|| "EXPLAIN ANALYZE falló.".into()),
+                .unwrap_or_else(|| crate::tr!("db.postgres.server.__12").into()),
         ));
     }
     let json_plan = result
@@ -469,13 +462,13 @@ pub async fn analyze_execution(
             Value::String(raw) => serde_json::from_str::<Value>(raw).ok(),
             other => Some(other.clone()),
         })
-        .ok_or_else(|| PyroError::Database("PostgreSQL no devolvió un plan.".into()))?;
+        .ok_or_else(|| PyroError::Database(crate::tr!("db.postgres.server.__5").into()))?;
     let entry = json_plan
         .get(0)
-        .ok_or_else(|| PyroError::Database("El plan de PostgreSQL está vacío.".into()))?;
+        .ok_or_else(|| PyroError::Database(crate::tr!("db.postgres.server.__13").into()))?;
     let root = entry
         .get("Plan")
-        .ok_or_else(|| PyroError::Database("El plan de PostgreSQL no tiene nodos.".into()))?;
+        .ok_or_else(|| PyroError::Database(crate::tr!("db.postgres.server._b1").into()))?;
 
     let mut node_telemetry = Vec::new();
     let mut discrepancies = Vec::new();
@@ -492,13 +485,16 @@ pub async fn analyze_execution(
             .and_then(Value::as_f64)
             .unwrap_or(elapsed_ms),
         estimated_total_rows: root.get("Plan Rows").and_then(Value::as_f64).unwrap_or(0.0),
-        actual_total_rows: root.get("Actual Rows").and_then(Value::as_f64).unwrap_or(0.0)
+        actual_total_rows: root
+            .get("Actual Rows")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
             * loops,
         json_plan,
         discrepancies,
         node_telemetry,
         rows_affected: 0,
-        warnings: vec!["La sentencia se ejecutó dentro de una transacción que se revirtió: no quedaron cambios.".into()],
+        warnings: vec![crate::tr!("common.db_postgres_server___14").into()],
     })
 }
 
@@ -545,17 +541,17 @@ fn collect_telemetry(
         let severity = if ratio >= 10.0 && actual >= 100.0 {
             Some((
                 HealthSeverity::Critical,
-                "Filas reales (subestimación severa)",
+                &crate::tr!("common.db_postgres_server___15"),
             ))
         } else if ratio >= 3.0 && actual >= 50.0 {
             Some((
                 HealthSeverity::Warning,
-                "Filas reales (subestimación moderada)",
+                &crate::tr!("common.db_postgres_server___16"),
             ))
         } else if ratio <= 0.1 && estimated >= 500.0 && !under_limit {
             Some((
                 HealthSeverity::Information,
-                "Filas reales (sobreestimación)",
+                &crate::tr!("common.db_postgres_server___17"),
             ))
         } else {
             None
@@ -563,9 +559,9 @@ fn collect_telemetry(
         if let Some((severity, metric)) = severity {
             let recommendation = match &relation {
                 Some(_) => {
-                    format!("Ejecuta ANALYZE sobre '{target}' para actualizar sus estadísticas.")
+                    crate::tr!("db.postgres.server.__18", target = target)
                 }
-                None => "Actualiza las estadísticas de las tablas involucradas con ANALYZE.".into(),
+                None => crate::tr!("db.postgres.server.__19").into(),
             };
             discrepancies.push(PlanDiscrepancy {
                 target: target.clone(),
@@ -574,8 +570,11 @@ fn collect_telemetry(
                 actual,
                 ratio,
                 severity,
-                description: format!(
-                    "{node_type}: el planificador estimó {estimated} filas y obtuvo {actual}."
+                description: crate::tr!(
+                    "db.postgres.server.__20",
+                    node_type = node_type,
+                    estimated = estimated,
+                    actual = actual
                 ),
                 recommendation,
             });

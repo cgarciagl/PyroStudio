@@ -63,7 +63,7 @@ pub async fn open_tunnel(config: &SshTunnelConfig) -> Result<SshTunnel, PyroErro
                 .private_key_path
                 .as_deref()
                 .filter(|path| !path.trim().is_empty())
-                .ok_or_else(|| PyroError::Connection("Falta la ruta de la clave SSH".into()))?;
+                .ok_or_else(|| PyroError::Connection(crate::tr!("db.ssh.__1").into()))?;
             command
                 .arg("-i")
                 .arg(key_path)
@@ -97,14 +97,10 @@ pub async fn open_tunnel(config: &SshTunnelConfig) -> Result<SshTunnel, PyroErro
             .map_err(|error| PyroError::Connection(format!("Error comprobando SSH: {error}")))?
             .is_some();
         if exited {
-            return Err(PyroError::Connection(
-                "El túnel SSH terminó antes de abrir el reenvío. Comprueba autenticación, host y puerto.".into(),
-            ));
+            return Err(PyroError::Connection(crate::tr!("db.ssh.__2").into()));
         }
         if Instant::now() >= deadline {
-            return Err(PyroError::Connection(
-                "Tiempo agotado esperando el reenvío SSH.".into(),
-            ));
+            return Err(PyroError::Connection(crate::tr!("db.ssh.__3").into()));
         }
         sleep(Duration::from_millis(100)).await;
     }
@@ -122,9 +118,7 @@ fn validate_config(config: &SshTunnelConfig) -> Result<(), PyroError> {
         || config.ssh_port == 0
         || config.remote_port == 0
     {
-        return Err(PyroError::Connection(
-            "La configuración del túnel SSH contiene campos inválidos.".into(),
-        ));
+        return Err(PyroError::Connection(crate::tr!("db.ssh.__4").into()));
     }
     Ok(())
 }
@@ -147,14 +141,11 @@ fn format_remote_host(host: &str) -> String {
 }
 
 fn reserve_local_port() -> Result<u16, PyroError> {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|error| {
-        PyroError::Connection(format!("No se pudo reservar el puerto SSH: {error}"))
-    })?;
+    let listener = TcpListener::bind(("127.0.0.1", 0))
+        .map_err(|error| PyroError::Connection(crate::tr!("db.ssh.__5", error = error)))?;
     let port = listener
         .local_addr()
-        .map_err(|error| {
-            PyroError::Connection(format!("No se pudo consultar el puerto SSH: {error}"))
-        })?
+        .map_err(|error| PyroError::Connection(crate::tr!("db.ssh.__6", error = error)))?
         .port();
     drop(listener);
     Ok(port)

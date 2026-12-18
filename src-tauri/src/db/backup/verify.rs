@@ -17,14 +17,23 @@ pub struct BackupVerificationResult {
 }
 
 pub fn calculate_file_sha256(path: &Path) -> Result<String, PyroError> {
-    let mut file = File::open(path)
-        .map_err(|e| PyroError::Io(format!("No se pudo abrir el archivo '{path:?}': {e}")))?;
+    let mut file = File::open(path).map_err(|e| {
+        PyroError::Io(crate::tr!(
+            "common.db_backup_restore___3",
+            path = format!("{:?}", path),
+            e = e
+        ))
+    })?;
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 64 * 1024];
     loop {
-        let count = file
-            .read(&mut buffer)
-            .map_err(|e| PyroError::Io(format!("Error leyendo el archivo '{path:?}': {e}")))?;
+        let count = file.read(&mut buffer).map_err(|e| {
+            PyroError::Io(crate::tr!(
+                "db.backup.verify.__2",
+                path = format!("{:?}", path),
+                e = e
+            ))
+        })?;
         if count == 0 {
             break;
         }
@@ -37,8 +46,13 @@ pub fn verify_chunk_decompression(
     path: &Path,
     compression: CompressionFormat,
 ) -> Result<u64, PyroError> {
-    let file = File::open(path)
-        .map_err(|e| PyroError::Io(format!("No se pudo abrir el chunk '{path:?}': {e}")))?;
+    let file = File::open(path).map_err(|e| {
+        PyroError::Io(crate::tr!(
+            "db.backup.verify.__3",
+            path = format!("{:?}", path),
+            e = e
+        ))
+    })?;
 
     let mut count = 0u64;
     let mut buffer = [0u8; 64 * 1024];
@@ -46,8 +60,10 @@ pub fn verify_chunk_decompression(
     match compression {
         CompressionFormat::Zstd => {
             let mut decoder = zstd::Decoder::new(file).map_err(|e| {
-                PyroError::Io(format!(
-                    "Error inicializando descompresión zstd para '{path:?}': {e}"
+                PyroError::Io(crate::tr!(
+                    "common.db_backup_restore___4",
+                    path = format!("{:?}", path),
+                    e = e
                 ))
             })?;
             loop {
@@ -75,9 +91,13 @@ pub fn verify_chunk_decompression(
         CompressionFormat::None => {
             let mut reader = file;
             loop {
-                let n = reader
-                    .read(&mut buffer)
-                    .map_err(|e| PyroError::Io(format!("Error leyendo chunk '{path:?}': {e}")))?;
+                let n = reader.read(&mut buffer).map_err(|e| {
+                    PyroError::Io(crate::tr!(
+                        "common.db_backup_restore__b1",
+                        path = format!("{:?}", path),
+                        e = e
+                    ))
+                })?;
                 if n == 0 {
                     break;
                 }
@@ -91,16 +111,17 @@ pub fn verify_chunk_decompression(
 pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, PyroError> {
     let manifest_path = backup_dir.join("manifest.json");
     if !manifest_path.exists() {
-        return Err(PyroError::InvalidOperation(format!(
-            "No se encontró el archivo de manifiesto en '{backup_dir:?}'."
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.backup.verify.__5",
+            backup_dir = format!("{:?}", backup_dir)
         )));
     }
 
     let manifest_content = std::fs::read_to_string(&manifest_path)
-        .map_err(|e| PyroError::Io(format!("No se pudo leer el manifiesto: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.verify.__6", e = e)))?;
 
     let manifest: BackupManifest = serde_json::from_str(&manifest_content).map_err(|e| {
-        PyroError::InvalidOperation(format!("El archivo de manifiesto es inválido: {e}"))
+        PyroError::InvalidOperation(crate::tr!("common.db_backup_restore___6", e = e))
     })?;
 
     let mut total_files = 0usize;
@@ -117,18 +138,19 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
                     Ok(p) => p,
                     Err(e) => {
                         corrupted_files.push(table.schema_file.clone());
-                        errors.push(format!(
-                            "Ruta de esquema inválida '{}': {e}",
-                            table.schema_file
+                        errors.push(crate::tr!(
+                            "db.backup.verify.__8",
+                            schema_file = table.schema_file,
+                            e = e
                         ));
                         continue;
                     }
                 };
             if !schema_path.exists() {
                 corrupted_files.push(table.schema_file.clone());
-                errors.push(format!(
-                    "Falta el archivo de esquema '{}'.",
-                    table.schema_file
+                errors.push(crate::tr!(
+                    "db.backup.verify.__9",
+                    schema_file = table.schema_file
                 ));
                 continue;
             }
@@ -138,17 +160,20 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
                         verified_files += 1;
                     } else {
                         corrupted_files.push(table.schema_file.clone());
-                        errors.push(format!(
-                            "Checksum SHA-256 no coincide en esquema '{}' (esperado: {}, real: {}).",
-                            table.schema_file, table.schema_sha256, hash
+                        errors.push(crate::tr!(
+                            "db.backup.verify._b2",
+                            schema_file = table.schema_file,
+                            schema_sha256 = table.schema_sha256,
+                            hash = hash
                         ));
                     }
                 }
                 Err(err) => {
                     corrupted_files.push(table.schema_file.clone());
-                    errors.push(format!(
-                        "Error verificando esquema '{}': {err}",
-                        table.schema_file
+                    errors.push(crate::tr!(
+                        "db.backup.verify._b3",
+                        schema_file = table.schema_file,
+                        err = err
                     ));
                 }
             }
@@ -161,9 +186,10 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
         )> = if table.is_differential_unchanged {
             if let Some(base_str) = manifest.base_backup_dir.as_deref() {
                 if crate::file_grants::require(base_str).is_err() {
-                    errors.push(format!(
-                        "La tabla '{}' depende del respaldo base '{}', que no está autorizado en esta sesión. Seleccione el respaldo base con el diálogo de PyroStudio.",
-                        table.name, base_str
+                    errors.push(crate::tr!(
+                        "db.backup.verify.__10",
+                        name = table.name,
+                        base_str = base_str
                     ));
                     for chunk in &table.chunks {
                         total_files += 1;
@@ -196,13 +222,20 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
                     Ok(p) => p,
                     Err(e) => {
                         corrupted_files.push(chunk.file_name.clone());
-                        errors.push(format!("Ruta de chunk inválida '{}': {e}", chunk.file_name));
+                        errors.push(crate::tr!(
+                            "db.backup.verify.__11",
+                            file_name = chunk.file_name,
+                            e = e
+                        ));
                         continue;
                     }
                 };
             if !chunk_path.exists() {
                 corrupted_files.push(chunk.file_name.clone());
-                errors.push(format!("Falta el archivo de chunk '{}'.", chunk.file_name));
+                errors.push(crate::tr!(
+                    "db.backup.verify.__12",
+                    file_name = chunk.file_name
+                ));
                 continue;
             }
 
@@ -214,17 +247,20 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
                             Ok(_) => verified_files += 1,
                             Err(e) => {
                                 corrupted_files.push(chunk.file_name.clone());
-                                errors.push(format!(
-                                    "Error de descompresión en '{}': {e}",
-                                    chunk.file_name
+                                errors.push(crate::tr!(
+                                    "db.backup.verify.__13",
+                                    file_name = chunk.file_name,
+                                    e = e
                                 ));
                             }
                         }
                     } else {
                         corrupted_files.push(chunk.file_name.clone());
-                        errors.push(format!(
-                            "Checksum SHA-256 no coincide en chunk '{}' (esperado: {}, real: {}).",
-                            chunk.file_name, chunk.sha256, hash
+                        errors.push(crate::tr!(
+                            "db.backup.verify._b4",
+                            file_name = chunk.file_name,
+                            sha256 = chunk.sha256,
+                            hash = hash
                         ));
                     }
                 }

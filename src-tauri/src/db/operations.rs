@@ -35,8 +35,9 @@ pub async fn execute_table_operation(
                 dialect.string_literal(&qualified)
             ),
             _ => {
-                return Err(PyroError::InvalidOperation(format!(
-                    "Operación '{operation}' no soportada en SQL Server (disponibles: ANALYZE, OPTIMIZE, CHECK)."
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.operations.__1",
+                    operation = operation
                 )));
             }
         };
@@ -65,8 +66,9 @@ pub async fn execute_table_operation(
         "REPAIR" => format!("REPAIR TABLE {qualified};"),
         "CHECKSUM" => format!("CHECKSUM TABLE {qualified};"),
         _ => {
-            return Err(PyroError::InvalidOperation(format!(
-                "Operación administrativa '{operation}' no reconocida o no permitida."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.operations.__2",
+                operation = operation
             )))
         }
     };
@@ -116,14 +118,15 @@ pub async fn execute_maintenance_flush(
         "PRIVILEGES" => "FLUSH PRIVILEGES;",
         "STATUS" => "FLUSH STATUS;",
         _ => {
-            return Err(PyroError::InvalidOperation(format!(
-                "Tipo de flush '{flush_type}' no permitido."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.operations._b1",
+                flush_type = flush_type
             )))
         }
     };
 
     backend.execute_query(sql, None).await?;
-    Ok(format!("Operación '{sql}' completada con éxito."))
+    Ok(crate::tr!("db.operations.__3", sql = sql))
 }
 
 /// Terminates an active query or kills an entire server session/process.
@@ -134,9 +137,7 @@ pub async fn execute_kill_process(
     kill_type: &str,
 ) -> Result<String, PyroError> {
     if process_id == 0 {
-        return Err(PyroError::InvalidOperation(
-            "El identificador de proceso (ID) no puede ser 0.".to_string(),
-        ));
+        return Err(PyroError::InvalidOperation(crate::tr!("db.operations._b2")));
     }
     if backend.engine() == super::engine::DbEngine::Postgres {
         return super::postgres::server::kill_process(backend, process_id, kill_type).await;
@@ -151,8 +152,10 @@ pub async fn execute_kill_process(
         };
         let sql = super::firebird::monitor::kill_sql(process_id, mode);
         backend.execute_query(&sql, None).await?;
-        return Ok(format!(
-            "Acción administrativa '{sql}' ejecutada con éxito sobre la conexión {process_id}."
+        return Ok(crate::tr!(
+            "db.operations.__4",
+            sql = sql,
+            process_id = process_id
         ));
     }
 
@@ -160,14 +163,17 @@ pub async fn execute_kill_process(
         "QUERY" => format!("KILL QUERY {process_id};"),
         "CONNECTION" | "PROCESS" => format!("KILL {process_id};"),
         _ => {
-            return Err(PyroError::InvalidOperation(format!(
-                "Tipo de terminación '{kill_type}' no válido (debe ser 'QUERY' o 'CONNECTION')."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "common.db_operations___5",
+                kill_type = kill_type
             )))
         }
     };
 
     backend.execute_query(&sql, None).await?;
-    Ok(format!(
-        "Acción administrativa '{sql}' ejecutada con éxito sobre el proceso {process_id}."
+    Ok(crate::tr!(
+        "db.operations.__6",
+        sql = sql,
+        process_id = process_id
     ))
 }

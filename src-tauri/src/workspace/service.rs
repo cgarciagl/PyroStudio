@@ -64,7 +64,7 @@ impl WorkspaceManager {
         let dir = self
             .config_path
             .parent()
-            .ok_or_else(|| WorkspaceError::Io("ruta de configuración inválida".into()))?;
+            .ok_or_else(|| WorkspaceError::Io(crate::tr!("workspace.service.__1").into()))?;
         fs::create_dir_all(dir)?;
         let bytes = serde_json::to_vec_pretty(&cfg)?;
         atomic_write(dir, &self.config_path, &bytes)?;
@@ -109,7 +109,7 @@ impl WorkspaceManager {
             if expected != manifest.workspace_id {
                 // The folder now holds a different workspace: do not mix resources.
                 return Err(WorkspaceError::InvalidManifest(
-                    "la carpeta contiene un workspace distinto al configurado".into(),
+                    crate::tr!("workspace.service.__2").into(),
                 ));
             }
         }
@@ -157,9 +157,9 @@ impl WorkspaceManager {
         let manifest = repository::read_manifest(folder)?;
         if let Some(expected) = self.cfg().last_workspace_id {
             if expected != manifest.workspace_id {
-                return Err(WorkspaceError::InvalidData(format!(
-                    "la carpeta contiene otro workspace ('{}'). Use «Abrir workspace» para cambiar de workspace.",
-                    manifest.name
+                return Err(WorkspaceError::InvalidData(crate::tr!(
+                    "workspace.service.__3",
+                    name = manifest.name
                 )));
             }
         }

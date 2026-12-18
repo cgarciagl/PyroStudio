@@ -47,24 +47,22 @@ pub async fn generate_database_report(
             };
 
             let mut md = String::new();
-            md.push_str(&format!(
-                "# Informe de Salud de Base de Datos: `{database}`\n\n"
+            md.push_str(&crate::tr!("db.ai.reports._b1", database = database));
+            md.push_str(&crate::tr!("db.ai.reports._b2", now = now));
+            md.push_str(&crate::tr!(
+                "db.ai.reports.__1",
+                server_version = health.server_version
             ));
-            md.push_str(&format!("- **Fecha:** {now}\n"));
-            md.push_str(&format!(
-                "- **Versión del Motor:** {}\n",
-                health.server_version
-            ));
-            md.push_str(&format!(
-                "- **Puntuación Global:** {} / 100\n",
-                health.overall_score
+            md.push_str(&crate::tr!(
+                "db.ai.reports.__2",
+                overall_score = health.overall_score
             ));
             md.push_str(&format!("- **Estado:** {}\n\n", status_str));
 
-            md.push_str("## Resumen General de Métricas\n");
-            md.push_str(&format!(
-                "- **Observaciones Críticas:** {}\n",
-                health.summary.critical_count
+            md.push_str(&crate::tr!("db.ai.reports.__3"));
+            md.push_str(&crate::tr!(
+                "db.ai.reports.__4",
+                critical_count = health.summary.critical_count
             ));
             md.push_str(&format!(
                 "- **Advertencias:** {}\n",
@@ -100,7 +98,7 @@ pub async fn generate_database_report(
             }
 
             (
-                format!("Informe de Salud - {database}"),
+                crate::tr!("db.ai.reports._b3", database = database),
                 "health".to_string(),
                 md,
                 serde_json::to_value(&health).unwrap_or_default(),
@@ -118,23 +116,21 @@ pub async fn generate_database_report(
                 .build()
                 .await?;
             let mut md = String::new();
-            md.push_str(&format!(
-                "# Diccionario de Datos y Esquema: `{database}`\n\n"
+            md.push_str(&crate::tr!("db.ai.reports._b4", database = database));
+            md.push_str(&crate::tr!("db.ai.reports._b2", now = now));
+            md.push_str(&crate::tr!(
+                "db.ai.reports.__1",
+                server_version = ctx.server_version
             ));
-            md.push_str(&format!("- **Fecha:** {now}\n"));
-            md.push_str(&format!(
-                "- **Versión del Motor:** {}\n",
-                ctx.server_version
-            ));
-            md.push_str(&format!(
-                "- **Tablas Inspeccionadas:** {}\n",
-                ctx.tables.len()
+            md.push_str(&crate::tr!(
+                "db.ai.reports._b5",
+                tables_len = ctx.tables.len()
             ));
             if ctx.is_truncated {
-                md.push_str(&format!(
-                    "- **Nota:** se documentan las primeras {SCHEMA_REPORT_MAX_TABLES} tablas; \
-                     {} tabla(s) adicional(es) solo se listan por nombre.\n",
-                    ctx.other_tables.len()
+                md.push_str(&crate::tr!(
+                    "db.ai.reports.__5",
+                    schema_report_max_tables = SCHEMA_REPORT_MAX_TABLES,
+                    other_tables_len = ctx.other_tables.len()
                 ));
             }
             md.push('\n');
@@ -154,7 +150,7 @@ pub async fn generate_database_report(
             }
 
             if !ctx.relationships.is_empty() {
-                md.push_str("## Relaciones (claves foráneas)\n");
+                md.push_str(&crate::tr!("db.ai.reports.__6"));
                 for r in &ctx.relationships {
                     md.push_str(&format!(
                         "- `{}`.`{}` → `{}`.`{}` ({})\n",
@@ -169,7 +165,7 @@ pub async fn generate_database_report(
             }
 
             if !ctx.other_tables.is_empty() {
-                md.push_str("## Otras tablas (sin detalle)\n");
+                md.push_str(&crate::tr!("db.ai.reports._b6"));
                 md.push_str(
                     &ctx.other_tables
                         .iter()
@@ -181,7 +177,7 @@ pub async fn generate_database_report(
             }
 
             (
-                format!("Diccionario de Datos - {database}"),
+                crate::tr!("db.ai.reports._b7", database = database),
                 report_type.to_string(),
                 md,
                 serde_json::to_value(&ctx).unwrap_or_default(),
@@ -205,11 +201,8 @@ pub async fn generate_database_report(
                          Verify before applying any changes.\n\n",
                     );
                 } else {
-                    md.push_str("## Análisis de IA\n\n");
-                    md.push_str(
-                        "> Interpretación generada por IA a partir de los datos anteriores. \
-                         Verifíquela antes de aplicar cambios.\n\n",
-                    );
+                    md.push_str(&crate::tr!("db.ai.reports.__7"));
+                    md.push_str(&crate::tr!("db.ai.reports.__8"));
                 }
                 md.push_str(analysis.trim());
                 md.push('\n');
@@ -218,7 +211,7 @@ pub async fn generate_database_report(
                 ai_notice = Some(if en {
                     format!("AI analysis failed: {e}")
                 } else {
-                    format!("El análisis de IA falló: {e}")
+                    crate::tr!("db.ai.reports.__9", e = e)
                 });
             }
         }

@@ -252,19 +252,12 @@ pub async fn execute_agent_tool(
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
             let engine = backend.engine();
-            crate::db::read_only::ensure_read_only_sql_for_engine(raw_sql, engine).map_err(
-                |_| {
-                    PyroError::InvalidOperation(
-                        "Operación bloqueada: El Agente solo puede ejecutar consultas SELECT de lectura segura."
-                            .into(),
-                    )
-                },
-            )?;
+            crate::db::read_only::ensure_read_only_sql_for_engine(raw_sql, engine)
+                .map_err(|_| PyroError::InvalidOperation(crate::tr!("db.ai.agent.__1").into()))?;
             let safety = crate::db::safe_mode::analyze_sql_safety_for_engine(raw_sql, engine);
             if safety.is_destructive || !matches!(safety.danger_level, DangerLevel::Safe) {
                 return Err(PyroError::InvalidOperation(
-                    "Operación bloqueada: El Agente solo puede ejecutar consultas SELECT de lectura segura."
-                        .into(),
+                    crate::tr!("db.ai.agent.__1").into(),
                 ));
             }
 
@@ -279,9 +272,9 @@ pub async fn execute_agent_tool(
             .to_string())
         }
 
-        _ => Err(PyroError::InvalidOperation(format!(
-            "Herramienta desconocida solicitada por el agente: {}",
-            tool_call.name
+        _ => Err(PyroError::InvalidOperation(crate::tr!(
+            "db.ai.agent._b1",
+            name = tool_call.name
         ))),
     }
 }
@@ -312,7 +305,7 @@ fn limit_sample_query_for_engine(
     let statements = split_statements(&tokens);
     let [statement] = statements.as_slice() else {
         return Err(PyroError::InvalidOperation(
-            "El Agente solo puede ejecutar una única consulta SELECT por llamada.".into(),
+            crate::tr!("db.ai.agent.__2").into(),
         ));
     };
 
@@ -414,10 +407,10 @@ pub async fn run_database_agent(
             final_answer = resp.content.clone();
             activity_steps.push(AgentActivityStep {
                 step_number: step,
-                title: "Generando diagnóstico y recomendaciones finales".to_string(),
+                title: crate::tr!("db.ai.agent.__3"),
                 tool_name: None,
                 status: "completed".to_string(),
-                details: Some("Conclusión del agente completada.".to_string()),
+                details: Some(crate::tr!("db.ai.agent.__4")),
             });
             break;
         }
@@ -466,7 +459,7 @@ pub async fn run_database_agent(
     }
 
     if final_answer.is_empty() {
-        final_answer = "El agente ha completado la investigación máxima permitida. Revisa el registro de actividades y las acciones propuestas.".to_string();
+        final_answer = crate::tr!("db.ai.agent.__5");
     }
 
     // Extract proposed actions from final text
@@ -483,10 +476,9 @@ pub async fn run_database_agent(
                     DangerLevel::Critical => "critical",
                 };
                 proposed_actions.push(ProposedAction {
-                    title: "Acción SQL recomendada por el agente".to_string(),
+                    title: crate::tr!("db.ai.agent.__6"),
                     sql: sql_action,
-                    description: "Recomendación para mejorar el rendimiento o corregir estructura."
-                        .to_string(),
+                    description: crate::tr!("db.ai.agent.__7"),
                     risk_level: risk_level.to_string(),
                     requires_confirmation: true,
                 });

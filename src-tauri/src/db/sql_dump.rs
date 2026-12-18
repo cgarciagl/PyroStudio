@@ -130,7 +130,7 @@ impl DumpWriter {
         Ok(match path {
             Some(path) => {
                 let file = tokio::fs::File::create(path).await.map_err(|e| {
-                    PyroError::Io(format!("No se pudo crear el archivo '{path}': {e}"))
+                    PyroError::Io(crate::tr!("common.db_sql_dump___1", path = path, e = e))
                 })?;
                 DumpWriter::File(tokio::io::BufWriter::with_capacity(128 * 1024, file))
             }
@@ -158,9 +158,10 @@ impl DumpWriter {
     pub(crate) async fn write_str(&mut self, s: &str) -> Result<(), PyroError> {
         match self {
             DumpWriter::File(writer) => {
-                writer.write_all(s.as_bytes()).await.map_err(|e| {
-                    PyroError::Io(format!("Error escribiendo en archivo de exportación: {e}"))
-                })?;
+                writer
+                    .write_all(s.as_bytes())
+                    .await
+                    .map_err(|e| PyroError::Io(crate::tr!("db.sql_dump.__2", e = e)))?;
             }
             DumpWriter::Memory(buf) => {
                 buf.push_str(s);
@@ -172,9 +173,10 @@ impl DumpWriter {
     pub(crate) async fn flush(&mut self) -> Result<(), PyroError> {
         match self {
             DumpWriter::File(writer) => {
-                writer.flush().await.map_err(|e| {
-                    PyroError::Io(format!("Error guardando archivo de exportación: {e}"))
-                })?;
+                writer
+                    .flush()
+                    .await
+                    .map_err(|e| PyroError::Io(crate::tr!("db.sql_dump.__3", e = e)))?;
             }
             DumpWriter::Memory(_) => {}
         }
@@ -194,10 +196,7 @@ pub async fn export_sql_dump(
     // generators/identity synchronization). Never fall through to the
     // MySQL-oriented generic writer while that implementation is unavailable.
     if backend.engine() == DbEngine::Firebird {
-        return Err(PyroError::Database(
-            "El volcado SQL de Firebird aún no está disponible; no se generó ningún archivo."
-                .into(),
-        ));
+        return Err(PyroError::Database(crate::tr!("db.sql_dump.__4").into()));
     }
     let Some(final_path) = req.output_file_path.clone() else {
         return write_sql_dump(backend, req).await;
@@ -209,8 +208,10 @@ pub async fn export_sql_dump(
             tokio::fs::rename(&partial_path, &final_path)
                 .await
                 .map_err(|e| {
-                    PyroError::Io(format!(
-                        "No se pudo finalizar el archivo '{final_path}': {e}"
+                    PyroError::Io(crate::tr!(
+                        "db.sql_dump.__5",
+                        final_path = final_path,
+                        e = e
                     ))
                 })?;
             summary.file_path = Some(final_path);
@@ -390,11 +391,7 @@ pub fn extract_key(
                     c_clean.eq_ignore_ascii_case(pk_clean)
                 })
                 .and_then(|i| row.get(i).cloned())
-                .ok_or_else(|| {
-                    PyroError::Database(format!(
-                        "La columna clave `{pk}` no aparece en el resultado del volcado."
-                    ))
-                })
+                .ok_or_else(|| PyroError::Database(crate::tr!("db.sql_dump.__6", pk = pk)))
         })
         .collect()
 }
@@ -427,7 +424,7 @@ impl<'a> DatabaseBackend for DedicatedBackend<'a> {
     ) -> BoxFuture<'b, Result<(), PyroError>> {
         async move {
             Err(PyroError::ReadOnlyConnection(
-                "Operación no permitida durante el volcado.".into(),
+                crate::tr!("db.sql_dump.__7").into(),
             ))
         }
         .boxed()
@@ -439,7 +436,7 @@ impl<'a> DatabaseBackend for DedicatedBackend<'a> {
     ) -> BoxFuture<'b, Result<(), PyroError>> {
         async move {
             Err(PyroError::ReadOnlyConnection(
-                "Operación no permitida durante el volcado.".into(),
+                crate::tr!("db.sql_dump.__7").into(),
             ))
         }
         .boxed()
@@ -452,7 +449,7 @@ impl<'a> DatabaseBackend for DedicatedBackend<'a> {
     ) -> BoxFuture<'b, Result<usize, PyroError>> {
         async move {
             Err(PyroError::ReadOnlyConnection(
-                "Operación no permitida durante el volcado.".into(),
+                crate::tr!("db.sql_dump.__7").into(),
             ))
         }
         .boxed()
@@ -623,9 +620,7 @@ pub async fn detect_binlog_coordinates_atomic(
                 let _ = backend
                     .execute_query("START TRANSACTION WITH CONSISTENT SNAPSHOT", None)
                     .await;
-                let warn = format!(
-                    "No se pudieron registrar coordenadas binlog atómicas: FLUSH TABLES WITH READ LOCK no está disponible ({e}). El volcado continúa con snapshot consistente sin coordenadas binlog."
-                );
+                let warn = crate::tr!("db.sql_dump.__8", e = e);
                 return (None, Some(warn));
             }
 
@@ -761,9 +756,9 @@ async fn write_sql_dump_inner(
 
     let mut writer = match &req.output_file_path {
         Some(path) => {
-            let file = tokio::fs::File::create(path)
-                .await
-                .map_err(|e| PyroError::Io(format!("No se pudo crear el archivo '{path}': {e}")))?;
+            let file = tokio::fs::File::create(path).await.map_err(|e| {
+                PyroError::Io(crate::tr!("common.db_sql_dump___1", path = path, e = e))
+            })?;
             DumpWriter::File(tokio::io::BufWriter::with_capacity(128 * 1024, file))
         }
         None => DumpWriter::Memory(String::with_capacity(32 * 1024)),
@@ -883,9 +878,7 @@ async fn write_sql_dump_inner(
                         masker.propagate_foreign_keys(&fks);
                         masker.align_fk_metadata(backend, database, &fks).await;
                     }
-                    Err(e) => masker.notes.push(format!(
-                        "No se pudieron leer las claves foráneas ({e}); revise que las columnas relacionadas usen la misma regla."
-                    )),
+                    Err(e) => masker.notes.push(crate::tr!("db.sql_dump.__9", e = e)),
                 }
                 writer
                     .write_str(&format!(
@@ -961,9 +954,10 @@ async fn write_sql_dump_inner(
                 .execute_query(&ddl_sql, Some(database))
                 .await
                 .map_err(|e| {
-                    PyroError::Database(format!(
-                        "No se pudo obtener la estructura de `{}`: {e}",
-                        tbl.name
+                    PyroError::Database(crate::tr!(
+                        "common.db_sql_dump___10",
+                        name = tbl.name,
+                        e = e
                     ))
                 })?;
             if let Some(ddl_val) = res
@@ -1103,9 +1097,11 @@ async fn write_sql_dump_inner(
                     .execute_query(&fetch_sql, Some(database))
                     .await
                     .map_err(|e| {
-                        PyroError::Database(format!(
-                            "Fallo al leer datos de `{}` (fila {offset}): {e}",
-                            tbl.name
+                        PyroError::Database(crate::tr!(
+                            "db.sql_dump._b1",
+                            name = tbl.name,
+                            offset = offset,
+                            e = e
                         ))
                     })?;
 
@@ -1356,9 +1352,7 @@ async fn write_sql_dump_inner(
             .map(|(t, eng)| format!("{t} ({eng})"))
             .collect::<Vec<_>>()
             .join(", ");
-        warnings.push(format!(
-            "Las siguientes tablas usan motores no transaccionales y sus datos pueden no ser coherentes con el snapshot: {names}"
-        ));
+        warnings.push(crate::tr!("db.sql_dump.__11", names = names));
     }
 
     Ok(SqlDumpSummary {

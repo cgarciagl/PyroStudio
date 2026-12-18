@@ -39,23 +39,23 @@ pub fn validate_identifier(name: &str) -> Result<(), PyroError> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         return Err(PyroError::InvalidIdentifier(
-            "El nombre del identificador no puede estar vacío.".into(),
+            crate::tr!("db.sql_utils.__1").into(),
         ));
     }
     if trimmed.len() > 64 {
-        return Err(PyroError::InvalidIdentifier(format!(
-            "El identificador '{}' excede la longitud máxima permitida de 64 caracteres.",
-            trimmed
+        return Err(PyroError::InvalidIdentifier(crate::tr!(
+            "db.sql_utils.__2",
+            trimmed = trimmed
         )));
     }
     if trimmed.contains('\0') {
         return Err(PyroError::InvalidIdentifier(
-            "El identificador contiene caracteres nulos inválidos.".into(),
+            crate::tr!("db.sql_utils.__3").into(),
         ));
     }
     if trimmed.chars().any(|c| c.is_control()) {
         return Err(PyroError::InvalidIdentifier(
-            "El identificador contiene caracteres de control no permitidos.".into(),
+            crate::tr!("db.sql_utils._b1").into(),
         ));
     }
     Ok(())

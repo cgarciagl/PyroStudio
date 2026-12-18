@@ -64,14 +64,16 @@ async fn drop_trigger_sql(
             match tables.as_slice() {
                 [only] => only.clone(),
                 [] => {
-                    return Err(PyroError::InvalidOperation(format!(
-                        "No se encontró el trigger '{name}'."
+                    return Err(PyroError::InvalidOperation(crate::tr!(
+                        "common.db_trigger___1",
+                        name = name
                     )))
                 }
                 _ => {
-                    return Err(PyroError::InvalidOperation(format!(
-                        "Hay varios triggers '{name}' en tablas distintas ({}); indique la tabla.",
-                        tables.join(", ")
+                    return Err(PyroError::InvalidOperation(crate::tr!(
+                        "db.trigger.__2",
+                        name = name,
+                        v0 = tables.join(", ")
                     )))
                 }
             }
@@ -133,7 +135,7 @@ pub async fn save_trigger(
         };
         if statements.is_empty() {
             return Err(PyroError::InvalidOperation(
-                "La definición del trigger está vacía.".into(),
+                crate::tr!("db.trigger.__3").into(),
             ));
         }
         for stmt in &statements {

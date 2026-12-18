@@ -100,9 +100,7 @@ async fn forward_keyset_rows(
 
     loop {
         if super::CANCEL_EXCEL_OPERATION.load(Ordering::Relaxed) {
-            return Err(EngineError::new(
-                "Operación de exportación cancelada por el usuario.",
-            ));
+            return Err(EngineError::new(&crate::tr!("common.excel_csv_export___2")));
         }
 
         let query = build_chunk_query_with_select_dialect(
@@ -121,9 +119,7 @@ async fn forward_keyset_rows(
         let mut retries = 0;
         let chunk_res = loop {
             if super::CANCEL_EXCEL_OPERATION.load(Ordering::Relaxed) {
-                return Err(EngineError::new(
-                    "Operación de exportación cancelada por el usuario.",
-                ));
+                return Err(EngineError::new(&crate::tr!("common.excel_csv_export___2")));
             }
 
             match backend.execute_query(&query, db_arg).await {
@@ -131,8 +127,10 @@ async fn forward_keyset_rows(
                 Err(err) => {
                     retries += 1;
                     if retries > MAX_CHUNK_RETRIES {
-                        return Err(EngineError::new(format!(
-                            "Fallo de conexión tras {MAX_CHUNK_RETRIES} reintentos en exportación keyset: {err}"
+                        return Err(EngineError::new(crate::tr!(
+                            "excel.exporter.__2",
+                            max_chunk_retries = MAX_CHUNK_RETRIES,
+                            err = err
                         )));
                     }
                     tracing::warn!(
@@ -241,9 +239,7 @@ pub fn keyset_cursor_from_row(
         }
         let alias = hidden_pk_alias(i);
         let idx = columns.iter().position(|c| *c == alias).ok_or_else(|| {
-            crate::db::error::PyroError::Database(format!(
-                "Falta la columna auxiliar {alias} para la clave binaria."
-            ))
+            crate::db::error::PyroError::Database(crate::tr!("excel.exporter.__3", alias = alias))
         })?;
         *value = row.get(idx).cloned().unwrap_or(serde_json::Value::Null);
     }
@@ -259,7 +255,7 @@ pub async fn export_to_excel(
     let session = get_session(state).await.map_err(|e| e.to_string())?;
     let start = Instant::now();
     let reporter = ExportProgressReporter::new(app_handle, channel);
-    reporter.emit(0, "Consultando base de datos...".into());
+    reporter.emit(0, crate::tr!("excel.exporter._b1").into());
     tokio::task::yield_now().await;
 
     let db_arg = if req.database.trim().is_empty() {
@@ -281,10 +277,7 @@ pub async fn export_to_excel(
     {
         Some(query) => {
             if !crate::db::safe_mode::returns_result_set(query) {
-                return Err(
-                    "La exportación de consultas solo permite consultas que devuelven filas (SELECT, WITH, SHOW, DESCRIBE, EXPLAIN)."
-                        .into(),
-                );
+                return Err(crate::tr!("excel.exporter.__4").into());
             }
             query.to_string()
         }
@@ -343,11 +336,7 @@ pub async fn export_to_excel(
 
     let (rows, masking_notes) = match req.masking.as_ref().filter(|m| !m.rules.is_empty()) {
         None => (rows, Vec::new()),
-        Some(_) if !is_table_export => {
-            return Err(
-                "El enmascaramiento solo está disponible al exportar una tabla completa.".into(),
-            )
-        }
+        Some(_) if !is_table_export => return Err(crate::tr!("excel.exporter.__5").into()),
         Some(masking) => {
             let seed = crate::db::masking::resolve_seed(masking).map_err(|e| e.to_string())?;
             let mut masker =
@@ -436,7 +425,7 @@ pub async fn export_to_excel(
                 column_widths = start_sheet(worksheet, 1, &names, &header_format)?;
                 columns = names;
                 reporter.reset_phase_timer();
-                reporter.emit(0, "Consultando y escribiendo filas".into());
+                reporter.emit(0, crate::tr!("common.excel_csv_export___1").into());
                 tokio::task::yield_now().await;
             }
             RowStreamItem::Row(cells) => {
@@ -454,9 +443,9 @@ pub async fn export_to_excel(
                 write_data_row(worksheet, sheet_rows as u32, &cells, &formats, widths)?;
                 if total_rows.is_multiple_of(PROGRESS_INTERVAL_ROWS) {
                     if super::CANCEL_EXCEL_OPERATION.load(std::sync::atomic::Ordering::Relaxed) {
-                        return Err("Operación de exportación cancelada por el usuario.".into());
+                        return Err(crate::tr!("common.excel_csv_export___2").into());
                     }
-                    reporter.emit(total_rows, "Consultando y escribiendo filas".into());
+                    reporter.emit(total_rows, crate::tr!("common.excel_csv_export___1").into());
                     tokio::task::yield_now().await;
                 }
             }
@@ -464,16 +453,16 @@ pub async fn export_to_excel(
     }
 
     apply_column_widths(worksheet, &column_widths)?;
-    reporter.emit(total_rows, "Guardando archivo Excel".into());
+    reporter.emit(total_rows, crate::tr!("excel.exporter._b2").into());
     tokio::task::yield_now().await;
     let save_path = target_path.clone();
     tokio::task::spawn_blocking(move || workbook.save(&save_path))
         .await
-        .map_err(|e| format!("Error guardando archivo Excel en disco: {e}"))?
-        .map_err(|e| format!("Error guardando archivo Excel en disco: {e}"))?;
+        .map_err(|e| crate::tr!("excel.exporter._b3", e = e))?
+        .map_err(|e| crate::tr!("excel.exporter._b3", e = e))?;
 
     let file_size = std::fs::metadata(&target_path)
-        .map_err(|error| format!("No se pudo consultar el archivo Excel guardado: {error}"))?
+        .map_err(|error| crate::tr!("excel.exporter.__7", error = error))?
         .len();
 
     let elapsed = start.elapsed().as_millis() as u64;
@@ -506,22 +495,22 @@ fn start_sheet(
 ) -> Result<Vec<f64>, String> {
     worksheet
         .set_name(sheet_name(sheet_number))
-        .map_err(|e| format!("Error nombrando la hoja: {e}"))?;
+        .map_err(|e| crate::tr!("excel.exporter._b4", e = e))?;
     worksheet
         .set_freeze_panes(1, 0)
-        .map_err(|e| format!("Error fijando panel de cabecera: {e}"))?;
+        .map_err(|e| crate::tr!("excel.exporter._b5", e = e))?;
     write_headers(worksheet, columns, header_format)
 }
 
 fn sheet_name(sheet_number: usize) -> String {
-    format!("Datos {sheet_number}")
+    crate::tr!("excel.exporter._b6", sheet_number = sheet_number)
 }
 
 fn apply_column_widths(worksheet: &mut Worksheet, widths: &[f64]) -> Result<(), String> {
     for (column, width) in widths.iter().enumerate() {
         worksheet
             .set_column_width(column as u16, *width)
-            .map_err(|error| format!("Error configurando ancho de columna: {error}"))?;
+            .map_err(|error| crate::tr!("excel.exporter._b7", error = error))?;
     }
     Ok(())
 }
@@ -533,7 +522,7 @@ fn write_headers(
     header_format: &Format,
 ) -> Result<Vec<f64>, String> {
     if columns.len() > MAX_EXCEL_COLUMNS {
-        return Err("La hoja Excel excede el máximo de 16.384 columnas.".into());
+        return Err(crate::tr!("excel.exporter.__8").into());
     }
     let mut widths = Vec::with_capacity(columns.len());
     for (index, name) in columns.iter().enumerate() {
@@ -711,13 +700,13 @@ pub fn export_dataset_to_excel(
     // Freeze panes on the first row
     worksheet
         .set_freeze_panes(1, 0)
-        .map_err(|e| format!("Error fijando panel de cabecera: {e}"))?;
+        .map_err(|e| crate::tr!("excel.exporter._b5", e = e))?;
 
     // Write headers
     for (col_idx, col_name) in columns.iter().enumerate() {
         worksheet
             .write_string_with_format(0, col_idx as u16, col_name, &header_format)
-            .map_err(|e| format!("Error escribiendo celda de cabecera: {e}"))?;
+            .map_err(|e| crate::tr!("excel.exporter._b8", e = e))?;
     }
 
     // Standard border format for data rows
@@ -762,7 +751,7 @@ pub fn export_dataset_to_excel(
 
     workbook
         .save(&target_path)
-        .map_err(|e| format!("Error guardando archivo Excel en disco: {e}"))?;
+        .map_err(|e| crate::tr!("excel.exporter._b3", e = e))?;
 
     let file_size = std::fs::metadata(&target_path)
         .map(|m| m.len())

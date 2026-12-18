@@ -29,19 +29,19 @@ pub fn display_database_name(raw: &str) -> String {
 pub fn build_config(config: &ConnectionConfig) -> Result<FirebirdConfig, PyroError> {
     if config.tls.as_ref().is_some_and(|tls| tls.enabled) {
         return Err(PyroError::InvalidOperation(
-            "Firebird usa cifrado de canal nativo (WireCrypt/ChaCha); para TLS adicional usa un túnel SSH.".into(),
+            crate::tr!("db.firebird.connect.__1").into(),
         ));
     }
     let host = config.host.trim();
     if host.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "Firebird requiere un host de servidor.".into(),
+            crate::tr!("db.firebird.connect.__2").into(),
         ));
     }
     let user = config.user.trim();
     if user.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "Firebird requiere un usuario.".into(),
+            crate::tr!("db.firebird.connect.__3").into(),
         ));
     }
     let database = config
@@ -50,11 +50,7 @@ pub fn build_config(config: &ConnectionConfig) -> Result<FirebirdConfig, PyroErr
         .or(config.file_path.as_deref())
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| {
-            PyroError::InvalidOperation(
-                "Firebird requiere la ruta del archivo .fdb o el alias de la base de datos.".into(),
-            )
-        })?;
+        .ok_or_else(|| PyroError::InvalidOperation(crate::tr!("db.firebird.connect.__4").into()))?;
     let port = if config.port == 0 {
         DEFAULT_PORT
     } else {
@@ -137,21 +133,26 @@ pub fn major_minor_version(version: &str) -> Option<(u32, u32)> {
 pub fn validate_server_compatibility(version: &str, dialect: i64) -> Result<(), PyroError> {
     match major_minor_version(version) {
         Some((major, _)) if major < MINIMUM_MAJOR_VERSION => {
-            return Err(PyroError::InvalidOperation(format!(
-                "Firebird {version} no es compatible. PyroStudio requiere Firebird {MINIMUM_MAJOR_VERSION}.0 o superior (se encontró {version})."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.firebird.connect.__5",
+                version = version,
+                minimum_major_version = MINIMUM_MAJOR_VERSION
             )));
         }
         None => {
-            return Err(PyroError::InvalidOperation(format!(
-                "No se pudo determinar la versión de Firebird («{}»). PyroStudio requiere Firebird {MINIMUM_MAJOR_VERSION}.0 o superior.",
-                version.trim()
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.firebird.connect.__6",
+                version = version.trim(),
+                minimum_major_version = MINIMUM_MAJOR_VERSION
             )));
         }
         Some(_) => {}
     }
     if dialect != REQUIRED_SQL_DIALECT {
-        return Err(PyroError::InvalidOperation(format!(
-            "La base de datos usa dialecto SQL {dialect}. PyroStudio requiere dialecto SQL {REQUIRED_SQL_DIALECT}."
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.firebird.connect.__7",
+            dialect = dialect,
+            required_sql_dialect = REQUIRED_SQL_DIALECT
         )));
     }
     Ok(())

@@ -379,32 +379,32 @@ async fn execute_sql_restore_on(
     let file_path = Path::new(&req.file_path);
 
     if !file_path.exists() {
-        return Err(PyroError::InvalidIdentifier(format!(
-            "El archivo de respaldo no existe: {}",
-            req.file_path
+        return Err(PyroError::InvalidIdentifier(crate::tr!(
+            "db.restore.__1",
+            file_path = req.file_path
         )));
     }
 
     // Read SQL file
     let mut file = tokio::fs::File::open(file_path).await.map_err(|e| {
-        PyroError::Io(format!(
-            "No se pudo abrir el archivo de respaldo '{}': {e}",
-            req.file_path
+        PyroError::Io(crate::tr!(
+            "db.restore.__2",
+            file_path = req.file_path,
+            e = e
         ))
     })?;
 
-    let metadata = file.metadata().await.map_err(|e| {
-        PyroError::Io(format!(
-            "No se pudieron leer los metadatos del archivo: {e}"
-        ))
-    })?;
+    let metadata = file
+        .metadata()
+        .await
+        .map_err(|e| PyroError::Io(crate::tr!("db.restore.__3", e = e)))?;
     let total_bytes = metadata.len();
 
     if let Some(app) = app_handle {
         let _ = app.emit(
             "sql-restore-progress",
             SqlRestoreProgressEvent {
-                stage: "Leyendo y analizando archivo SQL...".to_string(),
+                stage: crate::tr!("db.restore.__4"),
                 bytes_read: 0,
                 total_bytes,
                 statements_executed: 0,
@@ -416,11 +416,9 @@ async fn execute_sql_restore_on(
     }
 
     let mut sql_content = String::with_capacity(total_bytes as usize);
-    file.read_to_string(&mut sql_content).await.map_err(|e| {
-        PyroError::Io(format!(
-            "No se pudo leer el contenido del archivo de respaldo: {e}"
-        ))
-    })?;
+    file.read_to_string(&mut sql_content)
+        .await
+        .map_err(|e| PyroError::Io(crate::tr!("db.restore.__5", e = e)))?;
 
     // Create database if requested
     let target_db = req.target_database.trim();
@@ -437,8 +435,9 @@ async fn execute_sql_restore_on(
             .map(|result| !result.rows.is_empty())
             .unwrap_or(false);
         if !exists {
-            return Err(PyroError::InvalidOperation(format!(
-                "El esquema destino '{target_db}' no existe en Oracle. Cree el usuario antes de restaurar."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.restore.__6",
+                target_db = target_db
             )));
         }
     } else if engine == DbEngine::Firebird
@@ -448,7 +447,7 @@ async fn execute_sql_restore_on(
         // Firebird connections are already bound to one database (D2); there
         // is no server-side CREATE DATABASE workflow in this restore path.
         return Err(PyroError::InvalidOperation(
-            "Firebird: la restauración se ejecuta sobre la base de datos de la conexión. Cree o seleccione la base desde el perfil de conexión; PyroStudio no puede crearla desde aquí.".into(),
+            crate::tr!("db.restore.__7").into(),
         ));
     } else if req.create_database_if_not_exists && !target_db.is_empty() {
         // PyroStudio's database level is a schema in PostgreSQL.
@@ -502,8 +501,10 @@ async fn execute_sql_restore_on(
             } else {
                 "SQL Server"
             };
-            return Err(PyroError::InvalidOperation(format!(
-                "El esquema destino '{target_db}' no existe en {engine_name}. Créelo o marque la opción para crearlo antes de restaurar."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.restore.__8",
+                target_db = target_db,
+                engine_name = engine_name
             )));
         }
     }
@@ -541,7 +542,7 @@ async fn execute_sql_restore_on(
         }
     })
     .await
-    .map_err(|e| PyroError::Io(format!("No se pudo analizar el archivo SQL: {e}")))?;
+    .map_err(|e| PyroError::Io(crate::tr!("db.restore.__9", e = e)))?;
     let total_stmts = statements.len();
 
     let mut successful_statements = 0;
@@ -582,7 +583,7 @@ async fn execute_sql_restore_on(
                 let _ = app.emit(
                     "sql-restore-progress",
                     SqlRestoreProgressEvent {
-                        stage: "Ejecutando sentencias SQL...".to_string(),
+                        stage: crate::tr!("db.restore._b1"),
                         bytes_read: (total_bytes * (idx as u64)) / (total_stmts.max(1) as u64),
                         total_bytes,
                         statements_executed: (idx + 1) as u64,
@@ -612,7 +613,7 @@ async fn execute_sql_restore_on(
             }
             Err(e) => {
                 failed_statements += 1;
-                let err_msg = format!("Error en sentencia #{}: {} (SQL: {})", idx + 1, e, preview);
+                let err_msg = crate::tr!("db.restore.__10", v0 = idx + 1, e = e, preview = preview);
                 errors.push(err_msg.clone());
 
                 if req.stop_on_error {
@@ -622,9 +623,10 @@ async fn execute_sql_restore_on(
                             .execute_query(foreign_keys_sql(engine, true), db_context)
                             .await;
                     }
-                    return Err(PyroError::Database(format!(
-                        "Restauración detenida por error en sentencia #{}: {e}",
-                        idx + 1
+                    return Err(PyroError::Database(crate::tr!(
+                        "db.restore.__11",
+                        v0 = idx + 1,
+                        e = e
                     )));
                 }
             }
@@ -643,7 +645,7 @@ async fn execute_sql_restore_on(
         let _ = app.emit(
             "sql-restore-progress",
             SqlRestoreProgressEvent {
-                stage: "Restauración finalizada.".to_string(),
+                stage: crate::tr!("db.restore.__12"),
                 bytes_read: total_bytes,
                 total_bytes,
                 statements_executed: total_stmts as u64,

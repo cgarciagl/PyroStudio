@@ -1,54 +1,62 @@
 use serde::{Serialize, Serializer};
 
+use crate::i18n::{translate_in, Lang};
+
 #[derive(Debug, thiserror::Error)]
 pub enum PyroError {
-    #[error("Error de base de datos: {}", without_database_prefix(.0))]
+    #[error("{}", crate::i18n::translate("error.database", &[("message", without_database_prefix(.0).to_string())]))]
     Database(String),
 
-    #[error("Error de conexión: {0}")]
+    #[error("{}", crate::i18n::translate("error.connection", &[("message", .0.clone())]))]
     Connection(String),
 
-    #[error("Error de entrada/salida (IO): {0}")]
+    #[error("{}", crate::i18n::translate("error.io", &[("message", .0.clone())]))]
     Io(String),
 
-    #[error("Error en túnel HTTP: {0}")]
+    #[error("{}", crate::i18n::translate("error.tunnel", &[("message", .0.clone())]))]
     Tunnel(String),
 
-    #[error("Error en motor Excel: {0}")]
+    #[error("{}", crate::i18n::translate("error.excel", &[("message", .0.clone())]))]
     Excel(String),
 
-    #[error("Identificador SQL inválido: {0}")]
+    #[error("{}", crate::i18n::translate("error.invalidIdentifier", &[("message", .0.clone())]))]
     InvalidIdentifier(String),
 
-    #[error("No hay una sesión activa de base de datos. Por favor conéctate primero.")]
+    #[error("{}", crate::i18n::translate("error.notConnected", &[]))]
     NotConnected,
 
-    #[error("No se especificaron columnas de clave primaria ni identificadores de fila para realizar la operación.")]
+    #[error("{}", crate::i18n::translate("error.noPrimaryKey", &[]))]
     NoPrimaryKey,
 
-    #[error("Error en almacén seguro de credenciales (Vault): {0}")]
+    #[error("{}", crate::i18n::translate("error.vault", &[("message", .0.clone())]))]
     Vault(String),
 
-    #[error("Operación no válida: {0}")]
+    #[error("{}", crate::i18n::translate("error.invalidOperation", &[("message", .0.clone())]))]
     InvalidOperation(String),
 
-    #[error("Error de Inteligencia Artificial (AI): {0}")]
+    #[error("{}", crate::i18n::translate("error.ai", &[("message", .0.clone())]))]
     Ai(String),
 
-    #[error("Modo Seguro: la sentencia requiere confirmación explícita ({0}).")]
+    #[error("{}", crate::i18n::translate("error.safeModeConfirmationRequired", &[("message", .0.clone())]))]
     SafeModeConfirmationRequired(String),
 
-    #[error("Conexión de solo lectura: operación bloqueada ({0}).")]
+    #[error("{}", crate::i18n::translate("error.readOnlyConnection", &[("message", .0.clone())]))]
     ReadOnlyConnection(String),
 }
 
-const DATABASE_PREFIX: &str = "Error de base de datos: ";
-
 /// A message wrapped again (a failed statement re-raised by a script or a
-/// transaction) would repeat the prefix: it is shown once.
+/// transaction) would repeat the prefix: it is shown once, whatever language
+/// it was written in.
 fn without_database_prefix(message: &str) -> &str {
+    let prefixes: Vec<String> = [Lang::Es, Lang::En, Lang::Pt]
+        .into_iter()
+        .map(|lang| translate_in(lang, "error.database", &[("message", String::new())]))
+        .collect();
     let mut rest = message;
-    while let Some(stripped) = rest.strip_prefix(DATABASE_PREFIX) {
+    while let Some(stripped) = prefixes
+        .iter()
+        .find_map(|prefix| rest.strip_prefix(prefix.as_str()))
+    {
         rest = stripped;
     }
     rest

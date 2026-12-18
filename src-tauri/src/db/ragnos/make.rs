@@ -89,17 +89,17 @@ pub async fn run_make(
     php: Option<&str>,
 ) -> Result<RagnosMakeOutput, PyroError> {
     if !is_ragnos_project(project_dir) {
-        return Err(PyroError::InvalidOperation(format!(
-            "'{}' no parece un proyecto Ragnos: falta el archivo 'spark'.",
-            project_dir.display()
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.ragnos.make.__1",
+            project_dir = project_dir.display()
         )));
     }
     let spec: Value = parse_spec_text(spec_text)?;
     let issues = validate_spec(&spec);
     if !issues.is_empty() {
-        return Err(PyroError::InvalidOperation(format!(
-            "La spec no es válida ({} problema(s)); corrígela antes de ejecutar ragnos:make.",
-            issues.len()
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.ragnos.make.__2",
+            issues_len = issues.len()
         )));
     }
 
@@ -111,7 +111,7 @@ pub async fn run_make(
     let spec_path = dir.join(&file_name);
     tokio::fs::write(&spec_path, normalize_file_text(spec_text))
         .await
-        .map_err(|e| PyroError::Io(format!("No se pudo escribir la spec: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.ragnos.make.__3", e = e)))?;
 
     let php = php
         .map(str::trim)
@@ -144,8 +144,10 @@ pub async fn run_make(
             exit_code: None,
             timed_out: true,
         }),
-        Ok(Err(e)) => Err(PyroError::Io(format!(
-            "No se pudo ejecutar '{php}': {e}. Revisa que PHP esté instalado y en el PATH."
+        Ok(Err(e)) => Err(PyroError::Io(crate::tr!(
+            "db.ragnos.make.__4",
+            php = php,
+            e = e
         ))),
         Ok(Ok(output)) => Ok(RagnosMakeOutput {
             command: shown,

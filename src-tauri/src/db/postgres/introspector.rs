@@ -414,7 +414,7 @@ async fn trigger_definition(
     );
     let rows = fetch_rows(backend, &sql).await?;
     let row = rows.first().ok_or_else(|| {
-        PyroError::InvalidOperation(format!("No se encontró el trigger '{name}'."))
+        PyroError::InvalidOperation(crate::tr!("common.db_trigger___1", name = name))
     })?;
     Ok(TriggerDetail {
         name: text(row, 0),
@@ -512,7 +512,7 @@ async fn table_storage(
     );
     let rows = fetch_rows(backend, &info_sql).await?;
     let row = rows.first().ok_or_else(|| {
-        PyroError::InvalidOperation(format!("No se encontró la tabla '{table}'."))
+        PyroError::InvalidOperation(crate::tr!("common.db_table___2", table = table))
     })?;
     let schema = text(row, 0);
     let relkind = text(row, 1);
@@ -671,7 +671,10 @@ pub(super) fn sql_oid(oid: &str) -> Result<&str, PyroError> {
     if !oid.is_empty() && oid.chars().all(|c| c.is_ascii_digit()) {
         Ok(oid)
     } else {
-        Err(PyroError::Database(format!("OID inválido: {oid}")))
+        Err(PyroError::Database(crate::tr!(
+            "db.postgres.introspector.__3",
+            oid = oid
+        )))
     }
 }
 

@@ -73,23 +73,23 @@ fn valid_label(s: &str, max: usize) -> bool {
 pub fn sanitize(p: &MaskingProfile) -> WsResult<MaskingProfile> {
     validate_id(&p.id)?;
     if !valid_label(&p.name, MAX_LABEL) {
-        return Err(WorkspaceError::InvalidData(format!(
-            "nombre no válido en el perfil de enmascaramiento {}",
-            p.id
+        return Err(WorkspaceError::InvalidData(crate::tr!(
+            "workspace.masking.__1",
+            id = p.id
         )));
     }
     if p.rules.len() > MAX_RULES {
         return Err(WorkspaceError::InvalidData(
-            "el perfil de enmascaramiento tiene demasiadas reglas".into(),
+            crate::tr!("workspace.masking._b1").into(),
         ));
     }
     let mut seen = HashSet::new();
     let mut rules = Vec::with_capacity(p.rules.len());
     for r in &p.rules {
         if !valid_label(&r.table, MAX_IDENT) || !valid_label(&r.column, MAX_IDENT) {
-            return Err(WorkspaceError::InvalidData(format!(
-                "tabla o columna no válida en el perfil {}",
-                p.id
+            return Err(WorkspaceError::InvalidData(crate::tr!(
+                "workspace.masking.__2",
+                id = p.id
             )));
         }
         let key = (
@@ -97,10 +97,10 @@ pub fn sanitize(p: &MaskingProfile) -> WsResult<MaskingProfile> {
             r.column.trim().to_lowercase(),
         );
         if !seen.insert(key) {
-            return Err(WorkspaceError::InvalidData(format!(
-                "regla duplicada para {}.{}",
-                r.table.trim(),
-                r.column.trim()
+            return Err(WorkspaceError::InvalidData(crate::tr!(
+                "workspace.masking._b2",
+                table = r.table.trim(),
+                column = r.column.trim()
             )));
         }
         if r.strategy == MaskingStrategy::Keep {

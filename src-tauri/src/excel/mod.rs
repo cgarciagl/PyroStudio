@@ -15,11 +15,11 @@ pub async fn pick_excel_file(
 ) -> Result<Option<String>, String> {
     let custom_title = dialog_title
         .or(title)
-        .unwrap_or_else(|| "Seleccionar archivo para importar (Excel, CSV o JSON)".to_string());
+        .unwrap_or_else(|| crate::tr!("excel.__1"));
 
     let file = rfd::AsyncFileDialog::new()
         .add_filter(
-            "Datos (*.xlsx, *.xls, *.csv, *.tsv, *.txt, *.json, *.jsonl)",
+            &crate::tr!("excel._b1"),
             &[
                 "xlsx", "xls", "csv", "tsv", "txt", "json", "jsonl", "ndjson",
             ],
@@ -54,7 +54,7 @@ pub async fn save_excel_dialog(
         .add_filter("CSV (*.csv)", &["csv"])
         .add_filter("CSV comprimido (*.csv.gz)", &["gz"])
         .set_file_name(&file_name)
-        .set_title("Guardar archivo Excel exportado")
+        .set_title(&crate::tr!("excel._b2"))
         .save_file()
         .await;
 
@@ -80,7 +80,7 @@ pub async fn preview_excel_file(
     crate::file_grants::require(&file_path)?;
     tokio::task::spawn_blocking(move || importer::preview_excel(file_path, sheet_name))
         .await
-        .map_err(|error| format!("Error leyendo el archivo: {error}"))?
+        .map_err(|error| crate::tr!("common.excel_importer___52", error = error))?
 }
 
 #[tauri::command]
@@ -138,12 +138,10 @@ pub async fn export_dataset_file(
     file_path: String,
 ) -> Result<ExportSummary, String> {
     if rows.len() > crate::db::query::DEFAULT_MAX_INTERACTIVE_ROWS {
-        return Err(
-            "La exportación de datos entregados por React está limitada a 5.000 filas; usa exportación SQL del lado de Rust para conjuntos mayores.".into(),
-        );
+        return Err(crate::tr!("excel.__3").into());
     }
     if columns.len() > 16_384 {
-        return Err("El archivo Excel excede el máximo de 16.384 columnas.".into());
+        return Err(crate::tr!("excel.__4").into());
     }
     crate::file_grants::require(&file_path)?;
     let start = std::time::Instant::now();

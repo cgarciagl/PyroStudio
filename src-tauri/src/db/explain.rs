@@ -6,9 +6,7 @@ use super::query::value_to_i64;
 /// Optimization note for a full scan with no filter: every row is read
 /// because the query asks for every row, which no index changes.
 pub(crate) fn unfiltered_scan_note(table: &str) -> String {
-    format!(
-        "La consulta lee todas las filas de '{table}' porque no las filtra: un índice no evita esa lectura. Añade WHERE o LIMIT si no las necesitas todas."
-    )
+    crate::tr!("db.explain.__1", table = table)
 }
 
 /// Parses raw query result into structured `Vec<ExplainRow>`.
@@ -176,22 +174,22 @@ pub fn build_visual_explain_tree(rows: &[ExplainRow]) -> Vec<ExplainNode> {
 fn validate_explain_target(sql: &str, engine: super::engine::DbEngine) -> Result<(), PyroError> {
     if sql.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "La consulta SQL para EXPLAIN no puede estar vacía.".into(),
+            crate::tr!("db.explain.__2").into(),
         ));
     }
     // The read-only check is reused here, but the connection itself may
     // allow writes: say that it is EXPLAIN that refuses the statement.
     super::read_only::ensure_read_only_sql_for_engine(sql, engine).map_err(|err| match err {
-        PyroError::ReadOnlyConnection(detail) => PyroError::InvalidOperation(format!(
-            "EXPLAIN solo analiza consultas de solo lectura; esta sentencia modifica o bloquea filas ({detail})."
-        )),
+        PyroError::ReadOnlyConnection(detail) => {
+            PyroError::InvalidOperation(crate::tr!("db.explain.__3", detail = detail))
+        }
         other => other,
     })?;
     let tokens = super::safe_mode::tokenize_sql_for_engine(sql, engine);
     let statements = super::safe_mode::split_statements(&tokens);
     let [statement] = statements.as_slice() else {
         return Err(PyroError::InvalidOperation(
-            "EXPLAIN solo permite analizar una única sentencia SELECT.".into(),
+            crate::tr!("db.explain.__4").into(),
         ));
     };
     let lead = statement.iter().find_map(|t| match t {
@@ -264,9 +262,10 @@ pub async fn analyze_slow_query(
 
         let access = row.r#type.to_uppercase();
         if access == "ALL" {
-            bottlenecks.push(format!(
-                "Full Table Scan en tabla '{}' (~{} filas examinadas)",
-                row.table, row.rows
+            bottlenecks.push(crate::tr!(
+                "db.explain.__5",
+                table = row.table,
+                rows = row.rows
             ));
             // "Using where" filters the scan; a join buffer matches it
             // against another table: an index on those columns helps.
@@ -275,41 +274,23 @@ pub async fn analyze_slow_query(
                 .as_deref()
                 .is_some_and(|e| e.contains("Using where") || e.contains("join buffer"));
             potential_optimizations.push(if filtered {
-                format!(
-                    "Crear un índice en '{}' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla (tipo 'ALL').",
-                    row.table
-                )
+                crate::tr!("common.db_explain___6", table = row.table)
             } else {
                 unfiltered_scan_note(&row.table)
             });
         } else if access == "INDEX" {
-            bottlenecks.push(format!(
-                "Full Index Scan en tabla '{}' (escaneo de todo el árbol de índice)",
-                row.table
-            ));
+            bottlenecks.push(crate::tr!("db.explain.__7", table = row.table));
         }
 
         if let Some(ref extra) = row.extra {
             if extra.contains("Using filesort") {
-                bottlenecks.push(format!(
-                    "Operación 'Using filesort' en tabla '{}': ordenamiento en memoria/disco",
-                    row.table
-                ));
-                potential_optimizations.push(format!(
-                    "Agregar un índice compuesto en '{}' que incluya las columnas de ORDER BY para evitar 'Using filesort'.",
-                    row.table
-                ));
+                bottlenecks.push(crate::tr!("db.explain.__8", table = row.table));
+                potential_optimizations.push(crate::tr!("db.explain.__9", table = row.table));
             }
 
             if extra.contains("Using temporary") {
-                bottlenecks.push(format!(
-                    "Operación 'Using temporary' en tabla '{}': creación de tabla temporal",
-                    row.table
-                ));
-                potential_optimizations.push(format!(
-                    "Optimizar cláusulas GROUP BY / DISTINCT en '{}' para evitar la creación de tablas temporales en disco.",
-                    row.table
-                ));
+                bottlenecks.push(crate::tr!("db.explain.__10", table = row.table));
+                potential_optimizations.push(crate::tr!("db.explain.__11", table = row.table));
             }
         }
     }
@@ -322,13 +303,13 @@ pub async fn analyze_slow_query(
                 .contains("Using join buffer")
         });
         if uses_join_buf {
-            Some("Block Nested Loop / Hash Join (Con Join Buffer)".to_string())
+            Some(crate::tr!("db.explain._b1"))
         } else if explain_rows.iter().any(|r| {
             r.r#type.eq_ignore_ascii_case("eq_ref") || r.r#type.eq_ignore_ascii_case("ref")
         }) {
             Some("Indexed Nested Loop Join".to_string())
         } else {
-            Some("Nested Loop Join (Sin índice completo)".to_string())
+            Some(crate::tr!("db.explain.__12"))
         }
     } else {
         None
@@ -384,10 +365,7 @@ pub async fn analyze_slow_query(
     };
 
     if potential_optimizations.is_empty() {
-        potential_optimizations.push(
-            "La consulta está optimizada y utiliza los índices disponibles eficazmente."
-                .to_string(),
-        );
+        potential_optimizations.push(crate::tr!("common.db_explain___13"));
     }
 
     Ok(SlowQueryAnalysis {
@@ -442,9 +420,10 @@ pub async fn execute_analyze_format_json(
         || safety.requires_explicit_confirmation)
         && !allow_execution
     {
-        return Err(PyroError::InvalidOperation(format!(
-            "ANALYZE ejecuta la instrucción en el servidor. La sentencia fue clasificada como '{:?}' ({}). Requiere confirmación explícita para ejecutarse.",
-            safety.danger_level, safety.message
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.explain.__14",
+            danger_level = format!("{:?}", safety.danger_level),
+            message = safety.message
         )));
     }
 
@@ -460,12 +439,10 @@ pub async fn execute_analyze_format_json(
         .first()
         .and_then(|r| r.first())
         .and_then(|v| v.as_str())
-        .ok_or_else(|| {
-            PyroError::Database("El servidor no retornó un plan JSON válido para ANALYZE".into())
-        })?;
+        .ok_or_else(|| PyroError::Database(crate::tr!("db.explain.__15").into()))?;
 
     let json_val: serde_json::Value = serde_json::from_str(raw_str)
-        .map_err(|e| PyroError::Database(format!("Error parseando JSON de ANALYZE: {e}")))?;
+        .map_err(|e| PyroError::Database(crate::tr!("db.explain._b2", e = e)))?;
 
     // 4. Extract telemetry and discrepancies recursively
     let mut node_telemetry = Vec::new();
@@ -483,7 +460,7 @@ pub async fn execute_analyze_format_json(
     );
 
     if discrepancies.is_empty() {
-        warnings.push("Las estimaciones del optimizador coinciden razonablemente con la telemetría real de ejecución.".into());
+        warnings.push(crate::tr!("db.explain.__16").into());
     }
 
     Ok(AnalyzeExecutionResult {
@@ -516,7 +493,7 @@ async fn analyze_sqlserver(
     let statements = super::safe_mode::split_statements(&tokens);
     let [statement] = statements.as_slice() else {
         return Err(PyroError::InvalidOperation(
-            "El plan real solo admite una sentencia a la vez.".into(),
+            crate::tr!("db.explain.__17").into(),
         ));
     };
     let lead = statement.iter().find_map(|token| match token {
@@ -620,50 +597,49 @@ fn extract_telemetry_recursive(
                     if r >= 10.0 && ar >= 100.0 {
                         discrepancies.push(PlanDiscrepancy {
                             target: table_name.clone(),
-                            metric: "Filas Examinadas (Subestimación Severa)".into(),
+                            metric: crate::tr!("db.explain.__18").into(),
                             estimated: est_rows,
                             actual: ar,
                             ratio: r,
                             severity: HealthSeverity::Critical,
-                            description: format!(
-                                "El optimizador estimó {} filas pero el motor examinó {} filas reales ({}x más).",
-                                est_rows, ar, r as u64
+                            description: crate::tr!(
+                                "db.explain.__19",
+                                est_rows = est_rows,
+                                ar = ar,
+                                v2 = r as u64
                             ),
-                            recommendation: format!(
-                                "Ejecuta 'ANALYZE TABLE `{}`' para actualizar estadísticas de cardinalidad o revisa si faltan índices compuestos en las condiciones WHERE/JOIN.",
-                                table_name
-                            ),
+                            recommendation: crate::tr!("db.explain.__20", table_name = table_name),
                         });
                     } else if r >= 3.0 && ar >= 50.0 {
                         discrepancies.push(PlanDiscrepancy {
                             target: table_name.clone(),
-                            metric: "Filas Examinadas (Subestimación Moderada)".into(),
+                            metric: crate::tr!("db.explain.__21").into(),
                             estimated: est_rows,
                             actual: ar,
                             ratio: r,
                             severity: HealthSeverity::Warning,
-                            description: format!(
-                                "Se examinaron {} filas reales frente a {} estimadas ({}x).",
-                                ar, est_rows, r as u64
+                            description: crate::tr!(
+                                "db.explain.__22",
+                                ar = ar,
+                                est_rows = est_rows,
+                                v2 = r as u64
                             ),
-                            recommendation: format!(
-                                "Considera actualizar estadísticas con 'ANALYZE TABLE `{}`'.",
-                                table_name
-                            ),
+                            recommendation: crate::tr!("db.explain.__23", table_name = table_name),
                         });
                     } else if r <= 0.1 && est_rows >= 500.0 {
                         discrepancies.push(PlanDiscrepancy {
                             target: table_name.clone(),
-                            metric: "Filas Examinadas (Sobreestimación)".into(),
+                            metric: crate::tr!("db.explain.__24").into(),
                             estimated: est_rows,
                             actual: ar,
                             ratio: r,
                             severity: HealthSeverity::Information,
-                            description: format!(
-                                "El optimizador sobreestimó las filas (estimó {}, examinó {}).",
-                                est_rows, ar
+                            description: crate::tr!(
+                                "db.explain.__25",
+                                est_rows = est_rows,
+                                ar = ar
                             ),
-                            recommendation: "El plan fue conservador; no requiere acción inmediata a menos que haya forzado un tipo de join inadecuado.".into(),
+                            recommendation: crate::tr!("db.explain.__26").into(),
                         });
                     }
                 }
@@ -673,19 +649,17 @@ fn extract_telemetry_recursive(
                     if l > 1000 {
                         discrepancies.push(PlanDiscrepancy {
                             target: table_name.clone(),
-                            metric: "Iteraciones de Bucle (r_loops)".into(),
+                            metric: crate::tr!("db.explain._b3").into(),
                             estimated: 1.0,
                             actual: l as f64,
                             ratio: l as f64,
                             severity: HealthSeverity::Warning,
-                            description: format!(
-                                "La tabla '{}' fue iterada {} veces en un Nested Loop Join.",
-                                table_name, l
+                            description: crate::tr!(
+                                "db.explain.__27",
+                                table_name = table_name,
+                                l = l
                             ),
-                            recommendation: format!(
-                                "Asegura que la clave de unión en '{}' esté indexada para convertir el Nested Loop a un acceso directo por índice.",
-                                table_name
-                            ),
+                            recommendation: crate::tr!("db.explain.__28", table_name = table_name),
                         });
                     }
                 }

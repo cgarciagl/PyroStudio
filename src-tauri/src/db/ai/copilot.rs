@@ -193,7 +193,7 @@ pub async fn explain_sql(
         summary: if en {
             "Detailed explanation of the query and its execution plan.".to_string()
         } else {
-            "Explicación detallada de la consulta y su plan de ejecución.".to_string()
+            crate::tr!("db.ai.copilot.__1")
         },
         tables_involved,
         joins_explanation: None,
@@ -343,18 +343,17 @@ pub async fn optimize_sql(
         why: if en {
             "Optimization based on execution plan and indexes.".to_string()
         } else {
-            "Optimización basada en plan de ejecución e índices.".to_string()
+            crate::tr!("db.ai.copilot.__2")
         },
         expected_improvement: if en {
             "Potential reduction in execution time and memory usage.".to_string()
         } else {
-            "Potencial reducción de tiempo y uso de memoria.".to_string()
+            crate::tr!("db.ai.copilot.__3")
         },
         risks: if en {
             "Verify consistency with business logic before applying to production.".to_string()
         } else {
-            "Verificar consistencia con la lógica de negocio antes de aplicar en producción."
-                .to_string()
+            crate::tr!("db.ai.copilot.__4")
         },
         suggested_indexes: Vec::new(),
         full_markdown: content,
@@ -430,17 +429,17 @@ pub async fn fix_sql_error(
         what_happened: if en {
             format!("Execution error in the {engine_name} engine.")
         } else {
-            format!("Error durante la ejecución en el motor {engine_name}.")
+            crate::tr!("db.ai.copilot.__6", engine_name = engine_name)
         },
         likely_cause: if en {
             "Identifier mismatch or SQL syntax issue.".to_string()
         } else {
-            "Inconsistencia de identificadores o sintaxis SQL.".to_string()
+            crate::tr!("db.ai.copilot._b1")
         },
         how_to_fix: if en {
             "Apply the corrected query suggested below.".to_string()
         } else {
-            "Aplica la consulta corregida sugerida a continuación.".to_string()
+            crate::tr!("db.ai.copilot.__7")
         },
         corrected_sql,
         full_markdown: content,
@@ -576,7 +575,7 @@ pub async fn generate_documentation(
 
     Ok(SqlDocumentationResult {
         target_name: if is_query {
-            "Consulta SQL".to_string()
+            crate::tr!("db.ai.copilot._b2")
         } else {
             target_name.to_string()
         },

@@ -526,7 +526,7 @@ async fn trigger_definition(
     );
     let rows = fetch_rows(backend, &sql).await?;
     let row = rows.first().ok_or_else(|| {
-        PyroError::InvalidOperation(format!("No se encontró el trigger '{name}'."))
+        PyroError::InvalidOperation(crate::tr!("common.db_trigger___1", name = name))
     })?;
     let mut ddl = format!("CREATE OR REPLACE TRIGGER {}", text(row, 4).trim_end());
     if let Some(when) = optional_text(row, 5).filter(|w| !w.trim().is_empty()) {
@@ -653,7 +653,7 @@ async fn table_storage(
     );
     let rows = fetch_rows(backend, &info_sql).await?;
     let row = rows.first().ok_or_else(|| {
-        PyroError::InvalidOperation(format!("No se encontró la tabla '{table}'."))
+        PyroError::InvalidOperation(crate::tr!("common.db_table___2", table = table))
     })?;
     let schema = text(row, 0);
     let object_type = text(row, 1);
@@ -677,7 +677,7 @@ async fn table_storage(
             .first()
             .map(|row| strip_storage(&text(row, 0)))
             .unwrap_or_default(),
-        Err(error) => format!("-- No se pudo obtener el DDL: {error}"),
+        Err(error) => crate::tr!("db.oracle.introspector.__3", error = error),
     };
     Ok(TableStorage { statistics, ddl })
 }

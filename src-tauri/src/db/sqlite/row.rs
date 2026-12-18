@@ -63,9 +63,9 @@ fn export_cell(row: &SqliteRow, index: usize) -> Result<ExportCell, EngineError>
             .map(|bytes| ExportCell::unsized_text(display_bytes(&bytes))),
     };
     cell.ok_or_else(|| {
-        EngineError::new(format!(
-            "No se pudo convertir la columna '{}' al formato Excel.",
-            row.columns()[index].name()
+        EngineError::new(crate::tr!(
+            "db.sqlite.row.__1",
+            v0 = row.columns()[index].name()
         ))
     })
 }

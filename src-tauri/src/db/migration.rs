@@ -158,7 +158,7 @@ fn add_primary_key(
             "ALTER TABLE {} ADD PRIMARY KEY ({columns});",
             qt(engine, table)
         ),
-        description: format!("Agregar clave primaria en `{table}`"),
+        description: crate::tr!("db.migration._b1", table = table),
         is_destructive: false,
         danger_level: DangerLevel::Safe,
         target_object: table.to_string(),
@@ -188,9 +188,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                 for col_diff in &tbl.columns {
                     if let Some(ref col) = col_diff.source_column {
                         if is_generated(col) {
-                            warnings.push(format!(
-                                "`{}.{}` es una columna generada: se omite y debe crearse manualmente.",
-                                tbl.table_name, col.name
+                            warnings.push(crate::tr!(
+                                "db.migration.__1",
+                                table_name = tbl.table_name,
+                                name = col.name
                             ));
                             continue;
                         }
@@ -258,17 +259,14 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
 
                 statements.push(MigrationStatement {
                     sql,
-                    description: format!("Crear nueva tabla `{}`", tbl.table_name),
+                    description: crate::tr!("db.migration._b2", table_name = tbl.table_name),
                     is_destructive: false,
                     danger_level: DangerLevel::Safe,
                     target_object: tbl.table_name.clone(),
                 });
             }
             DiffType::Removed => {
-                warnings.push(format!(
-                    "Eliminación destructiva de la tabla `{}`.",
-                    tbl.table_name
-                ));
+                warnings.push(crate::tr!("db.migration.__2", table_name = tbl.table_name));
                 statements.push(MigrationStatement {
                     sql: match engine {
                         DbEngine::Oracle => format!(
@@ -280,10 +278,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                         }
                         _ => format!("DROP TABLE IF EXISTS {};", table_ref(&tbl.table_name)),
                     },
-                    description: format!(
-                        "Eliminar tabla obsoleta `{}` (¡PÉRDIDA DE DATOS!)",
-                        tbl.table_name
-                    ),
+                    description: crate::tr!("db.migration.__3", table_name = tbl.table_name),
                     is_destructive: true,
                     danger_level: DangerLevel::Critical,
                     target_object: tbl.table_name.clone(),
@@ -296,9 +291,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                         DiffType::Added => {
                             if let Some(ref col) = col_diff.source_column {
                                 if is_generated(col) {
-                                    warnings.push(format!(
-                                        "`{}.{}` es una columna generada: se omite y debe agregarse manualmente.",
-                                        tbl.table_name, col.name
+                                    warnings.push(crate::tr!(
+                                        "db.migration.__4",
+                                        table_name = tbl.table_name,
+                                        name = col.name
                                     ));
                                     continue;
                                 }
@@ -309,9 +305,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         table_ref(&tbl.table_name),
                                         col_def
                                     ),
-                                    description: format!(
-                                        "Agregar columna `{}` en `{}`",
-                                        col.name, tbl.table_name
+                                    description: crate::tr!(
+                                        "db.migration._b3",
+                                        name = col.name,
+                                        table_name = tbl.table_name
                                     ),
                                     is_destructive: false,
                                     danger_level: DangerLevel::Safe,
@@ -320,9 +317,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                             }
                         }
                         DiffType::Removed => {
-                            warnings.push(format!(
-                                "Eliminación de columna `{}` en tabla `{}`.",
-                                col_diff.name, tbl.table_name
+                            warnings.push(crate::tr!(
+                                "db.migration.__5",
+                                name = col_diff.name,
+                                table_name = tbl.table_name
                             ));
                             let has_default = col_diff
                                 .target_column
@@ -331,9 +329,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                             if is_sqlserver && has_default {
                                 statements.push(MigrationStatement {
                                     sql: tsql_drop_default(&tbl.table_name, &col_diff.name),
-                                    description: format!(
-                                        "Quitar el valor por defecto de `{}` en `{}`",
-                                        col_diff.name, tbl.table_name
+                                    description: crate::tr!(
+                                        "db.migration._b4",
+                                        name = col_diff.name,
+                                        table_name = tbl.table_name
                                     ),
                                     is_destructive: false,
                                     danger_level: DangerLevel::Medium,
@@ -354,9 +353,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         quote_ident_mysql(&col_diff.name)
                                     )
                                 },
-                                description: format!(
-                                    "Eliminar columna `{}` en `{}` (¡PÉRDIDA DE DATOS!)",
-                                    col_diff.name, tbl.table_name
+                                description: crate::tr!(
+                                    "db.migration.__6",
+                                    name = col_diff.name,
+                                    table_name = tbl.table_name
                                 ),
                                 is_destructive: true,
                                 danger_level: DangerLevel::Critical,
@@ -368,9 +368,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                 let target_generated =
                                     col_diff.target_column.as_ref().is_some_and(is_generated);
                                 if is_generated(col) || target_generated {
-                                    warnings.push(format!(
-                                        "`{}.{}` es una columna generada: se omite y debe sincronizarse manualmente.",
-                                        tbl.table_name, col.name
+                                    warnings.push(crate::tr!(
+                                        "db.migration.__7",
+                                        table_name = tbl.table_name,
+                                        name = col.name
                                     ));
                                     continue;
                                 }
@@ -400,11 +401,11 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer
                                     )
                                 {
-                                    warnings.push(format!(
-                                        "`{}.{}`: {} no convierte una columna existente en identidad (ni al revés); recrea la columna manualmente.",
-                                        tbl.table_name,
-                                        col.name,
-                                        engine.display_name()
+                                    warnings.push(crate::tr!(
+                                        "db.migration.__8",
+                                        table_name = tbl.table_name,
+                                        name = col.name,
+                                        v2 = engine.display_name()
                                     ));
                                 }
                                 let sql = match &col_diff.target_column {
@@ -426,9 +427,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                 }
                                 statements.push(MigrationStatement {
                                     sql,
-                                    description: format!(
-                                        "Modificar definición de columna `{}` en `{}`",
-                                        col.name, tbl.table_name
+                                    description: crate::tr!(
+                                        "db.migration.__9",
+                                        name = col.name,
+                                        table_name = tbl.table_name
                                     ),
                                     is_destructive: risky,
                                     danger_level: if risky {
@@ -471,9 +473,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         } else {
                                             create_index_sql(engine, &tbl.table_name, idx)
                                         },
-                                        description: format!(
-                                            "Agregar índice `{}` en `{}`",
-                                            idx.key_name, tbl.table_name
+                                        description: crate::tr!(
+                                            "db.migration.__10",
+                                            key_name = idx.key_name,
+                                            table_name = tbl.table_name
                                         ),
                                         is_destructive: false,
                                         danger_level: DangerLevel::Safe,
@@ -515,9 +518,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                             };
                             statements.push(MigrationStatement {
                                 sql: drop_sql,
-                                description: format!(
-                                    "Eliminar índice `{}` en `{}`",
-                                    idx_diff.name, tbl.table_name
+                                description: crate::tr!(
+                                    "db.migration.__11",
+                                    name = idx_diff.name,
+                                    table_name = tbl.table_name
                                 ),
                                 is_destructive: false,
                                 danger_level: DangerLevel::Medium,
@@ -571,9 +575,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                                 create_index_sql(engine, &tbl.table_name, idx)
                                             )
                                         },
-                                        description: format!(
-                                            "Recrear índice modificado `{}` en `{}`",
-                                            idx.key_name, tbl.table_name
+                                        description: crate::tr!(
+                                            "db.migration.__12",
+                                            key_name = idx.key_name,
+                                            table_name = tbl.table_name
                                         ),
                                         is_destructive: false,
                                         danger_level: DangerLevel::Medium,
@@ -601,7 +606,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         quote_ident_mysql(&fk.referenced_column),
                                         fk_actions_sql(engine, &fk.delete_rule, &fk.update_rule),
                                     ),
-                                    description: format!("Agregar Foreign Key `{}` en `{}`", fk.name, tbl.table_name),
+                                    description: crate::tr!("db.migration._b5", name = fk.name, table_name = tbl.table_name),
                                     is_destructive: false,
                                     danger_level: DangerLevel::Safe,
                                     target_object: tbl.table_name.clone(),
@@ -617,9 +622,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         drop_foreign_key,
                                         quote_ident_mysql(&fk.name),
                                     ),
-                                    description: format!(
-                                        "Eliminar Foreign Key `{}` previa en `{}` para recrearla",
-                                        fk.name, tbl.table_name
+                                    description: crate::tr!(
+                                        "db.migration._b6",
+                                        name = fk.name,
+                                        table_name = tbl.table_name
                                     ),
                                     is_destructive: false,
                                     danger_level: DangerLevel::Medium,
@@ -635,10 +641,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                         quote_ident_mysql(&fk.referenced_column),
                                         fk_actions_sql(engine, &fk.delete_rule, &fk.update_rule),
                                     ),
-                                    description: format!(
-                                        "Recrear Foreign Key modificada `{}` en `{}`",
-                                        fk.name, tbl.table_name
-                                    ),
+                                    description: crate::tr!("db.migration._b7", name = fk.name, table_name = tbl.table_name),
                                     is_destructive: false,
                                     danger_level: DangerLevel::Safe,
                                     target_object: tbl.table_name.clone(),
@@ -653,9 +656,10 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                                     drop_foreign_key,
                                     quote_ident_mysql(&fk_diff.name)
                                 ),
-                                description: format!(
-                                    "Eliminar Foreign Key `{}` en `{}`",
-                                    fk_diff.name, tbl.table_name
+                                description: crate::tr!(
+                                    "db.migration._b8",
+                                    name = fk_diff.name,
+                                    table_name = tbl.table_name
                                 ),
                                 is_destructive: false,
                                 danger_level: DangerLevel::Medium,
@@ -687,7 +691,11 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                     quote_ident_mysql(&fk.referenced_column),
                     fk_actions_sql(engine, &fk.delete_rule, &fk.update_rule),
                 ),
-                description: format!("Agregar Foreign Key `{}` en `{}`", fk.name, tbl.table_name),
+                description: crate::tr!(
+                    "db.migration._b5",
+                    name = fk.name,
+                    table_name = tbl.table_name
+                ),
                 is_destructive: false,
                 danger_level: DangerLevel::Safe,
                 target_object: tbl.table_name.clone(),
@@ -725,7 +733,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                     };
                     statements.push(MigrationStatement {
                         sql,
-                        description: format!("Actualizar vista `{}`", v_diff.name),
+                        description: crate::tr!("db.migration._b9", name = v_diff.name),
                         is_destructive: false,
                         danger_level: DangerLevel::Safe,
                         target_object: v_diff.name.clone(),
@@ -740,7 +748,7 @@ pub fn generate_migration_plan(diff: &SchemaDiffResult) -> MigrationPlan {
                 };
                 statements.push(MigrationStatement {
                     sql: drop_view_ddl,
-                    description: format!("Eliminar vista `{}`", v_diff.name),
+                    description: crate::tr!("db.migration._b10", name = v_diff.name),
                     is_destructive: false,
                     danger_level: DangerLevel::Medium,
                     target_object: v_diff.name.clone(),

@@ -196,7 +196,7 @@ fn guide_rules(spec: &Value) -> Vec<SpecIssue> {
             issues.push(issue(
                 format!("fields[{index}].name"),
                 "duplicateField",
-                format!("el campo '{name}' está repetido"),
+                crate::tr!("db.ragnos.validate.__1", name = name),
             ));
         }
         if name == pk {
@@ -207,7 +207,7 @@ fn guide_rules(spec: &Value) -> Vec<SpecIssue> {
                 issues.push(issue(
                     format!("fields[{index}].type"),
                     "searchWithType",
-                    "un campo con 'search' no lleva 'type'".into(),
+                    crate::tr!("db.ragnos.validate.__2").into(),
                 ));
             }
             let rules = field.get("rules").and_then(Value::as_str).unwrap_or("");
@@ -215,7 +215,7 @@ fn guide_rules(spec: &Value) -> Vec<SpecIssue> {
                 issues.push(issue(
                     format!("fields[{index}].rules"),
                     "searchWithInteger",
-                    "un campo con 'search' no lleva la regla 'integer'".into(),
+                    crate::tr!("db.ragnos.validate.__3").into(),
                 ));
             }
         }
@@ -225,12 +225,12 @@ fn guide_rules(spec: &Value) -> Vec<SpecIssue> {
         (true, Some(index)) => issues.push(issue(
             format!("fields[{index}]"),
             "autoIncrementKeyInFields",
-            format!("con autoIncrement true, la clave '{pk}' no va en fields"),
+            crate::tr!("db.ragnos.validate.__4", pk = pk),
         )),
         (false, None) => issues.push(issue(
             "primaryKey.name".into(),
             "manualKeyNotInFields",
-            format!("con autoIncrement false, la clave '{pk}' debe estar en fields"),
+            crate::tr!("db.ragnos.validate.__5", pk = pk),
         )),
         _ => {}
     }
@@ -244,7 +244,7 @@ fn guide_rules(spec: &Value) -> Vec<SpecIssue> {
                 issues.push(issue(
                     format!("grid[{index}]"),
                     "unknownGridField",
-                    format!("la columna '{name}' no es un campo del dataset"),
+                    crate::tr!("db.ragnos.validate.__6", name = name),
                 ));
             }
         }
@@ -254,7 +254,7 @@ fn guide_rules(spec: &Value) -> Vec<SpecIssue> {
             issues.push(issue(
                 "sorting.field".into(),
                 "unknownSortField",
-                format!("el campo de orden '{name}' no es un campo del dataset"),
+                crate::tr!("db.ragnos.validate.__7", name = name),
             ));
         }
     }

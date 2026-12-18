@@ -204,7 +204,7 @@ async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, PyroError> + Send + 'static,
 ) -> Result<T, PyroError> {
     tokio::task::spawn_blocking(work).await.map_err(|error| {
-        PyroError::Database(format!("La tarea de Firebird se interrumpió: {error}"))
+        PyroError::Database(crate::tr!("db.firebird.backend.__1", error = error))
     })?
 }
 
@@ -305,7 +305,7 @@ impl FirebirdBackend {
             .clone()
             .acquire_owned()
             .await
-            .map_err(|_| PyroError::Connection("La conexión Firebird está cerrada.".into()))?;
+            .map_err(|_| PyroError::Connection(crate::tr!("db.firebird.backend.__2").into()))?;
         let idle = self.shared.idle.lock().ok().and_then(|mut idle| idle.pop());
         let shared = self.shared.clone();
         blocking(move || {
@@ -341,9 +341,7 @@ impl FirebirdBackend {
                 )
                 .map_err(|e| lease.fail(e))?;
             let (version, user, db_name, dialect) = row.ok_or_else(|| {
-                PyroError::Connection(
-                    "No se pudo leer la información del servidor Firebird.".into(),
-                )
+                PyroError::Connection(crate::tr!("db.firebird.backend.__3").into())
             })?;
             Ok((
                 version.trim().to_string(),
@@ -477,10 +475,11 @@ fn ensure_single_row(affected: u64) -> Result<(), PyroError> {
     match affected {
         1 => Ok(()),
         0 => Err(PyroError::Database(
-            "La fila ya no existe o cambió su clave; recarga los datos.".into(),
+            crate::tr!("common.db_postgres_backend___6").into(),
         )),
-        n => Err(PyroError::Database(format!(
-            "La clave no identifica una sola fila ({n} filas afectadas)."
+        n => Err(PyroError::Database(crate::tr!(
+            "common.db_postgres_backend___7",
+            n = n
         ))),
     }
 }
@@ -857,10 +856,7 @@ impl DatabaseBackend for FirebirdBackend {
             };
             blocking(move || {
                 handle.request().map_err(|e| {
-                    PyroError::Database(format!(
-                        "No se pudo cancelar la consulta: {}",
-                        error_text(&e)
-                    ))
+                    PyroError::Database(crate::tr!("db.firebird.backend.__6", v0 = error_text(&e)))
                 })
             })
             .await
@@ -894,7 +890,7 @@ impl DatabaseBackend for FirebirdBackend {
             let query = row_delete_query_with(&FIREBIRD_DIALECT, &req, &[], false)?;
             self.edit_single_row(query)
                 .await
-                .map_err(|error| prefix_error("Error eliminando fila", error))
+                .map_err(|error| prefix_error(&crate::tr!("common.db_postgres_backend__b1"), error))
         }
         .boxed()
     }
@@ -915,9 +911,10 @@ impl DatabaseBackend for FirebirdBackend {
                 for (idx, statement) in statements.iter().enumerate() {
                     if let Err(error) = run_statement(&mut lease, statement, Some(0), false) {
                         let _ = lease.rollback();
-                        return Err(PyroError::Database(format!(
-                            "Error en la sentencia {}: {error}",
-                            idx + 1
+                        return Err(PyroError::Database(crate::tr!(
+                            "db.firebird.backend.__7",
+                            v0 = idx + 1,
+                            error = error
                         )));
                     }
                 }
@@ -1061,7 +1058,7 @@ impl DatabaseBackend for FirebirdBackend {
                 .clone()
                 .acquire_owned()
                 .await
-                .map_err(|_| PyroError::Connection("La conexión Firebird está cerrada.".into()))?;
+                .map_err(|_| PyroError::Connection(crate::tr!("db.firebird.backend.__2").into()))?;
             Ok(BackgroundSlotGuard::from_permit(permit))
         }
         .boxed()
@@ -1117,7 +1114,7 @@ impl PinnedSession for FirebirdSession {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
         async move {
             let mut lease = self.lease.take().ok_or_else(|| {
-                PyroError::InvalidOperation("La sesión dedicada ya fue liberada.".into())
+                PyroError::InvalidOperation(crate::tr!("common.db_backend___5").into())
             })?;
             let sql = sql.to_string();
             let autocommit = self.autocommit;
@@ -1158,7 +1155,7 @@ impl FirebirdTransaction {
         let mut lease = self
             .lease
             .take()
-            .ok_or_else(|| EngineError::new("La transacción ya terminó."))?;
+            .ok_or_else(|| EngineError::new(&crate::tr!("db.firebird.backend.__9")))?;
         let (lease, result) = blocking(move || {
             let result = work(&mut lease);
             Ok((lease, result))
@@ -1195,7 +1192,7 @@ fn spawn_transfer_row_stream(mut lease: Lease, sql_text: String) -> TransferRowS
     tokio::task::spawn_blocking(move || {
         let send_fb_error = |error: FbError, lease: &mut Lease| {
             let error = lease.fail(error);
-            let message = engine_error(error).with_context("Error leyendo fila para transferencia");
+            let message = engine_error(error).with_context(&crate::tr!("db.firebird.backend.__10"));
             let _ = sender.blocking_send(Err(message));
         };
         if let Err(error) = lease.begin_tx(true, false) {
@@ -1236,8 +1233,8 @@ fn spawn_transfer_row_stream(mut lease: Lease, sql_text: String) -> TransferRowS
         match stream_outcome {
             Ok(true) => {
                 if let Err(error) = lease.commit() {
-                    let message = engine_error(error)
-                        .with_context("Error confirmando lectura de transferencia");
+                    let message =
+                        engine_error(error).with_context(&crate::tr!("db.firebird.backend._b2"));
                     let _ = sender.blocking_send(Err(message));
                 }
             }
@@ -1257,7 +1254,7 @@ fn spawn_row_stream(mut lease: Lease, sql_text: String) -> RowStream {
         let send_fb_error = |error: FbError, lease: &mut Lease| {
             let error = lease.fail(error);
             let _ = sender.blocking_send(Err(
-                engine_error(error).with_context("Error leyendo fila de consulta")
+                engine_error(error).with_context(&crate::tr!("common.db_sqlx_support___5"))
             ));
         };
         if let Err(error) = lease.begin_tx(true, false) {

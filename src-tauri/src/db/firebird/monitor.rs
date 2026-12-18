@@ -167,30 +167,27 @@ pub async fn locks_report(
     let (lock_tree, transactions, total_blocked_threads, root_blockers_count) =
         crate::db::locks::build_lock_graph(&transactions, &processes, &[]);
 
-    let mut warnings = vec![
-        "Firebird no expone su tabla de bloqueos por SQL: se muestran sesiones y transacciones, sin cadenas de espera (las esperas y conflictos de cada transacción vienen de MON$RECORD_STATS)."
-            .to_string(),
-    ];
+    let mut warnings = vec![crate::tr!("db.firebird.monitor.__1")];
     let oldest = integer(&header, 2);
     let oldest_active = integer(&header, 3);
     let next = integer(&header, 4);
     if next - oldest > 10_000 {
-        warnings.push(format!(
-            "La brecha entre la transacción más antigua de interés (OIT {oldest}) y la siguiente ({next}) es de {} transacciones: una transacción larga detiene la recolección de versiones viejas.",
-            next - oldest
+        warnings.push(crate::tr!(
+            "db.firebird.monitor.__2",
+            oldest = oldest,
+            next = next,
+            v0 = next - oldest
         ));
     }
     if next - oldest_active > 10_000 {
-        warnings.push(format!(
-            "La transacción activa más antigua (OAT {oldest_active}) va {} transacciones atrás.",
-            next - oldest_active
+        warnings.push(crate::tr!(
+            "db.firebird.monitor.__3",
+            oldest_active = oldest_active,
+            v0 = next - oldest_active
         ));
     }
     if !sees_all_attachments(backend).await {
-        warnings.push(
-            "Solo ves tus propias conexiones: hace falta SYSDBA, ser dueño de la base, el rol RDB$ADMIN o el privilegio MONITOR_ANY_ATTACHMENT."
-                .into(),
-        );
+        warnings.push(crate::tr!("db.firebird.monitor.__4").into());
     }
 
     Ok(LocksAndTransactionsReport {
@@ -237,8 +234,9 @@ pub async fn table_operation(
     )
     .await?;
     if !matches!(op.as_str(), "ANALYZE" | "REINDEX") {
-        return Err(PyroError::InvalidOperation(format!(
-            "Firebird no admite '{operation}' por SQL: el sweep y la validación necesitan gfix o la API de servicios."
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.firebird.monitor.__5",
+            operation = operation
         )));
     }
     let mut statistics = 0;
@@ -263,10 +261,12 @@ pub async fn table_operation(
         }
     }
     let msg_text = match op.as_str() {
-        "REINDEX" => format!(
-            "{rebuilt} índices reconstruidos; {statistics} índices de restricciones con estadísticas nuevas."
+        "REINDEX" => crate::tr!(
+            "db.firebird.monitor.__6",
+            rebuilt = rebuilt,
+            statistics = statistics
         ),
-        _ => format!("Estadísticas recalculadas en {statistics} índices (SET STATISTICS INDEX)."),
+        _ => crate::tr!("db.firebird.monitor.__7", statistics = statistics),
     };
     Ok(crate::db::models::TableOperationResult {
         database: database.to_string(),
@@ -351,7 +351,7 @@ pub async fn slow_queries(
         .count() as u64;
     Ok(crate::db::models::ServerSlowQueriesReport {
         is_slow_log_enabled: false,
-        log_output: "MON$STATEMENTS (solo sentencias actuales; sin historial)".into(),
+        log_output: crate::tr!("db.firebird.monitor._b1").into(),
         long_query_time,
         slow_log_file: None,
         log_queries_not_using_indexes: false,
@@ -577,13 +577,15 @@ pub async fn health_report(
             } else {
                 HealthSeverity::Warning
             },
-            "Transacción activa muy antigua",
-            format!(
-                "La transacción activa más antigua (OAT {}) va {active_gap} transacciones atrás de la siguiente ({}). Mientras siga abierta, Firebird no puede limpiar versiones viejas de registros.",
-                figures.oldest_active, figures.next_transaction
+            &crate::tr!("db.firebird.monitor.__8"),
+            crate::tr!(
+                "db.firebird.monitor.__9",
+                oldest_active = figures.oldest_active,
+                active_gap = active_gap,
+                next_transaction = figures.next_transaction
             ),
             Some(("next_minus_oat", active_gap.to_string(), "< 10000")),
-            Some("Busque la transacción larga en el Inspector de Bloqueos y termínela o confírmela."),
+            Some(&crate::tr!("db.firebird.monitor.__10")),
         ));
     }
     let interesting_gap = figures.oldest_active - figures.oldest_transaction;
@@ -592,13 +594,15 @@ pub async fn health_report(
             "fb-oit-gap",
             "TablesStorage",
             HealthSeverity::Warning,
-            "Brecha OIT/OAT grande: hace falta un sweep",
-            format!(
-                "Entre la transacción de interés más antigua (OIT {}) y la activa más antigua (OAT {}) hay {interesting_gap} transacciones.",
-                figures.oldest_transaction, figures.oldest_active
+            &crate::tr!("db.firebird.monitor._b2"),
+            crate::tr!(
+                "db.firebird.monitor.__11",
+                oldest_transaction = figures.oldest_transaction,
+                oldest_active = figures.oldest_active,
+                interesting_gap = interesting_gap
             ),
             Some(("oat_minus_oit", interesting_gap.to_string(), "< 20000")),
-            Some("Ejecute un sweep (gfix -sweep) en un momento de poca carga."),
+            Some(&crate::tr!("db.firebird.monitor.__12")),
         ));
     }
     if figures.sweep_interval == 0 {
@@ -606,10 +610,10 @@ pub async fn health_report(
             "fb-sweep-disabled",
             "General",
             HealthSeverity::Information,
-            "Sweep automático desactivado",
-            "El intervalo de sweep es 0: la limpieza de versiones viejas depende de un sweep manual o programado.".into(),
+            &crate::tr!("db.firebird.monitor.__13"),
+            crate::tr!("db.firebird.monitor.__14").into(),
             Some(("sweep_interval", "0".into(), "> 0")),
-            Some("Programe gfix -sweep o fije un intervalo con gfix -housekeeping."),
+            Some(&crate::tr!("db.firebird.monitor.__15")),
         ));
     }
     if !figures.forced_writes {
@@ -618,10 +622,9 @@ pub async fn health_report(
             "General",
             HealthSeverity::Warning,
             "Forced writes desactivado",
-            "Las escrituras no se fuerzan a disco: un corte de energía puede corromper la base."
-                .into(),
+            crate::tr!("db.firebird.monitor.__16").into(),
             Some(("forced_writes", "OFF".into(), "ON")),
-            Some("Actívelo con gfix -write sync."),
+            Some(&crate::tr!("db.firebird.monitor.__17")),
         ));
     }
     let hit = figures.hit_ratio();
@@ -634,13 +637,14 @@ pub async fn health_report(
             } else {
                 HealthSeverity::Warning
             },
-            "Proporción baja de aciertos en la caché de páginas",
-            format!(
-                "Solo el {hit:.2}% de las lecturas de página se resolvieron desde la caché ({} páginas).",
-                figures.page_buffers
+            &crate::tr!("db.firebird.monitor.__18"),
+            crate::tr!(
+                "db.firebird.monitor.__19",
+                hit = format!("{:.2}", hit),
+                page_buffers = figures.page_buffers
             ),
             Some(("page_cache_hit_ratio", format!("{hit:.2}%"), ">= 90%")),
-            Some("Aumente DefaultDbCachePages en firebird.conf o con gfix -buffers."),
+            Some(&crate::tr!("db.firebird.monitor.__20")),
         ));
     }
 
@@ -662,10 +666,10 @@ pub async fn health_report(
             "fb-tables-without-pk",
             "TablesStorage",
             HealthSeverity::Warning,
-            "Tablas sin clave primaria",
-            format!("Sin clave primaria: {}.", names.join(", ")),
+            &crate::tr!("common.db_postgres_monitor__b3"),
+            crate::tr!("common.db_postgres_monitor__b4", v0 = names.join(", ")),
             Some(("tables_without_pk", names.len().to_string(), "0")),
-            Some("Agregue una clave primaria (por ejemplo, una columna GENERATED BY DEFAULT AS IDENTITY)."),
+            Some(&crate::tr!("common.db_oracle_monitor___10")),
         ));
     }
     let inactive = fetch_rows(
@@ -681,10 +685,10 @@ pub async fn health_report(
             "fb-inactive-indexes",
             "TablesStorage",
             HealthSeverity::Warning,
-            "Índices inactivos",
-            format!("Índices desactivados: {}.", names.join(", ")),
+            &crate::tr!("db.firebird.monitor.__22"),
+            crate::tr!("db.firebird.monitor.__23", v0 = names.join(", ")),
             Some(("inactive_indexes", names.len().to_string(), "0")),
-            Some("Actívelos con ALTER INDEX … ACTIVE (o «Rebuild indexes» en Mantenimiento)."),
+            Some(&crate::tr!("db.firebird.monitor.__24")),
         ));
     }
 
@@ -693,10 +697,13 @@ pub async fn health_report(
         "fb-database-size",
         "General",
         HealthSeverity::Information,
-        "Tamaño de la base",
-        format!(
-            "{} páginas de {} bytes (≈ {megabytes} MB); conexiones abiertas: {}.",
-            figures.pages, figures.page_size, figures.connections
+        &crate::tr!("db.firebird.monitor.__25"),
+        crate::tr!(
+            "db.firebird.monitor.__26",
+            pages = figures.pages,
+            page_size = figures.page_size,
+            megabytes = megabytes,
+            connections = figures.connections
         ),
         Some(("database_pages", figures.pages.to_string(), "")),
         None,

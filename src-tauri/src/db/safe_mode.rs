@@ -614,12 +614,10 @@ fn escalate_side_effects(tokens: &[Token], base: SqlSafetyAnalysis) -> SqlSafety
                 is_destructive: true,
                 danger_level: DangerLevel::Critical,
                 operation: format!("SELECT INTO {w}"),
-                message: format!(
-                    "La sentencia escribe un archivo en el sistema de archivos del servidor ('INTO {w}'). Puede sobrescribir archivos o exponer información sensible."
-                ),
+                message: crate::tr!("db.safe_mode.__1", w = w),
                 requires_explicit_confirmation: true,
                 is_uncertain: false,
-                affected_scope: Some("Sistema de archivos del servidor".to_string()),
+                affected_scope: Some(crate::tr!("db.safe_mode.__2")),
                 message_key: Some("writesServerFile".to_string()),
                 scope_key: Some("serverFilesystem".to_string()),
                 operation_key: None,
@@ -657,12 +655,10 @@ fn escalate_side_effects(tokens: &[Token], base: SqlSafetyAnalysis) -> SqlSafety
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: format!("SELECT con {func}()"),
-            message: format!(
-                "La consulta invoca '{func}()', que lee archivos del servidor o consume recursos durante su ejecución."
-            ),
+            message: crate::tr!("db.safe_mode.__3", func = func),
             requires_explicit_confirmation: false,
             is_uncertain: false,
-            affected_scope: Some("Efectos secundarios en el servidor".to_string()),
+            affected_scope: Some(crate::tr!("db.safe_mode.__4")),
             message_key: Some("sideEffectFunction".to_string()),
             scope_key: Some("serverSideEffects".to_string()),
             operation_key: Some("selectWithFunction".to_string()),
@@ -676,9 +672,7 @@ fn escalate_side_effects(tokens: &[Token], base: SqlSafetyAnalysis) -> SqlSafety
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: format!("UNKNOWN ({w} anidado)"),
-            message: format!(
-                "La consulta contiene '{w}' en una posición no reconocida. Se aplica política conservadora de Modo Seguro."
-            ),
+            message: crate::tr!("db.safe_mode.__5", w = w),
             requires_explicit_confirmation: true,
             is_uncertain: true,
             affected_scope: Some("No evaluado".to_string()),
@@ -699,7 +693,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: false,
             danger_level: DangerLevel::Safe,
             operation: "EMPTY".to_string(),
-            message: "Sentencia vacía.".to_string(),
+            message: crate::tr!("db.safe_mode.__6"),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
@@ -716,7 +710,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: false,
             danger_level: DangerLevel::Safe,
             operation: format!("DELIMITER {d}"),
-            message: format!("Directiva de cliente SQL para cambiar delimitador a '{d}'."),
+            message: crate::tr!("db.safe_mode._b3", d = d),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
@@ -736,10 +730,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: "MALFORMED_SQL".to_string(),
-            message: format!("Sintaxis SQL malformada o incompleta ({reason}). Se aplica política conservadora de Modo Seguro."),
+            message: crate::tr!("db.safe_mode.__7", reason = reason),
             requires_explicit_confirmation: true,
             is_uncertain: true,
-            affected_scope: Some("No evaluado / Error sintáctico".to_string()),
+            affected_scope: Some(crate::tr!("db.safe_mode.__8")),
             message_key: Some("malformedSql".to_string()),
             scope_key: Some("notEvaluatedSyntax".to_string()),
             operation_key: None,
@@ -754,7 +748,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: false,
             danger_level: DangerLevel::Safe,
             operation: "SELECT / READ".to_string(),
-            message: "Consulta sin palabras clave operativas.".to_string(),
+            message: crate::tr!("db.safe_mode._b4"),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
@@ -819,7 +813,9 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
 
     match main_word.as_str() {
         "DROP" => {
-            let entity = if words.contains(&"DATABASE".to_string()) || words.contains(&"SCHEMA".to_string()) {
+            let entity = if words.contains(&"DATABASE".to_string())
+                || words.contains(&"SCHEMA".to_string())
+            {
                 "DROP DATABASE"
             } else if words.contains(&"TABLE".to_string()) {
                 "DROP TABLE"
@@ -841,9 +837,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                 is_destructive: true,
                 danger_level: DangerLevel::Critical,
                 operation: entity.to_string(),
-                message: format!(
-                    "La sentencia '{entity}' destruirá de forma permanente e irreversible la estructura y los datos asociados (los DDL realizan autocommit implícito en MariaDB/MySQL)."
-                ),
+                message: crate::tr!("db.safe_mode.__9", entity = entity),
                 requires_explicit_confirmation: true,
                 is_uncertain: false,
                 affected_scope: Some("DDL Permanente".to_string()),
@@ -858,10 +852,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: true,
             danger_level: DangerLevel::Critical,
             operation: "TRUNCATE TABLE".to_string(),
-            message: "La sentencia 'TRUNCATE TABLE' vaciará completamente la tabla y reiniciará sus contadores autoincrementales sin posibilidad de rollback transaccional.".to_string(),
+            message: crate::tr!("db.safe_mode.__10"),
             requires_explicit_confirmation: true,
             is_uncertain: false,
-            affected_scope: Some("Tabla Completa".to_string()),
+            affected_scope: Some(crate::tr!("db.safe_mode._b5")),
             message_key: Some("truncate".to_string()),
             scope_key: Some("wholeTable".to_string()),
             operation_key: None,
@@ -877,10 +871,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     is_destructive: true,
                     danger_level: DangerLevel::Critical,
                     operation: "DELETE (Sin WHERE)".to_string(),
-                    message: "¡ALERTA CRÍTICA! 'DELETE' sin cláusula WHERE eliminará TODOS los registros de la tabla.".to_string(),
+                    message: crate::tr!("db.safe_mode.__11"),
                     requires_explicit_confirmation: true,
                     is_uncertain: false,
-                    affected_scope: Some("Tabla Completa".to_string()),
+                    affected_scope: Some(crate::tr!("db.safe_mode._b5")),
                     message_key: Some("deleteWithoutWhere".to_string()),
                     scope_key: Some("wholeTable".to_string()),
                     operation_key: Some("deleteWithoutWhere".to_string()),
@@ -891,10 +885,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     is_destructive: true,
                     danger_level: DangerLevel::Medium,
                     operation: "DELETE".to_string(),
-                    message: "La sentencia 'DELETE' eliminará registros de la tabla que coincidan con la condición WHERE especificada.".to_string(),
+                    message: crate::tr!("db.safe_mode.__12"),
                     requires_explicit_confirmation: false,
                     is_uncertain: false,
-                    affected_scope: Some("Filas Filtradas".to_string()),
+                    affected_scope: Some(crate::tr!("db.safe_mode._b6")),
                     message_key: Some("deleteWithWhere".to_string()),
                     scope_key: Some("filteredRows".to_string()),
                     operation_key: None,
@@ -905,19 +899,17 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
 
         "UPDATE" => {
             // Firebird `UPDATE OR INSERT INTO ...` is an upsert, not an unfiltered UPDATE.
-            let is_update_or_insert = words
-                .get(1)
-                .is_some_and(|w| w == "OR")
+            let is_update_or_insert = words.get(1).is_some_and(|w| w == "OR")
                 && words.get(2).is_some_and(|w| w == "INSERT");
             if is_update_or_insert {
                 return SqlSafetyAnalysis {
                     is_destructive: false,
                     danger_level: DangerLevel::Safe,
                     operation: "UPDATE OR INSERT".to_string(),
-                    message: "La sentencia 'UPDATE OR INSERT' insertará o actualizará registros por clave.".to_string(),
+                    message: crate::tr!("db.safe_mode.__13"),
                     requires_explicit_confirmation: false,
                     is_uncertain: false,
-                    affected_scope: Some("Filas Filtradas".to_string()),
+                    affected_scope: Some(crate::tr!("db.safe_mode._b6")),
                     message_key: Some("updateWithWhere".to_string()),
                     scope_key: Some("filteredRows".to_string()),
                     operation_key: None,
@@ -931,10 +923,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     is_destructive: true,
                     danger_level: DangerLevel::Critical,
                     operation: "UPDATE (Sin WHERE)".to_string(),
-                    message: "¡ALERTA CRÍTICA! 'UPDATE' sin cláusula WHERE modificará o sobreescribirá TODOS los registros de la tabla.".to_string(),
+                    message: crate::tr!("db.safe_mode.__14"),
                     requires_explicit_confirmation: true,
                     is_uncertain: false,
-                    affected_scope: Some("Tabla Completa".to_string()),
+                    affected_scope: Some(crate::tr!("db.safe_mode._b5")),
                     message_key: Some("updateWithoutWhere".to_string()),
                     scope_key: Some("wholeTable".to_string()),
                     operation_key: Some("updateWithoutWhere".to_string()),
@@ -945,10 +937,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     is_destructive: true,
                     danger_level: DangerLevel::Medium,
                     operation: "UPDATE".to_string(),
-                    message: "La sentencia 'UPDATE' modificará registros en la tabla objetivo cumpliendo la condición WHERE.".to_string(),
+                    message: crate::tr!("db.safe_mode.__15"),
                     requires_explicit_confirmation: false,
                     is_uncertain: false,
-                    affected_scope: Some("Filas Filtradas".to_string()),
+                    affected_scope: Some(crate::tr!("db.safe_mode._b6")),
                     message_key: Some("updateWithWhere".to_string()),
                     scope_key: Some("filteredRows".to_string()),
                     operation_key: None,
@@ -964,9 +956,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                 is_destructive: true,
                 danger_level: DangerLevel::Critical,
                 operation: entity.clone(),
-                message: format!(
-                    "La sentencia '{entity}' eliminará el objeto existente y lo volverá a crear."
-                ),
+                message: crate::tr!("db.safe_mode.__16", entity = entity),
                 requires_explicit_confirmation: true,
                 is_uncertain: false,
                 affected_scope: Some("DDL Permanente".to_string()),
@@ -981,23 +971,27 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: "MERGE".to_string(),
-            message: "La sentencia 'MERGE' insertará, actualizará o eliminará registros según la condición ON.".to_string(),
+            message: crate::tr!("db.safe_mode.__17"),
             requires_explicit_confirmation: false,
             is_uncertain: false,
-            affected_scope: Some("Filas Filtradas".to_string()),
+            affected_scope: Some(crate::tr!("db.safe_mode._b6")),
             message_key: Some("updateWithWhere".to_string()),
             scope_key: Some("filteredRows".to_string()),
             operation_key: None,
             i18n_params: BTreeMap::new(),
         },
 
-        "EXECUTE" if words.get(1).is_some_and(|w| matches!(w.as_str(), "BLOCK" | "PROCEDURE")) => {
+        "EXECUTE"
+            if words
+                .get(1)
+                .is_some_and(|w| matches!(w.as_str(), "BLOCK" | "PROCEDURE")) =>
+        {
             let op = format!("EXECUTE {}", words[1]);
             SqlSafetyAnalysis {
                 is_destructive: true,
                 danger_level: DangerLevel::Medium,
                 operation: op.clone(),
-                message: format!("La sentencia '{op}' ejecuta código PSQL que puede modificar datos o estructura."),
+                message: crate::tr!("db.safe_mode.__18", op = op),
                 requires_explicit_confirmation: false,
                 is_uncertain: true,
                 affected_scope: Some("Estructura DDL".to_string()),
@@ -1012,7 +1006,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: "SET GENERATOR".to_string(),
-            message: "La sentencia 'SET GENERATOR' modifica el valor actual de una secuencia/generador.".to_string(),
+            message: crate::tr!("db.safe_mode.__19"),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Estructura DDL".to_string()),
@@ -1030,7 +1024,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                 is_destructive: true,
                 danger_level: DangerLevel::Medium,
                 operation: "CREATE OR ALTER".to_string(),
-                message: "La sentencia 'CREATE OR ALTER' creará o reemplazará la definición del objeto.".to_string(),
+                message: crate::tr!("db.safe_mode.__20"),
                 requires_explicit_confirmation: false,
                 is_uncertain: false,
                 affected_scope: Some("Estructura DDL".to_string()),
@@ -1045,7 +1039,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: "ALTER TABLE / SCHEMA".to_string(),
-            message: "La sentencia 'ALTER' modificará la definición o estructura existente de la tabla o esquema (autocommit implícito).".to_string(),
+            message: crate::tr!("db.safe_mode.__21"),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Estructura DDL".to_string()),
@@ -1059,7 +1053,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: "RENAME TABLE".to_string(),
-            message: "La sentencia 'RENAME' cambiará el nombre de una o más tablas o estructuras.".to_string(),
+            message: crate::tr!("db.safe_mode.__22"),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Estructura DDL".to_string()),
@@ -1073,10 +1067,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: "CALL PROCEDURE".to_string(),
-            message: "La ejecución de un procedimiento almacenado ('CALL') puede invocar operaciones de modificación o DDL internos no inspeccionables estáticamente.".to_string(),
+            message: crate::tr!("db.safe_mode.__23"),
             requires_explicit_confirmation: true,
             is_uncertain: true,
-            affected_scope: Some("Procedimiento / Efectos Secundarios".to_string()),
+            affected_scope: Some(crate::tr!("db.safe_mode._b7")),
             message_key: Some("call".to_string()),
             scope_key: Some("procedureSideEffects".to_string()),
             operation_key: None,
@@ -1087,10 +1081,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: format!("{main_word} PRIVILEGES"),
-            message: format!("La sentencia '{main_word}' modificará los privilegios y permisos de acceso en el servidor."),
+            message: crate::tr!("db.safe_mode.__24", main_word = main_word),
             requires_explicit_confirmation: false,
             is_uncertain: false,
-            affected_scope: Some("Seguridad de Usuarios".to_string()),
+            affected_scope: Some(crate::tr!("db.safe_mode._b8")),
             message_key: Some("privileges".to_string()),
             scope_key: Some("userSecurity".to_string()),
             operation_key: None,
@@ -1101,7 +1095,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: "CREATE".to_string(),
-            message: "La sentencia 'CREATE' creará o reemplazará objetos de esquema (autocommit implícito).".to_string(),
+            message: crate::tr!("db.safe_mode.__25"),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Estructura DDL".to_string()),
@@ -1115,10 +1109,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: main_word.to_string(),
-            message: format!("La sentencia '{main_word}' insertará o reemplazará registros en la base de datos."),
+            message: crate::tr!("db.safe_mode.__26", main_word = main_word),
             requires_explicit_confirmation: false,
             is_uncertain: false,
-            affected_scope: Some("Inserción de Registros".to_string()),
+            affected_scope: Some(crate::tr!("db.safe_mode.__27")),
             message_key: Some("insert".to_string()),
             scope_key: Some("insertedRows".to_string()),
             operation_key: None,
@@ -1129,7 +1123,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: false,
             danger_level: DangerLevel::Safe,
             operation: "SELECT / READ".to_string(),
-            message: "Consulta segura de sólo lectura.".to_string(),
+            message: crate::tr!("db.safe_mode.__28"),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
@@ -1143,7 +1137,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: false,
             danger_level: DangerLevel::Safe,
             operation: "SET VARIABLE".to_string(),
-            message: "Configuración de variable de sesión.".to_string(),
+            message: crate::tr!("db.safe_mode.__29"),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
@@ -1157,7 +1151,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: false,
             danger_level: DangerLevel::Safe,
             operation: format!("TRANSACTION ({main_word})"),
-            message: format!("Control de transacción SQL ({main_word})."),
+            message: crate::tr!("db.safe_mode.__30", main_word = main_word),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,
@@ -1171,7 +1165,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: false,
             danger_level: DangerLevel::Safe,
             operation: format!("MAINTENANCE ({main_word})"),
-            message: format!("Mantenimiento u optimización de base de datos ({main_word})."),
+            message: crate::tr!("db.safe_mode.__31", main_word = main_word),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Mantenimiento".to_string()),
@@ -1185,7 +1179,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: false,
             danger_level: DangerLevel::Safe,
             operation: format!("DATABASE ({main_word})"),
-            message: format!("Gestión de esquemas en SQLite ({main_word})."),
+            message: crate::tr!("db.safe_mode.__32", main_word = main_word),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: Some("Esquemas".to_string()),
@@ -1248,12 +1242,10 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                         DangerLevel::Safe
                     },
                     operation: format!("PRAGMA SET ({pragma_name})"),
-                    message: format!(
-                        "Modificación de configuración interna SQLite ('{pragma_name}')."
-                    ),
+                    message: crate::tr!("db.safe_mode.__33", pragma_name = pragma_name),
                     requires_explicit_confirmation: is_critical,
                     is_uncertain: false,
-                    affected_scope: Some("Configuración de SQLite".to_string()),
+                    affected_scope: Some(crate::tr!("db.safe_mode.__34")),
                     message_key: Some("pragmaWrite".to_string()),
                     scope_key: Some("sqliteConfig".to_string()),
                     operation_key: None,
@@ -1264,7 +1256,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     is_destructive: false,
                     danger_level: DangerLevel::Safe,
                     operation: format!("PRAGMA ({pragma_name})"),
-                    message: format!("Consulta de metadatos o configuración SQLite ('{pragma_name}')."),
+                    message: crate::tr!("db.safe_mode.__35", pragma_name = pragma_name),
                     requires_explicit_confirmation: false,
                     is_uncertain: false,
                     affected_scope: None,
@@ -1274,7 +1266,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                     i18n_params: i18n_params(&[("pragma", pragma_name.to_string())]),
                 }
             }
-        },
+        }
 
         _ => {
             // Unrecognized or complex SQL statement: apply explicit conservative policy
@@ -1282,9 +1274,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
                 is_destructive: true,
                 danger_level: DangerLevel::Medium,
                 operation: format!("UNKNOWN ({main_word})"),
-                message: format!(
-                    "Sentencia SQL con sintaxis no categorizable con certeza ('{main_word}'). Se aplica política conservadora de Modo Seguro."
-                ),
+                message: crate::tr!("db.safe_mode.__36", main_word = main_word),
                 requires_explicit_confirmation: true,
                 is_uncertain: true,
                 affected_scope: Some("No evaluado".to_string()),
@@ -1337,7 +1327,7 @@ pub fn analyze_sql_safety_for_engine(
             is_destructive: false,
             danger_level: DangerLevel::Safe,
             operation: "SELECT / READ".to_string(),
-            message: "Consulta vacía o sin sentencias ejecutables.".to_string(),
+            message: crate::tr!("db.safe_mode.__37"),
             requires_explicit_confirmation: false,
             is_uncertain: false,
             affected_scope: None,

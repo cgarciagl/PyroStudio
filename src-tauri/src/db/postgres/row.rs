@@ -37,7 +37,7 @@ pub fn cell_text(row: &PgRow, index: usize) -> Result<Option<String>, sqlx::Erro
             "TEXT" | "VARCHAR" | "BPCHAR" | "NAME" | "UNKNOWN"
         ) {
             return Err(sqlx::Error::Decode(
-                format!("valor binario de tipo {type_name}: use el protocolo simple").into(),
+                crate::tr!("db.postgres.row._b1", type_name = type_name).into(),
             ));
         }
     }
@@ -126,7 +126,7 @@ pub fn export_row(row: &PgRow) -> Result<Vec<ExportCell>, EngineError> {
     (0..row.len())
         .map(|index| {
             let text = cell_text(row, index).map_err(|error| {
-                EngineError::from(error).with_context("Error leyendo celda de PostgreSQL")
+                EngineError::from(error).with_context(&crate::tr!("db.postgres.row._b2"))
             })?;
             Ok(match text {
                 None => ExportCell::Blank,

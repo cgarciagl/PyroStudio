@@ -97,7 +97,7 @@ pub async fn ensure_demo_database() -> Result<PathBuf, PyroError> {
     }
     let dir = path.parent().expect("demo path has a parent");
     std::fs::create_dir_all(dir)
-        .map_err(|e| PyroError::Database(format!("No se pudo crear la carpeta de la demo: {e}")))?;
+        .map_err(|e| PyroError::Database(crate::tr!("db.sqlite.demo.__1", e = e)))?;
     // Built aside and renamed, so a failure never leaves a half-filled demo.
     let partial = path.with_extension("sqlite3.partial");
     let _ = std::fs::remove_file(&partial);
@@ -115,13 +115,13 @@ pub async fn ensure_demo_database() -> Result<PathBuf, PyroError> {
     };
     if let Err(error) = build.await {
         let _ = std::fs::remove_file(&partial);
-        return Err(PyroError::Database(format!(
-            "Error creando la base de demostración: {error}"
+        return Err(PyroError::Database(crate::tr!(
+            "db.sqlite.demo.__2",
+            error = error
         )));
     }
-    std::fs::rename(&partial, &path).map_err(|e| {
-        PyroError::Database(format!("No se pudo guardar la base de demostración: {e}"))
-    })?;
+    std::fs::rename(&partial, &path)
+        .map_err(|e| PyroError::Database(crate::tr!("db.sqlite.demo.__3", e = e)))?;
     Ok(path)
 }
 

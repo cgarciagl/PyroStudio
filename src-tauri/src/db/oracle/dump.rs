@@ -446,7 +446,7 @@ pub async fn write_dump(
     .first()
     .map(|row| text(row, 0))
     .filter(|o| !o.is_empty())
-    .ok_or_else(|| PyroError::InvalidOperation("No se pudo determinar el esquema.".into()))?;
+    .ok_or_else(|| PyroError::InvalidOperation(crate::tr!("db.oracle.dump.__1").into()))?;
     let owner_lit = literal(&owner);
 
     let version = fetch_rows(backend, "SELECT banner FROM v$version WHERE ROWNUM = 1")
@@ -834,9 +834,9 @@ async fn write_body(
                 .await?;
         }
     } else if structure && !views.is_empty() {
-        warnings.push(format!(
-            "{} vista(s) no incluidas en el respaldo.",
-            views.len()
+        warnings.push(crate::tr!(
+            "common.db_postgres_dump__b1",
+            views_len = views.len()
         ));
     }
 
@@ -1001,9 +1001,11 @@ async fn write_table_data(
         .into_iter()
         .partition(|c| c.kind != ColumnKind::Unsupported);
     for column in &skipped {
-        warnings.push(format!(
-            "{}.{}: el tipo {} no se exporta como datos.",
-            table.name, column.name, column.data_type
+        warnings.push(crate::tr!(
+            "db.oracle.dump.__2",
+            name = table.name,
+            name2 = column.name,
+            data_type = column.data_type
         ));
     }
     if columns.is_empty() {
@@ -1086,9 +1088,11 @@ async fn write_table_data(
             )
         };
         let chunk = backend.execute_query(&sql, None).await.map_err(|e| {
-            PyroError::Database(format!(
-                "Fallo al leer datos de {} (fila {offset}): {e}",
-                table.name
+            PyroError::Database(crate::tr!(
+                "common.db_postgres_dump__b2",
+                name = table.name,
+                offset = offset,
+                e = e
             ))
         })?;
         let count = chunk.rows.len();
@@ -1127,9 +1131,11 @@ async fn write_table_data(
                                 blob_hex(backend, &qualified, &quote(&column.name), &rowid, length)
                                     .await?
                             } else {
-                                warnings.push(format!(
-                                    "{}.{}: BLOB de más de {SQL_RAW_BYTES} bytes en una tabla organizada por índice; se exportó vacío.",
-                                    table.name, column.name
+                                warnings.push(crate::tr!(
+                                    "db.oracle.dump.__3",
+                                    name = table.name,
+                                    name2 = column.name,
+                                    sql_raw_bytes = SQL_RAW_BYTES
                                 ));
                                 String::new()
                             };

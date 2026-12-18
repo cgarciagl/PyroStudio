@@ -35,7 +35,8 @@ pub fn validate_id(id: &str) -> WsResult<()> {
 /// Random RFC 4122 v4 UUID from OS entropy.
 pub fn new_uuid() -> WsResult<String> {
     let mut b = [0u8; 16];
-    getrandom::fill(&mut b).map_err(|_| WorkspaceError::Io("entropía no disponible".into()))?;
+    getrandom::fill(&mut b)
+        .map_err(|_| WorkspaceError::Io(crate::tr!("common.workspace_repository___1").into()))?;
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
@@ -144,7 +145,7 @@ pub fn atomic_write(root: &Path, target: &Path, bytes: &[u8]) -> WsResult<()> {
         // Validate what actually landed on disk before replacing the original.
         if fs::read(&tmp)? != bytes {
             return Err(WorkspaceError::Io(
-                "verificación de escritura fallida".into(),
+                crate::tr!("workspace.repository.__2").into(),
             ));
         }
         fs::rename(&tmp, target)?;
@@ -180,16 +181,17 @@ pub fn read_manifest(root: &Path) -> WsResult<WorkspaceManifest> {
         }
     })?;
     let raw: Value = serde_json::from_slice(&bytes).map_err(|e| {
-        WorkspaceError::InvalidManifest(format!("JSON no válido (línea {})", e.line()))
+        WorkspaceError::InvalidManifest(crate::tr!("common.workspace_error___3", v0 = e.line()))
     })?;
     let version = raw
         .get("formatVersion")
         .and_then(Value::as_u64)
-        .ok_or_else(|| WorkspaceError::InvalidManifest("falta formatVersion".into()))?
-        as u32;
+        .ok_or_else(|| {
+            WorkspaceError::InvalidManifest(crate::tr!("workspace.repository._b1").into())
+        })? as u32;
     if version == 0 {
         return Err(WorkspaceError::InvalidManifest(
-            "formatVersion inválido".into(),
+            crate::tr!("workspace.repository.__4").into(),
         ));
     }
     if version > FORMAT_VERSION {
@@ -201,10 +203,13 @@ pub fn read_manifest(root: &Path) -> WsResult<WorkspaceManifest> {
     let manifest: WorkspaceManifest =
         serde_json::from_value(raw).map_err(|e| WorkspaceError::InvalidManifest(e.to_string()))?;
     if manifest.workspace_id.trim().is_empty() {
-        return Err(WorkspaceError::InvalidManifest("falta workspaceId".into()));
+        return Err(WorkspaceError::InvalidManifest(
+            crate::tr!("workspace.repository._b2").into(),
+        ));
     }
-    validate_id(&manifest.workspace_id)
-        .map_err(|_| WorkspaceError::InvalidManifest("workspaceId inválido".into()))?;
+    validate_id(&manifest.workspace_id).map_err(|_| {
+        WorkspaceError::InvalidManifest(crate::tr!("workspace.repository.__5").into())
+    })?;
     Ok(manifest)
 }
 
@@ -272,29 +277,31 @@ fn strip_secrets(value: &mut Value) {
 /// and removes passwords, tokens, keys and machine-local state.
 pub fn sanitize_connection(input: &Value) -> WsResult<Map<String, Value>> {
     let mut value = input.clone();
-    let obj = value
-        .as_object_mut()
-        .ok_or_else(|| WorkspaceError::InvalidData("la conexión debe ser un objeto".into()))?;
+    let obj = value.as_object_mut().ok_or_else(|| {
+        WorkspaceError::InvalidData(crate::tr!("workspace.repository.__6").into())
+    })?;
     for f in LOCAL_ONLY_FIELDS {
         obj.remove(f);
     }
     strip_secrets(&mut value);
     let obj = value.as_object().cloned().unwrap_or_default();
 
-    let id = obj
-        .get("id")
-        .and_then(Value::as_str)
-        .ok_or_else(|| WorkspaceError::InvalidData("falta id de conexión".into()))?;
+    let id = obj.get("id").and_then(Value::as_str).ok_or_else(|| {
+        WorkspaceError::InvalidData(crate::tr!("workspace.repository.__7").into())
+    })?;
     validate_id(id)?;
     for field in ["name", "host", "user"] {
         if !obj.get(field).map(Value::is_string).unwrap_or(false) {
-            return Err(WorkspaceError::InvalidData(format!(
-                "falta el campo '{field}'"
+            return Err(WorkspaceError::InvalidData(crate::tr!(
+                "workspace.repository._b3",
+                field = field
             )));
         }
     }
     if !obj.get("port").map(Value::is_u64).unwrap_or(false) {
-        return Err(WorkspaceError::InvalidData("puerto inválido".into()));
+        return Err(WorkspaceError::InvalidData(
+            crate::tr!("workspace.repository.__8").into(),
+        ));
     }
     Ok(obj)
 }
@@ -318,7 +325,7 @@ pub fn parse_connection_file(bytes: &[u8]) -> WsResult<Value> {
     let version = doc
         .get("formatVersion")
         .and_then(Value::as_u64)
-        .ok_or_else(|| WorkspaceError::InvalidData("falta formatVersion".into()))?
+        .ok_or_else(|| WorkspaceError::InvalidData(crate::tr!("workspace.repository._b1").into()))?
         as u32;
     if version > FORMAT_VERSION {
         return Err(WorkspaceError::IncompatibleVersion {
@@ -326,9 +333,9 @@ pub fn parse_connection_file(bytes: &[u8]) -> WsResult<Value> {
             supported: FORMAT_VERSION,
         });
     }
-    let conn = doc
-        .get("connection")
-        .ok_or_else(|| WorkspaceError::InvalidData("falta 'connection'".into()))?;
+    let conn = doc.get("connection").ok_or_else(|| {
+        WorkspaceError::InvalidData(crate::tr!("workspace.repository._b4").into())
+    })?;
     // Re-sanitize on read: a hand-edited file must not smuggle secrets into the UI.
     Ok(Value::Object(sanitize_connection(conn)?))
 }
@@ -355,9 +362,9 @@ pub fn list_connections(root: &Path) -> WsResult<ConnectionListing> {
                 if v.get("id").and_then(Value::as_str) == Some(stem) {
                     listing.connections.push(v);
                 } else {
-                    listing.errors.push(format!(
-                        "{name}: el id no coincide con el nombre del archivo"
-                    ));
+                    listing
+                        .errors
+                        .push(crate::tr!("workspace.repository.__9", name = name));
                 }
             }
             Err(e) => listing.errors.push(format!("{name}: {e}")),

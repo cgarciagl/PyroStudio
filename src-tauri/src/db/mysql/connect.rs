@@ -42,7 +42,7 @@ pub fn build_connect_options(config: &ConnectionConfig) -> Result<MySqlConnectOp
                 MySqlSslMode::Required
             } else {
                 return Err(PyroError::InvalidOperation(
-                    "Desactivar la validación de certificados requiere habilitar explícitamente «Permitir TLS inseguro».".into(),
+                    crate::tr!("common.db_mysql_connect___1").into(),
                 ));
             };
             opts = opts.ssl_mode(mode);
@@ -75,7 +75,7 @@ pub async fn probe_server(config: &ConnectionConfig) -> Result<ServerInfo, PyroE
 
     let server_info = fetch_server_info(&pool, &config.user, ping_ms)
         .await
-        .map_err(|e| PyroError::Database(format!("Error obteniendo metadatos del servidor: {e}")));
+        .map_err(|e| PyroError::Database(crate::tr!("db.mysql.connect.__2", e = e)));
     pool.close().await;
     server_info
 }
@@ -112,9 +112,7 @@ pub async fn open_backend(
 
     let server_info = fetch_server_info(&pool, &config.user, ping_ms)
         .await
-        .map_err(|e| {
-            PyroError::Database(format!("Error consultando información del servidor: {e}"))
-        })?;
+        .map_err(|e| PyroError::Database(crate::tr!("db.mysql.connect.__3", e = e)))?;
     Ok((
         DirectBackend::new(pool).with_default_database(config.database.as_deref()),
         server_info,

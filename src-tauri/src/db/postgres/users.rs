@@ -196,8 +196,9 @@ pub async fn permissions(
 
 fn validate_role(name: &str) -> Result<(), PyroError> {
     if name.trim().is_empty() || name.len() > 63 || name.contains('\0') {
-        return Err(PyroError::InvalidIdentifier(format!(
-            "Nombre de rol no válido: '{name}'."
+        return Err(PyroError::InvalidIdentifier(crate::tr!(
+            "db.postgres.users.__1",
+            name = name
         )));
     }
     Ok(())
@@ -236,8 +237,9 @@ fn check_privileges(
         PrivilegeScope::Table { .. } => TABLE_PRIVILEGES.to_vec(),
     };
     match privileges.iter().find(|p| !allowed.contains(&p.as_str())) {
-        Some(bad) => Err(PyroError::InvalidOperation(format!(
-            "PostgreSQL no admite el privilegio '{bad}' en este ámbito."
+        Some(bad) => Err(PyroError::InvalidOperation(crate::tr!(
+            "db.postgres.users.__2",
+            bad = bad
         ))),
         None => Ok(()),
     }

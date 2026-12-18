@@ -72,30 +72,28 @@ pub fn import_package(package: &Path, folder: &Path) -> WsResult<usize> {
     flate2::read::GzDecoder::new(file)
         .take(MAX_PACKAGE_BYTES + 1)
         .read_to_end(&mut json)
-        .map_err(|_| invalid("el archivo no es un paquete .pyrows"))?;
+        .map_err(|_| invalid(&crate::tr!("workspace.package.__1")))?;
     if json.len() as u64 > MAX_PACKAGE_BYTES {
-        return Err(invalid("el paquete es demasiado grande"));
+        return Err(invalid(&crate::tr!("workspace.package._b1")));
     }
-    let package: Package = serde_json::from_slice(&json)
-        .map_err(|_| invalid("el contenido del paquete no es válido"))?;
+    let package: Package =
+        serde_json::from_slice(&json).map_err(|_| invalid(&crate::tr!("workspace.package.__2")))?;
     if package.format != PACKAGE_FORMAT {
-        return Err(invalid("el archivo no es un paquete .pyrows"));
+        return Err(invalid(&crate::tr!("workspace.package.__1")));
     }
     if package.version > PACKAGE_VERSION {
-        return Err(invalid(
-            "el paquete se creó con una versión más nueva de PyroStudio",
-        ));
+        return Err(invalid(&crate::tr!("workspace.package.__3")));
     }
 
     let manifest_text = package
         .files
         .get(MANIFEST_FILE)
-        .ok_or_else(|| invalid("falta workspace.json"))?;
-    let mut manifest: Value =
-        serde_json::from_str(manifest_text).map_err(|_| invalid("workspace.json no válido"))?;
+        .ok_or_else(|| invalid(&crate::tr!("workspace.package._b2")))?;
+    let mut manifest: Value = serde_json::from_str(manifest_text)
+        .map_err(|_| invalid(&crate::tr!("workspace.package.__4")))?;
     let obj = manifest
         .as_object_mut()
-        .ok_or_else(|| invalid("workspace.json no válido"))?;
+        .ok_or_else(|| invalid(&crate::tr!("workspace.package.__4")))?;
     obj.insert("workspaceId".into(), Value::String(repository::new_uuid()?));
 
     // Validate everything before writing anything.
@@ -105,7 +103,7 @@ pub fn import_package(package: &Path, folder: &Path) -> WsResult<usize> {
             continue;
         }
         if text.len() as u64 > MAX_FILE_BYTES {
-            return Err(invalid(&format!("archivo demasiado grande: {rel}")));
+            return Err(invalid(&crate::tr!("workspace.package._b3", rel = rel)));
         }
         let path = safe_relative(rel)?;
         let text = if rel.starts_with("connections/") {
@@ -134,18 +132,18 @@ fn invalid(message: &str) -> WorkspaceError {
 
 fn sanitized_connection(text: &str) -> WsResult<String> {
     let value: Value =
-        serde_json::from_str(text).map_err(|_| invalid("conexión con JSON no válido"))?;
+        serde_json::from_str(text).map_err(|_| invalid(&crate::tr!("workspace.package.__5")))?;
     let clean = if value.get("formatVersion").is_some() || value.get("connection").is_some() {
         let parsed = repository::parse_connection_file(text.as_bytes())?;
         parsed
             .as_object()
             .cloned()
-            .ok_or_else(|| invalid("conexión con JSON no válido"))?
+            .ok_or_else(|| invalid(&crate::tr!("workspace.package.__5")))?
     } else {
         repository::sanitize_connection(&value)?
     };
     let bytes = repository::connection_file_bytes(&clean)?;
-    String::from_utf8(bytes).map_err(|_| invalid("conexión con codificación no válida"))
+    String::from_utf8(bytes).map_err(|_| invalid(&crate::tr!("workspace.package.__6")))
 }
 
 /// Accepts only `dir/…/file` paths inside the shared folders, without `..`,

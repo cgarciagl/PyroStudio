@@ -99,10 +99,10 @@ fn group_foreign_keys(rows: Vec<ForeignKeyMetadata>) -> Vec<DesignForeignKey> {
 
 fn validate(definition: &DesignColumn) -> Result<(), PyroError> {
     if definition.name.trim().is_empty() {
-        return Err(invalid("El nombre de la columna no puede estar vacío."));
+        return Err(invalid(&crate::tr!("db.column_change.__1")));
     }
     if !is_safe_column_type(&definition.column_type) {
-        return Err(invalid("Tipo de dato no válido."));
+        return Err(invalid(&crate::tr!("db.column_change.__2")));
     }
     if definition.default_is_expression
         && definition
@@ -110,7 +110,7 @@ fn validate(definition: &DesignColumn) -> Result<(), PyroError> {
             .as_deref()
             .is_some_and(|d| !is_safe_expression(d))
     {
-        return Err(invalid("La expresión del valor por defecto no es válida."));
+        return Err(invalid(&crate::tr!("db.column_change.__3")));
     }
     let words = [
         &definition.on_update,
@@ -121,7 +121,7 @@ fn validate(definition: &DesignColumn) -> Result<(), PyroError> {
         .iter()
         .any(|w| w.as_deref().is_some_and(|v| !is_safe_word(v)))
     {
-        return Err(invalid("Atributos de columna no válidos."));
+        return Err(invalid(&crate::tr!("db.column_change.__4")));
     }
     Ok(())
 }
@@ -138,12 +138,9 @@ fn build_plan(
     let old = columns
         .iter()
         .find(|c| key(&c.name) == key(old_name))
-        .ok_or_else(|| invalid(format!("No se encontró la columna `{old_name}`.")))?;
+        .ok_or_else(|| invalid(crate::tr!("db.column_change.__5", old_name = old_name)))?;
     if old.generated {
-        return Err(invalid(format!(
-            "`{}` es una columna generada: su expresión no se puede editar aquí sin perderla. Usa el editor SQL.",
-            old.name
-        )));
+        return Err(invalid(crate::tr!("db.column_change.__6", name = old.name)));
     }
     validate(requested)?;
     let mut definition = requested.clone();
@@ -155,9 +152,9 @@ fn build_plan(
             .iter()
             .any(|c| key(&c.name) == key(&definition.name))
     {
-        return Err(invalid(format!(
-            "Ya existe una columna llamada `{}`.",
-            definition.name
+        return Err(invalid(crate::tr!(
+            "db.column_change.__7",
+            name = definition.name
         )));
     }
 
@@ -250,23 +247,20 @@ fn build_plan(
                 }
                 if let Some(other_type) = column_types(&other_table, &other_column) {
                     if normalized_type(&other_type) != new_type {
-                        warnings.push(format!(
-                            "La clave foránea `{}` no podrá restaurarse: `{}.{}` es {} y la columna pasará a {}. Cambia también esa columna.",
-                            fk.name,
-                            other_table,
-                            other_column,
-                            other_type,
-                            definition.column_type.trim()
+                        warnings.push(crate::tr!(
+                            "db.column_change.__8",
+                            name = fk.name,
+                            other_table = other_table,
+                            other_column = other_column,
+                            other_type = other_type,
+                            column_type = definition.column_type.trim()
                         ));
                     }
                 }
             }
         }
         if !drops.is_empty() {
-            warnings.push(format!(
-                "Se quitarán y restaurarán {} clave(s) foránea(s) que usan la columna.",
-                drops.len()
-            ));
+            warnings.push(crate::tr!("db.column_change.__9", drops_len = drops.len()));
         }
     }
 
@@ -295,7 +289,7 @@ async fn plan_internal(
     req: &MySqlColumnChangeRequest,
 ) -> Result<Planned, PyroError> {
     if backend.engine() != ENGINE {
-        return Err(invalid("La operación solo aplica a MariaDB/MySQL."));
+        return Err(invalid(&crate::tr!("db.column_change.__10")));
     }
     let columns = design_columns(backend, &req.database, &req.table).await?;
     let schema = introspector(backend);
@@ -374,8 +368,10 @@ pub async fn apply_column_change(
         if let Err(error) = backend.execute_query(sql, database).await {
             let change_index = planned.dropped;
             if index > change_index {
-                return Err(invalid(format!(
-                    "La columna se modificó, pero no se pudo restaurar una clave foránea ({error}). Sentencia pendiente: {sql}"
+                return Err(invalid(crate::tr!(
+                    "db.column_change.__11",
+                    error = error,
+                    sql = sql
                 )));
             }
             let mut unrestored = Vec::new();
@@ -387,9 +383,10 @@ pub async fn apply_column_change(
             if unrestored.is_empty() {
                 return Err(error);
             }
-            return Err(invalid(format!(
-                "{error}. Además no se pudieron restaurar estas claves foráneas: {}",
-                unrestored.join(" ")
+            return Err(invalid(crate::tr!(
+                "db.column_change.__12",
+                error = error,
+                v0 = unrestored.join(" ")
             )));
         }
     }

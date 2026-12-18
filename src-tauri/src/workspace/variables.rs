@@ -62,10 +62,10 @@ pub fn sanitize(input: &Environments) -> WsResult<Environments> {
     for (env, vars) in input {
         let env = env.trim();
         if env.is_empty() || env.len() > MAX_NAME || env.chars().any(char::is_control) {
-            return Err(invalid("nombre de entorno inválido".into()));
+            return Err(invalid(crate::tr!("workspace.variables.__1").into()));
         }
         if vars.len() > MAX_VARIABLES {
-            return Err(invalid(format!("demasiadas variables en «{env}»")));
+            return Err(invalid(crate::tr!("workspace.variables._b1", env = env)));
         }
         let mut vars_out = BTreeMap::new();
         for (name, value) in vars {
@@ -75,10 +75,10 @@ pub fn sanitize(input: &Environments) -> WsResult<Environments> {
                 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                 && !name.starts_with(|c: char| c.is_ascii_digit());
             if !valid {
-                return Err(invalid(format!("nombre de variable inválido: «{name}»")));
+                return Err(invalid(crate::tr!("workspace.variables.__2", name = name)));
             }
             if value.len() > MAX_VALUE {
-                return Err(invalid(format!("valor demasiado largo en «{name}»")));
+                return Err(invalid(crate::tr!("workspace.variables._b2", name = name)));
             }
             vars_out.insert(name.to_string(), value.clone());
         }

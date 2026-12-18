@@ -187,13 +187,13 @@ async fn validate_import(
     let headers = range
         .rows()
         .next()
-        .ok_or_else(|| "Hoja Excel vacía sin fila de encabezados.".to_string())?
+        .ok_or_else(|| crate::tr!("excel.importer.__1"))?
         .iter()
         .enumerate()
         .map(|(index, cell)| header_value(cell, index))
         .collect::<Vec<_>>();
     if headers.iter().any(|header| header.trim().is_empty()) {
-        return Err("La hoja contiene un encabezado vacío.".into());
+        return Err(crate::tr!("excel.importer.__2").into());
     }
 
     let targets = if let Some(table) = &req.new_table_config {
@@ -225,7 +225,7 @@ async fn validate_import(
             .collect()
     };
     if targets.is_empty() {
-        return Err("La tabla de destino no tiene columnas detectables.".into());
+        return Err(crate::tr!("excel.importer._b1").into());
     }
 
     let mut validation = ImportValidation {
@@ -243,7 +243,7 @@ async fn validate_import(
             1,
             Some(header),
             None,
-            "El archivo contiene encabezados duplicados.".into(),
+            crate::tr!("excel.importer._b2").into(),
         );
     }
     let mut mapped_targets = HashSet::new();
@@ -257,7 +257,7 @@ async fn validate_import(
                 1,
                 Some(mapping.excel_column.clone()),
                 None,
-                "La columna de Excel indicada no existe.".into(),
+                crate::tr!("excel.importer.__3").into(),
             );
             continue;
         };
@@ -270,7 +270,7 @@ async fn validate_import(
                 1,
                 Some(mapping.db_column.clone()),
                 None,
-                "La columna destino no existe.".into(),
+                crate::tr!("excel.importer.__4").into(),
             );
             continue;
         };
@@ -280,7 +280,7 @@ async fn validate_import(
                 1,
                 Some(target.name.clone()),
                 None,
-                "La columna destino está mapeada más de una vez.".into(),
+                crate::tr!("excel.importer.__5").into(),
             );
             continue;
         }
@@ -301,7 +301,7 @@ async fn validate_import(
             1,
             None,
             None,
-            "No se encontró ninguna columna mapeada válida.".into(),
+            crate::tr!("excel.importer.__6").into(),
         );
         return Ok(validation);
     }
@@ -314,7 +314,7 @@ async fn validate_import(
                 1,
                 Some(target.name.clone()),
                 None,
-                "Falta una columna obligatoria sin valor predeterminado.".into(),
+                crate::tr!("excel.importer.__7").into(),
             );
         }
     }
@@ -365,7 +365,7 @@ async fn validate_import(
         let row_number = index + 2;
         if index % 1000 == 0 {
             if super::CANCEL_EXCEL_OPERATION.load(std::sync::atomic::Ordering::Relaxed) {
-                return Err("Operación de importación cancelada por el usuario.".into());
+                return Err(crate::tr!("excel.importer.__8").into());
             }
             reporter.emit(
                 index,
@@ -390,7 +390,7 @@ async fn validate_import(
                     row_number,
                     target_name,
                     cell,
-                    "La columna no acepta NULL o vacío.".into(),
+                    crate::tr!("excel.importer.__9").into(),
                 );
             } else if if validation.boolean_columns.contains(excel_index) {
                 parse_boolean_cell(cell).is_none() && !matches!(cell, Data::Bool(_))
@@ -402,7 +402,7 @@ async fn validate_import(
                     row_number,
                     target_name,
                     cell,
-                    format!("El valor no es compatible con {}.", target.data_type),
+                    crate::tr!("excel.importer._b3", data_type = target.data_type),
                 );
             }
         }
@@ -413,7 +413,7 @@ async fn validate_import(
                     row_number,
                     &column,
                     row.get(excel_index).unwrap_or(&Data::Empty),
-                    "La clave primaria está vacía.".into(),
+                    crate::tr!("excel.importer.__10").into(),
                 ),
                 Ok(key) => {
                     if !seen_keys.insert(key) {
@@ -426,7 +426,7 @@ async fn validate_import(
                                 .collect::<Vec<_>>()
                                 .join(", "),
                             &Data::Empty,
-                            "Clave primaria duplicada dentro del archivo.".into(),
+                            crate::tr!("excel.importer.__11").into(),
                         );
                     }
                 }
@@ -729,9 +729,7 @@ async fn ensure_postgres_conflict_key(
         .map(|(_, name)| name.as_str())
         .collect::<Vec<_>>()
         .join(", ");
-    Err(format!(
-        "En PostgreSQL, Agregar/Actualizar compara por una clave PRIMARY KEY o UNIQUE, y ({columns}) no lo es. Elige como clave la clave primaria o crea un índice único sobre esas columnas."
-    ))
+    Err(crate::tr!("excel.importer.__12", columns = columns))
 }
 
 fn target_table_sql(dialect: &dyn Dialect, req: &ImportRequest) -> Result<String, String> {
@@ -760,7 +758,7 @@ async fn create_new_table(
         return Ok(());
     };
     if table.columns.is_empty() {
-        return Err("La nueva tabla debe tener al menos una columna.".into());
+        return Err(crate::tr!("excel.importer.__13").into());
     }
 
     if session.backend.engine() == DbEngine::Sqlite {
@@ -770,10 +768,7 @@ async fn create_new_table(
 
         for column in &table.columns {
             if !seen_names.insert(column.name.to_ascii_lowercase()) {
-                return Err(format!(
-                    "Definición inválida para la columna '{}'.",
-                    column.name
-                ));
+                return Err(crate::tr!("excel.importer.__14", name = column.name));
             }
             let name = session
                 .backend
@@ -825,7 +820,7 @@ async fn create_new_table(
         let query = format!("CREATE TABLE {table_ref} ({});", definitions.join(", "));
         crate::db::service::execute_query_session(session, &query, Some(&req.database))
             .await
-            .map_err(|error| format!("No se pudo crear la tabla destino: {error}"))?;
+            .map_err(|error| crate::tr!("excel.importer.__15", error = error))?;
         return Ok(());
     }
 
@@ -843,10 +838,10 @@ async fn create_new_table(
         .any(|allowed| allowed.eq_ignore_ascii_case(engine))
         || !is_safe_ddl_token(collation)
     {
-        return Err("El motor o la collation de la tabla no son válidos.".into());
+        return Err(crate::tr!("excel.importer.__16").into());
     }
     if req.error_strategy == ImportErrorStrategy::Strict && !engine.eq_ignore_ascii_case("InnoDB") {
-        return Err("El modo estricto requiere tablas InnoDB para garantizar rollback.".into());
+        return Err(crate::tr!("excel.importer.__17").into());
     }
 
     let mut definitions = Vec::new();
@@ -856,10 +851,7 @@ async fn create_new_table(
         if !seen_names.insert(column.name.to_ascii_lowercase())
             || !is_safe_column_type(&column.data_type)
         {
-            return Err(format!(
-                "Definición inválida para la columna '{}'.",
-                column.name
-            ));
+            return Err(crate::tr!("excel.importer.__14", name = column.name));
         }
         let name = session
             .backend
@@ -901,7 +893,7 @@ async fn create_new_table(
     );
     crate::db::service::execute_query_session(session, &query, Some(&req.database))
         .await
-        .map_err(|error| format!("No se pudo crear la tabla destino: {error}"))?;
+        .map_err(|error| crate::tr!("excel.importer.__15", error = error))?;
     Ok(())
 }
 
@@ -921,10 +913,7 @@ async fn create_postgres_table(
         if !seen_names.insert(column.name.to_ascii_lowercase())
             || !is_safe_column_type(&column.data_type)
         {
-            return Err(format!(
-                "Definición inválida para la columna '{}'.",
-                column.name
-            ));
+            return Err(crate::tr!("excel.importer.__14", name = column.name));
         }
         let name = dialect
             .quote_identifier(&column.name)
@@ -965,7 +954,7 @@ async fn create_postgres_table(
     let query = format!("CREATE TABLE {table_ref} ({})", definitions.join(", "));
     crate::db::service::execute_query_session(session, &query, Some(&req.database))
         .await
-        .map_err(|error| format!("No se pudo crear la tabla destino: {error}"))?;
+        .map_err(|error| crate::tr!("excel.importer.__15", error = error))?;
     Ok(())
 }
 
@@ -1056,7 +1045,7 @@ async fn clear_target_table(
     total_rows: usize,
     reporter: &ImportProgressReporter<'_>,
 ) -> Result<(), String> {
-    reporter.emit(0, total_rows, 0, 0, "Vaciando tabla de destino...".into());
+    reporter.emit(0, total_rows, 0, 0, crate::tr!("excel.importer._b4").into());
     tokio::task::yield_now().await;
 
     if let Some(tx) = transaction {
@@ -1065,9 +1054,7 @@ async fn clear_target_table(
         let delete_query = format!("DELETE FROM {table_sql}");
         tx.execute(&ParamQuery::new(delete_query))
             .await
-            .map_err(|_| {
-                "No se pudo vaciar la tabla destino; la importación fue revertida.".to_string()
-            })?;
+            .map_err(|_| crate::tr!("excel.importer.__18"))?;
         return Ok(());
     }
 
@@ -1084,7 +1071,7 @@ async fn clear_target_table(
     let delete_query = format!("DELETE FROM {table_sql}");
     crate::db::service::execute_query_session(session, &delete_query, Some(&req.database))
         .await
-        .map_err(|error| format!("No se pudo vaciar la tabla destino: {error}"))?;
+        .map_err(|error| crate::tr!("excel.importer.__19", error = error))?;
     Ok(())
 }
 
@@ -1103,7 +1090,7 @@ async fn import_batched(
     }
     let backend = &session.backend;
     if !backend.supports_transactions() {
-        return Err("La importación estricta y por lotes requiere conexión directa.".into());
+        return Err(crate::tr!("excel.importer.__20").into());
     }
     if req.error_strategy == ImportErrorStrategy::Strict && req.new_table_config.is_none() {
         require_transactional_table(backend, &req).await?;
@@ -1112,7 +1099,7 @@ async fn import_batched(
     let start = Instant::now();
     let total_rows = validation.total_rows;
     if req.new_table_config.is_some() {
-        reporter.emit(0, total_rows, 0, 0, "Creando estructura de tabla...".into());
+        reporter.emit(0, total_rows, 0, 0, crate::tr!("excel.importer._b5").into());
         tokio::task::yield_now().await;
     }
     create_new_table(&req, &session).await?;
@@ -1126,7 +1113,7 @@ async fn import_batched(
         match backend.begin_transaction().await {
             Ok(transaction) => Some(transaction),
             Err(error) => {
-                let message = format!("No se pudo iniciar la transacción de importación: {error}");
+                let message = crate::tr!("excel.importer.__21", error = error);
                 return Err(
                     cleanup_created_table(&req, &session, created_new_table, message).await,
                 );
@@ -1177,9 +1164,9 @@ async fn import_batched(
     };
     if needs_key && key_columns.is_empty() {
         let message = if backend.engine() == crate::db::engine::DbEngine::Sqlite {
-            "En SQLite, el modo Agregar/Actualizar requiere al menos una columna clave (PK o UNIQUE).".to_string()
+            crate::tr!("excel.importer.__22")
         } else {
-            KEYED_MODE_NEEDS_KEY.to_string()
+            keyed_mode_needs_key()
         };
         drop(transaction.take());
         return Err(cleanup_created_table(&req, &session, created_new_table, message).await);
@@ -1237,7 +1224,7 @@ async fn import_batched(
             batch_bytes = 0;
             if super::CANCEL_EXCEL_OPERATION.load(std::sync::atomic::Ordering::Relaxed) {
                 drop(transaction.take());
-                return Err("Operación de importación cancelada por el usuario.".into());
+                return Err(crate::tr!("excel.importer.__8").into());
             }
             reporter.emit(
                 processed_rows.min(total_rows),
@@ -1282,7 +1269,7 @@ async fn import_batched(
             total_rows,
             tally.imported_rows,
             validation.invalid_rows.len().max(tally.database_failures),
-            "Confirmando transacción...".into(),
+            crate::tr!("excel.importer.__23").into(),
         );
         tokio::task::yield_now().await;
         if transaction.commit().await.is_err() {
@@ -1290,7 +1277,7 @@ async fn import_batched(
                 &req,
                 &session,
                 created_new_table,
-                "No se pudo confirmar la transacción de importación.".into(),
+                crate::tr!("excel.importer.__24").into(),
             )
             .await);
         }
@@ -1326,7 +1313,13 @@ async fn import_batched(
         let database = crate::db::dialect::non_blank(Some(req.database.as_str()));
         let table_ref = match dialect.qualify_table(database, &table.table_name) {
             Ok(reference) => reference,
-            Err(error) => return format!("{original_error}; no se pudo limpiar la tabla: {error}"),
+            Err(error) => {
+                return crate::tr!(
+                    "excel.importer.__25",
+                    original_error = original_error,
+                    error = error
+                )
+            }
         };
         let drop_query = format!("DROP TABLE IF EXISTS {table_ref}");
         // Firebird and Oracle 21 have no `IF EXISTS`.
@@ -1337,8 +1330,10 @@ async fn import_batched(
         };
         match crate::db::service::execute_query_session(session, &drop_query, database).await {
             Ok(_) => original_error,
-            Err(cleanup_error) => format!(
-                "{original_error}; además, no se pudo eliminar la tabla creada: {cleanup_error}"
+            Err(cleanup_error) => crate::tr!(
+                "excel.importer.__26",
+                original_error = original_error,
+                cleanup_error = cleanup_error
             ),
         }
     }
@@ -1360,7 +1355,7 @@ async fn import_batched(
         total_rows,
         summary.successful_rows,
         summary.failed_rows,
-        "Importación completada".into(),
+        crate::tr!("excel.importer.__27").into(),
     );
     Ok(summary)
 }
@@ -1375,7 +1370,7 @@ async fn import_strict_row_operations(
     let start = Instant::now();
     let backend = &session.backend;
     if !backend.supports_transactions() {
-        return Err("El modo estricto requiere una conexión directa.".into());
+        return Err(crate::tr!("excel.importer.__28").into());
     }
     require_transactional_table(backend, &req).await?;
     let table_sql = target_table_sql(session.backend.engine().dialect(), &req)?;
@@ -1383,7 +1378,7 @@ async fn import_strict_row_operations(
     let mut transaction = backend
         .begin_transaction()
         .await
-        .map_err(|error| format!("No se pudo iniciar la transacción: {error}"))?;
+        .map_err(|error| crate::tr!("common.db_mysql_backend___11", error = error))?;
     let mut rows_processed = 0usize;
 
     reporter.reset_phase_timer();
@@ -1395,7 +1390,7 @@ async fn import_strict_row_operations(
                 validation.total_rows,
                 0,
                 0,
-                "Eliminando registros por lotes".into(),
+                crate::tr!("excel.importer._b6").into(),
             );
             tokio::task::yield_now().await;
             let mut batch: Vec<(usize, &[Data])> = Vec::with_capacity(batch_size);
@@ -1404,7 +1399,7 @@ async fn import_strict_row_operations(
                 if batch.len() == batch_size {
                     if super::CANCEL_EXCEL_OPERATION.load(std::sync::atomic::Ordering::Relaxed) {
                         drop(transaction);
-                        return Err("Operación de importación cancelada por el usuario.".into());
+                        return Err(crate::tr!("excel.importer.__8").into());
                     }
                     execute_strict_delete_batch(
                         transaction.as_mut(),
@@ -1421,7 +1416,7 @@ async fn import_strict_row_operations(
                         validation.total_rows,
                         rows_processed,
                         0,
-                        "Eliminando registros por lotes".into(),
+                        crate::tr!("excel.importer._b6").into(),
                     );
                     tokio::task::yield_now().await;
                 }
@@ -1451,20 +1446,20 @@ async fn import_strict_row_operations(
                 .cloned()
                 .collect::<Vec<_>>();
             if update_columns.is_empty() {
-                return Err("No hay columnas actualizables fuera de la clave.".into());
+                return Err(crate::tr!("excel.importer._b7").into());
             }
             reporter.emit(
                 0,
                 validation.total_rows,
                 0,
                 0,
-                "Actualizando registros en transacción".into(),
+                crate::tr!("excel.importer.__30").into(),
             );
             tokio::task::yield_now().await;
             for (index, row) in range.rows().skip(1).enumerate() {
                 if super::CANCEL_EXCEL_OPERATION.load(std::sync::atomic::Ordering::Relaxed) {
                     drop(transaction);
-                    return Err("Operación de importación cancelada por el usuario.".into());
+                    return Err(crate::tr!("excel.importer.__8").into());
                 }
                 let query = build_update_query(
                     backend.engine().dialect(),
@@ -1475,13 +1470,13 @@ async fn import_strict_row_operations(
                 )?;
                 transaction.execute(&query).await.map_err(|error| {
                     let column = database_error_column(&error)
-                        .map(|column| format!(", columna '{column}'"))
+                        .map(|column| crate::tr!("excel.importer._b8", column = column))
                         .unwrap_or_default();
-                    format!(
-                        "La operación estricta fue revertida; fila {}, error{} ({}).",
-                        index + 2,
-                        column,
-                        database_error_code(&error)
+                    crate::tr!(
+                        "excel.importer.__31",
+                        v0 = index + 2,
+                        column = column,
+                        v2 = database_error_code(&error)
                     )
                 })?;
                 rows_processed = index + 1;
@@ -1491,13 +1486,13 @@ async fn import_strict_row_operations(
                         validation.total_rows,
                         rows_processed,
                         0,
-                        "Actualizando registros en transacción".into(),
+                        crate::tr!("excel.importer.__30").into(),
                     );
                     tokio::task::yield_now().await;
                 }
             }
         }
-        _ => return Err("Operación estricta no compatible.".into()),
+        _ => return Err(crate::tr!("excel.importer.__32").into()),
     }
 
     reporter.emit(
@@ -1505,13 +1500,13 @@ async fn import_strict_row_operations(
         validation.total_rows,
         rows_processed,
         0,
-        "Confirmando transacción...".into(),
+        crate::tr!("excel.importer.__23").into(),
     );
     tokio::task::yield_now().await;
     transaction
         .commit()
         .await
-        .map_err(|_| "No se pudo confirmar la transacción estricta.".to_string())?;
+        .map_err(|_| crate::tr!("excel.importer.__33"))?;
     let summary = ImportSummary {
         total_processed: validation.total_rows,
         successful_rows: rows_processed,
@@ -1526,7 +1521,7 @@ async fn import_strict_row_operations(
         validation.total_rows,
         summary.successful_rows,
         0,
-        "Importación estricta completada".into(),
+        crate::tr!("excel.importer.__34").into(),
     );
     Ok(summary)
 }
@@ -1541,13 +1536,13 @@ async fn execute_strict_delete_batch(
     let query = build_delete_query(dialect, table_sql, key_columns, rows)?;
     transaction.execute(&query).await.map_err(|error| {
         let column = database_error_column(&error)
-            .map(|column| format!(", columna '{column}'"))
+            .map(|column| crate::tr!("excel.importer._b8", column = column))
             .unwrap_or_default();
-        format!(
-            "La operación estricta fue revertida; fila {}, error{} ({}).",
-            rows.first().map(|(row, _)| *row).unwrap_or(0),
-            column,
-            database_error_code(&error)
+        crate::tr!(
+            "excel.importer.__31",
+            v0 = rows.first().map(|(row, _)| *row).unwrap_or(0),
+            column = column,
+            v2 = database_error_code(&error)
         )
     })?;
     Ok(())
@@ -1566,7 +1561,7 @@ async fn import_tolerant_row_operations(
     }
     let backend = &session.backend;
     if !backend.supports_transactions() {
-        return Err("La importación requiere una conexión directa.".into());
+        return Err(crate::tr!("excel.importer.__35").into());
     }
     let table_sql = target_table_sql(session.backend.engine().dialect(), &req)?;
     let batch_limit = req.batch_size.unwrap_or(500).clamp(1, 1000);
@@ -1589,19 +1584,19 @@ async fn import_tolerant_row_operations(
     match &req.mode {
         ImportMode::Update { .. } => {
             if update_columns.is_empty() {
-                return Err("No hay columnas actualizables fuera de la clave.".into());
+                return Err(crate::tr!("excel.importer._b7").into());
             }
             reporter.emit(
                 0,
                 validation.total_rows,
                 0,
                 validation.invalid_rows.len(),
-                "Actualizando registros válidos".into(),
+                crate::tr!("excel.importer.__36").into(),
             );
             tokio::task::yield_now().await;
             for (index, row) in range.rows().skip(1).enumerate() {
                 if super::CANCEL_EXCEL_OPERATION.load(std::sync::atomic::Ordering::Relaxed) {
-                    return Err("Operación de importación cancelada por el usuario.".into());
+                    return Err(crate::tr!("excel.importer.__8").into());
                 }
                 let row_number = index + 2;
                 if validation.invalid_rows.contains(&row_number) {
@@ -1633,7 +1628,7 @@ async fn import_tolerant_row_operations(
                         validation.total_rows,
                         imported_rows,
                         validation.invalid_rows.len().max(database_failures),
-                        "Actualizando registros válidos".into(),
+                        crate::tr!("excel.importer.__36").into(),
                     );
                     tokio::task::yield_now().await;
                 }
@@ -1645,7 +1640,7 @@ async fn import_tolerant_row_operations(
                 validation.total_rows,
                 0,
                 validation.invalid_rows.len(),
-                "Eliminando registros válidos".into(),
+                crate::tr!("excel.importer.__37").into(),
             );
             tokio::task::yield_now().await;
             let mut batch: Vec<(usize, &[Data])> = Vec::with_capacity(batch_limit);
@@ -1657,7 +1652,7 @@ async fn import_tolerant_row_operations(
                 batch.push((row_number, row));
                 if batch.len() >= batch_limit {
                     if super::CANCEL_EXCEL_OPERATION.load(std::sync::atomic::Ordering::Relaxed) {
-                        return Err("Operación de importación cancelada por el usuario.".into());
+                        return Err(crate::tr!("excel.importer.__8").into());
                     }
                     imported_rows += execute_tolerant_delete_batch(
                         backend,
@@ -1675,7 +1670,7 @@ async fn import_tolerant_row_operations(
                         validation.total_rows,
                         imported_rows,
                         validation.invalid_rows.len().max(database_failures),
-                        "Eliminando registros válidos".into(),
+                        crate::tr!("excel.importer.__37").into(),
                     );
                     tokio::task::yield_now().await;
                 }
@@ -1693,7 +1688,7 @@ async fn import_tolerant_row_operations(
                 .await?;
             }
         }
-        _ => return Err("Modo de operación fila por fila no compatible.".into()),
+        _ => return Err(crate::tr!("excel.importer.__38").into()),
     }
 
     let failed_rows = validation.invalid_rows.len().max(database_failures);
@@ -1711,7 +1706,7 @@ async fn import_tolerant_row_operations(
         summary.total_processed,
         summary.successful_rows,
         summary.failed_rows,
-        "Importación completada".into(),
+        crate::tr!("excel.importer.__27").into(),
     );
     Ok(summary)
 }
@@ -1852,10 +1847,7 @@ fn record_database_row_error(
         row_number,
         column,
         value,
-        format!(
-            "El servidor rechazó la fila ({}).",
-            database_error_code(error)
-        ),
+        crate::tr!("excel.importer.__39", v0 = database_error_code(error)),
     );
 }
 
@@ -1866,17 +1858,11 @@ async fn require_transactional_table(
     let transactionality = backend
         .table_transactionality(&req.database, &req.table)
         .await
-        .map_err(|error| {
-            format!("No se pudo comprobar el motor transaccional de la tabla: {error}")
-        })?;
+        .map_err(|error| crate::tr!("excel.importer.__40", error = error))?;
     match transactionality {
         TableTransactionality::Transactional => Ok(()),
-        TableTransactionality::NonTransactional => Err(
-            "El modo estricto requiere una tabla transaccional para garantizar rollback.".into(),
-        ),
-        TableTransactionality::NotFound => {
-            Err("No se encontró la tabla de destino para la importación estricta.".into())
-        }
+        TableTransactionality::NonTransactional => Err(crate::tr!("excel.importer.__41").into()),
+        TableTransactionality::NotFound => Err(crate::tr!("excel.importer.__42").into()),
     }
 }
 
@@ -1952,20 +1938,17 @@ async fn execute_import_batch(
     if let Some(transaction) = transaction {
         let dialect = backend.engine().dialect();
         let query = build_insert_query(dialect, req, table_sql, mapped_columns, key_columns, rows)?;
-        let rows_affected = transaction
-            .execute(&query)
-            .await
-            .map_err(|error| {
-                let column = database_error_column(&error)
-                    .map(|column| format!(", columna '{column}'"))
-                    .unwrap_or_default();
-                format!(
-                    "La importación estricta fue revertida; fila {}, el servidor rechazó un lote{} ({}).",
-                    rows.first().map(|(row, _)| *row).unwrap_or(0),
-                    column,
-                    database_error_code(&error)
-                )
-            })?;
+        let rows_affected = transaction.execute(&query).await.map_err(|error| {
+            let column = database_error_column(&error)
+                .map(|column| crate::tr!("excel.importer._b8", column = column))
+                .unwrap_or_default();
+            crate::tr!(
+                "excel.importer.__43",
+                v0 = rows.first().map(|(row, _)| *row).unwrap_or(0),
+                column = column,
+                v2 = database_error_code(&error)
+            )
+        })?;
         tally.record_inserted(
             req,
             rows.len(),
@@ -1977,7 +1960,7 @@ async fn execute_import_batch(
     let mut batch_transaction = backend
         .begin_transaction()
         .await
-        .map_err(|error| format!("No se pudo iniciar la transacción del lote: {error}"))?;
+        .map_err(|error| crate::tr!("excel.importer.__44", error = error))?;
     let dialect = backend.engine().dialect();
     let query = build_insert_query(dialect, req, table_sql, mapped_columns, key_columns, rows)?;
     let batch_result = batch_transaction.execute(&query).await;
@@ -1986,7 +1969,7 @@ async fn execute_import_batch(
             batch_transaction
                 .commit()
                 .await
-                .map_err(|_| "No se pudo confirmar la transacción del lote.".to_string())?;
+                .map_err(|_| crate::tr!("excel.importer.__45"))?;
             tally.record_inserted(
                 req,
                 rows.len(),
@@ -1997,15 +1980,16 @@ async fn execute_import_batch(
             batch_transaction
                 .rollback()
                 .await
-                .map_err(|_| "No se pudo revertir el lote inválido.".to_string())?;
+                .map_err(|_| crate::tr!("excel.importer.__46"))?;
             for (offset, (row_number, row)) in rows.iter().enumerate() {
                 if super::CANCEL_EXCEL_OPERATION.load(std::sync::atomic::Ordering::Relaxed) {
-                    return Err("Operación de importación cancelada por el usuario.".into());
+                    return Err(crate::tr!("excel.importer.__8").into());
                 }
                 let single_row = [(*row_number, *row)];
-                let mut row_transaction = backend.begin_transaction().await.map_err(|error| {
-                    format!("No se pudo iniciar una transacción de fila: {error}")
-                })?;
+                let mut row_transaction = backend
+                    .begin_transaction()
+                    .await
+                    .map_err(|error| crate::tr!("excel.importer.__47", error = error))?;
                 let query = build_insert_query(
                     dialect,
                     req,
@@ -2019,14 +2003,14 @@ async fn execute_import_batch(
                         row_transaction
                             .commit()
                             .await
-                            .map_err(|_| "No se pudo confirmar una fila válida.".to_string())?;
+                            .map_err(|_| crate::tr!("excel.importer.__48"))?;
                         tally.record_inserted(req, 1, rows_affected);
                     }
                     Err(error) => {
                         row_transaction
                             .rollback()
                             .await
-                            .map_err(|_| "No se pudo revertir una fila inválida.".to_string())?;
+                            .map_err(|_| crate::tr!("excel.importer.__49"))?;
                         tally.database_failures += 1;
                         record_database_row_error(
                             validation,
@@ -2069,10 +2053,10 @@ fn build_keyed_row_statement(
     rows: &[(usize, &[Data])],
 ) -> Result<ParamQuery, String> {
     let [(_, values)] = rows else {
-        return Err("Este motor importa una fila por sentencia en este modo.".into());
+        return Err(crate::tr!("excel.importer.__50").into());
     };
     if key_columns.is_empty() {
-        return Err(KEYED_MODE_NEEDS_KEY.into());
+        return Err(keyed_mode_needs_key().into());
     }
     let param = |excel_index: usize| import_cell_param(row_cell(values, excel_index));
     let quoted_keys = key_columns
@@ -2125,8 +2109,9 @@ fn build_keyed_row_statement(
     Ok(query)
 }
 
-const KEYED_MODE_NEEDS_KEY: &str =
-    "En este motor, los modos Agregar/Actualizar y Agregar sin actualizar requieren al menos una columna clave (PK o UNIQUE).";
+fn keyed_mode_needs_key() -> String {
+    crate::tr!("excel.importer.__51")
+}
 
 /// A PL/SQL batch (Oracle, see [`build_insert_query`]) reports no row
 /// count: it inserts every row or fails as a whole.
@@ -2385,18 +2370,18 @@ pub async fn import_excel(
     let start = Instant::now();
     let reporter = ImportProgressReporter::new(app_handle, channel);
 
-    reporter.emit(0, 0, 0, 0, "Leyendo archivo...".into());
+    reporter.emit(0, 0, 0, 0, crate::tr!("excel.importer._b9").into());
     tokio::task::yield_now().await;
 
     let file_path = req.file_path.clone();
     let sheet_name = req.sheet_name.clone();
     let range = tokio::task::spawn_blocking(move || load_sheet(&file_path, sheet_name.as_deref()))
         .await
-        .map_err(|error| format!("Error leyendo el archivo: {error}"))??
+        .map_err(|error| crate::tr!("common.excel_importer___52", error = error))??
         .range;
 
     if super::CANCEL_EXCEL_OPERATION.load(std::sync::atomic::Ordering::Relaxed) {
-        return Err("Operación de importación cancelada por el usuario.".into());
+        return Err(crate::tr!("excel.importer.__8").into());
     }
 
     reporter.reset_phase_timer();
@@ -2407,9 +2392,7 @@ pub async fn import_excel(
         ImportMode::Update { .. } | ImportMode::Delete { .. }
     ) && validation.key_columns.is_empty()
     {
-        return Err(
-            "Update y Delete requieren mapear explícitamente una clave primaria; no se elegirá la primera columna.".into(),
-        );
+        return Err(crate::tr!("excel.importer.__53").into());
     }
 
     if req.dry_run {
@@ -2420,7 +2403,7 @@ pub async fn import_excel(
                 .total_rows
                 .saturating_sub(validation.invalid_rows.len()),
             validation.invalid_rows.len(),
-            "Validación completada".into(),
+            crate::tr!("excel.importer.__54").into(),
         );
         return Ok(validation_summary(
             validation,
@@ -2437,16 +2420,14 @@ pub async fn import_excel(
             ImportMode::Update { .. } | ImportMode::Delete { .. }
         );
         if !is_batched_mode && !is_row_operation {
-            return Err("El modo estricto no admite este modo de importación.".into());
+            return Err(crate::tr!("excel.importer.__55").into());
         }
         if !has_direct_connection {
-            return Err(
-                "El modo estricto requiere conexión SQLx directa por TCP o SSH para garantizar rollback.".into(),
-            );
+            return Err(crate::tr!("excel.importer.__56").into());
         }
         if is_row_operation {
             if req.new_table_config.is_some() {
-                return Err("Update y Delete no pueden crear una tabla nueva.".into());
+                return Err(crate::tr!("excel.importer.__57").into());
             }
             if validation.error_count > 0 {
                 return Ok(validation_summary(validation, 0, false));
@@ -2488,10 +2469,9 @@ pub async fn import_excel(
             _ => false,
         };
         if !supported {
-            return Err(format!(
-                "Por el túnel HTTP, {} solo admite importar en los modos Agregar, Copiar y Reemplazar. \
-                 Para actualizar o borrar registros, conéctate de forma directa o por SSH.",
-                legacy_engine.display_name()
+            return Err(crate::tr!(
+                "excel.importer.__58",
+                v0 = legacy_engine.display_name()
             ));
         }
     }
@@ -2511,15 +2491,19 @@ pub async fn import_excel(
             validation.total_rows,
             0,
             0,
-            "Creando estructura de tabla...".into(),
+            crate::tr!("excel.importer._b5").into(),
         );
         tokio::task::yield_now().await;
 
         // Same validated path as the transactional importers: column types, engine
         // and collation are checked before being interpolated into the DDL.
-        create_new_table(&req, &session)
-            .await
-            .map_err(|e| format!("Error creando nueva tabla `{target_table_name}`: {e}"))?;
+        create_new_table(&req, &session).await.map_err(|e| {
+            crate::tr!(
+                "excel.importer._b10",
+                target_table_name = target_table_name,
+                e = e
+            )
+        })?;
     }
 
     // 2. Mode: Copy / Replace or explicit truncate_before_import -> Truncate table first
@@ -2548,14 +2532,14 @@ pub async fn import_excel(
         .collect();
 
     if active_mappings.is_empty() {
-        return Err("No se especificó ninguna columna mapeada para importar.".into());
+        return Err(crate::tr!("excel.importer.__59").into());
     }
 
     // Find indices in excel header
     let header_row = range
         .rows()
         .next()
-        .ok_or_else(|| "Hoja Excel vacía sin fila de encabezados.".to_string())?;
+        .ok_or_else(|| crate::tr!("excel.importer.__1"))?;
 
     let header_names: Vec<String> = header_row
         .iter()
@@ -2578,9 +2562,7 @@ pub async fn import_excel(
     }
 
     if mapped_indices.is_empty() {
-        return Err(
-            "No se pudo hacer coincidir ninguna columna de Excel con las columnas mapeadas.".into(),
-        );
+        return Err(crate::tr!("excel.importer.__60").into());
     }
 
     let effective_key_indices: Vec<(usize, &str)> = validation
@@ -2611,7 +2593,7 @@ pub async fn import_excel(
         total_rows_count,
         0,
         0,
-        format!("Iniciando importación de {} filas...", total_rows_count),
+        crate::tr!("excel.importer.__61", total_rows_count = total_rows_count),
     );
     tokio::task::yield_now().await;
 
@@ -2660,7 +2642,7 @@ pub async fn import_excel(
 
     for chunk in chunks {
         if super::CANCEL_EXCEL_OPERATION.load(std::sync::atomic::Ordering::Relaxed) {
-            return Err("Operación de importación cancelada por el usuario.".into());
+            return Err(crate::tr!("excel.importer.__8").into());
         }
         let chunk_len = chunk.len();
 
@@ -2901,7 +2883,7 @@ pub async fn import_excel(
                         if errors.len() < 100 {
                             errors.push(ImportErrorDetail {
                                 row_index: row_number,
-                                error_message: "Valor de clave coincidente vacío o nulo".into(),
+                                error_message: crate::tr!("excel.importer.__62").into(),
                                 column: None,
                                 value: None,
                             });
@@ -3041,9 +3023,10 @@ pub async fn import_excel(
             total_rows_count,
             successful_rows,
             failed_rows,
-            format!(
-                "Importando filas ({}/{})",
-                total_processed, total_rows_count
+            crate::tr!(
+                "excel.importer._b11",
+                total_processed = total_processed,
+                total_rows_count = total_rows_count
             ),
         );
         tokio::task::yield_now().await;
@@ -3056,7 +3039,7 @@ pub async fn import_excel(
         total_rows_count,
         successful_rows,
         failed_rows,
-        "Importación completada".to_string(),
+        crate::tr!("excel.importer.__27"),
     );
 
     Ok(ImportSummary {

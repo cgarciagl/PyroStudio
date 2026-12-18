@@ -90,7 +90,7 @@ pub fn init() {
 
 #[tauri::command]
 pub fn set_log_level(level: String) -> Result<(), String> {
-    let filter = parse_level(&level).ok_or_else(|| format!("Nivel de log no válido: {level}"))?;
+    let filter = parse_level(&level).ok_or_else(|| crate::tr!("logging.__1", level = level))?;
     if let Some(handle) = LEVEL.get() {
         handle
             .modify(|current| *current = filter)

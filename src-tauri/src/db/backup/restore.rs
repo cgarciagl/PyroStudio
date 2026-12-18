@@ -69,9 +69,11 @@ async fn restore_object_file(
         Ok(sql) => sql,
         Err(error) => {
             *tally.failed += 1;
-            let msg = format!(
-                "No se pudo leer el archivo de {kind} '{}': {error}",
-                path.display()
+            let msg = crate::tr!(
+                "db.backup.restore.__1",
+                kind = kind,
+                path = path.display(),
+                error = error
             );
             tally.errors.push(msg.clone());
             if req.stop_on_error {
@@ -115,7 +117,7 @@ async fn abort_restore(
             )
             .await;
     }
-    PyroError::Database(format!("Restauración abortada: {message}"))
+    PyroError::Database(crate::tr!("db.backup.restore.__2", message = message))
 }
 
 /// Helper function to open and decompress a chunk file into a String of SQL statements.
@@ -123,15 +125,22 @@ pub fn read_decompressed_chunk(
     path: &Path,
     compression: CompressionFormat,
 ) -> Result<String, PyroError> {
-    let file = File::open(path)
-        .map_err(|e| PyroError::Io(format!("No se pudo abrir el archivo '{path:?}': {e}")))?;
+    let file = File::open(path).map_err(|e| {
+        PyroError::Io(crate::tr!(
+            "common.db_backup_restore___3",
+            path = format!("{:?}", path),
+            e = e
+        ))
+    })?;
 
     let mut sql = String::new();
     match compression {
         CompressionFormat::Zstd => {
             let mut decoder = zstd::Decoder::new(file).map_err(|e| {
-                PyroError::Io(format!(
-                    "Error inicializando descompresión zstd para '{path:?}': {e}"
+                PyroError::Io(crate::tr!(
+                    "common.db_backup_restore___4",
+                    path = format!("{:?}", path),
+                    e = e
                 ))
             })?;
             decoder.read_to_string(&mut sql).map_err(|e| {
@@ -146,9 +155,13 @@ pub fn read_decompressed_chunk(
         }
         CompressionFormat::None => {
             let mut reader = file;
-            reader
-                .read_to_string(&mut sql)
-                .map_err(|e| PyroError::Io(format!("Error leyendo chunk '{path:?}': {e}")))?;
+            reader.read_to_string(&mut sql).map_err(|e| {
+                PyroError::Io(crate::tr!(
+                    "common.db_backup_restore__b1",
+                    path = format!("{:?}", path),
+                    e = e
+                ))
+            })?;
         }
     }
     Ok(sql)
@@ -179,23 +192,23 @@ async fn execute_directory_restore_on(
     let manifest_path = backup_dir.join("manifest.json");
 
     if !manifest_path.exists() {
-        return Err(PyroError::InvalidOperation(format!(
-            "No se encontró 'manifest.json' en '{:?}'. ¿Es un directorio de respaldo válido?",
-            req.backup_dir
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.backup.restore.__5",
+            backup_dir = format!("{:?}", req.backup_dir)
         )));
     }
 
     let manifest_content = std::fs::read_to_string(&manifest_path)
-        .map_err(|e| PyroError::Io(format!("Error leyendo el manifiesto: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.restore._b2", e = e)))?;
 
     let manifest: BackupManifest = serde_json::from_str(&manifest_content).map_err(|e| {
-        PyroError::InvalidOperation(format!("El archivo de manifiesto es inválido: {e}"))
+        PyroError::InvalidOperation(crate::tr!("common.db_backup_restore___6", e = e))
     })?;
 
     let target_db = req.target_database.trim();
     if target_db.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "La base de datos de destino no puede estar vacía.".into(),
+            crate::tr!("db.backup.restore.__7").into(),
         ));
     }
 
@@ -253,7 +266,7 @@ async fn execute_directory_restore_on(
                         Ok(_) => successful_statements += 1,
                         Err(e) => {
                             failed_statements += 1;
-                            let msg = format!("Error en esquema de '{}': {e}", tbl.name);
+                            let msg = crate::tr!("db.backup.restore._b3", name = tbl.name, e = e);
                             errors.push(msg);
                             if req.stop_on_error {
                                 if req.disable_foreign_keys {
@@ -264,9 +277,10 @@ async fn execute_directory_restore_on(
                                         )
                                         .await;
                                 }
-                                return Err(PyroError::Database(format!(
-                                    "Restauración abortada en esquema '{}': {e}",
-                                    tbl.name
+                                return Err(PyroError::Database(crate::tr!(
+                                    "db.backup.restore.__8",
+                                    name = tbl.name,
+                                    e = e
                                 )));
                             }
                         }
@@ -329,9 +343,10 @@ async fn execute_directory_restore_on(
             };
 
             if !chunk_path.exists() {
-                let err_msg = format!(
-                    "Falta el archivo de chunk '{}' para la tabla '{}'.",
-                    chunk.file_name, tbl.name
+                let err_msg = crate::tr!(
+                    "db.backup.restore.__9",
+                    file_name = chunk.file_name,
+                    name = tbl.name
                 );
                 errors.push(err_msg.clone());
                 if req.stop_on_error {
@@ -375,9 +390,11 @@ async fn execute_directory_restore_on(
                             Ok(_) => successful_statements += 1,
                             Err(e) => {
                                 failed_statements += 1;
-                                let msg = format!(
-                                    "Error insertando datos en '{}' (chunk {}): {e}",
-                                    tbl.name, chunk.chunk_index
+                                let msg = crate::tr!(
+                                    "db.backup.restore._b4",
+                                    name = tbl.name,
+                                    chunk_index = chunk.chunk_index,
+                                    e = e
                                 );
                                 errors.push(msg);
                                 if req.stop_on_error {
@@ -389,9 +406,10 @@ async fn execute_directory_restore_on(
                                             )
                                             .await;
                                     }
-                                    return Err(PyroError::Database(format!(
-                                        "Restauración abortada en tabla '{}': {e}",
-                                        tbl.name
+                                    return Err(PyroError::Database(crate::tr!(
+                                        "db.backup.restore.__10",
+                                        name = tbl.name,
+                                        e = e
                                     )));
                                 }
                             }
@@ -428,9 +446,11 @@ async fn execute_directory_restore_on(
                 let _ = app.emit(
                     "directory-restore-progress",
                     DirectoryRestoreProgressEvent {
-                        stage: format!(
-                            "Restaurando tabla '{}' (bloque {}/{})...",
-                            tbl.name, chunks_completed, total_chunks
+                        stage: crate::tr!(
+                            "db.backup.restore._b5",
+                            name = tbl.name,
+                            chunks_completed = chunks_completed,
+                            total_chunks = total_chunks
                         ),
                         current_table: Some(tbl.name.clone()),
                         tables_completed,
@@ -485,7 +505,7 @@ async fn execute_directory_restore_on(
         let _ = app.emit(
             "directory-restore-progress",
             DirectoryRestoreProgressEvent {
-                stage: "Restauración completada con éxito.".to_string(),
+                stage: crate::tr!("db.backup.restore.__11"),
                 current_table: None,
                 tables_completed,
                 total_tables,
@@ -519,8 +539,9 @@ pub(super) fn resolve_contained_path(
 ) -> Result<PathBuf, PyroError> {
     let rel = Path::new(rel_path);
     if rel.is_absolute() {
-        return Err(PyroError::InvalidOperation(format!(
-            "Ruta inválida en manifiesto (absoluta no permitida): {rel_path}"
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.backup.restore.__12",
+            rel_path = rel_path
         )));
     }
     for component in rel.components() {
@@ -528,8 +549,9 @@ pub(super) fn resolve_contained_path(
             std::path::Component::ParentDir
             | std::path::Component::RootDir
             | std::path::Component::Prefix(_) => {
-                return Err(PyroError::InvalidOperation(format!(
-                    "Ruta inválida en manifiesto (traversal no permitido): {rel_path}"
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.backup.restore.__13",
+                    rel_path = rel_path
                 )));
             }
             std::path::Component::CurDir | std::path::Component::Normal(_) => {}
@@ -538,14 +560,19 @@ pub(super) fn resolve_contained_path(
     let joined = base_dir.join(rel);
     if joined.exists() {
         let canon_base = base_dir.canonicalize().map_err(|e| {
-            PyroError::InvalidOperation(format!("No se pudo resolver el directorio base: {e}"))
+            PyroError::InvalidOperation(crate::tr!("db.backup.restore.__14", e = e))
         })?;
         let canon_target = joined.canonicalize().map_err(|e| {
-            PyroError::InvalidOperation(format!("No se pudo resolver la ruta '{rel_path}': {e}"))
+            PyroError::InvalidOperation(crate::tr!(
+                "db.backup.restore.__15",
+                rel_path = rel_path,
+                e = e
+            ))
         })?;
         if !canon_target.starts_with(&canon_base) {
-            return Err(PyroError::InvalidOperation(format!(
-                "La ruta '{rel_path}' escapa del directorio de respaldo."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.backup.restore._b6",
+                rel_path = rel_path
             )));
         }
     }

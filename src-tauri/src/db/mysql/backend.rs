@@ -85,9 +85,7 @@ impl DirectBackend {
         let Some(connection_id) = self.active_queries.lock().await.remove(query_id) else {
             return Ok(false);
         };
-        let mut conn = self
-            .acquire("Error obteniendo conexión para cancelar consulta")
-            .await?;
+        let mut conn = self.acquire(&crate::tr!("db.mysql.backend.__1")).await?;
         let kill_sql = format!("KILL QUERY {connection_id}");
         let _ = sqlx::query(&kill_sql).execute(&mut *conn).await;
         Ok(true)
@@ -125,8 +123,10 @@ impl DirectBackend {
         if let Some(default_db) = self.default_database.as_deref() {
             let mut conn = self.acquire(error_context).await?;
             use_database(&mut conn, default_db, |error| {
-                PyroError::Database(format!(
-                    "Error restaurando la base de datos por defecto '{default_db}': {error}"
+                PyroError::Database(crate::tr!(
+                    "db.mysql.backend.__2",
+                    default_db = default_db,
+                    error = error
                 ))
             })
             .await?;
@@ -146,8 +146,9 @@ impl DirectBackend {
             let raw_conn = PoolConnection::detach(conn);
             let _ = sqlx::Connection::close(raw_conn).await;
         }
-        Err(PyroError::Connection(format!(
-            "{error_context}: no se obtuvo una conexión sin base de datos seleccionada"
+        Err(PyroError::Connection(crate::tr!(
+            "db.mysql.backend.__3",
+            error_context = error_context
         )))
     }
 
@@ -201,7 +202,7 @@ impl DatabaseBackend for DirectBackend {
         async move {
             let start = Instant::now();
             let mut conn = self
-                .acquire_scoped(database, "Error obteniendo conexión del pool")
+                .acquire_scoped(database, &crate::tr!("db.mysql.backend.__4"))
                 .await?;
             let registered = match query_id {
                 Some(query_id) => self.register_cancellable(&mut conn, query_id).await,
@@ -229,7 +230,7 @@ impl DatabaseBackend for DirectBackend {
         async move {
             let start = Instant::now();
             let mut conn = self
-                .acquire_scoped(database, "Error obteniendo conexión del pool")
+                .acquire_scoped(database, &crate::tr!("db.mysql.backend.__4"))
                 .await?;
             let registered = match query_id {
                 Some(query_id) => self.register_cancellable(&mut conn, query_id).await,
@@ -287,7 +288,7 @@ impl DatabaseBackend for DirectBackend {
             );
 
             let mut conn = self
-                .acquire_scoped(database, "Error obteniendo conexión")
+                .acquire_scoped(database, &crate::tr!("db.mysql.backend.__5"))
                 .await?;
             if let Some(database) = database {
                 use_database(&mut conn, database, |error| {
@@ -319,7 +320,7 @@ impl DatabaseBackend for DirectBackend {
             let sql = format!("DELETE FROM {table_ref} WHERE {} LIMIT 1", filter.clause);
 
             let mut conn = self
-                .acquire_scoped(database, "Error obteniendo conexión")
+                .acquire_scoped(database, &crate::tr!("db.mysql.backend.__5"))
                 .await?;
             if let Some(database) = database {
                 use_database(&mut conn, database, |error| {
@@ -333,7 +334,9 @@ impl DatabaseBackend for DirectBackend {
                 .fold(sqlx::query(&sql), bind_json_value)
                 .execute(&mut *conn)
                 .await
-                .map_err(|error| PyroError::Database(format!("Error eliminando fila: {error}")))?;
+                .map_err(|error| {
+                    PyroError::Database(crate::tr!("common.db_mysql_backend__b1", error = error))
+                })?;
             Ok(())
         }
         .boxed()
@@ -349,12 +352,14 @@ impl DatabaseBackend for DirectBackend {
                 return Ok(0);
             }
             let mut conn = self
-                .acquire_scoped(database, "Error obteniendo conexión para transacción")
+                .acquire_scoped(database, &crate::tr!("db.mysql.backend.__6"))
                 .await?;
             if let Some(database) = non_blank(database) {
                 use_database(&mut conn, database, |error| {
-                    PyroError::Database(format!(
-                        "Error seleccionando base de datos '{database}': {error}"
+                    PyroError::Database(crate::tr!(
+                        "db.mysql.backend._b2",
+                        database = database,
+                        error = error
                     ))
                 })
                 .await?;
@@ -370,19 +375,17 @@ impl DatabaseBackend for DirectBackend {
         database: Option<&'a str>,
     ) -> BoxFuture<'a, Result<RowStream, EngineError>> {
         async move {
-            let slot = self.acquire_background_slot().await.map_err(|e| {
-                EngineError::new(format!(
-                    "Error adquiriendo ranura de ejecución en segundo plano: {e}"
-                ))
-            })?;
+            let slot = self
+                .acquire_background_slot()
+                .await
+                .map_err(|e| EngineError::new(crate::tr!("db.mysql.backend.__7", e = e)))?;
             let mut conn = self
-                .acquire_scoped(database, "Error adquiriendo conexión para exportación")
+                .acquire_scoped(database, &crate::tr!("common.db_mysql_backend___8"))
                 .await
                 .map_err(|error| EngineError::new(error.to_string()))?;
             if let Some(database) = database {
                 use_database(&mut conn, database, |error| {
-                    EngineError::from(error)
-                        .with_context("Error cambiando base de datos para exportar")
+                    EngineError::from(error).with_context(&crate::tr!("db.mysql.backend.__9"))
                 })
                 .await?;
             }
@@ -452,12 +455,13 @@ impl DatabaseBackend for DirectBackend {
     fn open_pinned_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
         async move {
             let mut conn = self
-                .acquire_unscoped("Error reservando conexión para la transacción")
+                .acquire_unscoped(&crate::tr!("db.mysql.backend.__10"))
                 .await?;
             if let Err(error) = conn.execute("SET autocommit = 0").await {
                 conn.close_on_drop();
-                return Err(PyroError::Database(format!(
-                    "No se pudo iniciar la transacción: {error}"
+                return Err(PyroError::Database(crate::tr!(
+                    "common.db_mysql_backend___11",
+                    error = error
                 )));
             }
             Ok(Box::new(MySqlPinnedSession { conn: Some(conn) }) as Box<dyn PinnedSession>)
@@ -469,15 +473,16 @@ impl DatabaseBackend for DirectBackend {
         async move {
             let slot = self.acquire_background_slot().await?;
             let mut conn = self
-                .acquire_unscoped("Error reservando conexión para el volcado consistente")
+                .acquire_unscoped(&crate::tr!("db.mysql.backend.__12"))
                 .await?;
             if let Err(error) = conn
                 .execute("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")
                 .await
             {
                 conn.close_on_drop();
-                return Err(PyroError::Database(format!(
-                    "No se pudo configurar el nivel de aislamiento REPEATABLE READ: {error}"
+                return Err(PyroError::Database(crate::tr!(
+                    "db.mysql.backend.__13",
+                    error = error
                 )));
             }
             if let Err(error) = conn
@@ -485,8 +490,9 @@ impl DatabaseBackend for DirectBackend {
                 .await
             {
                 conn.close_on_drop();
-                return Err(PyroError::Database(format!(
-                    "No se pudo iniciar la transacción consistente: {error}"
+                return Err(PyroError::Database(crate::tr!(
+                    "common.db_mysql_backend___14",
+                    error = error
                 )));
             }
             Ok(Box::new(MySqlSnapshotSession {
@@ -500,7 +506,7 @@ impl DatabaseBackend for DirectBackend {
     fn open_dedicated_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
         async move {
             let conn = self
-                .acquire_unscoped("Error reservando conexión dedicada")
+                .acquire_unscoped(&crate::tr!("db.mysql.backend.__15"))
                 .await?;
             Ok(Box::new(MySqlDedicatedSession { conn: Some(conn) }) as Box<dyn PinnedSession>)
         }
@@ -513,9 +519,7 @@ impl DatabaseBackend for DirectBackend {
         let sem = self.background_semaphore.clone();
         async move {
             let permit = sem.acquire_owned().await.map_err(|e| {
-                PyroError::InvalidOperation(format!(
-                    "Error adquiriendo ranura de conexión en segundo plano: {e}"
-                ))
+                PyroError::InvalidOperation(crate::tr!("db.mysql.backend.__16", e = e))
             })?;
             Ok(crate::db::backend::BackgroundSlotGuard::from_permit(permit))
         }
@@ -555,7 +559,7 @@ impl PinnedSession for MySqlDedicatedSession {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
         async move {
             let conn = self.conn.as_mut().ok_or_else(|| {
-                PyroError::InvalidOperation("La sesión dedicada ya fue liberada.".into())
+                PyroError::InvalidOperation(crate::tr!("common.db_backend___5").into())
             })?;
             run_query(conn, sql, database, Instant::now()).await
         }
@@ -594,7 +598,7 @@ impl PinnedSession for MySqlSnapshotSession {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
         async move {
             let conn = self.conn.as_mut().ok_or_else(|| {
-                PyroError::InvalidOperation("La sesión de snapshot ya fue liberada.".into())
+                PyroError::InvalidOperation(crate::tr!("db.mysql.backend.__18").into())
             })?;
             run_query(conn, sql, database, Instant::now()).await
         }
@@ -634,7 +638,7 @@ impl PinnedSession for MySqlPinnedSession {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
         async move {
             let conn = self.conn.as_mut().ok_or_else(|| {
-                PyroError::InvalidOperation("La sesión de transacción ya fue liberada.".into())
+                PyroError::InvalidOperation(crate::tr!("db.mysql.backend.__19").into())
             })?;
             run_query(conn, sql, database, Instant::now()).await
         }
@@ -704,8 +708,10 @@ async fn run_query(
 ) -> Result<QueryExecutionResult, PyroError> {
     if let Some(database) = non_blank(database) {
         use_database(conn, database, |error| {
-            PyroError::Database(format!(
-                "Error cambiando a base de datos '{database}': {error}"
+            PyroError::Database(crate::tr!(
+                "db.mysql.backend._b3",
+                database = database,
+                error = error
             ))
         })
         .await?;
@@ -729,8 +735,10 @@ async fn run_script_on_conn(
 ) -> Result<ScriptExecutionResult, PyroError> {
     if let Some(database) = non_blank(database) {
         use_database(conn, database, |error| {
-            PyroError::Database(format!(
-                "Error cambiando a base de datos '{database}': {error}"
+            PyroError::Database(crate::tr!(
+                "db.mysql.backend._b3",
+                database = database,
+                error = error
             ))
         })
         .await?;
@@ -772,7 +780,7 @@ async fn run_script_on_conn(
                         rows: vec![],
                         affected_rows: 0,
                         execution_time_ms: stmt_start.elapsed().as_millis() as u64,
-                        message: "Sentencia ejecutada con éxito.".into(),
+                        message: crate::tr!("common.db_mysql_backend___20").into(),
                         warning: None,
                         is_result_set: false,
                         error: None,
@@ -833,9 +841,16 @@ async fn execute_statement(
         Err(error) if requires_text_protocol(sql, &error) => conn
             .execute(sql)
             .await
-            .map_err(|raw_error| PyroError::Database(format!("Error de ejecución: {raw_error}")))?
+            .map_err(|raw_error| {
+                PyroError::Database(crate::tr!("db.mysql.backend.__21", raw_error = raw_error))
+            })?
             .rows_affected(),
-        Err(error) => return Err(PyroError::Database(format!("Error de ejecución: {error}"))),
+        Err(error) => {
+            return Err(PyroError::Database(crate::tr!(
+                "common.db_mysql_backend___22",
+                error = error
+            )))
+        }
     };
 
     Ok(statement_result(affected, start))

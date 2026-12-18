@@ -463,7 +463,7 @@ pub async fn compare_table_data(
         .collect();
     if source_columns.is_empty() || target_columns.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "No se encontraron las columnas de una de las tablas.".into(),
+            crate::tr!("db.data_compare.__1").into(),
         ));
     }
 
@@ -477,7 +477,7 @@ pub async fn compare_table_data(
         .columns;
     if source_key.is_empty() || target_key.is_empty() {
         return Err(PyroError::InvalidOperation(
-            "Ambas tablas necesitan clave primaria para comparar sus datos.".into(),
+            crate::tr!("db.data_compare._b1").into(),
         ));
     }
     let same_key = source_key.len() == target_key.len()

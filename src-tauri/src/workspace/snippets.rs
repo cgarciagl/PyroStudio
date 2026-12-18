@@ -79,15 +79,15 @@ pub fn sanitize(input: &[SqlSnippet]) -> WsResult<Vec<SqlSnippet>> {
             let prefix_ok =
                 valid_label(&s.prefix) && !s.prefix.trim().contains(char::is_whitespace);
             if !prefix_ok || !valid_label(&s.name) {
-                return Err(WorkspaceError::InvalidData(format!(
-                    "prefijo o nombre no válido en el snippet {}",
-                    s.id
+                return Err(WorkspaceError::InvalidData(crate::tr!(
+                    "workspace.snippets.__1",
+                    id = s.id
                 )));
             }
             if s.body.trim().is_empty() || s.body.len() > MAX_BODY {
-                return Err(WorkspaceError::InvalidData(format!(
-                    "cuerpo vacío o demasiado grande en el snippet {}",
-                    s.id
+                return Err(WorkspaceError::InvalidData(crate::tr!(
+                    "workspace.snippets.__2",
+                    id = s.id
                 )));
             }
             Ok(SqlSnippet {

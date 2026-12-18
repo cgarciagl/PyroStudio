@@ -61,12 +61,13 @@ pub async fn collect_first_result_set<DB: Database>(
                 rows.push(row_to_json(&row));
             }
             Err(error) if first_set_done => {
-                warning = Some(format!("Error en una sentencia posterior: {error}"));
+                warning = Some(crate::tr!("db.sqlx_support.__1", error = error));
                 break;
             }
             Err(error) => {
-                return Err(PyroError::Database(format!(
-                    "Error en consulta SQL: {error}"
+                return Err(PyroError::Database(crate::tr!(
+                    "db.sqlx_support.__2",
+                    error = error
                 )));
             }
         }
@@ -127,8 +128,9 @@ pub async fn collect_all_result_sets<DB: Database>(
                 rows.push(row_to_json(&row));
             }
             Err(error) => {
-                return Err(PyroError::Database(format!(
-                    "Error en consulta SQL: {error}"
+                return Err(PyroError::Database(crate::tr!(
+                    "db.sqlx_support.__2",
+                    error = error
                 )));
             }
         }
@@ -164,11 +166,14 @@ pub async fn collect_all_result_sets<DB: Database>(
 
 pub fn result_set_message(count: u64, elapsed: u64, truncated: bool) -> String {
     if truncated {
-        format!(
-            "{count} fila(s) retornada(s) en {elapsed} ms (Límite interactivo de {DEFAULT_MAX_INTERACTIVE_ROWS} filas alcanzado para proteger la memoria)"
+        crate::tr!(
+            "db.sqlx_support.__3",
+            count = count,
+            elapsed = elapsed,
+            default_max_interactive_rows = DEFAULT_MAX_INTERACTIVE_ROWS
         )
     } else {
-        format!("{count} fila(s) retornada(s) en {elapsed} ms")
+        crate::tr!("db.sqlx_support._b1", count = count, elapsed = elapsed)
     }
 }
 
@@ -179,8 +184,10 @@ pub fn statement_result(affected: u64, start: Instant) -> QueryExecutionResult {
         rows: vec![],
         affected_rows: affected,
         execution_time_ms: elapsed,
-        message: format!(
-            "Sentencia ejecutada con éxito. {affected} fila(s) afectada(s) en {elapsed} ms"
+        message: crate::tr!(
+            "db.sqlx_support.__4",
+            affected = affected,
+            elapsed = elapsed
         ),
         warning: None,
     }
@@ -234,7 +241,7 @@ where
     let mut columns_sent = false;
     while let Some(row) = rows.next().await {
         let row = row.map_err(|error| {
-            EngineError::from(error).with_context("Error leyendo fila de consulta")
+            EngineError::from(error).with_context(&crate::tr!("common.db_sqlx_support___5"))
         })?;
         if !columns_sent {
             columns_sent = true;
@@ -264,7 +271,7 @@ where
 {
     conn.execute(begin)
         .await
-        .map_err(|error| PyroError::Database(format!("Error iniciando transacción: {error}")))?;
+        .map_err(|error| PyroError::Database(crate::tr!("db.sqlx_support.__6", error = error)))?;
 
     let mut executed_count = 0;
     for statement in statements {
@@ -274,8 +281,9 @@ where
         }
         if let Err(error) = conn.execute(statement).await {
             let _ = conn.execute("ROLLBACK").await;
-            return Err(PyroError::Database(format!(
-                "Error ejecutando sentencia en transacción: {error}. Transacción revertida (ROLLBACK)."
+            return Err(PyroError::Database(crate::tr!(
+                "db.sqlx_support.__7",
+                error = error
             )));
         }
         executed_count += 1;
@@ -283,8 +291,9 @@ where
 
     if let Err(error) = conn.execute("COMMIT").await {
         let _ = conn.execute("ROLLBACK").await;
-        return Err(PyroError::Database(format!(
-            "Error confirmando transacción (COMMIT): {error}"
+        return Err(PyroError::Database(crate::tr!(
+            "db.sqlx_support.__8",
+            error = error
         )));
     }
     Ok(executed_count)

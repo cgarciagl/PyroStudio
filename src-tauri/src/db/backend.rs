@@ -33,7 +33,7 @@ pub trait DatabaseBackend: Send + Sync {
     ) -> BoxFuture<'a, Result<(Option<String>, Option<String>), PyroError>> {
         async move {
             Err(PyroError::InvalidOperation(
-                "El plan de ejecución nativo no está disponible para este motor.".into(),
+                crate::tr!("db.backend.__1").into(),
             ))
         }
         .boxed()
@@ -211,7 +211,7 @@ pub trait DatabaseBackend: Send + Sync {
     fn open_pinned_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
         async move {
             Err(PyroError::InvalidOperation(
-                "El modo de transacción manual no está disponible para esta conexión.".into(),
+                crate::tr!("db.backend.__2").into(),
             ))
         }
         .boxed()
@@ -223,7 +223,7 @@ pub trait DatabaseBackend: Send + Sync {
     fn open_snapshot_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
         async move {
             Err(PyroError::InvalidOperation(
-                "El snapshot consistente no está soportado para este tipo de conexión.".into(),
+                crate::tr!("db.backend.__3").into(),
             ))
         }
         .boxed()
@@ -236,7 +236,7 @@ pub trait DatabaseBackend: Send + Sync {
     fn open_dedicated_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
         async move {
             Err(PyroError::InvalidOperation(
-                "Las sesiones dedicadas no están soportadas para este tipo de conexión.".into(),
+                crate::tr!("db.backend.__4").into(),
             ))
         }
         .boxed()
@@ -313,7 +313,7 @@ impl<'a> DatabaseBackend for DedicatedSessionBackend<'a> {
         async move {
             let mut guard = self.session.lock().await;
             let session = guard.as_mut().ok_or_else(|| {
-                PyroError::InvalidOperation("La sesión dedicada ya fue liberada.".into())
+                PyroError::InvalidOperation(crate::tr!("common.db_backend___5").into())
             })?;
             session.query(sql, database).await
         }
@@ -437,7 +437,7 @@ impl From<PyroError> for EngineError {
 }
 
 fn transactions_unsupported() -> EngineError {
-    EngineError::new("La conexión actual no admite transacciones ni parámetros enlazados.")
+    EngineError::new(&crate::tr!("db.backend.__6"))
 }
 
 /// Cell already converted to the representation a spreadsheet needs.
@@ -727,13 +727,14 @@ impl DatabaseBackend for TunnelBackend {
                     Err(e) => {
                         let _ = self.client.execute_query("ROLLBACK", database).await;
                         let msg = if total_chunks == 1 {
-                            format!(
-                                "Error en transacción vía túnel: {e}. Transacción revertida (ROLLBACK)."
-                            )
+                            crate::tr!("db.backend.__7", e = e)
                         } else {
-                            format!(
-                                "Error en transacción vía túnel (lote {}/{total_chunks}, {applied} sentencias ya aplicadas en lotes anteriores): {e}. Lote actual revertido (ROLLBACK).",
-                                idx + 1
+                            crate::tr!(
+                                "db.backend.__8",
+                                v0 = idx + 1,
+                                total_chunks = total_chunks,
+                                applied = applied,
+                                e = e
                             )
                         };
                         return Err(PyroError::Database(msg));
