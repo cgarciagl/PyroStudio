@@ -133,5 +133,55 @@
     "administration": "Administration",
     "performance": "Performance",
     "general": "General"
-  }
+  },
+  "presets": {
+    "connections": {
+      "title": "Active processes and connections",
+      "description": "Shows every thread and query currently running on the server."
+    },
+    "table-sizes": {
+      "title": "Table and data size",
+      "description": "Finds the largest tables on disk, ordered by total MB used.",
+      "sql": "SELECT \n    TABLE_SCHEMA AS 'Database',\n    TABLE_NAME AS 'Table',\n    ROUND((DATA_LENGTH + INDEX_LENGTH) / 1024 / 1024, 2) AS 'Size (MB)',\n    TABLE_ROWS AS 'Estimated rows',\n    ENGINE AS 'Engine'\nFROM information_schema.TABLES\nWHERE TABLE_SCHEMA NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')\nORDER BY (DATA_LENGTH + INDEX_LENGTH) DESC\nLIMIT 25;"
+    },
+    "users": {
+      "title": "Users and global privileges",
+      "description": "Lists the MariaDB/MySQL user accounts with their host and authentication method."
+    },
+    "status": {
+      "title": "Global performance variables",
+      "description": "Server operating metrics: active connections, uptime and slow query count."
+    },
+    "open-tables": {
+      "title": "Open tables in cache",
+      "description": "Inspects tables locked or in use by active transactions."
+    },
+    "sqlite-objects": {
+      "title": "Database objects",
+      "description": "Tables, views, indexes and triggers defined in the SQLite file."
+    },
+    "sqlite-size": {
+      "title": "File size",
+      "description": "Total database size and space reclaimable with VACUUM.",
+      "sql": "SELECT\n  page_count * page_size / 1024.0 / 1024.0 AS 'Size (MB)',\n  freelist_count * page_size / 1024.0 / 1024.0 AS 'Free space (MB)',\n  page_count AS 'Pages',\n  page_size AS 'Page size'\nFROM pragma_page_count(), pragma_page_size(), pragma_freelist_count();"
+    },
+    "sqlite-integrity": {
+      "title": "Integrity check",
+      "description": "Checks that the file is not corrupt (returns 'ok' if all is well)."
+    },
+    "sqlite-fk-check": {
+      "title": "Invalid foreign keys",
+      "description": "Rows that reference records that do not exist in another table."
+    },
+    "sqlite-settings": {
+      "title": "Connection settings",
+      "description": "Journal mode, foreign key enforcement, synchronization and cache size."
+    },
+    "sqlite-databases": {
+      "title": "Attached databases",
+      "description": "Files open on this connection (main, temp and databases attached with ATTACH)."
+    }
+  },
+  "localCopySuffix": " (local copy)",
+  "presetNotDeletable": "PyroStudio's built-in queries cannot be deleted."
 }

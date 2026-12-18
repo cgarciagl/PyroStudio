@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n";
 import { useWorkspaceStore, workspaceIdentity } from "../stores/workspaceStore";
 import { toWorkspaceError } from "./workspaceService";
 
@@ -61,6 +63,30 @@ export const DEFAULT_SNIPPETS: SqlSnippet[] = [
     body: "SELECT ${columna}, COUNT(*) AS veces\nFROM ${tabla}\nGROUP BY ${columna}\nHAVING COUNT(*) > 1\nORDER BY veces DESC;",
   },
 ];
+
+const DEFAULT_PREFIX = "snp-default-";
+const SNIPPET_LANGS = ["es", "en", "pt"] as const;
+
+function localizeFactoryField(key: string, value: string | undefined): string | undefined {
+  if (value === undefined || !i18n.exists(key)) return value;
+  const isFactory = SNIPPET_LANGS.some((lng) => i18n.t(key as never, { lng }) === value);
+  return isFactory ? i18n.t(key as never) : value;
+}
+
+/**
+ * Factory snippets are stored with their Spanish text; fields the user has not
+ * changed (still matching the factory text in any language) follow the active language.
+ */
+export function localizeDefaultSnippet(snippet: SqlSnippet): SqlSnippet {
+  if (!snippet.id.startsWith(DEFAULT_PREFIX)) return snippet;
+  const base = `queryEditor:snippets.defaults.${snippet.id.slice(DEFAULT_PREFIX.length)}`;
+  return {
+    ...snippet,
+    name: localizeFactoryField(`${base}.name`, snippet.name) ?? snippet.name,
+    description: localizeFactoryField(`${base}.description`, snippet.description),
+    body: localizeFactoryField(`${base}.body`, snippet.body) ?? snippet.body,
+  };
+}
 
 let cache: Snapshot | null = null;
 let pending: Promise<Snapshot> | null = null;
@@ -170,7 +196,14 @@ export function useSnippets(): SqlSnippet[] {
   useEffect(() => {
     void snippetsStorage.load(true).catch(() => {});
   }, [workspaceVersion]);
-  return snippetsStorage.cached() ?? [];
+  const { i18n: i18nInstance } = useTranslation();
+  const raw = snippetsStorage.cached();
+  const language = i18nInstance.language;
+  return useMemo(
+    () => (raw ?? []).map(localizeDefaultSnippet),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [raw, language],
+  );
 }
 
 /** Turns `:variables` and `${campos}` into a short hint for lists. */

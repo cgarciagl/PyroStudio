@@ -197,6 +197,29 @@
       "title": "Delete snippet",
       "message": "Delete snippet “{{name}}” ({{prefix}})?",
       "confirm": "Delete"
+    },
+    "defaults": {
+      "select": {
+        "name": "SELECT with filter",
+        "body": "SELECT ${columns}\nFROM ${table}\nWHERE ${condition}\nLIMIT 100;"
+      },
+      "count": {
+        "name": "Count by group",
+        "body": "SELECT ${column}, COUNT(*) AS total\nFROM ${table}\nGROUP BY ${column}\nORDER BY total DESC;"
+      },
+      "join": {
+        "name": "JOIN between two tables",
+        "body": "SELECT a.*, b.*\nFROM ${table_a} a\nJOIN ${table_b} b ON b.${fk_column} = a.${pk_column}\nLIMIT 100;"
+      },
+      "by-id": {
+        "name": "Row by id (variable)",
+        "description": "Asks for the value of :id when run.",
+        "body": "SELECT *\nFROM ${table}\nWHERE id = :id;"
+      },
+      "dups": {
+        "name": "Duplicate values",
+        "body": "SELECT ${column}, COUNT(*) AS times\nFROM ${table}\nGROUP BY ${column}\nHAVING COUNT(*) > 1\nORDER BY times DESC;"
+      }
     }
   },
   "smartSearch": {

@@ -133,5 +133,55 @@
     "administration": "Administración",
     "performance": "Rendimiento",
     "general": "General"
-  }
+  },
+  "presets": {
+    "connections": {
+      "title": "Procesos y Conexiones Activas",
+      "description": "Muestra todos los hilos y consultas en ejecución actualmente en el servidor."
+    },
+    "table-sizes": {
+      "title": "Tamaño de Tablas y Datos",
+      "description": "Calcula las tablas más pesadas en disco ordenadas por consumo total de MB.",
+      "sql": "SELECT \n    TABLE_SCHEMA AS 'Base de Datos',\n    TABLE_NAME AS 'Tabla',\n    ROUND((DATA_LENGTH + INDEX_LENGTH) / 1024 / 1024, 2) AS 'Tamaño (MB)',\n    TABLE_ROWS AS 'Filas Estimadas',\n    ENGINE AS 'Motor'\nFROM information_schema.TABLES\nWHERE TABLE_SCHEMA NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')\nORDER BY (DATA_LENGTH + INDEX_LENGTH) DESC\nLIMIT 25;"
+    },
+    "users": {
+      "title": "Usuarios y Privilegios Globales",
+      "description": "Lista las cuentas de usuario registradas en MariaDB/MySQL con su host y método de autenticación."
+    },
+    "status": {
+      "title": "Variables Globales de Rendimiento",
+      "description": "Métricas operativas del servidor: conexiones activas, uptime y conteo de consultas lentas."
+    },
+    "open-tables": {
+      "title": "Tablas Abiertas en Cache",
+      "description": "Inspecciona tablas bloqueadas o en uso por transacciones activas."
+    },
+    "sqlite-objects": {
+      "title": "Objetos de la Base de Datos",
+      "description": "Tablas, vistas, índices y triggers definidos en el archivo SQLite."
+    },
+    "sqlite-size": {
+      "title": "Tamaño del Archivo",
+      "description": "Tamaño total de la base y espacio recuperable con VACUUM.",
+      "sql": "SELECT\n  page_count * page_size / 1024.0 / 1024.0 AS 'Tamaño (MB)',\n  freelist_count * page_size / 1024.0 / 1024.0 AS 'Espacio libre (MB)',\n  page_count AS 'Páginas',\n  page_size AS 'Tamaño de página'\nFROM pragma_page_count(), pragma_page_size(), pragma_freelist_count();"
+    },
+    "sqlite-integrity": {
+      "title": "Comprobación de Integridad",
+      "description": "Verifica que el archivo no esté corrupto (devuelve 'ok' si todo está bien)."
+    },
+    "sqlite-fk-check": {
+      "title": "Claves Foráneas Inválidas",
+      "description": "Filas que hacen referencia a registros inexistentes en otra tabla."
+    },
+    "sqlite-settings": {
+      "title": "Configuración de la Conexión",
+      "description": "Modo de journal, aplicación de claves foráneas, sincronización y tamaño de caché."
+    },
+    "sqlite-databases": {
+      "title": "Bases Adjuntas",
+      "description": "Archivos abiertos en esta conexión (main, temp y bases adjuntas con ATTACH)."
+    }
+  },
+  "localCopySuffix": " (copia local)",
+  "presetNotDeletable": "Las consultas predefinidas de PyroStudio no se pueden eliminar."
 }

@@ -164,6 +164,31 @@ PRESET_FAVORITES.push(...SQLITE_PRESETS);
 /** Built-in presets already offered to this user (so deleted ones do not come back). */
 const SEEN_PRESETS_KEY = "pyro_sql_favorites_seen_presets_v1";
 
+const PRESET_PREFIX = "fav-preset-";
+const PRESET_LANGS = ["es", "en", "pt"] as const;
+
+/**
+ * Built-in queries are stored with their Spanish text. While a field still holds
+ * the factory text (in any language), show it in the active language; once the
+ * user edits it, it is theirs and is shown as written.
+ */
+function localizeFactoryField(key: string, value: string | undefined): string | undefined {
+  if (value === undefined || !i18n.exists(key)) return value;
+  const isFactory = PRESET_LANGS.some((lng) => i18n.t(key as never, { lng }) === value);
+  return isFactory ? i18n.t(key as never) : value;
+}
+
+export function localizePresetFavorite(fav: SqlFavorite): SqlFavorite {
+  if (!fav.id.startsWith(PRESET_PREFIX)) return fav;
+  const base = `favorites:presets.${fav.id.slice(PRESET_PREFIX.length)}`;
+  return {
+    ...fav,
+    title: localizeFactoryField(`${base}.title`, fav.title) ?? fav.title,
+    description: localizeFactoryField(`${base}.description`, fav.description),
+    sql: localizeFactoryField(`${base}.sql`, fav.sql) ?? fav.sql,
+  };
+}
+
 function presetEngine(id: string): DbEngine | undefined {
   return PRESET_FAVORITES.find((p) => p.id === id)?.engine;
 }
@@ -175,6 +200,10 @@ function activeEngine(): DbEngine {
 
 export const favoritesStorage = {
   getFavorites(): SqlFavorite[] {
+    return this.loadFavorites().map(localizePresetFavorite);
+  },
+
+  loadFavorites(): SqlFavorite[] {
     if (inWorkspace()) {
       // Built-in presets are shown but never copied into the workspace; a workspace
       // file with the same id (an edited preset) takes precedence.
@@ -381,7 +410,7 @@ export const favoritesStorage = {
     try {
       await workspaceService.saveQuery({
         id: asCopy ? undefined : fav.id,
-        title: asCopy ? `${fav.title.trim()} (copia local)` : fav.title,
+        title: asCopy ? `${fav.title.trim()}${i18n.t("favorites:localCopySuffix")}` : fav.title,
         category: fav.category,
         sql: fav.sql.trim(),
         description: fav.description?.trim(),
@@ -410,7 +439,7 @@ export const favoritesStorage = {
     }
     const existing = this.workspaceQuery(id);
     if (!existing) {
-      throw new WorkspaceError("WS_NOT_FOUND", "Las consultas predefinidas de PyroStudio no se pueden eliminar.");
+      throw new WorkspaceError("WS_NOT_FOUND", i18n.t("favorites:presetNotDeletable"));
     }
     try {
       await workspaceService.deleteQuery(id, existing.contentHash);
@@ -433,13 +462,16 @@ export const favoritesStorage = {
       const parsed: SqlFavorite[] = data ? JSON.parse(data) : [];
       if (!Array.isArray(parsed)) return [];
       return parsed.filter((f) => {
-        const preset = PRESET_FAVORITES.find((p) => p.id === f.id);
+        const rawPreset = PRESET_FAVORITES.find((p) => p.id === f.id);
+        if (!rawPreset) return true;
+        // Compare in one language, so an untouched preset saved in another one still matches.
+        const preset = localizePresetFavorite(rawPreset);
+        const fav = localizePresetFavorite(f);
         return (
-          !preset ||
-          preset.sql !== f.sql ||
-          preset.title !== f.title ||
-          preset.category !== f.category ||
-          (preset.description ?? "") !== (f.description ?? "")
+          preset.sql !== fav.sql ||
+          preset.title !== fav.title ||
+          preset.category !== fav.category ||
+          (preset.description ?? "") !== (fav.description ?? "")
         );
       });
     } catch {

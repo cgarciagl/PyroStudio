@@ -197,6 +197,29 @@
       "title": "Excluir snippet",
       "message": "Excluir o snippet «{{name}}» ({{prefix}})?",
       "confirm": "Excluir"
+    },
+    "defaults": {
+      "select": {
+        "name": "SELECT com filtro",
+        "body": "SELECT ${colunas}\nFROM ${tabela}\nWHERE ${condicao}\nLIMIT 100;"
+      },
+      "count": {
+        "name": "Contar por grupo",
+        "body": "SELECT ${coluna}, COUNT(*) AS total\nFROM ${tabela}\nGROUP BY ${coluna}\nORDER BY total DESC;"
+      },
+      "join": {
+        "name": "JOIN entre duas tabelas",
+        "body": "SELECT a.*, b.*\nFROM ${tabela_a} a\nJOIN ${tabela_b} b ON b.${coluna_fk} = a.${coluna_pk}\nLIMIT 100;"
+      },
+      "by-id": {
+        "name": "Linha por id (variável)",
+        "description": "Pede o valor de :id ao executar.",
+        "body": "SELECT *\nFROM ${tabela}\nWHERE id = :id;"
+      },
+      "dups": {
+        "name": "Valores duplicados",
+        "body": "SELECT ${coluna}, COUNT(*) AS vezes\nFROM ${tabela}\nGROUP BY ${coluna}\nHAVING COUNT(*) > 1\nORDER BY vezes DESC;"
+      }
     }
   },
   "smartSearch": {

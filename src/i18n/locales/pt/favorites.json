@@ -133,5 +133,55 @@
     "administration": "Administração",
     "performance": "Desempenho",
     "general": "Geral"
-  }
+  },
+  "presets": {
+    "connections": {
+      "title": "Processos e conexões ativas",
+      "description": "Mostra todas as threads e consultas em execução no servidor."
+    },
+    "table-sizes": {
+      "title": "Tamanho de tabelas e dados",
+      "description": "Calcula as tabelas mais pesadas em disco, ordenadas pelo consumo total em MB.",
+      "sql": "SELECT \n    TABLE_SCHEMA AS 'Banco de dados',\n    TABLE_NAME AS 'Tabela',\n    ROUND((DATA_LENGTH + INDEX_LENGTH) / 1024 / 1024, 2) AS 'Tamanho (MB)',\n    TABLE_ROWS AS 'Linhas estimadas',\n    ENGINE AS 'Motor'\nFROM information_schema.TABLES\nWHERE TABLE_SCHEMA NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')\nORDER BY (DATA_LENGTH + INDEX_LENGTH) DESC\nLIMIT 25;"
+    },
+    "users": {
+      "title": "Usuários e privilégios globais",
+      "description": "Lista as contas de usuário do MariaDB/MySQL com seu host e método de autenticação."
+    },
+    "status": {
+      "title": "Variáveis globais de desempenho",
+      "description": "Métricas operacionais do servidor: conexões ativas, uptime e contagem de consultas lentas."
+    },
+    "open-tables": {
+      "title": "Tabelas abertas em cache",
+      "description": "Inspeciona tabelas bloqueadas ou em uso por transações ativas."
+    },
+    "sqlite-objects": {
+      "title": "Objetos do banco de dados",
+      "description": "Tabelas, views, índices e triggers definidos no arquivo SQLite."
+    },
+    "sqlite-size": {
+      "title": "Tamanho do arquivo",
+      "description": "Tamanho total do banco e espaço recuperável com VACUUM.",
+      "sql": "SELECT\n  page_count * page_size / 1024.0 / 1024.0 AS 'Tamanho (MB)',\n  freelist_count * page_size / 1024.0 / 1024.0 AS 'Espaço livre (MB)',\n  page_count AS 'Páginas',\n  page_size AS 'Tamanho da página'\nFROM pragma_page_count(), pragma_page_size(), pragma_freelist_count();"
+    },
+    "sqlite-integrity": {
+      "title": "Verificação de integridade",
+      "description": "Verifica se o arquivo não está corrompido (retorna 'ok' se estiver tudo bem)."
+    },
+    "sqlite-fk-check": {
+      "title": "Chaves estrangeiras inválidas",
+      "description": "Linhas que referenciam registros inexistentes em outra tabela."
+    },
+    "sqlite-settings": {
+      "title": "Configuração da conexão",
+      "description": "Modo de journal, aplicação de chaves estrangeiras, sincronização e tamanho do cache."
+    },
+    "sqlite-databases": {
+      "title": "Bancos anexados",
+      "description": "Arquivos abertos nesta conexão (main, temp e bancos anexados com ATTACH)."
+    }
+  },
+  "localCopySuffix": " (cópia local)",
+  "presetNotDeletable": "As consultas predefinidas do PyroStudio não podem ser excluídas."
 }
