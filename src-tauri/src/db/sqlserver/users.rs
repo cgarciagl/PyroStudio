@@ -103,7 +103,7 @@ pub async fn permissions(
         backend,
         &format!(
             "SELECT p.class_desc, p.state_desc, p.permission_name, \
-                    ISNULL(s.name, ''), ISNULL(o.name, '') \
+                    ISNULL(s.name, ''), ISNULL(o.name, ''), p.minor_id \
              FROM sys.database_permissions p \
              JOIN sys.database_principals dp ON dp.principal_id = p.grantee_principal_id \
              LEFT JOIN sys.objects o ON p.class = 1 AND o.object_id = p.major_id \
@@ -118,8 +118,9 @@ pub async fn permissions(
     .unwrap_or_default();
 
     let mut raw_grants = Vec::new();
-    let mut scope_map: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+    let mut scope_map: BTreeMap<PrivilegeScope, (BTreeSet<String>, bool)> = BTreeMap::new();
     let mut unmanaged = Vec::new();
+    let user_q = quote(user)?;
 
     for row in &perm_rows {
         let class_desc = text(row, 0);
@@ -127,40 +128,53 @@ pub async fn permissions(
         let perm = text(row, 2);
         let schema = text(row, 3);
         let obj = text(row, 4);
-
-        if class_desc == "DATABASE" && state == "GRANT" {
-            raw_grants.push(format!("GRANT {perm} TO [{user}]"));
-            scope_map
-                .entry((String::new(), String::new()))
-                .or_default()
-                .insert(perm);
-        } else if class_desc == "OBJECT_OR_COLUMN" && state == "GRANT" && !obj.is_empty() {
-            raw_grants.push(format!("GRANT {perm} ON [{schema}].[{obj}] TO [{user}]"));
-            scope_map.entry((schema, obj)).or_default().insert(perm);
+        let column_level = integer(row, 5) != 0;
+        let granted = state == "GRANT" || state == "GRANT_WITH_GRANT_OPTION";
+        let with_option = state == "GRANT_WITH_GRANT_OPTION";
+        let (scope, target) = match class_desc.as_str() {
+            "DATABASE" => (Some(PrivilegeScope::Global), String::new()),
+            "SCHEMA" if !schema.is_empty() => (
+                Some(PrivilegeScope::Database {
+                    database: schema.clone(),
+                }),
+                format!(" ON SCHEMA::{}", quote(&schema)?),
+            ),
+            "OBJECT_OR_COLUMN" if !obj.is_empty() && !column_level => (
+                Some(PrivilegeScope::Table {
+                    database: schema.clone(),
+                    table: obj.clone(),
+                }),
+                format!(" ON OBJECT::{}.{}", quote(&schema)?, quote(&obj)?),
+            ),
+            _ if !obj.is_empty() => (None, format!(" ON {}.{}", quote(&schema)?, quote(&obj)?)),
+            _ => (None, String::new()),
+        };
+        let verb = if granted { "GRANT" } else { state.as_str() };
+        let suffix = if with_option {
+            " WITH GRANT OPTION"
         } else {
-            let line = if !obj.is_empty() {
-                format!("{state} {perm} ON [{schema}].[{obj}] TO [{user}]")
-            } else {
-                format!("{state} {perm} TO [{user}]")
-            };
-            raw_grants.push(line.clone());
-            unmanaged.push(line);
+            ""
+        };
+        let line = format!("{verb} {perm}{target} TO {user_q}{suffix}");
+        raw_grants.push(line.clone());
+        match scope {
+            // CONNECT is part of every database user: it is not a choice.
+            Some(PrivilegeScope::Global) if perm == "CONNECT" => {}
+            Some(scope) if granted => {
+                let entry = scope_map.entry(scope).or_default();
+                entry.0.insert(perm);
+                entry.1 |= with_option;
+            }
+            _ => unmanaged.push(line),
         }
     }
 
     let grants: Vec<ScopeGrant> = scope_map
         .into_iter()
-        .map(|((db, tbl), privs)| ScopeGrant {
-            scope: if tbl.is_empty() {
-                PrivilegeScope::Global
-            } else {
-                PrivilegeScope::Table {
-                    database: db,
-                    table: tbl,
-                }
-            },
+        .map(|(scope, (privs, with_grant_option))| ScopeGrant {
+            scope,
             privileges: privs.into_iter().collect(),
-            with_grant_option: false,
+            with_grant_option,
         })
         .collect();
 
@@ -185,46 +199,255 @@ pub async fn permissions(
     })
 }
 
+/// Privileges of the current database (the `Global` scope: a SQL Server
+/// user belongs to one database).
+const DATABASE_PRIVILEGES: &[&str] = &[
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "EXECUTE",
+    "REFERENCES",
+    "VIEW DEFINITION",
+    "SHOWPLAN",
+    "CREATE TABLE",
+    "CREATE VIEW",
+    "CREATE PROCEDURE",
+    "CREATE FUNCTION",
+    "CREATE SCHEMA",
+    "ALTER",
+    "ALTER ANY SCHEMA",
+    "BACKUP DATABASE",
+    "CONTROL",
+];
+
+/// Privileges on a schema (the `Database` scope: the app's "database" is a
+/// SQL Server schema).
+const SCHEMA_PRIVILEGES: &[&str] = &[
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "EXECUTE",
+    "REFERENCES",
+    "VIEW DEFINITION",
+    "ALTER",
+    "CONTROL",
+];
+
+const TABLE_PRIVILEGES: &[&str] = &[
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "REFERENCES",
+    "VIEW DEFINITION",
+    "ALTER",
+    "CONTROL",
+];
+
+const ALL_PRIVILEGES: &str = "ALL PRIVILEGES";
+
+fn catalogue(scope: &PrivilegeScope) -> &'static [&'static str] {
+    match scope {
+        PrivilegeScope::Global => DATABASE_PRIVILEGES,
+        PrivilegeScope::Database { .. } => SCHEMA_PRIVILEGES,
+        PrivilegeScope::Table { .. } => TABLE_PRIVILEGES,
+    }
+}
+
+/// Privileges asked for one scope (`ALL PRIVILEGES` expanded) and whether
+/// they carry the grant option. Anything outside the catalogue is refused,
+/// so no text reaches the SQL unchecked.
+fn scope_privileges(
+    grants: &[ScopeGrant],
+    scope: &PrivilegeScope,
+) -> Result<(BTreeSet<String>, bool), PyroError> {
+    let allowed = catalogue(scope);
+    let mut set = BTreeSet::new();
+    let mut grant_option = false;
+    for grant in grants.iter().filter(|g| &g.scope == scope) {
+        grant_option |= grant.with_grant_option;
+        for privilege in &grant.privileges {
+            let upper = privilege.trim().to_ascii_uppercase();
+            if upper == ALL_PRIVILEGES {
+                set.extend(allowed.iter().map(|p| p.to_string()));
+            } else if allowed.contains(&upper.as_str()) {
+                set.insert(upper);
+            } else {
+                return Err(PyroError::InvalidOperation(format!(
+                    "SQL Server no admite el privilegio '{privilege}' en este ámbito."
+                )));
+            }
+        }
+    }
+    let grant_option = grant_option && !set.is_empty();
+    Ok((set, grant_option))
+}
+
+fn securable(scope: &PrivilegeScope) -> Result<String, PyroError> {
+    Ok(match scope {
+        PrivilegeScope::Global => String::new(),
+        PrivilegeScope::Database { database } => format!(" ON SCHEMA::{}", quote(database)?),
+        PrivilegeScope::Table { database, table } => {
+            format!(" ON OBJECT::{}.{}", quote(database)?, quote(table)?)
+        }
+    })
+}
+
+/// What the server already has for an account, read before planning.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AccountContext {
+    /// The current database is contained: its users can have a password.
+    pub contained: bool,
+    /// Server login: the one named like a new user, or the one an existing
+    /// user is mapped to.
+    pub login: Option<String>,
+}
+
+pub async fn account_context(
+    backend: &dyn DatabaseBackend,
+    user: &str,
+    creating: bool,
+) -> Result<AccountContext, PyroError> {
+    let login_sql = if creating {
+        format!(
+            "SELECT name FROM sys.server_principals \
+             WHERE name = {} AND type IN ('S', 'U', 'G')",
+            literal(user)
+        )
+    } else {
+        format!(
+            "SELECT sp.name FROM sys.database_principals dp \
+             JOIN sys.server_principals sp ON sp.sid = dp.sid \
+             WHERE dp.name = {}",
+            literal(user)
+        )
+    };
+    let contained = fetch_rows(
+        backend,
+        "SELECT CAST(containment AS int) FROM sys.databases WHERE name = DB_NAME()",
+    )
+    .await?
+    .first()
+    .is_some_and(|row| integer(row, 0) != 0);
+    let login = fetch_rows(backend, &login_sql)
+        .await?
+        .first()
+        .map(|row| text(row, 0));
+    Ok(AccountContext { contained, login })
+}
+
+fn plain(sql: String) -> PlannedStatement {
+    PlannedStatement {
+        display_sql: sql.clone(),
+        sql,
+    }
+}
+
+fn with_password(sql: String, password: &str) -> PlannedStatement {
+    PlannedStatement {
+        display_sql: format!("{sql} N'••••••••'"),
+        sql: format!("{sql} {}", SQLSERVER_DIALECT.string_literal(password)),
+    }
+}
+
 /// Builds T-SQL statements to create or update a SQL Server database user.
+///
+/// A new user with a password gets a server login of the same name (or,
+/// in a contained database, a password of its own); without a password it
+/// is mapped to the login of that name when there is one, and is created
+/// `WITHOUT LOGIN` otherwise. Privileges apply to the current database,
+/// a schema, or one table or view.
 pub fn build_plan(
     current: Option<&UserPermissions>,
     request: &UserChangeRequest,
+    context: &AccountContext,
 ) -> Result<Vec<PlannedStatement>, PyroError> {
     validate_username(&request.user)?;
     let q_user = quote(&request.user)?;
     let mut plan = Vec::new();
+    let password = |p: Option<&str>| p.map(str::trim).filter(|p| !p.is_empty()).map(String::from);
 
     if current.is_none() {
-        let sql = match request
-            .new_password
-            .as_deref()
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-        {
-            Some(pass) => format!(
-                "CREATE USER {q_user} WITH PASSWORD = {}",
-                SQLSERVER_DIALECT.string_literal(pass)
+        let new_password = password(
+            request
+                .create
+                .as_ref()
+                .and_then(|c| c.password.as_deref())
+                .or(request.new_password.as_deref()),
+        );
+        match (new_password, &context.login) {
+            (Some(pass), _) if context.contained => plan.push(with_password(
+                format!("CREATE USER {q_user} WITH PASSWORD ="),
+                &pass,
+            )),
+            (Some(_), Some(login)) => {
+                return Err(PyroError::InvalidOperation(format!(
+                    "Ya existe el inicio de sesión '{login}' en el servidor. Deja la contraseña vacía para darle acceso a esta base de datos."
+                )))
+            }
+            (Some(pass), None) => {
+                plan.push(with_password(
+                    format!("CREATE LOGIN {q_user} WITH PASSWORD ="),
+                    &pass,
+                ));
+                plan.push(plain(format!("CREATE USER {q_user} FOR LOGIN {q_user}")));
+            }
+            (None, Some(login)) => plan.push(plain(format!(
+                "CREATE USER {q_user} FOR LOGIN {}",
+                quote(login)?
+            ))),
+            (None, None) => plan.push(plain(format!("CREATE USER {q_user} WITHOUT LOGIN"))),
+        }
+    } else if let Some(pass) = password(request.new_password.as_deref()) {
+        plan.push(match &context.login {
+            Some(login) => with_password(
+                format!("ALTER LOGIN {} WITH PASSWORD =", quote(login)?),
+                &pass,
             ),
-            None => format!("CREATE USER {q_user} WITHOUT LOGIN"),
-        };
-        let display_sql = match request.new_password.as_deref().filter(|p| !p.is_empty()) {
-            Some(_) => format!("CREATE USER {q_user} WITH PASSWORD = N'••••••••'"),
-            None => sql.clone(),
-        };
-        plan.push(PlannedStatement { sql, display_sql });
-    } else if let Some(pass) = request
-        .new_password
-        .as_deref()
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-    {
-        plan.push(PlannedStatement {
-            sql: format!(
-                "ALTER USER {q_user} WITH PASSWORD = {}",
-                SQLSERVER_DIALECT.string_literal(pass)
-            ),
-            display_sql: format!("ALTER USER {q_user} WITH PASSWORD = N'••••••••'"),
+            None => with_password(format!("ALTER USER {q_user} WITH PASSWORD ="), &pass),
         });
+    }
+
+    // Privileges: revoked (CASCADE takes back what they were passed on to)
+    // and granted again when only the grant option changes.
+    let empty = Vec::new();
+    let have_grants = current.map(|c| &c.grants).unwrap_or(&empty);
+    let scopes: BTreeSet<PrivilegeScope> = request
+        .grants
+        .iter()
+        .chain(have_grants.iter())
+        .map(|g| g.scope.clone())
+        .collect();
+    for scope in scopes {
+        let (want, want_opt) = scope_privileges(&request.grants, &scope)?;
+        let (have, have_opt) = scope_privileges(have_grants, &scope)?;
+        let target = securable(&scope)?;
+        let option_changed = want_opt != have_opt;
+        let revoke: Vec<&str> = if option_changed && have_opt {
+            have.iter().map(String::as_str).collect()
+        } else {
+            have.difference(&want).map(String::as_str).collect()
+        };
+        if !revoke.is_empty() {
+            plan.push(plain(format!(
+                "REVOKE {}{target} FROM {q_user} CASCADE",
+                revoke.join(", ")
+            )));
+        }
+        let add: Vec<&str> = if option_changed {
+            want.iter().map(String::as_str).collect()
+        } else {
+            want.difference(&have).map(String::as_str).collect()
+        };
+        if !add.is_empty() {
+            plan.push(plain(format!(
+                "GRANT {}{target} TO {q_user}{}",
+                add.join(", "),
+                if want_opt { " WITH GRANT OPTION" } else { "" }
+            )));
+        }
     }
 
     // Role membership diff
@@ -234,20 +457,16 @@ pub fn build_plan(
     let new_roles: BTreeSet<String> = request.roles.iter().map(|r| r.name.clone()).collect();
 
     for removed in old_roles.difference(&new_roles) {
-        let q_role = quote(removed)?;
-        let stmt = format!("ALTER ROLE {q_role} DROP MEMBER {q_user}");
-        plan.push(PlannedStatement {
-            sql: stmt.clone(),
-            display_sql: stmt,
-        });
+        plan.push(plain(format!(
+            "ALTER ROLE {} DROP MEMBER {q_user}",
+            quote(removed)?
+        )));
     }
     for added in new_roles.difference(&old_roles) {
-        let q_role = quote(added)?;
-        let stmt = format!("ALTER ROLE {q_role} ADD MEMBER {q_user}");
-        plan.push(PlannedStatement {
-            sql: stmt.clone(),
-            display_sql: stmt,
-        });
+        plan.push(plain(format!(
+            "ALTER ROLE {} ADD MEMBER {q_user}",
+            quote(added)?
+        )));
     }
 
     Ok(plan)

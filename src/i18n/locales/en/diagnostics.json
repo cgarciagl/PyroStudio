@@ -340,7 +340,7 @@
     },
     "alerts": {
       "fullTableScan": "Full table scan",
-      "filesort": "Filesort",
+      "filesort": "Large sort",
       "temporary": "Temporary table"
     },
     "sqlite": {
@@ -353,7 +353,7 @@
       "title": "Optimizer Diagnostics",
       "fullScanTitle": "Full table scan (ALL).",
       "fullScanDesc": "The query scans every row in the table without using indexes. As the table grows this causes locks and critical latency. Create an index on the columns in {{where}} or {{join}}.",
-      "filesortTitle": "Using filesort.",
+      "filesortTitle": "Sort without an index.",
       "filesortDesc": "The engine must sort records in a temporary memory or disk buffer because the order does not match any index. Consider adding a composite index covering the {{orderBy}} columns.",
       "temporaryTitle": "Using temporary.",
       "temporaryDesc": "A temporary table is created on disk/RAM to resolve the query (common in {{groupBy}} or {{distinct}} without a covering index).",
@@ -380,6 +380,7 @@
     },
     "tree": {
       "visualTree": "Visual tree",
+      "largeSort": "Large sort",
       "nativeTree": "Native plan",
       "expandAllTitle": "Expand all tree branches",
       "expandAll": "Expand all",
@@ -387,7 +388,7 @@
       "collapseAll": "Collapse all",
       "fullScan_one": "{{count}} full scan",
       "fullScan_other": "{{count}} full scans",
-      "filesort": "{{count}} filesort",
+      "filesort": "{{count}} large sort",
       "temporary_one": "{{count}} temporary",
       "temporary_other": "{{count}} temporaries",
       "byIndex": "{{count}} by index",
@@ -419,6 +420,9 @@
       "temporary": "'Using temporary' on '{{table}}': a temporary table is created",
       "explicitSort": "Explicit sort of ~{{rows}} rows",
       "indexForScan": "Create an index on '{{table}}' over the columns used in WHERE or JOIN to avoid a full table scan (type 'ALL').",
+      "oracleFullScan": "TABLE ACCESS FULL on table '{{table}}' (~{{rows}} estimated rows)",
+      "indexForOracleScan": "Create an index on '{{table}}' over the columns used in WHERE or JOIN to avoid the full scan.",
+      "unfilteredScan": "The query reads every row of '{{table}}' because it does not filter them: an index cannot avoid that read. Add WHERE or LIMIT if you do not need them all.",
       "indexForSeqScan": "Create an index on '{{table}}' over the columns used in WHERE or JOIN to avoid the sequential scan.",
       "indexForFilesort": "Add a composite index on '{{table}}' that includes the ORDER BY columns to avoid 'Using filesort'.",
       "avoidTemporary": "Tune GROUP BY / DISTINCT on '{{table}}' to avoid temporary tables on disk.",

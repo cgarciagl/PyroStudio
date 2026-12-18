@@ -200,10 +200,53 @@ export const FIREBIRD_PRIVILEGE_CATEGORIES: readonly PrivilegeCategory[] = [
   },
 ];
 
+/**
+ * SQL Server: `global` is the current database (a user belongs to one),
+ * `database` is a schema and `table` a table or view. Same catalogue as
+ * `sqlserver/users.rs`.
+ */
+export const SQLSERVER_PRIVILEGE_CATEGORIES: readonly PrivilegeCategory[] = [
+  {
+    id: "dml",
+    label: "Datos (DML)",
+    privileges: [
+      { name: "SELECT", scopes: ALL },
+      { name: "INSERT", scopes: ALL },
+      { name: "UPDATE", scopes: ALL },
+      { name: "DELETE", scopes: ALL },
+      { name: "EXECUTE", scopes: GD },
+    ],
+  },
+  {
+    id: "ddl",
+    label: "Estructura (DDL)",
+    privileges: [
+      { name: "REFERENCES", scopes: ALL },
+      { name: "VIEW DEFINITION", scopes: ALL },
+      { name: "ALTER", scopes: ALL },
+      { name: "CREATE TABLE", scopes: G },
+      { name: "CREATE VIEW", scopes: G },
+      { name: "CREATE PROCEDURE", scopes: G },
+      { name: "CREATE FUNCTION", scopes: G },
+      { name: "CREATE SCHEMA", scopes: G },
+      { name: "ALTER ANY SCHEMA", scopes: G },
+    ],
+  },
+  {
+    id: "admin",
+    label: "Administrativos",
+    privileges: [
+      { name: "SHOWPLAN", scopes: G },
+      { name: "BACKUP DATABASE", scopes: G },
+      { name: "CONTROL", scopes: ALL },
+    ],
+  },
+];
 export function privilegeCategories(engine: DbEngine | null = "mysql"): readonly PrivilegeCategory[] {
   if (engine === "postgres") return POSTGRES_PRIVILEGE_CATEGORIES;
   if (engine === "oracle") return ORACLE_PRIVILEGE_CATEGORIES;
   if (engine === "firebird") return FIREBIRD_PRIVILEGE_CATEGORIES;
+  if (engine === "sqlserver") return SQLSERVER_PRIVILEGE_CATEGORIES;
   return PRIVILEGE_CATEGORIES;
 }
 
@@ -220,6 +263,7 @@ export function readOnlyPrivileges(kind: ScopeKind, engine: DbEngine | null = "m
     return [];
   }
   if (engine === "firebird") return kind === "table" ? ["SELECT"] : [];
+  if (engine === "sqlserver") return ["SELECT", "VIEW DEFINITION"];
   return READ_ONLY_PRIVILEGES;
 }
 
@@ -241,10 +285,11 @@ export function scopeKey(scope: PrivilegeScope): string {
   }
 }
 
-export function scopeLabel(scope: PrivilegeScope): string {
+export function scopeLabel(scope: PrivilegeScope, engine: DbEngine | null = "mysql"): string {
   switch (scope.kind) {
     case "global":
-      return "Global (todo el servidor)";
+      // A SQL Server user belongs to one database: its "global" scope is that database.
+      return i18n.t(engine === "sqlserver" ? "compare:users.scopeCurrentDatabase" : "compare:users.scopeGlobal");
     case "database":
       return `${scope.database}.*`;
     case "table":
@@ -381,13 +426,13 @@ export function draftFrom(p: UserPermissions): UserDraft {
 
 /** Engines whose accounts have no `@host` part. */
 export function hasNoHost(engine: DbEngine | null): boolean {
-  return engine === "postgres" || engine === "oracle" || engine === "firebird";
+  return engine === "postgres" || engine === "oracle" || engine === "firebird" || engine === "sqlserver";
 }
 
 export function newUserDraft(engine: DbEngine | null = "mysql"): UserDraft {
   return {
     user: "",
-    // PostgreSQL roles, Oracle and Firebird users have no host part.
+    // PostgreSQL roles, Oracle, Firebird and SQL Server users have no host part.
     host: hasNoHost(engine) ? "" : "%",
     attributes: { ...DEFAULT_ATTRIBUTES },
     grants: [],
@@ -437,14 +482,16 @@ export function validateNewAccount(
   const host = draft.host.trim();
   const noHost = hasNoHost(engine);
   if (!user) return i18n.t("messages:hooks.userMissingName");
-  const maxLen = engine === "postgres" || engine === "firebird" ? 63 : engine === "oracle" ? 128 : 80;
+  const maxLen =
+    engine === "postgres" || engine === "firebird" ? 63 : engine === "oracle" || engine === "sqlserver" ? 128 : 80;
   if (user.length > maxLen) return i18n.t("messages:hooks.userNameTooLong");
   if (!host && !noHost) return i18n.t("messages:hooks.userMissingHost");
   if (existing.some((u) => u.user === user && u.host === host)) {
     return i18n.t("messages:hooks.userAlreadyExists", { user, host });
   }
-  // A PostgreSQL group role (NOLOGIN) needs no password.
-  const needsPassword = engine !== "postgres" || !draft.attributes.account_locked;
+  // A PostgreSQL group role (NOLOGIN) needs no password; a SQL Server user
+  // without one is mapped to the login of its name, or has no login.
+  const needsPassword = engine === "sqlserver" ? false : engine !== "postgres" || !draft.attributes.account_locked;
   if (draft.create && !draft.create.password && needsPassword) return i18n.t("messages:hooks.userMissingPassword");
   return null;
 }
@@ -482,6 +529,10 @@ export function dropUserSql(user: string, host: string, engine: DbEngine | null 
     // DROP USER leaves the grants in the database: they are revoked first.
     const account = `"${user.trim().replace(/"/g, '""')}"`;
     return `REVOKE ALL ON ALL FROM USER ${account};\nDROP USER ${account};`;
+  }
+  if (engine === "sqlserver") {
+    // The server login is kept: other databases may use it.
+    return `DROP USER IF EXISTS [${user.replace(/]/g, "]]")}];`;
   }
   return `DROP USER '${escapeSqlString(user)}'@'${escapeSqlString(host)}';`;
 }

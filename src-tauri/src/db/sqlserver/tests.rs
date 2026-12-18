@@ -829,3 +829,155 @@ async fn dashboard_ranks_tables_by_size() {
         .unwrap();
     b.close().await;
 }
+
+/// A whole account round trip: login and user, database, schema and table
+/// privileges with and without the grant option, roles, a new password, a
+/// user for an existing login, and the drop.
+#[tokio::test]
+#[ignore = "Requires live SQL Server (set PYRO_TEST_MSSQL_HOST)"]
+async fn accounts_are_created_granted_and_dropped() {
+    use crate::db::sqlserver::users::{account_context, build_drop, build_plan, permissions};
+    use crate::db::user::{
+        AccountAttributes, NewAccount, PrivilegeScope, RoleRef, ScopeGrant, UserChangeRequest,
+    };
+    let Some(cfg) = test_config() else {
+        return;
+    };
+    let (b, _) = open_backend(&cfg).await.expect("connect to SQL Server");
+    for sql in [
+        "DROP USER IF EXISTS pyro_acc",
+        "IF SUSER_ID('pyro_acc') IS NOT NULL DROP LOGIN pyro_acc",
+        "DROP TABLE IF EXISTS pyro_acc_s.t",
+        "DROP SCHEMA IF EXISTS pyro_acc_s",
+        "CREATE SCHEMA pyro_acc_s",
+        "CREATE TABLE pyro_acc_s.t (id int)",
+    ] {
+        b.execute_query(sql, None).await.expect(sql);
+    }
+    let run = |plan: Vec<crate::db::user::PlannedStatement>| {
+        let b = &b;
+        async move {
+            for statement in plan {
+                b.execute_query(&statement.sql, None)
+                    .await
+                    .unwrap_or_else(|e| panic!("{}: {e}", statement.display_sql));
+            }
+        }
+    };
+    let grant = |scope: PrivilegeScope, privileges: &[&str], option: bool| ScopeGrant {
+        scope,
+        privileges: privileges.iter().map(|p| p.to_string()).collect(),
+        with_grant_option: option,
+    };
+    let schema = PrivilegeScope::Database {
+        database: "pyro_acc_s".into(),
+    };
+    let table = PrivilegeScope::Table {
+        database: "pyro_acc_s".into(),
+        table: "t".into(),
+    };
+    let mut request = UserChangeRequest {
+        user: "pyro_acc".into(),
+        host: String::new(),
+        create: Some(NewAccount {
+            password: Some("Acc0unt!Pass".into()),
+            plugin: None,
+        }),
+        new_password: None,
+        attributes: AccountAttributes::default(),
+        grants: vec![
+            grant(PrivilegeScope::Global, &["SHOWPLAN"], false),
+            grant(schema.clone(), &["EXECUTE", "SELECT"], true),
+            grant(table.clone(), &["INSERT"], false),
+        ],
+        roles: vec![RoleRef {
+            name: "db_datareader".into(),
+            host: None,
+        }],
+    };
+
+    let context = account_context(&b, "pyro_acc", true).await.unwrap();
+    assert_eq!(context.login, None);
+    let plan = build_plan(None, &request, &context).unwrap();
+    let shown: Vec<&str> = plan.iter().map(|s| s.display_sql.as_str()).collect();
+    assert_eq!(
+        shown[0],
+        "CREATE LOGIN [pyro_acc] WITH PASSWORD = N'••••••••'"
+    );
+    assert_eq!(shown[1], "CREATE USER [pyro_acc] FOR LOGIN [pyro_acc]");
+    run(plan).await;
+
+    let state = permissions(&b, "pyro_acc").await.unwrap();
+    let mut want = request.grants.clone();
+    want.sort_by(|a, b| a.scope.cmp(&b.scope));
+    assert_eq!(state.grants, want);
+    assert_eq!(state.roles[0].name, "db_datareader");
+    // Nothing to do when the state already matches.
+    request.create = None;
+    let context = account_context(&b, "pyro_acc", false).await.unwrap();
+    assert_eq!(context.login.as_deref(), Some("pyro_acc"));
+    assert!(build_plan(Some(&state), &request, &context)
+        .unwrap()
+        .is_empty());
+
+    // Drop the grant option and the table scope, add a privilege, a new password.
+    request.grants = vec![
+        grant(
+            PrivilegeScope::Global,
+            &["SHOWPLAN", "VIEW DEFINITION"],
+            false,
+        ),
+        grant(schema.clone(), &["EXECUTE", "SELECT"], false),
+    ];
+    request.roles.clear();
+    request.new_password = Some("N3w!Password".into());
+    let plan = build_plan(Some(&state), &request, &context).unwrap();
+    assert_eq!(
+        plan[0].display_sql,
+        "ALTER LOGIN [pyro_acc] WITH PASSWORD = N'••••••••'"
+    );
+    run(plan).await;
+    let state = permissions(&b, "pyro_acc").await.unwrap();
+    let mut want = request.grants.clone();
+    want.sort_by(|a, b| a.scope.cmp(&b.scope));
+    assert_eq!(state.grants, want);
+    assert!(state.roles.is_empty());
+
+    // Unknown privileges never reach the SQL.
+    request.grants = vec![grant(table.clone(), &["SELECT; DROP TABLE x"], false)];
+    assert!(build_plan(Some(&state), &request, &context).is_err());
+
+    // Dropped user, login kept: the user comes back for that login.
+    for sql in build_drop("pyro_acc").unwrap() {
+        b.execute_query(&sql, None).await.unwrap();
+    }
+    let context = account_context(&b, "pyro_acc", true).await.unwrap();
+    assert_eq!(context.login.as_deref(), Some("pyro_acc"));
+    request.grants.clear();
+    request.new_password = None;
+    request.create = Some(NewAccount {
+        password: None,
+        plugin: None,
+    });
+    let plan = build_plan(None, &request, &context).unwrap();
+    assert_eq!(
+        plan[0].display_sql,
+        "CREATE USER [pyro_acc] FOR LOGIN [pyro_acc]"
+    );
+    run(plan).await;
+    // A password for a name a login already has is refused.
+    request.create = Some(NewAccount {
+        password: Some("x".into()),
+        plugin: None,
+    });
+    assert!(build_plan(None, &request, &context).is_err());
+
+    for sql in [
+        "DROP USER IF EXISTS pyro_acc",
+        "DROP LOGIN pyro_acc",
+        "DROP TABLE pyro_acc_s.t",
+        "DROP SCHEMA pyro_acc_s",
+    ] {
+        b.execute_query(sql, None).await.expect(sql);
+    }
+}

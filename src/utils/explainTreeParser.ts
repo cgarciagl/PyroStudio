@@ -496,6 +496,24 @@ export function parseSqliteDetail(detail: string): {
 }
 
 /**
+ * One SQLite EXPLAIN QUERY PLAN step as a tabular plan row, so the summary
+ * (access type, indexes, filesort, temporary tables) reads it like the
+ * other engines. SQLite gives no row estimates: `rows` stays 0.
+ */
+export function sqliteExplainRowToPlanRow(row: SqliteExplainRow): ExplainRow {
+  const meta = parseSqliteDetail(row.detail);
+  return {
+    id: row.id,
+    select_type: meta.operationType.toUpperCase(),
+    table: meta.tableName ?? row.detail,
+    type: meta.accessType ?? "",
+    key: meta.keyUsed,
+    rows: 0,
+    extra: meta.flags.length > 0 ? meta.flags.join("; ") : undefined,
+  };
+}
+
+/**
  * Builds a hierarchical tree from SQLite EXPLAIN QUERY PLAN rows (columns: id, parent, detail).
  */
 export function buildTreeFromSqliteExplainRows(rows: SqliteExplainRow[]): ExplainPlanTreeNode {
@@ -590,11 +608,18 @@ function sqlServerOperation(physical: string, logical: string): ExplainPlanTreeN
 }
 
 /**
- * Rows from which an explicit sort is flagged as "Using filesort" in
+ * Rows from which an explicit sort is flagged as a large sort in
  * PostgreSQL and SQL Server plans, like the backend's own warning: sorting a
  * handful of grouped rows is not worth an index.
  */
 export const LARGE_SORT_ROWS = 1000;
+
+/**
+ * Flag of a large sort in PostgreSQL and SQL Server plans. "Using filesort"
+ * is MySQL's own wording, kept for MySQL; these engines get a neutral flag
+ * the plan tree translates.
+ */
+export const LARGE_SORT_FLAG = "Large sort";
 
 /** One SQL Server `<RelOp>` and the operators that feed it. */
 function buildTreeFromSqlServerOp(op: any, id: string): ExplainPlanTreeNode {
@@ -612,7 +637,7 @@ function buildTreeFromSqlServerOp(op: any, id: string): ExplainPlanTreeNode {
     keyUsed: op?.object?.index ?? undefined,
     rowsProduced: typeof op?.estimated_rows === "number" ? op.estimated_rows : undefined,
     cost: typeof op?.estimated_cost === "number" ? `Cost: ${op.estimated_cost}` : undefined,
-    flags: physical === "Sort" && Number(op?.estimated_rows) >= LARGE_SORT_ROWS ? ["Using filesort"] : [],
+    flags: physical === "Sort" && Number(op?.estimated_rows) >= LARGE_SORT_ROWS ? [LARGE_SORT_FLAG] : [],
     children: children.map((child, i) => buildTreeFromSqlServerOp(child, `${id}-${i}`)),
   };
 }
@@ -622,7 +647,7 @@ export function buildTreeFromPostgresPlan(node: any, id: string): ExplainPlanTre
   const nodeType = String(node?.["Node Type"] ?? "Plan");
   const relation = node?.["Relation Name"] as string | undefined;
   const flags: string[] = [];
-  if (nodeType === "Sort" && Number(node?.["Plan Rows"]) >= LARGE_SORT_ROWS) flags.push("Using filesort");
+  if (nodeType === "Sort" && Number(node?.["Plan Rows"]) >= LARGE_SORT_ROWS) flags.push(LARGE_SORT_FLAG);
   if (nodeType === "Index Only Scan") flags.push("Using index (Covering)");
   if (node?.["Join Type"]) flags.push(`${node["Join Type"]} join`);
   const condition = node?.["Index Cond"] ?? node?.["Hash Cond"] ?? node?.["Filter"] ?? node?.["Join Filter"];

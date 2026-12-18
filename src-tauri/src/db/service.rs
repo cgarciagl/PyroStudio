@@ -1447,7 +1447,13 @@ async fn user_change_plan(
         return crate::db::firebird::users::build_plan(current.as_ref(), request);
     }
     if session.backend.engine() == crate::db::engine::DbEngine::SqlServer {
-        return crate::db::sqlserver::users::build_plan(current.as_ref(), request);
+        let context = crate::db::sqlserver::users::account_context(
+            &session.backend,
+            &request.user,
+            current.is_none(),
+        )
+        .await?;
+        return crate::db::sqlserver::users::build_plan(current.as_ref(), request, &context);
     }
     let is_mariadb = session
         .server_info

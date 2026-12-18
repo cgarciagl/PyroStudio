@@ -18,6 +18,7 @@ import {
   Terminal,
 } from "lucide-react";
 import type { ExplainPlanTreeNode } from "../types/database";
+import { LARGE_SORT_FLAG } from "../utils/explainTreeParser";
 import { ghostBtn, inputClass } from "./ui/styles";
 
 interface ExplainPlanTreeProps {
@@ -65,7 +66,7 @@ export const ExplainPlanTree: React.FC<ExplainPlanTreeProps> = ({
     const count = (n: ExplainPlanTreeNode) => {
       if (n.operationType === "table_scan" || n.accessType === "ALL") scans++;
       if (n.operationType === "index_scan" || n.accessType === "REF" || n.accessType === "EQ_REF") indexLookups++;
-      if (n.flags.includes("Using filesort") || n.operationType === "ordering") filesorts++;
+      if (n.flags.includes("Using filesort") || n.flags.includes(LARGE_SORT_FLAG) || n.operationType === "ordering") filesorts++;
       if (n.flags.includes("Using temporary") || n.flags.includes("Using temporary table") || n.operationType === "temporary") temporaries++;
       n.children.forEach(count);
     };
@@ -257,7 +258,7 @@ const TreeNodeItem: React.FC<TreeNodeItemProps> = ({
           {node.flags.length > 0 && (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-fg-muted">
               {node.flags.map((flag, idx) => {
-                const isDangerous = flag.includes("filesort") || flag.includes("temporary");
+                const isDangerous = flag === LARGE_SORT_FLAG || flag.includes("filesort") || flag.includes("temporary");
                 const isGood = flag.includes("Covering") || flag.includes("index");
                 return (
                   <span key={idx} className="flex items-center gap-1">
@@ -266,7 +267,7 @@ const TreeNodeItem: React.FC<TreeNodeItemProps> = ({
                         isDangerous ? "bg-danger" : isGood ? "bg-success" : "bg-fg-subtle"
                       }`}
                     />
-                    {flag}
+                    {flag === LARGE_SORT_FLAG ? t("plan.tree.largeSort") : flag}
                   </span>
                 );
               })}

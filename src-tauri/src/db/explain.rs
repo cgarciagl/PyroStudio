@@ -3,6 +3,14 @@ use super::error::PyroError;
 use super::models::{ExplainNode, ExplainRow, SlowQueryAnalysis};
 use super::query::value_to_i64;
 
+/// Optimization note for a full scan with no filter: every row is read
+/// because the query asks for every row, which no index changes.
+pub(crate) fn unfiltered_scan_note(table: &str) -> String {
+    format!(
+        "La consulta lee todas las filas de '{table}' porque no las filtra: un índice no evita esa lectura. Añade WHERE o LIMIT si no las necesitas todas."
+    )
+}
+
 /// Parses raw query result into structured `Vec<ExplainRow>`.
 pub fn parse_explain_rows(columns: &[String], rows: &[Vec<serde_json::Value>]) -> Vec<ExplainRow> {
     let cols_lower: Vec<String> = columns.iter().map(|c| c.to_lowercase()).collect();
@@ -260,10 +268,20 @@ pub async fn analyze_slow_query(
                 "Full Table Scan en tabla '{}' (~{} filas examinadas)",
                 row.table, row.rows
             ));
-            potential_optimizations.push(format!(
-                "Crear un índice en '{}' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla (tipo 'ALL').",
-                row.table
-            ));
+            // "Using where" filters the scan; a join buffer matches it
+            // against another table: an index on those columns helps.
+            let filtered = row
+                .extra
+                .as_deref()
+                .is_some_and(|e| e.contains("Using where") || e.contains("join buffer"));
+            potential_optimizations.push(if filtered {
+                format!(
+                    "Crear un índice en '{}' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla (tipo 'ALL').",
+                    row.table
+                )
+            } else {
+                unfiltered_scan_note(&row.table)
+            });
         } else if access == "INDEX" {
             bottlenecks.push(format!(
                 "Full Index Scan en tabla '{}' (escaneo de todo el árbol de índice)",

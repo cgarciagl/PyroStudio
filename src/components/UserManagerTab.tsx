@@ -260,7 +260,7 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
             <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-fg-subtle" />
             <input
               className={`${inputClass} pl-7`}
-              placeholder={t("users.filterPlaceholder")}
+              placeholder={t(hasNoHost(engine) ? "users.filterPlaceholderNoHost" : "users.filterPlaceholder")}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             />
@@ -719,7 +719,7 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
           >
             {scopes.map((s) => (
               <option key={scopeKey(s)} value={scopeKey(s)}>
-                {scopeLabel(s)}
+                {scopeLabel(s, engine)}
               </option>
             ))}
           </select>
@@ -787,7 +787,7 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
 
       {hasAll && <p className={mutedText}>{t("users.hasAllPrivileges")}</p>}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4" role="group" aria-label={t("users.privilegesGroupAria", { scope: scopeLabel(scope) })}>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4" role="group" aria-label={t("users.privilegesGroupAria", { scope: scopeLabel(scope, engine) })}>
         {privilegeCategories(engine).map((cat) => {
           const items = cat.privileges.filter((p) => p.scopes.includes(scope.kind));
           if (items.length === 0) return null;

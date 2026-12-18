@@ -22,7 +22,11 @@ import type {
   ExplainNode,
   ExplainRow,
 } from "../types/database";
-import { buildExplainTree, type SqliteExplainRow } from "../utils/explainTreeParser";
+import {
+  buildExplainTree,
+  sqliteExplainRowToPlanRow,
+  type SqliteExplainRow,
+} from "../utils/explainTreeParser";
 import { ExplainPlanTree } from "./ExplainPlanTree";
 import { ExplainJsonViewer } from "./ExplainJsonViewer";
 
@@ -78,10 +82,32 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
       : "table"
   );
 
+  const isSqliteExplain = useMemo(() => {
+    if (!rawResult || !rawResult.columns) return false;
+    const cols = rawResult.columns.map((c) => c.toLowerCase());
+    return cols.includes("id") && cols.includes("parent") && cols.includes("detail");
+  }, [rawResult]);
+
+  const sqliteRows = useMemo<SqliteExplainRow[]>(() => {
+    if (!isSqliteExplain || !rawResult) return [];
+    const cols = rawResult.columns.map((c) => c.toLowerCase());
+    const idIdx = cols.indexOf("id");
+    const parentIdx = cols.indexOf("parent");
+    const detailIdx = cols.indexOf("detail");
+    return rawResult.rows.map((r) => ({
+      id: Number(r[idIdx]) || 0,
+      parent: Number(r[parentIdx]) || 0,
+      detail: String(r[detailIdx] || ""),
+    }));
+  }, [isSqliteExplain, rawResult]);
+
   // If planRows is empty but rawResult is provided, normalize columns
   const rows: ExplainRow[] = useMemo(() => {
     if (planRows && planRows.length > 0) return planRows;
     if (!rawResult || !rawResult.columns) return [];
+    // SQLite's EXPLAIN QUERY PLAN has no access type column: it is read
+    // from each step's text (SCAN, SEARCH … USING INDEX, TEMP B-TREE…).
+    if (isSqliteExplain) return sqliteRows.map(sqliteExplainRowToPlanRow);
 
     const cols = rawResult.columns.map((c) => c.toLowerCase());
     const idIdx = cols.indexOf("id");
@@ -109,11 +135,11 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
       filtered: filteredIdx !== -1 && r[filteredIdx] !== null ? Number(r[filteredIdx]) : undefined,
       extra: extraIdx !== -1 && r[extraIdx] ? String(r[extraIdx]) : undefined,
     }));
-  }, [planRows, rawResult]);
+  }, [planRows, rawResult, isSqliteExplain, sqliteRows]);
 
-  // Firebird's optimizer gives no row estimates: its rows carry 0, which is
-  // "unknown", not "zero rows".
-  const hasRowEstimates = jsonPlan?.engine !== "firebird";
+  // Firebird's optimizer and SQLite's EXPLAIN QUERY PLAN give no row
+  // estimates: their rows carry 0, which is "unknown", not "zero rows".
+  const hasRowEstimates = jsonPlan?.engine !== "firebird" && !isSqliteExplain;
   // Plans with a node per operator (PostgreSQL, SQL Server…) repeat the same
   // rows at every level, so adding them up overstates: the backend knows
   // the estimate that means something for each engine.
@@ -130,25 +156,6 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
   // A selectable procedure (Firebird) is planned on its own: the caller's plan
   // cannot tell whether its body reads efficiently.
   const procedures = rows.filter((r) => r.type === "PROCEDURE").map((r) => r.table);
-
-  const isSqliteExplain = useMemo(() => {
-    if (!rawResult || !rawResult.columns) return false;
-    const cols = rawResult.columns.map((c) => c.toLowerCase());
-    return cols.includes("id") && cols.includes("parent") && cols.includes("detail");
-  }, [rawResult]);
-
-  const sqliteRows = useMemo<SqliteExplainRow[]>(() => {
-    if (!isSqliteExplain || !rawResult) return [];
-    const cols = rawResult.columns.map((c) => c.toLowerCase());
-    const idIdx = cols.indexOf("id");
-    const parentIdx = cols.indexOf("parent");
-    const detailIdx = cols.indexOf("detail");
-    return rawResult.rows.map((r) => ({
-      id: Number(r[idIdx]) || 0,
-      parent: Number(r[parentIdx]) || 0,
-      detail: String(r[detailIdx] || ""),
-    }));
-  }, [isSqliteExplain, rawResult]);
 
   // Build hierarchical tree
   const treeRoot = useMemo(() => {

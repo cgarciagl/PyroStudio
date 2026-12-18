@@ -22,6 +22,13 @@ use crate::db::models::{
 /// Full scans of at least this many estimated rows are reported.
 const FULL_SCAN_WARNING_ROWS: i64 = 1000;
 
+/// A real sort of at least this many rows is flagged as a filesort, as on
+/// PostgreSQL and SQL Server. `SORT AGGREGATE` only folds rows (COUNT, SUM
+/// without GROUP BY) and never sorts.
+fn is_large_sort(operation: &str, options: &str, cardinality: i64) -> bool {
+    operation == "SORT" && options != "AGGREGATE" && cardinality >= FULL_SCAN_WARNING_ROWS
+}
+
 /// Statements `analyze_execution` accepts: queries and plain DML.
 const ANALYZABLE_STATEMENTS: &[&str] = &["SELECT", "WITH", "INSERT", "UPDATE", "DELETE", "MERGE"];
 
@@ -189,7 +196,7 @@ fn build_oracle_visual_tree(rows: &[PlanTableRow]) -> Vec<ExplainNode> {
         if full_scan {
             flags.push("FULL TABLE SCAN".to_string());
         }
-        if r.operation.contains("SORT") {
+        if is_large_sort(&r.operation, &r.options, r.cardinality) {
             flags.push("Using filesort".to_string());
         }
         if is_index && r.options.contains("FAST FULL") {
@@ -322,20 +329,24 @@ async fn explain_on(
         if is_index && !object.is_empty() && !indexes_involved.contains(&object) {
             indexes_involved.push(object.clone());
         }
-        if full_scan && cardinality >= FULL_SCAN_WARNING_ROWS {
-            bottlenecks.push(format!(
-                "TABLE ACCESS FULL en tabla '{object}' (~{cardinality} filas estimadas)"
-            ));
-            potential_optimizations.push(format!(
-                "Crear un índice en '{object}' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido completo."
-            ));
-        }
         let predicates_str = [text(row, 8), text(row, 9)]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
             .join("; ");
         let predicates = (!predicates_str.is_empty()).then_some(predicates_str);
+        if full_scan && cardinality >= FULL_SCAN_WARNING_ROWS {
+            bottlenecks.push(format!(
+                "TABLE ACCESS FULL en tabla '{object}' (~{cardinality} filas estimadas)"
+            ));
+            potential_optimizations.push(if predicates.is_some() {
+                format!(
+                    "Crear un índice en '{object}' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido completo."
+                )
+            } else {
+                crate::db::explain::unfiltered_scan_note(&object)
+            });
+        }
 
         plan_rows.push(PlanTableRow {
             id,
@@ -370,7 +381,14 @@ async fn explain_on(
             r#ref: None,
             rows: cardinality,
             filtered: None,
-            extra: predicates,
+            extra: if is_large_sort(&operation, &options, cardinality) {
+                Some(match predicates {
+                    Some(p) => format!("Using filesort; {p}"),
+                    None => "Using filesort".to_string(),
+                })
+            } else {
+                predicates
+            },
         });
     }
     if potential_optimizations.is_empty() {
@@ -677,6 +695,15 @@ async fn analyze_execution_on(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_large_real_sorts_are_filesorts() {
+        assert!(is_large_sort("SORT", "ORDER BY", 10_000));
+        assert!(is_large_sort("SORT", "UNIQUE", 25_000));
+        assert!(!is_large_sort("SORT", "ORDER BY", 40));
+        assert!(!is_large_sort("SORT", "AGGREGATE", 1_000_000));
+        assert!(!is_large_sort("HASH", "GROUP BY", 10_000));
+    }
 
     #[test]
     fn injects_gather_plan_statistics_hint() {

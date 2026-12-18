@@ -343,10 +343,15 @@ pub async fn analyze_query(
                 "Seq Scan en tabla '{}' (~{} filas leídas)",
                 row.table, scanned
             ));
-            potential_optimizations.push(format!(
-                "Crear un índice en '{}' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido secuencial.",
-                row.table
-            ));
+            let filtered = row.extra.as_deref().is_some_and(|e| e.contains("Filter:"));
+            potential_optimizations.push(if filtered {
+                format!(
+                    "Crear un índice en '{}' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido secuencial.",
+                    row.table
+                )
+            } else {
+                crate::db::explain::unfiltered_scan_note(&row.table)
+            });
         }
         if row.select_type == "Sort" && row.rows >= SEQ_SCAN_WARNING_ROWS {
             bottlenecks.push(format!("Ordenamiento explícito de ~{} filas", row.rows));

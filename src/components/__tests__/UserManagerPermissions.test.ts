@@ -15,6 +15,7 @@ import {
   parseRoleInput,
   privilegesForScope,
   readOnlyPrivileges,
+  scopeLabel,
   setScopePrivileges,
   toChangeRequest,
   togglePrivilege,
@@ -174,5 +175,32 @@ describe("Firebird users", () => {
     expect(draft.host).toBe("");
     expect(validateNewAccount({ ...draft, user: "APP", create: { password: "x", plugin: "" } }, [], "firebird")).toBeNull();
     expect(dropUserSql("ana", "", "firebird")).toBe('REVOKE ALL ON ALL FROM USER "ana";\nDROP USER "ana";');
+  });
+});
+
+describe("SQL Server accounts", () => {
+  it("lists the privileges the backend applies on each scope", () => {
+    expect(privilegesForScope("table", "sqlserver")).toEqual([
+      "SELECT",
+      "INSERT",
+      "UPDATE",
+      "DELETE",
+      "REFERENCES",
+      "VIEW DEFINITION",
+      "ALTER",
+      "CONTROL",
+    ]);
+    expect(privilegesForScope("database", "sqlserver")).toContain("EXECUTE");
+    expect(privilegesForScope("global", "sqlserver")).toContain("CREATE TABLE");
+    expect(privilegesForScope("global", "sqlserver")).toHaveLength(17);
+    expect(privilegesForScope("global", "sqlserver")).not.toContain("LOCK TABLES");
+  });
+
+  it("has no host, an optional password and drops only the database user", () => {
+    const draft = newUserDraft("sqlserver");
+    expect(draft.host).toBe("");
+    expect(validateNewAccount({ ...draft, user: "app" }, [], "sqlserver")).toBeNull();
+    expect(dropUserSql("we]ird", "", "sqlserver")).toBe("DROP USER IF EXISTS [we]]ird];");
+    expect(scopeLabel({ kind: "global" }, "sqlserver")).not.toBe(scopeLabel({ kind: "global" }, "mysql"));
   });
 });

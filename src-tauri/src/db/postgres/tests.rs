@@ -1482,12 +1482,13 @@ COMMENT ON FUNCTION pyro_rt.series(integer) IS 'Serie';
         names,
         vec![
             ("note", "PROCEDURE"),
-            ("add_one", "FUNCTION"),
+            ("add_one(n integer)", "FUNCTION"),
+            ("add_one(n numeric)", "FUNCTION"),
             ("series", "FUNCTION")
         ]
     );
-    assert_eq!(list[2].comment.as_deref(), Some("Serie"));
-    assert_eq!(list[2].data_type.as_deref(), Some("SETOF integer"));
+    assert_eq!(list[3].comment.as_deref(), Some("Serie"));
+    assert_eq!(list[3].data_type.as_deref(), Some("SETOF integer"));
 
     let detail = routine::get_routine_definition(&backend, "pyro_rt", "add_one", "FUNCTION")
         .await
@@ -1561,7 +1562,8 @@ COMMENT ON FUNCTION pyro_rt.series(integer) IS 'Serie';
         .await
         .unwrap();
     assert!(!after.iter().any(|r| r.name == "note"));
-    // Only the first overload of add_one was dropped.
+    // A bare name still means the oldest overload: the other one is left,
+    // and now that it is alone it is listed by its plain name.
     assert!(after.iter().any(|r| r.name == "add_one"));
     backend
         .execute_query("DROP SCHEMA pyro_rt CASCADE", None)
@@ -2626,4 +2628,92 @@ async fn empty_result_sets_keep_their_columns() {
         .unwrap();
     assert_eq!(script.statements[0].columns, vec!["a", "b"]);
     assert!(script.statements[0].is_result_set);
+}
+
+/// Each overload is listed, opened, run, saved and dropped on its own.
+#[tokio::test]
+async fn overloaded_routines_are_handled_one_by_one() {
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = r#"DROP SCHEMA IF EXISTS pyro_ovl CASCADE; CREATE SCHEMA pyro_ovl;
+CREATE FUNCTION pyro_ovl.area(s int) RETURNS int LANGUAGE sql AS 'SELECT s * s';
+CREATE FUNCTION pyro_ovl.area(w int, h int) RETURNS int LANGUAGE sql AS 'SELECT w * h';
+CREATE FUNCTION pyro_ovl.area(s text) RETURNS text LANGUAGE sql AS 'SELECT s || s';
+CREATE FUNCTION pyro_ovl.single() RETURNS int LANGUAGE sql AS 'SELECT 1'"#;
+    let statements = split_sql_statements_for_engine(setup, DbEngine::Postgres);
+    assert!(
+        backend
+            .execute_script(&statements, None, None, true)
+            .await
+            .unwrap()
+            .success
+    );
+
+    let names: Vec<String> = crate::db::routine::list_routines(&backend, "pyro_ovl", None)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| r.name)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "area(s integer)",
+            "area(w integer, h integer)",
+            "area(s text)",
+            "single"
+        ]
+    );
+
+    let two = "area(w integer, h integer)";
+    let detail = crate::db::routine::get_routine_definition(&backend, "pyro_ovl", two, "FUNCTION")
+        .await
+        .unwrap();
+    assert!(detail.ddl.contains("w * h"), "{}", detail.ddl);
+    assert_eq!(detail.params.len(), 2);
+
+    let run = crate::db::routine::execute_routine(
+        &backend,
+        "pyro_ovl",
+        "area(s text)",
+        "FUNCTION",
+        &[json!("ab")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(run.rows[0][0], json!("abab"));
+    let run = crate::db::routine::execute_routine(
+        &backend,
+        "pyro_ovl",
+        "area(s integer)",
+        "FUNCTION",
+        &[json!("3")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(run.rows[0][0], json!(9));
+
+    // Saving one overload leaves the others alone.
+    let ddl = detail.ddl.replace("w * h", "w * h * 1");
+    crate::db::routine::save_routine(&backend, "pyro_ovl", Some(two), "FUNCTION", &ddl)
+        .await
+        .unwrap();
+    crate::db::routine::drop_routine(&backend, "pyro_ovl", "area(s text)", "FUNCTION")
+        .await
+        .unwrap();
+    let left = backend
+        .execute_query(
+            "SELECT string_agg(pg_get_function_identity_arguments(oid), ' | ' ORDER BY oid) \
+             FROM pg_proc WHERE pronamespace = 'pyro_ovl'::regnamespace AND proname = 'area'",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(left.rows[0][0], json!("s integer | w integer, h integer"));
+    backend
+        .execute_query("DROP SCHEMA pyro_ovl CASCADE", None)
+        .await
+        .unwrap();
 }

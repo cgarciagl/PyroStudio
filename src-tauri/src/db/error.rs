@@ -2,7 +2,7 @@ use serde::{Serialize, Serializer};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PyroError {
-    #[error("Error de base de datos: {0}")]
+    #[error("Error de base de datos: {}", without_database_prefix(.0))]
     Database(String),
 
     #[error("Error de conexión: {0}")]
@@ -42,6 +42,18 @@ pub enum PyroError {
     ReadOnlyConnection(String),
 }
 
+const DATABASE_PREFIX: &str = "Error de base de datos: ";
+
+/// A message wrapped again (a failed statement re-raised by a script or a
+/// transaction) would repeat the prefix: it is shown once.
+fn without_database_prefix(message: &str) -> &str {
+    let mut rest = message;
+    while let Some(stripped) = rest.strip_prefix(DATABASE_PREFIX) {
+        rest = stripped;
+    }
+    rest
+}
+
 impl From<sqlx::Error> for PyroError {
     fn from(err: sqlx::Error) -> Self {
         // Sanitize error string to prevent leaking sensitive connection details
@@ -67,5 +79,20 @@ impl Serialize for PyroError {
         S: Serializer,
     {
         serializer.serialize_str(&self.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PyroError;
+
+    #[test]
+    fn database_errors_show_their_prefix_once() {
+        let inner = PyroError::Database("syntax error".into()).to_string();
+        let wrapped = PyroError::Database(format!("{inner} No se aplicó ningún cambio."));
+        assert_eq!(
+            wrapped.to_string(),
+            "Error de base de datos: syntax error No se aplicó ningún cambio."
+        );
     }
 }

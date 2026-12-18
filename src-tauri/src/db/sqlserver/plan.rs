@@ -33,6 +33,8 @@ pub struct RelOp {
     pub estimated_rows_read: Option<f64>,
     pub estimated_cost: Option<f64>,
     pub object: Option<PlanObject>,
+    /// The operator filters rows itself (a `<Predicate>` or `<SeekPredicates>`).
+    pub has_predicate: bool,
     pub children: Vec<RelOp>,
 }
 
@@ -120,8 +122,14 @@ pub fn parse_showplan(xml: &str) -> ParsedPlan {
                         .or_else(|| attr_f64(e, "TableCardinality")),
                     estimated_cost: attr_f64(e, "EstimatedTotalSubtreeCost"),
                     object: None,
+                    has_predicate: false,
                     children: Vec::new(),
                 }),
+                "Predicate" | "SeekPredicates" | "SeekPredicateNew" => {
+                    if let Some(op) = ops.last_mut() {
+                        op.has_predicate = true;
+                    }
+                }
                 "Object" if missing.is_none() => {
                     if let (Some(op), Some(table)) = (ops.last_mut(), attr(e, "Table")) {
                         if op.object.is_none() {
@@ -380,10 +388,14 @@ pub fn analysis(sql: &str, xml: String) -> SlowQueryAnalysis {
             a.object.table,
             read.round() as i64
         ));
-        let suggestion = format!(
-            "Crear un índice en '{}' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla (tipo 'ALL').",
-            a.object.table
-        );
+        let suggestion = if a.op.has_predicate {
+            format!(
+                "Crear un índice en '{}' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla (tipo 'ALL').",
+                a.object.table
+            )
+        } else {
+            crate::db::explain::unfiltered_scan_note(&a.object.table)
+        };
         if !potential_optimizations.contains(&suggestion) {
             potential_optimizations.push(suggestion);
         }
@@ -504,7 +516,7 @@ mod tests {
             <RelOp NodeId="1" PhysicalOp="Nested Loops" LogicalOp="Inner Join" EstimateRows="120" EstimatedTotalSubtreeCost="0.05">
               <NestedLoops Optimized="0">
                 <RelOp NodeId="2" PhysicalOp="Clustered Index Scan" LogicalOp="Clustered Index Scan" EstimateRows="120" EstimatedRowsRead="5000" EstimatedTotalSubtreeCost="0.01" TableCardinality="5000">
-                  <IndexScan Ordered="0"><Object Database="[shop]" Schema="[dbo]" Table="[orders]" Index="[PK_orders]" Alias="[o]" IndexKind="Clustered" /></IndexScan>
+                  <IndexScan Ordered="0"><Object Database="[shop]" Schema="[dbo]" Table="[orders]" Index="[PK_orders]" Alias="[o]" IndexKind="Clustered" /><Predicate><ScalarOperator ScalarString="[shop].[dbo].[orders].[status] as [o].[status]=N'open'" /></Predicate></IndexScan>
                 </RelOp>
                 <RelOp NodeId="3" PhysicalOp="Clustered Index Seek" LogicalOp="Clustered Index Seek" EstimateRows="1" EstimatedTotalSubtreeCost="0.003">
                   <IndexScan Ordered="1"><Object Database="[shop]" Schema="[dbo]" Table="[customers]" Index="[PK_customers]" Alias="[c]" IndexKind="Clustered" /></IndexScan>
@@ -599,6 +611,22 @@ mod tests {
             plan["children"][0]["children"][1]["object"]["table"],
             "customers"
         );
+    }
+
+    #[test]
+    fn suggests_an_index_only_for_filtered_scans() {
+        let index = "Crear un índice en 'orders' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla (tipo 'ALL').".to_string();
+        let filtered = analysis("q", SHOWPLAN.to_string());
+        assert!(filtered.potential_optimizations.contains(&index));
+
+        let start = SHOWPLAN.find("<Predicate>").unwrap();
+        let end = SHOWPLAN.find("</Predicate>").unwrap() + "</Predicate>".len();
+        let unfiltered = format!("{}{}", &SHOWPLAN[..start], &SHOWPLAN[end..]);
+        let a = analysis("q", unfiltered);
+        assert!(!a.potential_optimizations.contains(&index));
+        assert!(a
+            .potential_optimizations
+            .contains(&crate::db::explain::unfiltered_scan_note("orders")));
     }
 
     #[test]

@@ -27,6 +27,22 @@ describe("localizePlanNote", () => {
         "El plan de Firebird es estimado. Revisa el uso de índices y la estrategia de acceso; esta operación no ejecuta la consulta."
       )
     ).toBe("The Firebird plan is an estimate. Check index use and the access strategy; this does not run the query.");
+    // Same texts as explain.rs (unfiltered_scan_note) and oracle/explain.rs.
+    expect(
+      localizePlanNote(
+        "La consulta lee todas las filas de 'orders' porque no las filtra: un índice no evita esa lectura. Añade WHERE o LIMIT si no las necesitas todas."
+      )
+    ).toBe(
+      "The query reads every row of 'orders' because it does not filter them: an index cannot avoid that read. Add WHERE or LIMIT if you do not need them all."
+    );
+    expect(localizePlanNote("TABLE ACCESS FULL en tabla 'ORDERS' (~10000 filas estimadas)")).toBe(
+      "TABLE ACCESS FULL on table 'ORDERS' (~10000 estimated rows)"
+    );
+    expect(
+      localizePlanNote(
+        "Crear un índice en 'ORDERS' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido completo."
+      )
+    ).toBe("Create an index on 'ORDERS' over the columns used in WHERE or JOIN to avoid the full scan.");
     expect(localizePlanNote("something else")).toBe("something else");
     await i18n.changeLanguage("es");
     expect(localizePlanNote("Ordenamiento explícito de ~5 filas")).toBe("Ordenamiento explícito de ~5 filas");

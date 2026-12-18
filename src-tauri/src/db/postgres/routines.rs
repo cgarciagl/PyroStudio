@@ -29,7 +29,24 @@ fn kind_of(routine_type: &str) -> &'static str {
     }
 }
 
+/// `name(argument types)` names one overload of `name`; a bare name is the
+/// routine when it has no overloads.
+fn split_signature(name: &str) -> (&str, Option<&str>) {
+    let name = name.trim();
+    match name.find('(') {
+        Some(open) if name.ends_with(')') => (
+            name[..open].trim_end(),
+            Some(name[open + 1..name.len() - 1].trim()),
+        ),
+        _ => (name, None),
+    }
+}
+
 /// Plain functions and procedures; aggregates and window functions are left out.
+///
+/// An overloaded routine is listed once per overload, named with its
+/// argument types (`area(integer, integer)`), so each one can be opened,
+/// saved, run, dumped or dropped on its own.
 pub async fn list_routines(
     backend: &dyn DatabaseBackend,
     database: &str,
@@ -40,7 +57,9 @@ pub async fn list_routines(
         None => "p.prokind IN ('f', 'p')".into(),
     };
     let sql = format!(
-        "SELECT DISTINCT ON (p.proname, p.prokind) p.proname::text, \
+        "SELECT CASE WHEN count(*) OVER (PARTITION BY p.proname, p.prokind) > 1 \
+              THEN p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' \
+              ELSE p.proname::text END, \
             CASE p.prokind WHEN 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END, \
             pg_get_function_result(p.oid), pg_get_userbyid(p.proowner)::text, \
             CASE WHEN p.prosecdef THEN 'DEFINER' ELSE 'INVOKER' END, \
@@ -66,22 +85,32 @@ pub async fn list_routines(
         .collect())
 }
 
-/// Oid and `schema.name(argument types)` of the routine called `name`.
+/// Oid and `schema.name(argument types)` of the routine called `name`,
+/// which may carry the argument types of one overload.
 async fn find_routine(
     backend: &dyn DatabaseBackend,
     database: &str,
     name: &str,
     routine_type: &str,
 ) -> Result<Option<(String, String)>, PyroError> {
+    let (base, args) = split_signature(name);
+    let args_filter = args
+        .map(|a| {
+            format!(
+                " AND pg_get_function_identity_arguments(p.oid) = {}",
+                literal(a)
+            )
+        })
+        .unwrap_or_default();
     let sql = format!(
         "SELECT p.oid::text, \
             quote_ident(n.nspname) || '.' || quote_ident(p.proname) || \
             '(' || pg_get_function_identity_arguments(p.oid) || ')' \
          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
-         WHERE n.nspname = {} AND p.proname = {} AND p.prokind = '{}' \
+         WHERE n.nspname = {} AND p.proname = {} AND p.prokind = '{}'{args_filter} \
          ORDER BY p.oid LIMIT 1",
         schema_literal(database),
-        literal(name),
+        literal(base),
         kind_of(routine_type)
     );
     Ok(fetch_rows(backend, &sql)
@@ -125,7 +154,7 @@ pub async fn routine_definition(
              WHERE specific_schema = {} AND specific_name = {} \
              ORDER BY ordinal_position",
             schema_literal(database),
-            literal(&format!("{name}_{oid}"))
+            literal(&format!("{}_{oid}", split_signature(name).0))
         ),
     )
     .await
@@ -247,7 +276,9 @@ pub async fn save_routine(
 }
 
 /// Functions run as `SELECT * FROM f(...)`, which also returns the rows of
-/// set-returning functions; procedures run with `CALL`.
+/// set-returning functions; procedures run with `CALL`. For one overload
+/// of an overloaded routine each argument is cast to its declared type, so
+/// PostgreSQL picks that overload.
 pub async fn execute_routine(
     backend: &dyn DatabaseBackend,
     database: &str,
@@ -255,10 +286,39 @@ pub async fn execute_routine(
     routine_type: &str,
     params: &[Value],
 ) -> Result<QueryExecutionResult, PyroError> {
-    let routine_ref = POSTGRES_DIALECT.qualify_table(target_database(database), name)?;
+    let (base, signature) = split_signature(name);
+    let routine_ref = POSTGRES_DIALECT.qualify_table(target_database(database), base)?;
+    let arg_types: Vec<String> = match signature {
+        Some(_) => {
+            let (oid, _) = find_routine(backend, database, name, routine_type)
+                .await?
+                .ok_or_else(|| not_found(name))?;
+            fetch_rows(
+                backend,
+                &format!(
+                    "SELECT format_type(t.oid, NULL) \
+                     FROM pg_proc p, unnest(p.proargtypes) WITH ORDINALITY AS a(oid, n) \
+                     JOIN pg_type t ON t.oid = a.oid \
+                     WHERE p.oid = {oid} ORDER BY a.n"
+                ),
+            )
+            .await?
+            .iter()
+            .map(|row| text(row, 0))
+            .collect()
+        }
+        None => Vec::new(),
+    };
     let args = params
         .iter()
-        .map(|value| POSTGRES_DIALECT.value_literal(value))
+        .enumerate()
+        .map(|(i, value)| {
+            let literal = POSTGRES_DIALECT.value_literal(value);
+            match arg_types.get(i) {
+                Some(ty) => format!("CAST({literal} AS {ty})"),
+                None => literal,
+            }
+        })
         .collect::<Vec<_>>()
         .join(", ");
     let sql = if routine_type.eq_ignore_ascii_case("FUNCTION") {

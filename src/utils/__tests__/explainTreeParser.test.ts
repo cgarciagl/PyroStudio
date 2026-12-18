@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildExplainTree, LARGE_SORT_ROWS } from "../explainTreeParser";
+import { buildExplainTree, LARGE_SORT_FLAG, LARGE_SORT_ROWS, sqliteExplainRowToPlanRow } from "../explainTreeParser";
 import type { ExplainRow } from "../../types/database";
 
 describe("explainTreeParser", () => {
@@ -134,8 +134,8 @@ describe("PostgreSQL plans", () => {
   it("flags only large sorts as filesort", () => {
     const sortOf = (rows: number) =>
       buildExplainTree({ jsonPlan: [{ Plan: { "Node Type": "Sort", "Plan Rows": rows } }] }).flags;
-    expect(sortOf(4)).not.toContain("Using filesort");
-    expect(sortOf(LARGE_SORT_ROWS)).toContain("Using filesort");
+    expect(sortOf(4)).not.toContain(LARGE_SORT_FLAG);
+    expect(sortOf(LARGE_SORT_ROWS)).toEqual([LARGE_SORT_FLAG]);
   });
 
   it("builds the tree from EXPLAIN (FORMAT JSON)", () => {
@@ -154,7 +154,7 @@ describe("PostgreSQL plans", () => {
       ],
     });
     expect(tree.operationType).toBe("ordering");
-    expect(tree.flags).toContain("Using filesort");
+    expect(tree.flags).toContain(LARGE_SORT_FLAG);
     expect(tree.cost).toBe("Cost: 42.5");
     expect(tree.children).toHaveLength(1);
     expect(tree.children[0]).toMatchObject({
@@ -278,5 +278,25 @@ describe("PostgreSQL plans", () => {
       ["Clustered Index Scan on orders", "table_scan", "PK_orders", "ALL"],
       ["Clustered Index Seek on customers", "range_scan", "PK_customers", undefined],
     ]);
+  });
+
+  it("reads SQLite plan steps as plan rows with their access type", () => {
+    const rows = [
+      { id: 2, parent: 0, detail: "SEARCH customers USING INTEGER PRIMARY KEY (rowid=?)" },
+      { id: 7, parent: 0, detail: "SEARCH o USING COVERING INDEX ix_orders_customer (customer_id=?)" },
+      { id: 3, parent: 0, detail: "SCAN orders" },
+      { id: 16, parent: 0, detail: "USE TEMP B-TREE FOR ORDER BY" },
+      { id: 8, parent: 0, detail: "USE TEMP B-TREE FOR GROUP BY" },
+    ].map(sqliteExplainRowToPlanRow);
+    expect(rows.map((r) => [r.table, r.type, r.key])).toEqual([
+      ["customers", "EQ_REF", "PRIMARY KEY"],
+      ["o", "REF", "ix_orders_customer"],
+      ["orders", "ALL", undefined],
+      ["USE TEMP B-TREE FOR ORDER BY", "", undefined],
+      ["USE TEMP B-TREE FOR GROUP BY", "", undefined],
+    ]);
+    expect(rows[3].extra).toContain("Using filesort");
+    expect(rows[4].extra).toContain("Using temporary");
+    expect(rows.every((r) => r.rows === 0)).toBe(true);
   });
 });

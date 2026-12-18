@@ -340,7 +340,7 @@
     },
     "alerts": {
       "fullTableScan": "Full table scan",
-      "filesort": "Filesort",
+      "filesort": "Ordenación grande",
       "temporary": "Tabla temporal"
     },
     "sqlite": {
@@ -353,7 +353,7 @@
       "title": "Diagnóstico del optimizador",
       "fullScanTitle": "Full table scan (ALL).",
       "fullScanDesc": "La consulta examina todas las filas de la tabla sin aprovechar índices. Si la tabla crece causará bloqueos y latencias críticas. Crea un índice sobre las columnas de {{where}} o {{join}}.",
-      "filesortTitle": "Using filesort.",
+      "filesortTitle": "Ordenación sin índice.",
       "filesortDesc": "El motor debe ordenar los registros en un búfer temporal de memoria o disco al no coincidir el orden con ningún índice. Considera agregar un índice compuesto que incluya las columnas del {{orderBy}}.",
       "temporaryTitle": "Using temporary.",
       "temporaryDesc": "Se crea una tabla temporal en disco/RAM para resolver la consulta (común en {{groupBy}} o {{distinct}} sin índice de cobertura).",
@@ -380,6 +380,7 @@
     },
     "tree": {
       "visualTree": "Árbol visual",
+      "largeSort": "Ordenación de muchas filas",
       "nativeTree": "Plan nativo",
       "expandAllTitle": "Expandir todas las ramas del árbol",
       "expandAll": "Expandir todo",
@@ -387,7 +388,7 @@
       "collapseAll": "Colapsar todo",
       "fullScan_one": "{{count}} full scan",
       "fullScan_other": "{{count}} full scans",
-      "filesort": "{{count}} filesort",
+      "filesort": "{{count}} ordenación grande",
       "temporary_one": "{{count}} temporal",
       "temporary_other": "{{count}} temporales",
       "byIndex": "{{count}} por índice",
@@ -419,6 +420,9 @@
       "temporary": "Operación 'Using temporary' en tabla '{{table}}': creación de tabla temporal",
       "explicitSort": "Ordenamiento explícito de ~{{rows}} filas",
       "indexForScan": "Crear un índice en '{{table}}' sobre las columnas usadas en WHERE o JOIN para evitar escaneo completo de tabla (tipo 'ALL').",
+      "oracleFullScan": "TABLE ACCESS FULL en tabla '{{table}}' (~{{rows}} filas estimadas)",
+      "indexForOracleScan": "Crear un índice en '{{table}}' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido completo.",
+      "unfilteredScan": "La consulta lee todas las filas de '{{table}}' porque no las filtra: un índice no evita esa lectura. Añade WHERE o LIMIT si no las necesitas todas.",
       "indexForSeqScan": "Crear un índice en '{{table}}' sobre las columnas usadas en WHERE o JOIN para evitar el recorrido secuencial.",
       "indexForFilesort": "Agregar un índice compuesto en '{{table}}' que incluya las columnas de ORDER BY para evitar 'Using filesort'.",
       "avoidTemporary": "Optimizar cláusulas GROUP BY / DISTINCT en '{{table}}' para evitar la creación de tablas temporales en disco.",
