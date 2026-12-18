@@ -672,6 +672,68 @@ fn validation_summary(
     }
 }
 
+/// PostgreSQL upserts with `ON CONFLICT (keys)`, which needs a primary key
+/// or unique index on exactly those columns: without one the server only
+/// says 42P10 halfway through, so the import stops before it starts.
+async fn ensure_postgres_conflict_key(
+    backend: &dyn DatabaseBackend,
+    req: &ImportRequest,
+    key_columns: &[(usize, String)],
+) -> Result<(), String> {
+    if backend.engine() != DbEngine::Postgres
+        || !matches!(req.mode, ImportMode::AppendUpdate { .. })
+        || key_columns.is_empty()
+    {
+        return Ok(());
+    }
+    let dialect = backend.engine().dialect();
+    let table = req
+        .new_table_config
+        .as_ref()
+        .map(|table| table.table_name.as_str())
+        .unwrap_or(req.table.as_str());
+    let schema = if req.database.trim().is_empty() {
+        "public"
+    } else {
+        req.database.trim()
+    };
+    let mut keys = key_columns
+        .iter()
+        .map(|(_, name)| dialect.string_literal(name))
+        .collect::<Vec<_>>();
+    keys.sort();
+    keys.dedup();
+    let sql = format!(
+        "SELECT 1 FROM pg_index i \
+         JOIN pg_class c ON c.oid = i.indrelid \
+         JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE i.indisunique AND i.indpred IS NULL AND n.nspname = {} AND c.relname = {} \
+         AND (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a \
+              WHERE a.attrelid = c.oid AND a.attnum = ANY(i.indkey)) \
+           = (SELECT array_agg(k ORDER BY k) FROM unnest(ARRAY[{}]::text[]) AS k) \
+         LIMIT 1",
+        dialect.string_literal(schema),
+        dialect.string_literal(table),
+        keys.join(", ")
+    );
+    let found = backend
+        .execute_query(&sql, None)
+        .await
+        .map(|result| !result.rows.is_empty())
+        .unwrap_or(true);
+    if found {
+        return Ok(());
+    }
+    let columns = key_columns
+        .iter()
+        .map(|(_, name)| name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    Err(format!(
+        "En PostgreSQL, Agregar/Actualizar compara por una clave PRIMARY KEY o UNIQUE, y ({columns}) no lo es. Elige como clave la clave primaria o crea un índice único sobre esas columnas."
+    ))
+}
+
 fn target_table_sql(dialect: &dyn Dialect, req: &ImportRequest) -> Result<String, String> {
     let table_name = req
         .new_table_config
@@ -1055,6 +1117,10 @@ async fn import_batched(
     }
     create_new_table(&req, &session).await?;
     let created_new_table = req.new_table_config.is_some();
+    if let Err(message) = ensure_postgres_conflict_key(backend, &req, &validation.key_columns).await
+    {
+        return Err(cleanup_created_table(&req, &session, created_new_table, message).await);
+    }
     let is_strict = req.error_strategy == ImportErrorStrategy::Strict;
     let mut transaction = if is_strict {
         match backend.begin_transaction().await {
@@ -1227,6 +1293,18 @@ async fn import_batched(
                 "No se pudo confirmar la transacción de importación.".into(),
             )
             .await);
+        }
+    }
+
+    // Explicit values for a PostgreSQL identity/serial column leave its
+    // sequence behind (`nextval` would hand out an imported id later). The
+    // statement does nothing for columns without a sequence.
+    if backend.engine() == DbEngine::Postgres && tally.imported_rows > 0 {
+        let dialect = backend.engine().dialect();
+        for (_, column) in &mapped_columns {
+            if let Some(sql) = dialect.sync_sequence(&table_sql, column) {
+                let _ = backend.execute_query(&sql, None).await;
+            }
         }
     }
 
@@ -2161,6 +2239,14 @@ fn build_insert_statement(
             })
             .collect::<Result<Vec<_>, _>>()?;
         query.push(&dialect.upsert_suffix(&quoted_columns, &quoted_keys));
+    } else if matches!(req.mode, ImportMode::AppendWithoutUpdate)
+        && dialect.insert_ignore() == "INSERT INTO"
+    {
+        // PostgreSQL (the only engine left here without an INSERT IGNORE
+        // keyword; the MERGE engines returned above): skip rows that hit
+        // any primary key or unique index. The affected-row count tells
+        // how many were skipped.
+        query.push(" ON CONFLICT DO NOTHING");
     }
     Ok(query)
 }

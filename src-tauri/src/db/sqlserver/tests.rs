@@ -1283,3 +1283,97 @@ async fn schema_diff_migration_brings_the_target_in_line() {
         b.execute_query(sql, None).await.expect(sql);
     }
 }
+
+#[tokio::test]
+#[ignore = "requires a SQL Server server (PYRO_TEST_MSSQL_HOST)"]
+async fn cell_edits_and_deletes_touch_one_row() {
+    use crate::db::models::{CellUpdateRequest, DeleteRowRequest, PrimaryKeyCondition};
+    use serde_json::json;
+    let Some(cfg) = test_config() else {
+        return;
+    };
+    let (b, _) = open_backend(&cfg).await.expect("connect to SQL Server");
+    for sql in [
+        "DROP TABLE IF EXISTS pyro_ge.items, pyro_ge.log",
+        "DROP SCHEMA IF EXISTS pyro_ge",
+        "CREATE SCHEMA pyro_ge",
+        "CREATE TABLE pyro_ge.items (id int, part int, name nvarchar(80), price decimal(10,2), PRIMARY KEY (id, part))",
+        "INSERT INTO pyro_ge.items VALUES (1, 1, N'uno', 1.5), (1, 2, N'dos', 2)",
+        "CREATE TABLE pyro_ge.log (msg nvarchar(max), n int)",
+        "INSERT INTO pyro_ge.log VALUES (N'dup', 1), (N'dup', 1), (N'solo', NULL)",
+    ] {
+        b.execute_query(sql, None).await.expect(sql);
+    }
+    let pk = |pairs: &[(&str, serde_json::Value)]| {
+        pairs
+            .iter()
+            .map(|(c, v)| PrimaryKeyCondition {
+                column: (*c).into(),
+                value: v.clone(),
+            })
+            .collect::<Vec<_>>()
+    };
+    let update = |table: &str, keys, column: &str, value| CellUpdateRequest {
+        database: "pyro_ge".into(),
+        table: table.into(),
+        primary_keys: keys,
+        column_name: column.into(),
+        new_value: value,
+        primary_key_column: None,
+        primary_key_value: None,
+    };
+    b.update_cell(&update(
+        "items",
+        pk(&[("id", json!(1)), ("part", json!(2))]),
+        "name",
+        json!("Ñandú O'Neil"),
+    ))
+    .await
+    .unwrap();
+    b.update_cell(&update(
+        "items",
+        pk(&[("id", json!(1)), ("part", json!(1))]),
+        "price",
+        serde_json::Value::Null,
+    ))
+    .await
+    .unwrap();
+    b.update_cell(&update(
+        "log",
+        pk(&[("msg", json!("dup")), ("n", json!(1))]),
+        "msg",
+        json!("cambiado"),
+    ))
+    .await
+    .unwrap();
+    b.delete_row(&DeleteRowRequest {
+        database: "pyro_ge".into(),
+        table: "log".into(),
+        primary_keys: pk(&[("msg", json!("solo")), ("n", serde_json::Value::Null)]),
+    })
+    .await
+    .unwrap();
+    let items = b
+        .execute_query("SELECT name, price FROM pyro_ge.items ORDER BY part", None)
+        .await
+        .unwrap();
+    assert_eq!(items.rows[0][1], serde_json::Value::Null);
+    assert_eq!(items.rows[1][0], json!("Ñandú O'Neil"));
+    let log = b
+        .execute_query(
+            "SELECT CAST(msg AS nvarchar(20)), COUNT(*) FROM pyro_ge.log GROUP BY CAST(msg AS nvarchar(20)) ORDER BY 1",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(log.rows.len(), 2, "{:?}", log.rows);
+    assert_eq!(log.rows[0][0], json!("cambiado"));
+    assert_eq!(log.rows[0][1], json!(1));
+    assert_eq!(log.rows[1][1], json!(1));
+    for sql in [
+        "DROP TABLE pyro_ge.items, pyro_ge.log",
+        "DROP SCHEMA pyro_ge",
+    ] {
+        b.execute_query(sql, None).await.expect(sql);
+    }
+}

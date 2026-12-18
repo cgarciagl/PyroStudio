@@ -2717,3 +2717,200 @@ CREATE FUNCTION pyro_ovl.single() RETURNS int LANGUAGE sql AS 'SELECT 1'"#;
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn excel_import_new_table_upsert_ignore_and_identity_values() {
+    use crate::excel::models::{
+        ColumnMapping, ImportErrorStrategy, ImportMode, ImportRequest, NewTableColumnDef,
+        NewTableConfig,
+    };
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    for sql in [
+        "DROP SCHEMA IF EXISTS pyro_xl CASCADE",
+        "CREATE SCHEMA pyro_xl",
+    ] {
+        backend.execute_query(sql, None).await.expect(sql);
+    }
+    let dir = std::env::temp_dir().join(format!("pyro_pg_xl_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let csv = dir.join("people.csv");
+    std::fs::write(
+        &csv,
+        "name,salary,born,active\nAna,1200.50,2024-02-29 10:00:00,1\nBob,,1999-12-31 00:00:00,0\nCé 東京 O'Neil,3,,1\n",
+    )
+    .unwrap();
+    let state = crate::db::state::DbState::new();
+    crate::db::connection::connect(config.clone(), &state)
+        .await
+        .expect("connect state");
+    let column = |name: &str, data_type: &str, pk: bool| NewTableColumnDef {
+        name: name.into(),
+        data_type: data_type.into(),
+        is_primary_key: pk,
+        is_nullable: !pk,
+        auto_increment: pk,
+    };
+    let mapping = |name: &str| ColumnMapping {
+        excel_column: name.into(),
+        db_column: name.into(),
+        ignored: false,
+        is_key: false,
+    };
+    let request = |path: &std::path::Path,
+                   mode: ImportMode,
+                   new_table: Option<NewTableConfig>,
+                   columns: &[&str]| ImportRequest {
+        file_path: path.to_string_lossy().into_owned(),
+        sheet_name: None,
+        database: "pyro_xl".into(),
+        table: "people".into(),
+        mappings: columns.iter().map(|c| mapping(c)).collect(),
+        mode,
+        batch_size: Some(2),
+        new_table_config: new_table,
+        error_strategy: ImportErrorStrategy::Strict,
+        dry_run: false,
+        truncate_before_import: false,
+    };
+    let people = ["name", "salary", "born", "active"];
+    let created = crate::excel::importer::import_excel(
+        request(
+            &csv,
+            ImportMode::Append,
+            Some(NewTableConfig {
+                table_name: "people".into(),
+                engine: None,
+                collation: None,
+                columns: vec![
+                    // The wizard offers MySQL type names.
+                    column("id", "INT", true),
+                    column("name", "VARCHAR(100)", false),
+                    column("salary", "DECIMAL(12,2)", false),
+                    column("born", "DATETIME", false),
+                    column("active", "TINYINT(1)", false),
+                ],
+            }),
+            &people,
+        ),
+        &state,
+        None,
+        None,
+    )
+    .await
+    .expect("import into new table");
+    assert_eq!(created.successful_rows, 3, "{created:?}");
+
+    // Upsert keyed by a column without a unique index is refused up front.
+    let update = dir.join("update.csv");
+    std::fs::write(
+        &update,
+        "name,salary,born,active\nAna,999.99,2024-02-29 10:00:00,0\nDee,10,2001-01-01 00:00:00,1\n",
+    )
+    .unwrap();
+    let refused = crate::excel::importer::import_excel(
+        request(
+            &update,
+            ImportMode::AppendUpdate {
+                primary_key_db: Some("name".into()),
+                primary_key_excel: Some("name".into()),
+            },
+            None,
+            &people,
+        ),
+        &state,
+        None,
+        None,
+    )
+    .await
+    .expect_err("ON CONFLICT needs a unique key");
+    assert!(refused.contains("UNIQUE"), "{refused}");
+    backend
+        .execute_query(
+            "CREATE UNIQUE INDEX people_name ON pyro_xl.people (name)",
+            None,
+        )
+        .await
+        .unwrap();
+
+    std::fs::write(
+        &update,
+        "name,salary,born,active\nAna,999.99,2024-02-29 10:00:00,0\nDee,10,2001-01-01 00:00:00,1\n",
+    )
+    .unwrap();
+    let upsert = crate::excel::importer::import_excel(
+        request(
+            &update,
+            ImportMode::AppendUpdate {
+                primary_key_db: Some("name".into()),
+                primary_key_excel: Some("name".into()),
+            },
+            None,
+            &people,
+        ),
+        &state,
+        None,
+        None,
+    )
+    .await
+    .expect("upsert into existing table");
+    assert_eq!(upsert.successful_rows, 2, "{upsert:?}");
+
+    let ignore = dir.join("ignore.csv");
+    std::fs::write(
+        &ignore,
+        "name,salary,born,active\nAna,1,2024-01-01 00:00:00,1\nEve,7.5,2002-02-02 00:00:00,0\n",
+    )
+    .unwrap();
+    let mut ignore_request = request(&ignore, ImportMode::AppendWithoutUpdate, None, &people);
+    ignore_request.mappings[0].is_key = true;
+    let ignored = crate::excel::importer::import_excel(ignore_request, &state, None, None)
+        .await
+        .expect("append without update");
+    assert_eq!(ignored.successful_rows, 1, "{ignored:?}");
+
+    let with_ids = dir.join("ids.csv");
+    std::fs::write(&with_ids, "id,name\n100,Zoe\n101,Yan\n").unwrap();
+    let explicit = crate::excel::importer::import_excel(
+        request(&with_ids, ImportMode::Append, None, &["id", "name"]),
+        &state,
+        None,
+        None,
+    )
+    .await
+    .expect("append with identity values");
+    assert_eq!(explicit.successful_rows, 2, "{explicit:?}");
+
+    let rows = backend
+        .execute_query(
+            "SELECT id, name, salary, active FROM pyro_xl.people ORDER BY id",
+            None,
+        )
+        .await
+        .expect("read imported rows")
+        .rows;
+    assert_eq!(rows.len(), 7, "{rows:?}");
+    assert_eq!(rows[0][1], json!("Ana"));
+    assert_eq!(rows[0][2], json!("999.99"));
+    assert_eq!(rows[1][2], Value::Null);
+    assert_eq!(rows[2][1], json!("Cé 東京 O'Neil"));
+    assert_eq!(rows[4][1], json!("Eve"));
+    assert_eq!(rows[6][1], json!("Yan"));
+    // The identity continues after the imported values.
+    let next = backend
+        .execute_query(
+            "INSERT INTO pyro_xl.people (name) VALUES ('auto') RETURNING id",
+            None,
+        )
+        .await
+        .expect("insert after identity import");
+    assert_eq!(next.rows[0][0], json!(102), "{:?}", next.rows);
+
+    backend
+        .execute_query("DROP SCHEMA pyro_xl CASCADE", None)
+        .await
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
