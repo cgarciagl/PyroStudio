@@ -649,7 +649,7 @@ async fn execute_sql_restore_on(
                 bytes_read: total_bytes,
                 total_bytes,
                 statements_executed: total_stmts as u64,
-                current_statement_preview: "Completado".to_string(),
+                current_statement_preview: crate::tr!("db.restore.completed"),
                 percent_complete: 100.0,
             },
         );

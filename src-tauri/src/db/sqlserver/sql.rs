@@ -534,9 +534,9 @@ pub fn inline_params(
                 }
             }
             '?' => {
-                let param = params.get(next).ok_or_else(|| {
-                    EngineError::new("La consulta tiene más marcadores que parámetros.")
-                })?;
+                let param = params
+                    .get(next)
+                    .ok_or_else(|| EngineError::new(crate::tr!("db.params.moreMarkers")))?;
                 out.push_str(&param_literal(param));
                 next += 1;
             }
@@ -544,9 +544,7 @@ pub fn inline_params(
         }
     }
     if next != params.len() {
-        return Err(EngineError::new(
-            "La consulta tiene menos marcadores que parámetros.",
-        ));
+        return Err(EngineError::new(crate::tr!("db.params.fewerMarkers")));
     }
     Ok(out)
 }

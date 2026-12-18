@@ -92,7 +92,10 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
     description: "Clave alfanumérica única de catálogo o negocio",
     badge: "Negocio",
     createColumn: (engine: DbEngine) => ({
-      name: engine === "oracle" || engine === "firebird" ? "CODIGO" : "codigo",
+      name: (() => {
+        const base = i18n.t("schema:createTable.presets.code.columnName");
+        return engine === "oracle" || engine === "firebird" ? base.toUpperCase() : base;
+      })(),
       dataType: engine === "oracle" ? "VARCHAR2" : engine === "sqlserver" ? "NVARCHAR" : "VARCHAR",
       length: "50",
       isPrimaryKey: true,

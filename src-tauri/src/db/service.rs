@@ -1540,7 +1540,10 @@ async fn run_account_script(
     if !result.success && statements.first().is_some_and(|s| s == "BEGIN") {
         return Err(PyroError::InvalidOperation(crate::tr!(
             "db.service.__9",
-            v0 = result.error.as_deref().unwrap_or("error desconocido")
+            v0 = result
+                .error
+                .as_deref()
+                .unwrap_or(&crate::tr!("db.common.unknownError"))
         )));
     }
     if !result.success {
@@ -1549,7 +1552,10 @@ async fn run_account_script(
             "db.service.__10",
             done = done,
             statements_len = statements.len(),
-            v1 = result.error.as_deref().unwrap_or("error desconocido")
+            v1 = result
+                .error
+                .as_deref()
+                .unwrap_or(&crate::tr!("db.common.unknownError"))
         )));
     }
     Ok(result)

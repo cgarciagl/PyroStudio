@@ -36,7 +36,7 @@ pub fn load_sheet(path: &str, sheet: Option<&str>) -> Result<LoadedSheet, String
     match kind_of(path) {
         SourceKind::Workbook => {
             let mut workbook = open_workbook_auto(path)
-                .map_err(|error| format!("Error abriendo libro Excel: {error}"))?;
+                .map_err(|error| crate::tr!("excel.workbookOpenError", error = error))?;
             let sheets = workbook.sheet_names().to_vec();
             let sheet = sheet
                 .map(str::to_string)

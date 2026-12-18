@@ -434,9 +434,10 @@ fn finish(
         error_lines(&outcome.log).or_else(|| {
             Some(crate::tr!(
                 "db.firebird.gbak.__4",
-                v0 = outcome
-                    .exit_code
-                    .map_or_else(|| "desconocido".to_string(), |code| code.to_string())
+                v0 = outcome.exit_code.map_or_else(
+                    || crate::tr!("db.common.unknownLower"),
+                    |code| code.to_string()
+                )
             ))
         })
     };

@@ -121,14 +121,14 @@ pub async fn table_operation(
             backend
                 .execute_query(&format!("ALTER TABLE {table_ref} SHRINK SPACE CASCADE"), db)
                 .await?;
-            "Espacio compactado (SHRINK SPACE CASCADE).".to_string()
+            crate::tr!("db.oracle.server.shrinkDone")
         }
         "CHECK" | "VALIDATE" => {
             match backend
                 .execute_query(&format!("ANALYZE TABLE {table_ref} VALIDATE STRUCTURE"), db)
                 .await
             {
-                Ok(_) => "Estructura validada (OK).".to_string(),
+                Ok(_) => crate::tr!("db.oracle.server.validateDone"),
                 // Oracle requires an INVALID_ROWS table to run VALIDATE STRUCTURE on partitioned tables.
                 Err(err) if err.to_string().contains("ORA-14508") => {
                     let tab_lit = literal(table);

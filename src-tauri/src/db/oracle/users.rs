@@ -359,9 +359,9 @@ pub fn build_plan(
             ),
         });
     } else if current.is_none() {
-        return Err(PyroError::InvalidOperation(format!(
-            "No existe el usuario '{}'.",
-            request.user
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.users.notFound",
+            user = request.user
         )));
     }
 

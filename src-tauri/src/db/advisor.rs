@@ -152,7 +152,7 @@ fn redundant_indexes(
                         v4 = proposals.engine.display_name()
                     ),
                     estimated_benefit: crate::tr!("db.advisor.__7"),
-                    potential_cost: "Bajo o nulo.".to_string(),
+                    potential_cost: crate::tr!("db.advisor.costLowOrNone"),
                     sql_proposal: proposals.drop_index(table_name, &idx_a.key_name),
                     index_name: idx_a.key_name.clone(),
                     columns: cols_a.iter().map(|s| s.to_string()).collect(),

@@ -304,7 +304,10 @@ impl DatabaseBackend for DirectBackend {
                 .execute(&mut *conn)
                 .await
                 .map_err(|error| {
-                    PyroError::Database(format!("Error actualizando celda: {error}"))
+                    PyroError::Database(crate::tr!(
+                        "db.backend.cellUpdateErrorDetail",
+                        error = error
+                    ))
                 })?;
             Ok(())
         }

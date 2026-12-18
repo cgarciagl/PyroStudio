@@ -109,8 +109,9 @@ pub fn save_profile(profile: BackupProfile) -> Result<(), PyroError> {
         profiles.push(profile);
     }
 
-    let json = serde_json::to_string_pretty(&profiles)
-        .map_err(|e| PyroError::InvalidOperation(format!("Error serializando perfiles: {e}")))?;
+    let json = serde_json::to_string_pretty(&profiles).map_err(|e| {
+        PyroError::InvalidOperation(crate::tr!("db.backup.profilesSerializeError", e = e))
+    })?;
 
     let tmp_path = dir.join("profiles.tmp");
     fs::write(&tmp_path, json.as_bytes())
@@ -132,8 +133,9 @@ pub fn delete_profile(id: &str) -> Result<(), PyroError> {
         return Ok(());
     }
 
-    let json = serde_json::to_string_pretty(&profiles)
-        .map_err(|e| PyroError::InvalidOperation(format!("Error serializando perfiles: {e}")))?;
+    let json = serde_json::to_string_pretty(&profiles).map_err(|e| {
+        PyroError::InvalidOperation(crate::tr!("db.backup.profilesSerializeError", e = e))
+    })?;
 
     let tmp_path = dir.join("profiles.tmp");
     fs::write(&tmp_path, json.as_bytes())
@@ -160,16 +162,16 @@ pub fn update_profile_status(id: &str, status: &str) -> Result<(), PyroError> {
         profile.last_status = Some(status.to_string());
 
         let json = serde_json::to_string_pretty(&profiles).map_err(|e| {
-            PyroError::InvalidOperation(format!("Error serializando perfiles: {e}"))
+            PyroError::InvalidOperation(crate::tr!("db.backup.profilesSerializeError", e = e))
         })?;
 
         let dir = backup_meta_dir();
         let tmp_path = dir.join("profiles.tmp");
         fs::write(&tmp_path, json.as_bytes())
-            .map_err(|e| PyroError::Io(format!("Error escribiendo temporal: {e}")))?;
+            .map_err(|e| PyroError::Io(crate::tr!("db.backup.tempWriteError", e = e)))?;
 
         fs::rename(&tmp_path, profiles_file_path())
-            .map_err(|e| PyroError::Io(format!("Error guardando perfiles: {e}")))?;
+            .map_err(|e| PyroError::Io(crate::tr!("db.backup.profilesSaveError", e = e)))?;
     }
     Ok(())
 }

@@ -181,6 +181,7 @@
     "descriptionLabel": "Description (optional)",
     "bodyLabel": "Body",
     "helpText1": "Type the prefix in the editor and choose it from autocomplete. ",
+    "helpTabStopExample": "${field}",
     "helpText2": " marks a tab stop; ",
     "helpText3": " prompts for a value when running.",
     "placeholdersAndVars": " Placeholders and variables: {{list}}.",

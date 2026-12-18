@@ -39,11 +39,11 @@ pub async fn generate_database_report(
         "health" => {
             let health = get_health_report(backend, database).await?;
             let status_str = if health.overall_score >= 80 {
-                "Saludable"
+                crate::tr!("db.ai.reports.statusHealthy")
             } else if health.overall_score >= 50 {
-                "Advertencia"
+                crate::tr!("db.ai.reports.statusWarning")
             } else {
-                "Crítico"
+                crate::tr!("db.ai.reports.statusCritical")
             };
 
             let mut md = String::new();
@@ -57,7 +57,10 @@ pub async fn generate_database_report(
                 "db.ai.reports.__2",
                 overall_score = health.overall_score
             ));
-            md.push_str(&format!("- **Estado:** {}\n\n", status_str));
+            md.push_str(&crate::tr!(
+                "db.ai.reports.statusLine",
+                status_str = status_str
+            ));
 
             md.push_str(&crate::tr!("db.ai.reports.__3"));
             md.push_str(&crate::tr!(
@@ -74,7 +77,7 @@ pub async fn generate_database_report(
             ));
 
             if !health.issues.is_empty() {
-                md.push_str("## Hallazgos y Observaciones\n");
+                md.push_str(&crate::tr!("db.ai.reports.findingsHeading"));
                 for issue in &health.issues {
                     md.push_str(&format!(
                         "- **[{:?}]** `{}`: {}\n",
@@ -90,7 +93,7 @@ pub async fn generate_database_report(
                 .filter_map(|i| i.suggestion.as_ref().map(|s| (&i.title, s)))
                 .collect();
             if !suggestions.is_empty() {
-                md.push_str("## Recomendaciones Prioritarias\n");
+                md.push_str(&crate::tr!("db.ai.reports.recommendationsHeading"));
                 for (i, (title, sug)) in suggestions.iter().enumerate() {
                     md.push_str(&format!("{}. **{}**: {}\n", i + 1, title, sug));
                 }
@@ -136,7 +139,7 @@ pub async fn generate_database_report(
             md.push('\n');
 
             for tbl in &ctx.tables {
-                md.push_str(&format!("## Tabla `{}`\n", tbl.name));
+                md.push_str(&crate::tr!("db.ai.reports.tableHeading", name = tbl.name));
                 if let Some(ref c) = tbl.comment {
                     if !c.trim().is_empty() {
                         md.push_str(&format!("*Comentario:* {}\n\n", c));

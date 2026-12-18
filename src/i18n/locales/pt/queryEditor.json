@@ -181,6 +181,7 @@
     "descriptionLabel": "Descrição (opcional)",
     "bodyLabel": "Corpo",
     "helpText1": "Digite o prefixo no editor e escolha-o no autocompletar. ",
+    "helpTabStopExample": "${campo}",
     "helpText2": " marca um espaço que se percorre com Tab; ",
     "helpText3": " pede o valor ao executar.",
     "placeholdersAndVars": " Espaços e variáveis: {{list}}.",

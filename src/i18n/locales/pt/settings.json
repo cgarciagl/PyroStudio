@@ -296,7 +296,8 @@
     "gridSectionDescription": "Aplica-se às tabelas e aos resultados de consultas. A altura das linhas se ajusta ao tamanho da fonte.",
     "gridFontSizeTitle": "Tamanho da fonte",
     "gridFontSizeHint": "Digite um tamanho ou escolha um; também com Ctrl/Cmd + / − / 0 sobre a grade",
-    "gridDensityHint": "Espaço vertical de cada linha"
+    "gridDensityHint": "Espaço vertical de cada linha",
+    "csvSplitExample": "nome_part001.csv"
   },
   "editor": {
     "sectionTitle": "Tipografia e visualização do editor SQL",

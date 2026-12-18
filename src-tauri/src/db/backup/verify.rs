@@ -266,9 +266,10 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
                 }
                 Err(err) => {
                     corrupted_files.push(chunk.file_name.clone());
-                    errors.push(format!(
-                        "Error verificando chunk '{}': {err}",
-                        chunk.file_name
+                    errors.push(crate::tr!(
+                        "db.backup.chunkVerifyError",
+                        file_name = chunk.file_name,
+                        err = err
                     ));
                 }
             }

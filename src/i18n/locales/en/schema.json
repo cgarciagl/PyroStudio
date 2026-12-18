@@ -172,6 +172,9 @@
   },
   "createTable": {
     "defaultIdComment": "Unique identifier",
+    "defaultNameColumn": "name",
+    "defaultStatusColumn": "status",
+    "defaultCreatedColumn": "created_at",
     "defaultStatusComment": "1=Active, 0=Inactive",
     "defaultCreatedComment": "Creation date",
     "colPrefix": "column_",
@@ -234,7 +237,8 @@
         "label": "Business code",
         "description": "Unique alphanumeric catalog or business key",
         "badge": "Business",
-        "comment": "Business identifier code"
+        "comment": "Business identifier code",
+        "columnName": "code"
       }
     }
   },

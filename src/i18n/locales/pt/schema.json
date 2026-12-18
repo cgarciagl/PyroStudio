@@ -172,6 +172,9 @@
   },
   "createTable": {
     "defaultIdComment": "Identificador único",
+    "defaultNameColumn": "nome",
+    "defaultStatusColumn": "status",
+    "defaultCreatedColumn": "criado_em",
     "defaultStatusComment": "1=Ativo, 0=Inativo",
     "defaultCreatedComment": "Data de cadastro",
     "colPrefix": "coluna_",
@@ -234,7 +237,8 @@
         "label": "Código de negócio",
         "description": "Chave alfanumérica única de catálogo ou de negócio",
         "badge": "Negócio",
-        "comment": "Código identificador de negócio"
+        "comment": "Código identificador de negócio",
+        "columnName": "codigo"
       }
     }
   },

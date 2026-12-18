@@ -293,7 +293,7 @@ export const SnippetsModal: React.FC<SnippetsModalProps> = ({ isOpen, onClose })
             </div>
           </div>
           <p className={mutedText}>
-            {t("snippets.helpText1")}<code>{"${campo}"}</code>{t("snippets.helpText2")}<code>:variable</code>{t("snippets.helpText3")}
+            {t("snippets.helpText1")}<code>{t("snippets.helpTabStopExample")}</code>{t("snippets.helpText2")}<code>:variable</code>{t("snippets.helpText3")}
             {draft.body && describeSnippetBody(draft.body) && <>{t("snippets.placeholdersAndVars", { list: describeSnippetBody(draft.body) })}</>}
           </p>
           {isDirty && validationError && <p className="text-[11px] text-warning">{validationError}</p>}

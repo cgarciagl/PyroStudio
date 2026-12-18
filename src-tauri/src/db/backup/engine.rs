@@ -79,7 +79,7 @@ impl ChunkEncoder {
         match compression {
             CompressionFormat::Zstd => {
                 let encoder = zstd::Encoder::new(counting, 3)
-                    .map_err(|e| PyroError::Io(format!("Error iniciando compresor zstd: {e}")))?;
+                    .map_err(|e| PyroError::Io(crate::tr!("db.backup.zstdInitError", e = e)))?;
                 Ok(Self::Zstd(encoder))
             }
             CompressionFormat::Gzip => {
@@ -95,13 +95,13 @@ impl ChunkEncoder {
         match self {
             Self::Zstd(enc) => enc
                 .write_all(buf)
-                .map_err(|e| PyroError::Io(format!("Error escribiendo chunk zstd: {e}")))?,
+                .map_err(|e| PyroError::Io(crate::tr!("db.backup.zstdChunkWriteError", e = e)))?,
             Self::Gzip(enc) => enc
                 .write_all(buf)
-                .map_err(|e| PyroError::Io(format!("Error escribiendo chunk gzip: {e}")))?,
+                .map_err(|e| PyroError::Io(crate::tr!("db.backup.gzipChunkWriteError", e = e)))?,
             Self::Plain(enc) => enc
                 .write_all(buf)
-                .map_err(|e| PyroError::Io(format!("Error escribiendo chunk: {e}")))?,
+                .map_err(|e| PyroError::Io(crate::tr!("db.backup.chunkWriteError", e = e)))?,
         }
         Ok(())
     }
@@ -231,8 +231,9 @@ pub fn save_manifest(dir: &Path, manifest: &BackupManifest) -> Result<(), PyroEr
     let tmp_path = dir.join("manifest.json.tmp");
     let final_path = dir.join("manifest.json");
 
-    let json = serde_json::to_string_pretty(manifest)
-        .map_err(|e| PyroError::InvalidOperation(format!("Error serializando manifiesto: {e}")))?;
+    let json = serde_json::to_string_pretty(manifest).map_err(|e| {
+        PyroError::InvalidOperation(crate::tr!("db.backup.manifestSerializeError", e = e))
+    })?;
 
     std::fs::write(&tmp_path, json)
         .map_err(|e| PyroError::Io(crate::tr!("db.backup.engine.__5", e = e)))?;
@@ -537,7 +538,7 @@ async fn run_backup(
                 }
             }
             std::fs::write(target_dir.join(routines_file), routines_sql)
-                .map_err(|e| PyroError::Io(format!("Error guardando rutinas: {e}")))?;
+                .map_err(|e| PyroError::Io(crate::tr!("db.backup.routinesSaveError", e = e)))?;
             manifest.routines_file = Some(routines_file.to_string());
         }
     }
@@ -572,7 +573,7 @@ async fn run_backup(
                 }
             }
             std::fs::write(target_dir.join(triggers_file), triggers_sql)
-                .map_err(|e| PyroError::Io(format!("Error guardando disparadores: {e}")))?;
+                .map_err(|e| PyroError::Io(crate::tr!("db.backup.triggersSaveError", e = e)))?;
             manifest.triggers_file = Some(triggers_file.to_string());
         }
     }

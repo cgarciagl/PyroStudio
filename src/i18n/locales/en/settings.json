@@ -296,7 +296,8 @@
     "gridSectionDescription": "Applies to table data and query results. Row height adapts to the font size.",
     "gridFontSizeTitle": "Font size",
     "gridFontSizeHint": "Type a size or pick one; also Ctrl/Cmd + / − / 0 over the grid",
-    "gridDensityHint": "Vertical spacing of each row"
+    "gridDensityHint": "Vertical spacing of each row",
+    "csvSplitExample": "name_part001.csv"
   },
   "editor": {
     "sectionTitle": "SQL Editor Typography & View",

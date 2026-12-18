@@ -70,7 +70,7 @@ pub async fn probe_server(config: &ConnectionConfig) -> Result<ServerInfo, PyroE
         .acquire_timeout(Duration::from_secs(5))
         .connect_with(opts)
         .await
-        .map_err(|e| PyroError::Connection(format!("Error conectando a MariaDB/MySQL: {e}")))?;
+        .map_err(|e| PyroError::Connection(crate::tr!("db.mysql.connectError", e = e)))?;
     let ping_ms = start.elapsed().as_millis() as u64;
 
     let server_info = fetch_server_info(&pool, &config.user, ping_ms)
@@ -107,7 +107,7 @@ pub async fn open_backend(
         })
         .connect_with(opts)
         .await
-        .map_err(|e| PyroError::Connection(format!("Error conectando a MariaDB: {e}")))?;
+        .map_err(|e| PyroError::Connection(crate::tr!("db.mysql.connectMariaError", e = e)))?;
     let ping_ms = start.elapsed().as_millis() as u64;
 
     let server_info = fetch_server_info(&pool, &config.user, ping_ms)
@@ -128,7 +128,9 @@ async fn fetch_server_info(
         .fetch_one(pool)
         .await?;
     Ok(ServerInfo {
-        version: row.try_get("ver").unwrap_or_else(|_| "Desconocido".into()),
+        version: row
+            .try_get("ver")
+            .unwrap_or_else(|_| crate::tr!("db.common.unknown")),
         current_user: row
             .try_get("usr")
             .unwrap_or_else(|_| configured_user.to_string()),

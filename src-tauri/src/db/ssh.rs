@@ -94,7 +94,7 @@ pub async fn open_tunnel(config: &SshTunnelConfig) -> Result<SshTunnel, PyroErro
             .lock()
             .map_err(|_| PyroError::Connection("Estado SSH no disponible".into()))?
             .try_wait()
-            .map_err(|error| PyroError::Connection(format!("Error comprobando SSH: {error}")))?
+            .map_err(|error| PyroError::Connection(crate::tr!("db.ssh.checkError", error = error)))?
             .is_some();
         if exited {
             return Err(PyroError::Connection(crate::tr!("db.ssh.__2").into()));

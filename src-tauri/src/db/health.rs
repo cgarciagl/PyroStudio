@@ -320,7 +320,7 @@ pub async fn get_health_report(
             id: "conn-usage-ok".to_string(),
             category: "Connections".to_string(),
             severity: HealthSeverity::Information,
-            title: "Conexiones Saludables".to_string(),
+            title: crate::tr!("db.health.connectionsHealthy"),
             description: crate::tr!(
                 "db.health._b2",
                 threads_conn = threads_conn,

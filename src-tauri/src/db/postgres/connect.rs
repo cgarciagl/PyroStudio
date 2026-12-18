@@ -102,7 +102,7 @@ fn pool_options(read_only: bool) -> PgPoolOptions {
 }
 
 fn connection_error(error: sqlx::Error) -> PyroError {
-    PyroError::Connection(format!("Error conectando a PostgreSQL: {error}"))
+    PyroError::Connection(crate::tr!("db.postgres.connectError", error = error))
 }
 
 /// Opens a short-lived single connection to validate the settings.

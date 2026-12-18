@@ -486,10 +486,10 @@ pub async fn compare_table_data(
             .zip(&target_key)
             .all(|(a, b)| a.eq_ignore_ascii_case(b));
     if !same_key {
-        return Err(PyroError::InvalidOperation(format!(
-            "Las claves primarias no coinciden: ({}) frente a ({}).",
-            source_key.join(", "),
-            target_key.join(", ")
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.dataCompare.pkMismatch",
+            v0 = source_key.join(", "),
+            v1 = target_key.join(", ")
         )));
     }
 

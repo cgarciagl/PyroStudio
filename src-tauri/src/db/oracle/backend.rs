@@ -201,7 +201,10 @@ fn db_error(error: oracledb::Error) -> PyroError {
 }
 
 fn connection_error(error: oracledb::Error) -> PyroError {
-    PyroError::Connection(format!("Error conectando a Oracle: {}", error_text(&error)))
+    PyroError::Connection(crate::tr!(
+        "db.oracle.connectError",
+        v0 = error_text(&error)
+    ))
 }
 
 impl OracleBackend {
@@ -522,9 +525,7 @@ pub fn numbered_placeholders(sql: &str, expected: usize) -> Result<String, Engin
         }
     }
     if next != expected {
-        return Err(EngineError::new(
-            "La consulta no tiene un marcador por cada parámetro.",
-        ));
+        return Err(EngineError::new(crate::tr!("db.params.markerPerParam")));
     }
     Ok(out)
 }
@@ -876,14 +877,11 @@ impl DatabaseBackend for OracleBackend {
                 conn.execute(&format!("ALTER SYSTEM CANCEL SQL '{sid}, {serial}'"), &[])
                     .map_err(|error| {
                         if error.db_error_code() == Some(1031) {
-                            PyroError::Database(
-                                "Cancelar una consulta en Oracle requiere el privilegio ALTER SYSTEM."
-                                    .into(),
-                            )
+                            PyroError::Database(crate::tr!("db.oracle.cancelNeedsPrivilege").into())
                         } else {
-                            PyroError::Database(format!(
-                                "No se pudo cancelar la consulta: {}",
-                                error_text(&error)
+                            PyroError::Database(crate::tr!(
+                                "db.oracle.cancelFailed",
+                                error = error_text(&error)
                             ))
                         }
                     })?;
@@ -910,7 +908,7 @@ impl DatabaseBackend for OracleBackend {
             )?;
             self.edit_single_row(query)
                 .await
-                .map_err(|error| prefix_error("Error actualizando celda", error))
+                .map_err(|error| prefix_error(&crate::tr!("db.backend.cellUpdateError"), error))
         }
         .boxed()
     }
@@ -928,7 +926,7 @@ impl DatabaseBackend for OracleBackend {
             )?;
             self.edit_single_row(query)
                 .await
-                .map_err(|error| prefix_error("Error eliminando fila", error))
+                .map_err(|error| prefix_error(&crate::tr!("db.backend.rowDeleteError"), error))
         }
         .boxed()
     }
@@ -949,9 +947,10 @@ impl DatabaseBackend for OracleBackend {
                 for (idx, statement) in statements.iter().enumerate() {
                     if let Err(error) = run_statement(&mut lease, statement, Some(0), false) {
                         let _ = lease.rollback();
-                        return Err(PyroError::Database(format!(
-                            "Error en la sentencia {}: {error}",
-                            idx + 1
+                        return Err(PyroError::Database(crate::tr!(
+                            "db.oracle.statementError",
+                            index = idx + 1,
+                            error = error
                         )));
                     }
                 }
@@ -1092,7 +1091,7 @@ impl DatabaseBackend for OracleBackend {
                 .clone()
                 .acquire_owned()
                 .await
-                .map_err(|_| PyroError::Connection("La conexión Oracle está cerrada.".into()))?;
+                .map_err(|_| PyroError::Connection(crate::tr!("db.oracle.connectionClosed")))?;
             Ok(BackgroundSlotGuard::from_permit(permit))
         }
         .boxed()
@@ -1149,7 +1148,7 @@ impl PinnedSession for OracleSession {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
         async move {
             let mut lease = self.lease.take().ok_or_else(|| {
-                PyroError::InvalidOperation("La sesión dedicada ya fue liberada.".into())
+                PyroError::InvalidOperation(crate::tr!("db.oracle.sessionReleased"))
             })?;
             let sql = sql.to_string();
             let schema = non_blank(database).map(str::to_string);
@@ -1196,7 +1195,7 @@ impl OracleTransaction {
         let mut lease = self
             .lease
             .take()
-            .ok_or_else(|| EngineError::new("La transacción ya terminó."))?;
+            .ok_or_else(|| EngineError::new(crate::tr!("db.oracle.transactionEnded")))?;
         let (lease, result) = blocking(move || {
             let result = work(&mut lease);
             Ok((lease, result))
@@ -1234,9 +1233,8 @@ fn spawn_row_stream(mut lease: Lease, sql: String) -> RowStream {
     tokio::task::spawn_blocking(move || {
         let send_error = |error: oracledb::Error, lease: &mut Lease| {
             let error = lease.fail(error);
-            let _ = sender
-                .blocking_send(Err(EngineError::new(error.to_string())
-                    .with_context("Error leyendo fila de consulta")));
+            let _ = sender.blocking_send(Err(EngineError::new(error.to_string())
+                .with_context(&crate::tr!("db.oracle.rowReadError"))));
         };
         if let Err(error) = lease.begin(!sql::is_read_only_safe(&sql)) {
             let _ = sender.blocking_send(Err(EngineError::new(error.to_string())));

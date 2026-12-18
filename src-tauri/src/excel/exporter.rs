@@ -529,7 +529,7 @@ fn write_headers(
         widths.push(text_column_width(name));
         worksheet
             .write_string_with_format(0, index as u16, name, header_format)
-            .map_err(|e| format!("Error escribiendo cabecera: {e}"))?;
+            .map_err(|e| crate::tr!("excel.headerWriteError", e = e))?;
     }
     Ok(widths)
 }
@@ -604,7 +604,7 @@ fn write_data_row(
                 }
             }
         };
-        written.map_err(|error| format!("Error escribiendo celda Excel: {error}"))?;
+        written.map_err(|error| crate::tr!("excel.cellWriteError", error = error))?;
     }
     Ok(())
 }

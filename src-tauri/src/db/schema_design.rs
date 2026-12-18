@@ -1994,7 +1994,11 @@ fn apply_renames(
             .rename_table(schema.as_deref(), &old_name, &target.name)?;
         statements.push(statement(
             sql,
-            format!("Renombrar tabla `{}` a `{}`", old_name, target.name),
+            crate::tr!(
+                "db.schemaDesign.renameTable",
+                old_name = old_name,
+                name = target.name
+            ),
             DangerLevel::Medium,
             false,
             &target.name,
@@ -2083,9 +2087,11 @@ fn apply_renames(
             };
             statements.push(statement(
                 sql,
-                format!(
-                    "Renombrar columna `{}` a `{}` en `{}`",
-                    old.name, column.name, target.name
+                crate::tr!(
+                    "db.schemaDesign.renameColumn",
+                    name = old.name,
+                    name2 = column.name,
+                    name3 = target.name
                 ),
                 DangerLevel::Medium,
                 false,
@@ -2747,7 +2753,10 @@ pub async fn run_migration(
             .unwrap_or_default();
         return Err(PyroError::InvalidOperation(crate::tr!(
             "db.schema_design.__57",
-            v0 = result.error.as_deref().unwrap_or("error desconocido"),
+            v0 = result
+                .error
+                .as_deref()
+                .unwrap_or(&crate::tr!("db.common.unknownError")),
             failed = failed,
             rolled_back = rolled_back
         )));

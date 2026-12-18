@@ -371,7 +371,8 @@ async fn list_indexes(
         let name = text(&row, 0);
         let column = IndexColumn {
             seq_in_index: integer(&row, 3) as u32 + 1,
-            column_name: optional_text(&row, 4).unwrap_or_else(|| "<expresión>".into()),
+            column_name: optional_text(&row, 4)
+                .unwrap_or_else(|| crate::tr!("db.sqlite.expressionColumn")),
             sub_part: None,
             collation: None,
         };

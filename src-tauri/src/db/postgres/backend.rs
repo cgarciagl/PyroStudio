@@ -268,7 +268,7 @@ impl DatabaseBackend for PostgresBackend {
             )?;
             self.edit_single_row(&query)
                 .await
-                .map_err(|error| prefix_error("Error actualizando celda", error))
+                .map_err(|error| prefix_error(&crate::tr!("db.backend.cellUpdateError"), error))
         }
         .boxed()
     }

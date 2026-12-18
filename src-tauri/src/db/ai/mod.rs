@@ -97,9 +97,7 @@ pub fn create_ai_provider(config: &AiConfig) -> Result<Box<dyn AiProvider>, Pyro
 
 fn create_base_ai_provider(config: &AiConfig) -> Result<Box<dyn AiProvider>, PyroError> {
     if !config.enabled {
-        return Err(PyroError::InvalidOperation(
-            "La integración de IA está deshabilitada en la configuración de PyroStudio.".into(),
-        ));
+        return Err(PyroError::InvalidOperation(crate::tr!("db.ai.disabled")));
     }
 
     // Strict Privacy Mode verification
@@ -109,16 +107,16 @@ fn create_base_ai_provider(config: &AiConfig) -> Result<Box<dyn AiProvider>, Pyr
             | AiProviderType::OpenAi
             | AiProviderType::OpenRouter
             | AiProviderType::Anthropic => {
-                return Err(PyroError::InvalidOperation(
-                    "Modo Privado (Privacy Mode) ACTIVO: Las solicitudes a proveedores de IA externos en la nube están estrictamente bloqueadas. Para usar IA en Modo Privado, configura un modelo local (Ollama) o desactiva el Modo Privado en Ajustes de IA.".into(),
-                ));
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.ai.privacyCloudBlocked"
+                )));
             }
             AiProviderType::Custom => {
                 let endpoint = config.custom_endpoint.as_deref().unwrap_or("");
                 if !is_local_endpoint(endpoint) {
-                    return Err(PyroError::InvalidOperation(
-                        "Modo Privado ACTIVO: La URL personalizada del proveedor apunta a una dirección remota o externa. En Modo Privado solo se permiten endpoints locales (localhost, 127.0.0.1 o LAN privada).".into(),
-                    ));
+                    return Err(PyroError::InvalidOperation(crate::tr!(
+                        "db.ai.privacyRemoteEndpoint"
+                    )));
                 }
             }
             _ => {}
@@ -128,13 +126,13 @@ fn create_base_ai_provider(config: &AiConfig) -> Result<Box<dyn AiProvider>, Pyr
     match config.provider {
         AiProviderType::Gemini => {
             let cred_id = config.credential_id.as_deref().ok_or_else(|| {
-                PyroError::InvalidOperation(
-                    "Se requiere configurar la API Key para Gemini en los Ajustes de IA.".into(),
-                )
+                PyroError::InvalidOperation(crate::tr!("db.ai.apiKeyRequired", provider = "Gemini"))
             })?;
             let api_key = get_credential(cred_id).map_err(|_| {
-                PyroError::InvalidOperation(format!(
-                    "No se encontró la clave de API para Gemini en el almacén seguro (ID: '{cred_id}')."
+                PyroError::InvalidOperation(crate::tr!(
+                    "db.ai.apiKeyMissing",
+                    provider = "Gemini",
+                    id = cred_id
                 ))
             })?;
             Ok(Box::new(gemini::GeminiProvider::new(
@@ -146,13 +144,13 @@ fn create_base_ai_provider(config: &AiConfig) -> Result<Box<dyn AiProvider>, Pyr
 
         AiProviderType::OpenAi => {
             let cred_id = config.credential_id.as_deref().ok_or_else(|| {
-                PyroError::InvalidOperation(
-                    "Se requiere configurar la API Key para OpenAI en los Ajustes de IA.".into(),
-                )
+                PyroError::InvalidOperation(crate::tr!("db.ai.apiKeyRequired", provider = "OpenAI"))
             })?;
             let api_key = get_credential(cred_id).map_err(|_| {
-                PyroError::InvalidOperation(format!(
-                    "No se encontró la clave de API para OpenAI en el almacén seguro (ID: '{cred_id}')."
+                PyroError::InvalidOperation(crate::tr!(
+                    "db.ai.apiKeyMissing",
+                    provider = "OpenAI",
+                    id = cred_id
                 ))
             })?;
             Ok(Box::new(openai::OpenAiProvider::new(
@@ -164,14 +162,16 @@ fn create_base_ai_provider(config: &AiConfig) -> Result<Box<dyn AiProvider>, Pyr
 
         AiProviderType::OpenRouter => {
             let cred_id = config.credential_id.as_deref().ok_or_else(|| {
-                PyroError::InvalidOperation(
-                    "Se requiere configurar la API Key para OpenRouter en los Ajustes de IA."
-                        .into(),
-                )
+                PyroError::InvalidOperation(crate::tr!(
+                    "db.ai.apiKeyRequired",
+                    provider = "OpenRouter"
+                ))
             })?;
             let api_key = get_credential(cred_id).map_err(|_| {
-                PyroError::InvalidOperation(format!(
-                    "No se encontró la clave de API para OpenRouter en el almacén seguro (ID: '{cred_id}')."
+                PyroError::InvalidOperation(crate::tr!(
+                    "db.ai.apiKeyMissing",
+                    provider = "OpenRouter",
+                    id = cred_id
                 ))
             })?;
             let endpoint = config
@@ -187,13 +187,16 @@ fn create_base_ai_provider(config: &AiConfig) -> Result<Box<dyn AiProvider>, Pyr
 
         AiProviderType::Anthropic => {
             let cred_id = config.credential_id.as_deref().ok_or_else(|| {
-                PyroError::InvalidOperation(
-                    "Se requiere configurar la API Key para Anthropic en los Ajustes de IA.".into(),
-                )
+                PyroError::InvalidOperation(crate::tr!(
+                    "db.ai.apiKeyRequired",
+                    provider = "Anthropic"
+                ))
             })?;
             let api_key = get_credential(cred_id).map_err(|_| {
-                PyroError::InvalidOperation(format!(
-                    "No se encontró la clave de API para Anthropic en el almacén seguro (ID: '{cred_id}')."
+                PyroError::InvalidOperation(crate::tr!(
+                    "db.ai.apiKeyMissing",
+                    provider = "Anthropic",
+                    id = cred_id
                 ))
             })?;
             Ok(Box::new(anthropic::AnthropicProvider::new(
@@ -226,8 +229,6 @@ fn create_base_ai_provider(config: &AiConfig) -> Result<Box<dyn AiProvider>, Pyr
 
         AiProviderType::Mock => Ok(Box::new(mock::MockAiProvider::new())),
 
-        AiProviderType::None => Err(PyroError::InvalidOperation(
-            "Ningún proveedor de IA seleccionado.".into(),
-        )),
+        AiProviderType::None => Err(PyroError::InvalidOperation(crate::tr!("db.ai.noProvider"))),
     }
 }

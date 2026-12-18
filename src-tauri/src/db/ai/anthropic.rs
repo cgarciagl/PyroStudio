@@ -112,7 +112,7 @@ impl AiProvider for AnthropicProvider {
                     let err_text = res
                         .text()
                         .await
-                        .unwrap_or_else(|_| "Error desconocido".into());
+                        .unwrap_or_else(|_| crate::tr!("db.common.unknownError").into());
                     let clean_err = redact_sensitive_text(&err_text);
                     let is_busy = status.as_u16() == 429
                         || status.as_u16() == 529

@@ -620,8 +620,9 @@ pub async fn execute_point_in_time_restore(
                         .await
                     {
                         if request.stop_on_error {
-                            return Err(PyroError::Database(format!(
-                                "Error aplicando evento incremental en point-in-time restore: {e}"
+                            return Err(PyroError::Database(crate::tr!(
+                                "db.backup.pitrEventError",
+                                e = e
                             )));
                         }
                     }

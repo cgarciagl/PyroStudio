@@ -86,7 +86,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
     },
     {
       id: "col-2",
-      name: "nombre",
+      name: t("createTable.defaultNameColumn"),
       dataType: "VARCHAR",
       length: "150",
       isPrimaryKey: false,
@@ -98,7 +98,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
     },
     {
       id: "col-3",
-      name: "estado",
+      name: t("createTable.defaultStatusColumn"),
       dataType: "TINYINT",
       length: "1",
       isPrimaryKey: false,
@@ -110,7 +110,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
     },
     {
       id: "col-4",
-      name: "creado_en",
+      name: t("createTable.defaultCreatedColumn"),
       dataType: "TIMESTAMP",
       length: "",
       isPrimaryKey: false,

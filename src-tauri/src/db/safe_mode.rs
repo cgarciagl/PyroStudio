@@ -1182,7 +1182,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             message: crate::tr!("db.safe_mode.__32", main_word = main_word),
             requires_explicit_confirmation: false,
             is_uncertain: false,
-            affected_scope: Some("Esquemas".to_string()),
+            affected_scope: Some(crate::tr!("db.safe_mode.scopeSchemas")),
             message_key: Some("sqliteSchemas".to_string()),
             scope_key: Some("schemas".to_string()),
             operation_key: None,

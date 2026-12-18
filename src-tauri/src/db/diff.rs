@@ -248,10 +248,10 @@ pub fn compare_indexes(
 
                 let mut changes = Vec::new();
                 if src_cols != tgt_cols {
-                    changes.push(format!(
-                        "Columnas: [{}] -> [{}]",
-                        tgt_cols.join(", "),
-                        src_cols.join(", ")
+                    changes.push(crate::tr!(
+                        "db.diff.indexColumnsChanged",
+                        v0 = tgt_cols.join(", "),
+                        v1 = src_cols.join(", ")
                     ));
                 }
                 if src.is_unique != tgt.is_unique {
@@ -350,9 +350,10 @@ pub fn compare_foreign_keys(
             (Some(&src), Some(&tgt)) => {
                 let mut changes = Vec::new();
                 if src.column_name != tgt.column_name {
-                    changes.push(format!(
-                        "Columnas: ({}) -> ({})",
-                        tgt.column_name, src.column_name
+                    changes.push(crate::tr!(
+                        "db.diff.fkColumnsChanged",
+                        column_name = tgt.column_name,
+                        column_name2 = src.column_name
                     ));
                 }
                 if src.referenced_table != tgt.referenced_table
@@ -588,9 +589,10 @@ pub async fn compare_schemas(
 
                 let mut changes = Vec::new();
                 if src_tbl.engine != tgt_tbl.engine {
-                    changes.push(format!(
-                        "Motor: {:?} -> {:?}",
-                        tgt_tbl.engine, src_tbl.engine
+                    changes.push(crate::tr!(
+                        "db.diff.engineChanged",
+                        engine = format!("{:?}", tgt_tbl.engine),
+                        engine2 = format!("{:?}", src_tbl.engine)
                     ));
                 }
                 if src_tbl.collation != tgt_tbl.collation {

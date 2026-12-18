@@ -646,7 +646,7 @@ pub fn build_lock_graph(
                 user: proc_row
                     .map(|p| p.user.clone())
                     .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "desconocido".to_string()),
+                    .unwrap_or_else(|| crate::tr!("db.common.unknownLower")),
                 host: proc_row.map(|p| p.host.clone()).unwrap_or_default(),
                 db: proc_row.and_then(|p| p.db.clone()),
                 command: proc_row
@@ -751,7 +751,7 @@ fn build_node_recursive(
         user: proc_row
             .map(|p| p.user.clone())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "desconocido".to_string()),
+            .unwrap_or_else(|| crate::tr!("db.common.unknownLower")),
         host: proc_row.map(|p| p.host.clone()).unwrap_or_default(),
         db: proc_row.and_then(|p| p.db.clone()),
         trx_state: trx.map(|t| t.trx_state.clone()).filter(|s| !s.is_empty()),

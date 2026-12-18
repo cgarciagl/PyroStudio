@@ -181,6 +181,7 @@
     "descriptionLabel": "Descripción (opcional)",
     "bodyLabel": "Cuerpo",
     "helpText1": "Escriba el prefijo en el editor y elíjalo en el autocompletado. ",
+    "helpTabStopExample": "${campo}",
     "helpText2": " marca un hueco que se recorre con Tab; ",
     "helpText3": " pide el valor al ejecutar.",
     "placeholdersAndVars": " Huecos y variables: {{list}}.",

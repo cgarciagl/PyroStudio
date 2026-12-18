@@ -582,7 +582,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <h3 className="text-xs font-medium text-fg mb-2">{t("settings:database.csvSplitTitle")}</h3>
                   <p className="text-xs text-fg-muted mb-3">
                     {t("settings:database.csvSplitBefore")}
-                    <span className="font-mono">nombre_part001.csv</span>, …
+                    <span className="font-mono">{t("settings:database.csvSplitExample")}</span>, …
                     {t("settings:database.csvSplitAfter")}
                   </p>
                   <div className="flex flex-wrap gap-2">

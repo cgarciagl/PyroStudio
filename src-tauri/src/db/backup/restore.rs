@@ -91,7 +91,7 @@ async fn restore_object_file(
             Ok(_) => *tally.successful += 1,
             Err(error) => {
                 *tally.failed += 1;
-                let msg = format!("Error restaurando {kind}: {error}");
+                let msg = crate::tr!("db.backup.restoreKindError", kind = kind, error = error);
                 tally.errors.push(msg.clone());
                 if req.stop_on_error {
                     return Err(abort_restore(backend, target_db, req, msg).await);
@@ -144,13 +144,21 @@ pub fn read_decompressed_chunk(
                 ))
             })?;
             decoder.read_to_string(&mut sql).map_err(|e| {
-                PyroError::Io(format!("Error descomprimiendo chunk zstd '{path:?}': {e}"))
+                PyroError::Io(crate::tr!(
+                    "db.backup.zstdChunkDecompressError",
+                    path = format!("{:?}", path),
+                    e = e
+                ))
             })?;
         }
         CompressionFormat::Gzip => {
             let mut decoder = flate2::read::GzDecoder::new(file);
             decoder.read_to_string(&mut sql).map_err(|e| {
-                PyroError::Io(format!("Error descomprimiendo chunk gzip '{path:?}': {e}"))
+                PyroError::Io(crate::tr!(
+                    "db.backup.gzipChunkDecompressError",
+                    path = format!("{:?}", path),
+                    e = e
+                ))
             })?;
         }
         CompressionFormat::None => {
@@ -419,7 +427,11 @@ async fn execute_directory_restore_on(
                 }
                 Err(e) => {
                     failed_statements += 1;
-                    let err_msg = format!("Error descomprimiendo chunk '{}': {e}", chunk.file_name);
+                    let err_msg = crate::tr!(
+                        "db.backup.chunkDecompressError",
+                        file_name = chunk.file_name,
+                        e = e
+                    );
                     errors.push(err_msg.clone());
                     if req.stop_on_error {
                         if req.disable_foreign_keys {

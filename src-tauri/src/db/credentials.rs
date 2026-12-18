@@ -351,8 +351,20 @@ fn wipe_file(path: &Path) -> Result<(), PyroError> {
             file.write_all(&noise)?;
             file.sync_all()
         });
-    overwrite.map_err(|e| PyroError::Vault(format!("Error sobrescribiendo '{KEY_FILE}': {e}")))?;
-    fs::remove_file(path).map_err(|e| PyroError::Vault(format!("Error borrando '{KEY_FILE}': {e}")))
+    overwrite.map_err(|e| {
+        PyroError::Vault(crate::tr!(
+            "db.credentials.keyFileOverwriteError",
+            key_file = KEY_FILE,
+            e = e
+        ))
+    })?;
+    fs::remove_file(path).map_err(|e| {
+        PyroError::Vault(crate::tr!(
+            "db.credentials.keyFileDeleteError",
+            key_file = KEY_FILE,
+            e = e
+        ))
+    })
 }
 
 /// Resolves the secure directory where PyroStudio stores encrypted secrets.

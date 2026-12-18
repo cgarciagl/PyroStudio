@@ -88,7 +88,7 @@ pub async fn list_local_models(custom_endpoint: Option<&str>) -> Result<Vec<Stri
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(3))
         .build()
-        .map_err(|e| PyroError::Ai(format!("Error inicializando cliente HTTP: {e}")))?;
+        .map_err(|e| PyroError::Ai(crate::tr!("db.ai.httpClientInitError", e = e)))?;
 
     let raw_endpoint = custom_endpoint
         .map(|s| s.trim())

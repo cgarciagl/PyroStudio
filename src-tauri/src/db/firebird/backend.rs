@@ -251,9 +251,9 @@ fn db_error(error: FbError) -> PyroError {
 }
 
 fn connection_error(error: FbError) -> PyroError {
-    PyroError::Connection(format!(
-        "Error conectando a Firebird: {}",
-        error_text(&error)
+    PyroError::Connection(crate::tr!(
+        "db.firebird.connectError",
+        v0 = error_text(&error)
     ))
 }
 
@@ -876,7 +876,7 @@ impl DatabaseBackend for FirebirdBackend {
             let query = cell_update_query_with(&FIREBIRD_DIALECT, &req, &[], false)?;
             self.edit_single_row(query)
                 .await
-                .map_err(|error| prefix_error("Error actualizando celda", error))
+                .map_err(|error| prefix_error(&crate::tr!("db.backend.cellUpdateError"), error))
         }
         .boxed()
     }

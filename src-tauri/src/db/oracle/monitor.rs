@@ -394,7 +394,7 @@ pub async fn health_report(
             "ora-blocked-sessions",
             "LocksContention",
             HealthSeverity::Warning,
-            "Sesiones bloqueadas esperando recursos",
+            &crate::tr!("db.oracle.monitor.blockedSessions"),
             crate::tr!(
                 "db.oracle.monitor.__8",
                 blocked_sessions = server.blocked_sessions

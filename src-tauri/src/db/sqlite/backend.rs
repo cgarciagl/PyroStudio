@@ -197,7 +197,10 @@ impl DatabaseBackend for SqliteBackend {
         async move {
             let query = cell_update_query(&SQLITE_DIALECT, req)?;
             self.execute_params(&query).await.map_err(|error| {
-                PyroError::Database(format!("Error actualizando celda: {error}"))
+                PyroError::Database(crate::tr!(
+                    "db.backend.cellUpdateErrorDetail",
+                    error = error
+                ))
             })?;
             Ok(())
         }
