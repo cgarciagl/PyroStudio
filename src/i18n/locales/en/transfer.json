@@ -198,6 +198,13 @@
       "colCause": "Cause",
       "dryRunSuccess": "Dry Run succeeded: {{count}} rows ready to import. The database was not modified.",
       "importSuccess": "100% successful import! All rows were synced to MariaDB without inconsistencies."
+    },
+    "runtime": {
+      "pickFailed": "Error choosing the file",
+      "previewFailed": "Error previewing the file",
+      "starting": "Starting the import...",
+      "targetTableRequired": "Please set the target table name.",
+      "importFailed": "Import failed"
     }
   },
   "dataTransfer": {

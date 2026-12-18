@@ -8,6 +8,7 @@ import { aiReadiness } from "../../services/aiReadiness";
 import { uid } from "../../utils/uid";
 import { errorText, reportError } from "../../utils/errors";
 import { isOverloadedError, promptWithFocus, transcriptMarkdown } from "./agentText";
+import i18n from "../../i18n";
 
 export interface ChatMessage {
   id: string;
@@ -32,12 +33,12 @@ function scheduleProgress(
   push: (step: AgentActivityStep) => void,
 ): number[] {
   const focus = pinnedTables.length
-    ? ` (enfoque en ${pinnedTables.slice(0, 3).join(", ")}${pinnedTables.length > 3 ? "…" : ""})`
+    ? i18n.t("ai:agent.runtime.focus", { tables: `${pinnedTables.slice(0, 3).join(", ")}${pinnedTables.length > 3 ? "…" : ""}` })
     : "";
   const steps: [number, AgentActivityStep][] = [
-    [1400, { step_number: 2, title: `Inspeccionando metadatos del esquema${focus}`, status: "running", tool_name: "list_tables / get_table_columns" }],
-    [3200, { step_number: 3, title: "Evaluando planes EXPLAIN y estructura de índices", status: "running", tool_name: "explain_query" }],
-    [5200, { step_number: 4, title: "Sintetizando diagnóstico y recomendaciones", status: "running" }],
+    [1400, { step_number: 2, title: i18n.t("ai:agent.runtime.step2", { focus }), status: "running", tool_name: "list_tables / get_table_columns" }],
+    [3200, { step_number: 3, title: i18n.t("ai:agent.runtime.step3"), status: "running", tool_name: "explain_query" }],
+    [5200, { step_number: 4, title: i18n.t("ai:agent.runtime.step4"), status: "running" }],
   ];
   return steps.map(([ms, step]) => window.setTimeout(() => push(step), ms));
 }
@@ -90,12 +91,12 @@ export function useDatabaseAgent(database: string) {
   const mentionTable = (table: string) =>
     setInputQuery((prev) => {
       const insertion = `\`${table}\``;
-      return prev.trim() ? `${prev} ${insertion}` : `Analiza el rendimiento y estructura de ${insertion}`;
+      return prev.trim() ? `${prev} ${insertion}` : i18n.t("ai:agent.runtime.mentionTable", { table: insertion });
     });
 
   const insertExplain = () =>
     setInputQuery((prev) =>
-      prev.trim() ? `${prev}\n\nEXPLAIN SELECT * FROM ...` : "Explica el siguiente plan de ejecución:\nEXPLAIN SELECT * FROM ",
+      prev.trim() ? `${prev}\n\nEXPLAIN SELECT * FROM ...` : `${i18n.t("ai:agent.runtime.explainPrompt")}\nEXPLAIN SELECT * FROM `,
     );
 
   /** Settings problem: explain it and offer the settings (also guarded in the view). */
@@ -106,7 +107,7 @@ export function useDatabaseAgent(database: string) {
       message: readiness.message,
       variant: "warning",
       icon: "alert",
-      confirmText: "Abrir ajustes de IA",
+      confirmText: i18n.t("ai:agent.runtime.openAiSettings"),
       onConfirm: () => openAiSettings(),
     });
     return true;
@@ -124,7 +125,7 @@ export function useDatabaseAgent(database: string) {
     setIsRunning(true);
     const runId = ++runIdRef.current;
     const isStale = () => runIdRef.current !== runId;
-    setCurrentSteps([{ step_number: 1, title: "Analizando la solicitud y planificando la inspección", status: "running" }]);
+    setCurrentSteps([{ step_number: 1, title: i18n.t("ai:agent.runtime.step1"), status: "running" }]);
     clearTimers();
     timeoutsRef.current = scheduleProgress(pinnedTables, (step) => {
       if (isStale()) return;
@@ -183,7 +184,7 @@ export function useDatabaseAgent(database: string) {
     } catch (err: unknown) {
       if (isStale()) return;
       clearTimers();
-      const message = errorText(err, "Error al ejecutar el agente de base de datos.");
+      const message = errorText(err, i18n.t("ai:agent.runtime.runFailed"));
       setMessages((prev) => [
         ...prev,
         {
@@ -226,11 +227,11 @@ export function useDatabaseAgent(database: string) {
 
   const newSession = () => {
     useUIStore.getState().showConfirm({
-      title: "Nueva sesión del agente",
-      message: "Se borrará la conversación actual. Las tablas en las que se enfoca se conservan.",
+      title: i18n.t("ai:agent.runtime.newSessionTitle"),
+      message: i18n.t("ai:agent.runtime.newSessionMessage"),
       variant: "danger",
-      confirmText: "Borrar conversación",
-      cancelText: "Cancelar",
+      confirmText: i18n.t("ai:agent.runtime.newSessionConfirm"),
+      cancelText: i18n.t("common:actions.cancel"),
       onConfirm: () => {
         stop();
         setMessages([]);
@@ -241,7 +242,7 @@ export function useDatabaseAgent(database: string) {
 
   const copyText = (text: string) =>
     navigator.clipboard.writeText(text).catch((err) => {
-      reportError("No se pudo copiar al portapapeles", err);
+      reportError(i18n.t("errors:ui.clipboard"), err);
       throw err;
     });
 

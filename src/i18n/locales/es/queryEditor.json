@@ -275,6 +275,14 @@
     "analyzeConfirmTitle": "¿Ejecutar la sentencia?",
     "analyzeConfirmMsg": "EXPLAIN ANALYZE ejecuta la sentencia de verdad para medirla. En este servidor los cambios que haga se conservan.",
     "analyzeConfirm": "Ejecutar y medir",
-    "analyzeErrorFallback": "No se pudo ejecutar EXPLAIN ANALYZE."
+    "analyzeErrorFallback": "No se pudo ejecutar EXPLAIN ANALYZE.",
+    "planEmpty": "Sin pasos de ejecución",
+    "completion": {
+      "function": "Función",
+      "procedure": "Procedimiento",
+      "temporalAll": "Historial completo (MariaDB Temporal)",
+      "temporalAsOf": "Estado exacto en fecha (MariaDB Temporal)",
+      "temporalBetween": "Intervalo temporal (MariaDB Temporal)"
+    }
   }
 }

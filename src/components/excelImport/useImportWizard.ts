@@ -22,6 +22,7 @@ import {
   type DisplacedKeys,
   type GeneratedIdState,
 } from "./importInference";
+import i18n from "../../i18n";
 
 export interface ImportWizardOptions {
   isOpen: boolean;
@@ -136,7 +137,7 @@ export function useImportWizard({ isOpen, database, initialTable, initialDbColum
           setSelectedExistingTable(tbls[0].name);
         }
       } catch (err) {
-        reportError("No se pudieron cargar las tablas", err);
+        reportError(i18n.t("errors:load.tables"), err);
       }
     };
     fetchTables();
@@ -163,7 +164,7 @@ export function useImportWizard({ isOpen, database, initialTable, initialDbColum
         );
         setTargetColumns(cols);
       } catch (err) {
-        reportError("No se pudieron cargar las columnas de la tabla", err);
+        reportError(i18n.t("errors:load.tableColumns"), err);
       } finally {
         setIsLoadingExistingCols(false);
       }
@@ -195,7 +196,7 @@ export function useImportWizard({ isOpen, database, initialTable, initialDbColum
       }
     } catch (err: unknown) {
       setPreviewError(
-        errorText(err, "Error al seleccionar archivo"),
+        errorText(err, i18n.t("transfer:excelImport.runtime.pickFailed")),
       );
     }
   };
@@ -225,7 +226,7 @@ export function useImportWizard({ isOpen, database, initialTable, initialDbColum
 
     } catch (err: unknown) {
       const msg =
-        errorText(err, "Error al previsualizar Excel");
+        errorText(err, i18n.t("transfer:excelImport.runtime.previewFailed"));
       setPreviewError(msg);
       setPreviewData(null);
     } finally {
@@ -273,14 +274,14 @@ export function useImportWizard({ isOpen, database, initialTable, initialDbColum
       percentage: 0,
       successful_rows: 0,
       failed_rows: 0,
-      stage: "Iniciando proceso de importación...",
+      stage: i18n.t("transfer:excelImport.runtime.starting"),
     });
 
     const effectiveTargetTable =
       targetType === "new" ? newTableName.trim() : selectedExistingTable.trim();
 
     if (!effectiveTargetTable) {
-      setExecutionError("Por favor define el nombre de la tabla de destino.");
+      setExecutionError(i18n.t("transfer:excelImport.runtime.targetTableRequired"));
       setIsExecuting(false);
       return;
     }
@@ -329,7 +330,7 @@ export function useImportWizard({ isOpen, database, initialTable, initialDbColum
       }
     } catch (err: unknown) {
       const msg =
-        errorText(err, "Fallo en la importación");
+        errorText(err, i18n.t("transfer:excelImport.runtime.importFailed"));
       setExecutionError(msg);
     } finally {
       setIsExecuting(false);

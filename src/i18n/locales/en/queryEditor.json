@@ -275,6 +275,14 @@
     "analyzeConfirmTitle": "Run the statement?",
     "analyzeConfirmMsg": "EXPLAIN ANALYZE really runs the statement to measure it. On this server, the changes it makes are kept.",
     "analyzeConfirm": "Run and measure",
-    "analyzeErrorFallback": "EXPLAIN ANALYZE could not be run."
+    "analyzeErrorFallback": "EXPLAIN ANALYZE could not be run.",
+    "planEmpty": "No execution steps",
+    "completion": {
+      "function": "Function",
+      "procedure": "Procedure",
+      "temporalAll": "Full history (MariaDB Temporal)",
+      "temporalAsOf": "Exact state at a date (MariaDB Temporal)",
+      "temporalBetween": "Time range (MariaDB Temporal)"
+    }
   }
 }

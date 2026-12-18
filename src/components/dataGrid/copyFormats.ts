@@ -7,6 +7,7 @@ import {
   exportToPhpArray,
   exportToTsArray,
 } from "../../utils/formatCopy";
+import i18n from "../../i18n";
 
 export type SmartCopyFormat = "tsv" | "comma" | "sql" | "json" | "markdown" | "php" | "ts";
 
@@ -48,12 +49,12 @@ export function copySelectionToClipboard(
     () => {
       onStatus({
         success: true,
-        message: `Copiado (${format.toUpperCase()}): ${rows.length} fila(s), ${columns.length} col(s).`,
+        message: i18n.t("dataGrid:runtime.copied", { format: format.toUpperCase(), rows: rows.length, cols: columns.length }),
       });
       setTimeout(() => onStatus(null), 3000);
     },
     (err) => {
-      onStatus({ success: false, message: `No se pudo copiar al portapapeles: ${err}` });
+      onStatus({ success: false, message: i18n.t("dataGrid:runtime.copyFailed", { error: String(err) }) });
       setTimeout(() => onStatus(null), 5000);
     },
   );

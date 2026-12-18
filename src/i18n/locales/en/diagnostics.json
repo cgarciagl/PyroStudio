@@ -70,7 +70,9 @@
       "ratioTooltip": "Data: {{dataPct}}% | Indexes: {{idxPct}}%",
       "noPerTableStats": "Firebird keeps no per-table size or row count.",
       "empty": "No tables with storage data."
-    }
+    },
+    "loadingTool": "Database dashboard",
+    "loadingMetrics": "Analyzing metrics for '{{database}}'..."
   },
   "health": {
     "tool": "Health Monitor",

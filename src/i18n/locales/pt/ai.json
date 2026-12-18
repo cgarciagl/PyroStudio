@@ -313,6 +313,29 @@
     "copyButton": {
       "copy": "Copiar",
       "copied": "Copiado"
+    },
+    "runtime": {
+      "focus": " (foco em {{tables}})",
+      "step1": "Analisando a solicitação e planejando a inspeção",
+      "step2": "Inspecionando os metadados do esquema{{focus}}",
+      "step3": "Avaliando planos EXPLAIN e a estrutura de índices",
+      "step4": "Sintetizando o diagnóstico e as recomendações",
+      "mentionTable": "Analise o desempenho e a estrutura de {{table}}",
+      "explainPrompt": "Explique o seguinte plano de execução:",
+      "openAiSettings": "Abrir configurações de IA",
+      "runFailed": "Erro ao executar o agente de banco de dados.",
+      "newSessionTitle": "Nova sessão do agente",
+      "newSessionMessage": "A conversa atual será apagada. As tabelas em foco são mantidas.",
+      "newSessionConfirm": "Apagar conversa",
+      "transcriptUser": "Usuário",
+      "transcriptAgent": "Agente de banco de dados",
+      "suggested": {
+        "redundantIndexes": "Há índices redundantes ou duplicados?",
+        "noPk": "Quais tabelas não têm chave primária?",
+        "biggest": "Quais são as 5 tabelas com mais linhas?",
+        "slowQuery": "Por que esta consulta não usa índices eficientes?",
+        "audit": "Audite a saúde geral e os gargalos deste esquema"
+      }
     }
   }
 }

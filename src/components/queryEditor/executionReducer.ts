@@ -56,7 +56,7 @@ export function summarizeScript(script: ScriptExecutionResult) {
     return {
       ok: false as const,
       failedIndex,
-      error: script.error || failed?.error || "Error al ejecutar el script",
+      error: script.error || failed?.error || i18n.t("errors:ui.scriptFailed"),
       // The first result set before the failure is still worth showing.
       shown: script.statements.find((s, i) => i < failedIndex && returnsRows(s)) ?? null,
     };

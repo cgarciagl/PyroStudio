@@ -6,6 +6,7 @@ import { dbService } from "../../services/tauriDb";
 import type { BackupRestoreBaseState } from "./useBackupRestoreState";
 import type { useProfileActions } from "./useProfileActions";
 import { errorText, reportError } from "../../utils/errors";
+import i18n from "../../i18n";
 
 /** Backup actions: directory pickers, binlog checks, chain verification and the SQL/directory backup run. */
 export function useBackupActions(state: BackupRestoreBaseState & ReturnType<typeof useProfileActions>) {
@@ -66,7 +67,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
         setBackupError(null);
       }
     } catch (err) {
-      reportError("No se pudo abrir el selector de carpetas", err);
+      reportError(i18n.t("errors:ui.folderPicker"), err);
     }
   };
 
@@ -79,7 +80,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
         setVerifyResult(null);
       }
     } catch (err) {
-      reportError("No se pudo abrir el selector de carpetas", err);
+      reportError(i18n.t("errors:ui.folderPicker"), err);
     }
   };
 
@@ -89,7 +90,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
       const req = await dbService.checkBinlogRequirements();
       setBinlogReq(req);
     } catch (err) {
-      reportError("No se pudieron comprobar los requisitos de binlog", err);
+      reportError(i18n.t("backup:runtime.binlogRequirements"), err);
     } finally {
       setIsLoadingBinlogReq(false);
     }
@@ -110,7 +111,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
         current_file: "",
         current_pos: 0,
         missing_file: undefined,
-        message: errorText(err, "Error al verificar cadena binlog."),
+        message: errorText(err, i18n.t("backup:runtime.verifyBinlogFailed")),
       });
     } finally {
       setIsCheckingChain(false);
@@ -128,7 +129,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
         }
       }
     } catch (err) {
-      reportError("No se pudo abrir el selector de carpetas", err);
+      reportError(i18n.t("errors:ui.folderPicker"), err);
     }
   };
 
@@ -140,7 +141,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
         setRestoreError(null);
       }
     } catch (err) {
-      reportError("No se pudo abrir el selector de carpetas", err);
+      reportError(i18n.t("errors:ui.folderPicker"), err);
     }
   };
 
@@ -152,7 +153,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
         setRestoreError(null);
       }
     } catch (err) {
-      reportError("No se pudo abrir el selector de carpetas", err);
+      reportError(i18n.t("errors:ui.folderPicker"), err);
     }
   };
 
@@ -164,7 +165,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
         setRestoreError(null);
       }
     } catch (err) {
-      reportError("No se pudo abrir el selector de carpetas", err);
+      reportError(i18n.t("errors:ui.folderPicker"), err);
     }
   };
 
@@ -174,7 +175,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
 
   const handleStartVerify = async () => {
     if (!verifyDir) {
-      setVerifyError("Por favor selecciona una carpeta de respaldo estructurado.");
+      setVerifyError(i18n.t("backup:runtime.selectStructuredFolder"));
       return;
     }
     setVerifyError(null);
@@ -185,7 +186,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
       setVerifyResult(res);
     } catch (err: unknown) {
       setVerifyError(
-        errorText(err, "Error al verificar el respaldo.")
+        errorText(err, i18n.t("backup:runtime.verifyFailed"))
       );
     } finally {
       setIsVerifying(false);
@@ -220,7 +221,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
       } catch (err: unknown) {
         console.error("SQLite backup error:", err);
         setBackupError(
-          errorText(err, "Ocurrió un error al generar la copia de seguridad SQLite.")
+          errorText(err, i18n.t("backup:runtime.sqliteBackupFailed"))
         );
       } finally {
         setIsBackingUp(false);
@@ -229,12 +230,12 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
     }
 
     if (!backupDb) {
-      setBackupError("Por favor selecciona una base de datos para respaldar.");
+      setBackupError(i18n.t("backup:runtime.selectDatabase"));
       return;
     }
 
     if (backupScope === "tables" && selectedTables.length === 0) {
-      setBackupError("Por favor selecciona al menos una tabla para el respaldo.");
+      setBackupError(i18n.t("backup:runtime.selectTables"));
       return;
     }
 
@@ -256,13 +257,13 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
       }
 
       if (structuredBackupType === "differential" && !baseBackupDir.trim()) {
-        setBackupError("Por favor selecciona la carpeta del respaldo base para el modo diferencial.");
+        setBackupError(i18n.t("backup:runtime.selectBaseDifferential"));
         return;
       }
 
       if (structuredBackupType === "incremental_binlog") {
         if (!baseBackupDir.trim()) {
-          setBackupError("Por favor selecciona la carpeta del respaldo base para el modo incremental binlog.");
+          setBackupError(i18n.t("backup:runtime.selectBaseBinlog"));
           return;
         }
 
@@ -278,7 +279,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
         } catch (err: unknown) {
           console.error("Binlog backup error:", err);
           setBackupError(
-            errorText(err, "Ocurrió un error al generar el respaldo incremental binlog.")
+            errorText(err, i18n.t("backup:runtime.binlogBackupFailed"))
           );
         } finally {
           setIsBackingUp(false);
@@ -319,7 +320,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
       } catch (err: unknown) {
         console.error("Directory backup error:", err);
         setBackupError(
-          errorText(err, "Ocurrió un error al generar el respaldo estructurado.")
+          errorText(err, i18n.t("backup:runtime.structuredBackupFailed"))
         );
       } finally {
         setIsBackingUp(false);
@@ -361,7 +362,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
     } catch (err: unknown) {
       console.error("Backup error:", err);
       setBackupError(
-        errorText(err, "Ocurrió un error al generar el respaldo.")
+        errorText(err, i18n.t("backup:runtime.backupFailed"))
       );
     } finally {
       setIsBackingUp(false);

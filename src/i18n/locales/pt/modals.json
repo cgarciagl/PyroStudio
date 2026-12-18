@@ -3,7 +3,10 @@
     "cancel": "Cancelar",
     "understood": "Entendi",
     "delete": "Excluir",
-    "confirm": "Confirmar"
+    "confirm": "Confirmar",
+    "defaultCancel": "Cancelar",
+    "defaultDelete": "Excluir",
+    "defaultConfirm": "Confirmar"
   },
   "dialog": {
     "closeTitle": "Fechar (Esc)",
@@ -32,7 +35,9 @@
     "copied": "Copiado",
     "copyError": "Copiar erro",
     "closeTab": "Fechar aba",
-    "retry": "Tentar novamente"
+    "retry": "Tentar novamente",
+    "reportMessage": "Mensagem",
+    "reportName": "Nome"
   },
   "safeExecution": {
     "criticalTitle": "Modo Seguro: operação crítica detectada",

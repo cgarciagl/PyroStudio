@@ -198,8 +198,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   if (isLoading) {
     return (
       <div className="flex-1 flex flex-col p-6 gap-4 bg-canvas">
-        <DatabaseScopeBar database={database} tool="Panel de la base de datos" />
-        <EmptyState icon={<Spinner className="w-6 h-6" />} title={<>Analizando métricas de '{database}'...</>} />
+        <DatabaseScopeBar database={database} tool={t("dashboard.loadingTool")} />
+        <EmptyState icon={<Spinner className="w-6 h-6" />} title={t("dashboard.loadingMetrics", { database })} />
       </div>
     );
   }

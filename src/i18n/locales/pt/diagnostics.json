@@ -70,7 +70,9 @@
       "ratioTooltip": "Dados: {{dataPct}}% | Índices: {{idxPct}}%",
       "noPerTableStats": "O Firebird não guarda o tamanho nem o número de linhas por tabela.",
       "empty": "Não há tabelas com dados de armazenamento."
-    }
+    },
+    "loadingTool": "Painel do banco de dados",
+    "loadingMetrics": "Analisando métricas de '{{database}}'..."
   },
   "health": {
     "tool": "Monitor de saúde",

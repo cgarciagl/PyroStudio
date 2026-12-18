@@ -7,6 +7,7 @@ import type { HeaderMenuState } from "./GridHeaderMenu";
 import type { SaveStatus } from "./SaveStatusBadge";
 import type { useTableDataLoader } from "./useTableDataLoader";
 import { uid } from "../../utils/uid";
+import i18n from "../../i18n";
 
 type SortDirection = "ASC" | "DESC" | null;
 
@@ -215,7 +216,7 @@ export function useHeaderActions({
     navigator.clipboard.writeText(colName);
     setSaveStatus({
       success: true,
-      message: `Nombre de columna '${colName}' copiado al portapapeles.`,
+      message: i18n.t("dataGrid:runtime.columnNameCopied", { column: colName }),
     });
     setTimeout(() => setSaveStatus(null), 2500);
     setHeaderMenu(null);

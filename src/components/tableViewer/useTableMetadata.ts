@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ColumnMetadata, IndexAdvisorReport, TableInspectorDetails } from "../../types/database";
 import { dbService } from "../../services/tauriDb";
+import i18n from "../../i18n";
 
 /** Data source of the hook (Dependency Inversion: tests or other engines can pass their own). */
 export interface TableMetadataSource {
@@ -58,7 +59,7 @@ export function useTableMetadata(
       const cols = await source.getTableColumns(database, table);
       if (currentRef.current === key) setColumns(cols);
     } catch (err) {
-      onErrorRef.current("No se pudieron cargar las columnas", err);
+      onErrorRef.current(i18n.t("errors:load.columns"), err);
     } finally {
       setIsLoadingCols(false);
     }
@@ -73,7 +74,7 @@ export function useTableMetadata(
       setInspectorDetails(details);
       if (details.structure?.length) setColumns(details.structure);
     } catch (err) {
-      onErrorRef.current("No se pudieron cargar los detalles de la tabla", err);
+      onErrorRef.current(i18n.t("errors:load.tableDetails"), err);
     } finally {
       setIsLoadingInspector(false);
     }
@@ -86,7 +87,7 @@ export function useTableMetadata(
       const rep = await source.analyzeTableIndexes(database, table);
       if (currentRef.current === key) setAdvisorReport(rep);
     } catch (err) {
-      onErrorRef.current("No se pudo analizar los índices", err);
+      onErrorRef.current(i18n.t("errors:load.analyzeIndexes"), err);
     } finally {
       setIsLoadingAdvisor(false);
     }

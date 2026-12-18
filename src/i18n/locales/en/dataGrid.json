@@ -339,5 +339,43 @@
       "unclosedParen": "Missing closing parenthesis."
     }
   },
-  "emptyStringIsNull": "Oracle stores an empty string as NULL."
+  "emptyStringIsNull": "Oracle stores an empty string as NULL.",
+  "runtime": {
+    "blockedTitle": "Operation blocked",
+    "blockedModify": "This table has no primary key and the current settings block changes without a key.",
+    "editBlockedTitle": "Editing blocked",
+    "blockedOps": "This table has no primary key and the current settings block operations without a key.",
+    "editDisabled": "This table has no primary key. Editing is disabled in your settings.",
+    "pasteErrorTitle": "Paste error",
+    "missingColumnTitle": "Missing column",
+    "missingPkInResults": "The primary key column '{{column}}' is not present in the results.",
+    "missingPkInView": "Error: the primary key column '{{column}}' is not present in the view.",
+    "nullPk": "Error: the primary key value '{{column}}' is null in this row.",
+    "rowMarkedForDelete": "Row #{{row}} marked for deletion in pending changes.",
+    "rowsMarkedForDelete": "{{n}} rows marked for deletion in pending changes.",
+    "rowsQueuedForDelete": "{{n}} row(s) queued for deletion.",
+    "cellsSet": "{{n}} cell(s) set to {{value}} (queued).",
+    "cellsPasted": "{{cells}} cell(s) pasted to the queue ({{rows}} rows).",
+    "noInsertTarget": "No target table was given to insert the record.",
+    "noInsertValues": "No value was given to insert.",
+    "inserted": "Record inserted into `{{table}}`.",
+    "insertFailed": "Error inserting the record",
+    "applied": "{{n}} change(s) applied atomically to {{database}}.{{table}}.",
+    "applyFailed": "Error applying the batch",
+    "txError": "Transaction error: {{message}}",
+    "discarded": "Pending changes discarded.",
+    "copied": "Copied ({{format}}): {{rows}} row(s), {{cols}} col(s).",
+    "copyFailed": "Could not copy to the clipboard: {{error}}",
+    "columnNameCopied": "Column name '{{column}}' copied to the clipboard.",
+    "paste": {
+      "notInteger": "Value '{{value}}' is not a valid integer for '{{type}}'",
+      "notNumber": "Value '{{value}}' is not a valid number for '{{type}}'",
+      "dateMismatch": "Value '{{value}}' may not match the date/time format of '{{type}}'",
+      "blocked": "Editing is blocked for this table (no primary key in strict mode).",
+      "invalidTarget": "Invalid paste target coordinates.",
+      "truncated": "{{n}} clipboard row(s) were truncated because they exceed the rows loaded on this page.",
+      "rowSkipped": "Row #{{row}} skipped: it has no valid primary key value to identify the record.",
+      "pkOverwrite": "Warning: this operation will overwrite values in primary key column(s): [{{columns}}]. This changes the record's identity in the database."
+    }
+  }
 }

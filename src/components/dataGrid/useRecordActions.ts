@@ -31,6 +31,7 @@ import type { GridEditingParams } from "./useGridEditing";
 import { isNumericColumnType } from "../../utils/columnTypes";
 import { errorText } from "../../utils/errors";
 import { wholeRowKey } from "../../utils/rowKeys";
+import i18n from "../../i18n";
 export type RecordActionsParams = Pick<
   GridEditingParams,
   | "activePkColumns"
@@ -93,9 +94,8 @@ export function useRecordActions({
 
     if (!isEditingAllowed) {
       useUIStore.getState().showAlert({
-        title: "Operación Bloqueada",
-        message:
-          "Esta tabla no tiene una clave primaria y la configuración actual bloquea modificaciones sin clave.",
+        title: i18n.t("dataGrid:runtime.blockedTitle"),
+        message: i18n.t("dataGrid:runtime.blockedModify"),
         variant: "warning",
         icon: "alert",
       });
@@ -112,8 +112,8 @@ export function useRecordActions({
         const pkIdx = lowerCols.indexOf(pkCol.toLowerCase());
         if (pkIdx === -1) {
           useUIStore.getState().showAlert({
-            title: "Columna Faltante",
-            message: `La columna de clave primaria '${pkCol}' no está presente en los resultados.`,
+            title: i18n.t("dataGrid:runtime.missingColumnTitle"),
+            message: i18n.t("dataGrid:runtime.missingPkInResults", { column: pkCol }),
             variant: "danger",
             icon: "alert",
           });
@@ -158,8 +158,8 @@ export function useRecordActions({
         success: true,
         message:
           changesToStage.length === 1
-            ? `Fila #${rowIndices[0] + 1} marcada para eliminación en cambios pendientes.`
-            : `${changesToStage.length} filas marcadas para eliminación en cambios pendientes.`,
+            ? i18n.t("dataGrid:runtime.rowMarkedForDelete", { row: rowIndices[0] + 1 })
+            : i18n.t("dataGrid:runtime.rowsMarkedForDelete", { n: changesToStage.length }),
       });
       setTimeout(() => setSaveStatus(null), 3000);
     }
@@ -219,7 +219,7 @@ export function useRecordActions({
   // Create new record
   const handleCreateRecord = async (newRowValues: any[]) => {
     if (!database || !table) {
-      throw new Error("No se ha especificado la tabla destino para insertar el registro.");
+      throw new Error(i18n.t("dataGrid:runtime.noInsertTarget"));
     }
 
     const rawCols = dataResult?.columns || [];
@@ -246,7 +246,7 @@ export function useRecordActions({
     }
 
     if (colsToInsert.length === 0) {
-      throw new Error("No se proporcionó ningún valor para insertar.");
+      throw new Error(i18n.t("dataGrid:runtime.noInsertValues"));
     }
 
     const insertSql = `INSERT INTO ${qualifiedTable(dialect, database, table)} (${colsToInsert.join(", ")}) VALUES (${valsToInsert.join(", ")});`;
@@ -255,7 +255,7 @@ export function useRecordActions({
       await dbService.executeConfirmedQuery(insertSql, database);
       setSaveStatus({
         success: true,
-        message: `Registro insertado exitosamente en \`${table}\`.`,
+        message: i18n.t("dataGrid:runtime.inserted", { table }),
       });
       setTimeout(() => setSaveStatus(null), 3500);
       setIsNewRecordModalOpen(false);
@@ -266,7 +266,7 @@ export function useRecordActions({
         await loadData(pageOffset, pageSize);
       }
     } catch (err: unknown) {
-      const msg = errorText(err, "Error al insertar registro");
+      const msg = errorText(err, i18n.t("dataGrid:runtime.insertFailed"));
       throw new Error(msg);
     }
   };
@@ -286,16 +286,16 @@ export function useRecordActions({
       clearSelection();
       setSaveStatus({
         success: true,
-        message: `${appliedCount} cambio(s) aplicados atómicamente a ${database}.${table}.`,
+        message: i18n.t("dataGrid:runtime.applied", { n: appliedCount, database, table }),
       });
       setTimeout(() => setSaveStatus(null), 4000);
       // Reload fresh data from table
       await loadData(pageOffset, pageSize);
     } catch (err: unknown) {
-      const msg = errorText(err, "Error al aplicar lote");
+      const msg = errorText(err, i18n.t("dataGrid:runtime.applyFailed"));
       setSaveStatus({
         success: false,
-        message: `Error en transacción: ${msg}`,
+        message: i18n.t("dataGrid:runtime.txError", { message: msg }),
       });
       setTimeout(() => setSaveStatus(null), 7000);
     } finally {
@@ -309,7 +309,7 @@ export function useRecordActions({
     clearSelection();
     setSaveStatus({
       success: true,
-      message: "Cambios pendientes descartados.",
+      message: i18n.t("dataGrid:runtime.discarded"),
     });
     setTimeout(() => setSaveStatus(null), 3000);
     loadData(pageOffset, pageSize);

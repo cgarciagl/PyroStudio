@@ -339,5 +339,43 @@
       "unclosedParen": "Falta cerrar un paréntesis."
     }
   },
-  "emptyStringIsNull": "Oracle guarda la cadena vacía como NULL."
+  "emptyStringIsNull": "Oracle guarda la cadena vacía como NULL.",
+  "runtime": {
+    "blockedTitle": "Operación Bloqueada",
+    "blockedModify": "Esta tabla no tiene una clave primaria y la configuración actual bloquea modificaciones sin clave.",
+    "editBlockedTitle": "Edición Bloqueada",
+    "blockedOps": "Esta tabla no tiene una clave primaria y la configuración actual bloquea operaciones sin clave.",
+    "editDisabled": "Esta tabla no tiene una clave primaria. La edición está deshabilitada en tu configuración.",
+    "pasteErrorTitle": "Error al Pegar",
+    "missingColumnTitle": "Columna Faltante",
+    "missingPkInResults": "La columna de clave primaria '{{column}}' no está presente en los resultados.",
+    "missingPkInView": "Error: La columna de clave primaria '{{column}}' no está presente en la vista.",
+    "nullPk": "Error: El valor de la clave primaria '{{column}}' es nulo en esta fila.",
+    "rowMarkedForDelete": "Fila #{{row}} marcada para eliminación en cambios pendientes.",
+    "rowsMarkedForDelete": "{{n}} filas marcadas para eliminación en cambios pendientes.",
+    "rowsQueuedForDelete": "{{n}} fila(s) marcadas para borrado en cola.",
+    "cellsSet": "{{n}} celda(s) establecidas en {{value}} (en cola).",
+    "cellsPasted": "{{cells}} celda(s) pegadas en cola ({{rows}} filas).",
+    "noInsertTarget": "No se ha especificado la tabla destino para insertar el registro.",
+    "noInsertValues": "No se proporcionó ningún valor para insertar.",
+    "inserted": "Registro insertado exitosamente en `{{table}}`.",
+    "insertFailed": "Error al insertar registro",
+    "applied": "{{n}} cambio(s) aplicados atómicamente a {{database}}.{{table}}.",
+    "applyFailed": "Error al aplicar lote",
+    "txError": "Error en transacción: {{message}}",
+    "discarded": "Cambios pendientes descartados.",
+    "copied": "Copiado ({{format}}): {{rows}} fila(s), {{cols}} col(s).",
+    "copyFailed": "No se pudo copiar al portapapeles: {{error}}",
+    "columnNameCopied": "Nombre de columna '{{column}}' copiado al portapapeles.",
+    "paste": {
+      "notInteger": "Valor '{{value}}' no es un entero válido para '{{type}}'",
+      "notNumber": "Valor '{{value}}' no es un número válido para '{{type}}'",
+      "dateMismatch": "Valor '{{value}}' podría no coincidir con el formato fecha/hora de '{{type}}'",
+      "blocked": "La edición está bloqueada para esta tabla (sin clave primaria en modo estricto).",
+      "invalidTarget": "Coordenadas de destino de pegado inválidas.",
+      "truncated": "Se truncaron {{n}} fila(s) del portapapeles porque superan el límite de filas cargadas en esta página.",
+      "rowSkipped": "Fila #{{row}} omitida: no tiene un valor válido de clave primaria para identificar el registro.",
+      "pkOverwrite": "Atención: Esta operación sobrescribirá valores en columna(s) de Clave Primaria: [{{columns}}]. Esto cambiará la identidad del registro en base de datos."
+    }
+  }
 }

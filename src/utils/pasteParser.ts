@@ -1,5 +1,6 @@
 import type { PrimaryKeyCondition } from "../types/database";
 import { isIntegerColumnType, isNumericColumnType } from "./columnTypes";
+import i18n from "../i18n";
 
 export interface ParsedPasteCell {
   col: number;
@@ -84,7 +85,7 @@ export const checkTypeCompatibility = (
     const rawStr = typeof value === "string" ? standardizeNumericString(value) : String(value);
     const num = Number(rawStr);
     if (isNaN(num) || !Number.isInteger(num)) {
-      return `Valor '${value}' no es un entero válido para '${colType}'`;
+      return i18n.t("dataGrid:runtime.paste.notInteger", { value: String(value), type: colType });
     }
   }
 
@@ -93,7 +94,7 @@ export const checkTypeCompatibility = (
     const rawStr = typeof value === "string" ? standardizeNumericString(value) : String(value);
     const num = Number(rawStr);
     if (isNaN(num)) {
-      return `Valor '${value}' no es un número válido para '${colType}'`;
+      return i18n.t("dataGrid:runtime.paste.notNumber", { value: String(value), type: colType });
     }
   }
 
@@ -101,7 +102,7 @@ export const checkTypeCompatibility = (
   if (upperType.includes("DATE") || upperType.includes("TIME")) {
     const str = String(value).trim();
     if (str !== "" && isNaN(Date.parse(str)) && !/^\d{4}-\d{2}-\d{2}/.test(str)) {
-      return `Valor '${value}' podría no coincidir con el formato fecha/hora de '${colType}'`;
+      return i18n.t("dataGrid:runtime.paste.dateMismatch", { value: String(value), type: colType });
     }
   }
 
@@ -141,9 +142,7 @@ export const parseClipboardMatrix = ({
   const pkColumnsAffectedSet = new Set<string>();
 
   if (!isEditingAllowed) {
-    errors.push(
-      "La edición está bloqueada para esta tabla (sin clave primaria en modo estricto).",
-    );
+    errors.push(i18n.t("dataGrid:runtime.paste.blocked"));
     return {
       totalCells: 0,
       affectedRowsCount: 0,
@@ -155,7 +154,7 @@ export const parseClipboardMatrix = ({
   }
 
   if (targetRow < 0 || targetCol < 0 || matrix.length === 0) {
-    errors.push("Coordenadas de destino de pegado inválidas.");
+    errors.push(i18n.t("dataGrid:runtime.paste.invalidTarget"));
     return {
       totalCells: 0,
       affectedRowsCount: 0,
@@ -173,7 +172,7 @@ export const parseClipboardMatrix = ({
     const gridRow = targetRow + r;
     if (gridRow >= displayRows.length) {
       warnings.push(
-        `Se truncaron ${matrix.length - r} fila(s) del portapapeles porque superan el límite de filas cargadas en esta página.`,
+        i18n.t("dataGrid:runtime.paste.truncated", { n: matrix.length - r }),
       );
       break;
     }
@@ -210,7 +209,7 @@ export const parseClipboardMatrix = ({
 
     if (!validRowPk) {
       warnings.push(
-        `Fila #${gridRow + 1} omitida: no tiene un valor válido de clave primaria para identificar el registro.`,
+        i18n.t("dataGrid:runtime.paste.rowSkipped", { row: gridRow + 1 }),
       );
       continue;
     }
@@ -263,9 +262,7 @@ export const parseClipboardMatrix = ({
   const pkColumnsAffected = Array.from(pkColumnsAffectedSet);
   if (pkColumnsAffected.length > 0) {
     warnings.unshift(
-      `Atención: Esta operación sobrescribirá valores en columna(s) de Clave Primaria: [${pkColumnsAffected.join(
-        ", ",
-      )}]. Esto cambiará la identidad del registro en base de datos.`,
+      i18n.t("dataGrid:runtime.paste.pkOverwrite", { columns: pkColumnsAffected.join(", ") }),
     );
   }
 

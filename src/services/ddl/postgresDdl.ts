@@ -2,6 +2,7 @@ import { dbService } from "../tauriDb";
 import { SQL_LITERALS, qualifiedTable } from "../sqlLiterals";
 import type { DesignedSchema } from "../../types/database";
 import type { AddColumnSpec, ChangeColumnSpec, ColumnSpec, CreateTableSpec, DdlBuilder } from "./types";
+import i18n from "../../i18n";
 
 export const POSTGRES_DATA_TYPES = [
   "BIGINT",
@@ -167,8 +168,8 @@ export function parsePostgresType(columnType: string): { base: string; length: s
 async function columnChangeMigration({ database, table, column, definition }: ChangeColumnSpec) {
   const schema = await dbService.getDesignSchema(database);
   const target = schema.tables.find((t) => t.name === table);
-  if (!target) throw new Error(`No se encontró la tabla ${table}.`);
-  if (!target.columns.some((c) => c.name === column)) throw new Error(`No se encontró la columna ${column}.`);
+  if (!target) throw new Error(i18n.t("schema:ddl.tableNotFound", { table }));
+  if (!target.columns.some((c) => c.name === column)) throw new Error(i18n.t("schema:ddl.columnNotFound", { column }));
   const fallback = postgresDefaultModel(definition.defaultValue);
   const desired: DesignedSchema = {
     tables: schema.tables.map((t) =>

@@ -93,17 +93,44 @@
       "fixed": "Fixed"
     },
     "tools": {
-      "explain": { "label": "Explain", "hint": "Logic, filters, and joins in plain language" },
-      "optimize": { "label": "Optimize", "hint": "Indexes and rewrites to run faster" },
-      "fix": { "label": "Diagnose & fix", "hint": "Errors, ambiguities, and incompatible types" },
-      "create_view": { "label": "Convert to view", "hint": "Reusable CREATE OR REPLACE VIEW" },
-      "tests": { "label": "Test cases", "hint": "Scenarios, edge cases, and assertions" },
-      "docs": { "label": "Document", "hint": "Comments and column dictionary" }
+      "explain": {
+        "label": "Explain",
+        "hint": "Logic, filters, and joins in plain language"
+      },
+      "optimize": {
+        "label": "Optimize",
+        "hint": "Indexes and rewrites to run faster"
+      },
+      "fix": {
+        "label": "Diagnose & fix",
+        "hint": "Errors, ambiguities, and incompatible types"
+      },
+      "create_view": {
+        "label": "Convert to view",
+        "hint": "Reusable CREATE OR REPLACE VIEW"
+      },
+      "tests": {
+        "label": "Test cases",
+        "hint": "Scenarios, edge cases, and assertions"
+      },
+      "docs": {
+        "label": "Document",
+        "hint": "Comments and column dictionary"
+      }
     },
     "context": {
-      "none": { "label": "New query", "title": "Generate from scratch using only the schema" },
-      "editor": { "label": "Editor query", "title": "Modify the query currently in the editor" },
-      "last": { "label": "Last result", "title": "Refine the last generated SQL" }
+      "none": {
+        "label": "New query",
+        "title": "Generate from scratch using only the schema"
+      },
+      "editor": {
+        "label": "Editor query",
+        "title": "Modify the query currently in the editor"
+      },
+      "last": {
+        "label": "Last result",
+        "title": "Refine the last generated SQL"
+      }
     },
     "composer": {
       "refinePlaceholder": "What do you want to change? E.g.: \"group by month and sort descending\"",
@@ -286,6 +313,29 @@
     "copyButton": {
       "copy": "Copy",
       "copied": "Copied"
+    },
+    "runtime": {
+      "focus": " (focus on {{tables}})",
+      "step1": "Analyzing the request and planning the inspection",
+      "step2": "Inspecting the schema metadata{{focus}}",
+      "step3": "Evaluating EXPLAIN plans and index structure",
+      "step4": "Putting together the diagnosis and recommendations",
+      "mentionTable": "Analyze the performance and structure of {{table}}",
+      "explainPrompt": "Explain the following execution plan:",
+      "openAiSettings": "Open AI settings",
+      "runFailed": "Error running the database agent.",
+      "newSessionTitle": "New agent session",
+      "newSessionMessage": "The current conversation will be cleared. The focused tables are kept.",
+      "newSessionConfirm": "Clear conversation",
+      "transcriptUser": "User",
+      "transcriptAgent": "Database agent",
+      "suggested": {
+        "redundantIndexes": "Are there redundant or duplicate indexes?",
+        "noPk": "Which tables have no primary key?",
+        "biggest": "Which are the 5 tables with the most rows?",
+        "slowQuery": "Why doesn't this query use efficient indexes?",
+        "audit": "Audit the overall health and bottlenecks of this schema"
+      }
     }
   }
 }

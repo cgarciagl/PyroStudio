@@ -65,6 +65,7 @@ import {
   sectionLabel,
   tabClass,
 } from "./ui/styles";
+import i18n from "../i18n";
 
 interface SchemaDesignerTabProps {
   database: string;
@@ -298,7 +299,7 @@ const NameInput: React.FC<{
       className={`${className} ${clash ? "border-danger" : ""}`}
       placeholder={placeholder}
       value={draft}
-      title={clash ? "Ya existe con ese nombre" : undefined}
+      title={clash ? i18n.t("schema:schemaDesigner.nameClash") : undefined}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -1075,11 +1076,11 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
                       className="flex items-center gap-1.5 px-2 border-b border-line bg-raised rounded-t-md cursor-grab active:cursor-grabbing"
                       style={{ height: ER_HEADER_HEIGHT }}
                       onPointerDown={(e) => startDragNode(e, node.table.name)}
-                      title="Arrastrar para mover tabla en el lienzo"
+                      title={t("schemaDesigner.dragTable")}
                     >
                       <ObjectIcon kind="tables" className="w-3.5 h-3.5" />
                       <span className="text-xs font-medium text-fg truncate flex-1">
-                        {node.table.name || "(sin nombre)"}
+                        {node.table.name || t("schemaDesigner.unnamed")}
                       </span>
                     </div>
 
@@ -1109,7 +1110,7 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
                               column: col.name,
                             });
                           }}
-                          title="Clic derecho para alternar PK / Auto-Increment"
+                          title={t("schemaDesigner.togglePkHint")}
                         >
                           <button
                             type="button"

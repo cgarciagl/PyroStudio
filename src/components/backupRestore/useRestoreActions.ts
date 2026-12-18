@@ -7,6 +7,7 @@ import type { BackupRestoreBaseState } from "./useBackupRestoreState";
 import type { useProfileActions } from "./useProfileActions";
 import type { useBackupActions } from "./useBackupActions";
 import { errorText, reportError } from "../../utils/errors";
+import i18n from "../../i18n";
 
 /** Restore actions: file picker and the SQL, structured-directory or point-in-time restore run. */
 export function useRestoreActions(state: BackupRestoreBaseState & ReturnType<typeof useProfileActions> & ReturnType<typeof useBackupActions>) {
@@ -44,7 +45,7 @@ export function useRestoreActions(state: BackupRestoreBaseState & ReturnType<typ
         setRestoreError(null);
       }
     } catch (err) {
-      reportError("No se pudo abrir el selector de archivos", err);
+      reportError(i18n.t("errors:ui.filePicker"), err);
     }
   };
 
@@ -53,18 +54,18 @@ export function useRestoreActions(state: BackupRestoreBaseState & ReturnType<typ
       restoreTargetType === "new" ? newDatabaseName.trim() : restoreTargetDb.trim();
 
     if (!effectiveTargetDb) {
-      setRestoreError("Por favor especifica la base de datos de destino.");
+      setRestoreError(i18n.t("backup:runtime.targetDatabaseRequired"));
       return;
     }
 
     if (restoreFormat === "directory") {
       if (restoreStrategy === "point_in_time") {
         if (!restoreBaseBackupDir.trim()) {
-          setRestoreError("Por favor selecciona la carpeta del respaldo base para Point-in-Time.");
+          setRestoreError(i18n.t("backup:runtime.selectBasePitr"));
           return;
         }
         if (restoreIncrementalDirs.length === 0) {
-          setRestoreError("Por favor agrega al menos una carpeta de respaldo incremental.");
+          setRestoreError(i18n.t("backup:runtime.addIncremental"));
           return;
         }
 
@@ -94,7 +95,7 @@ export function useRestoreActions(state: BackupRestoreBaseState & ReturnType<typ
         } catch (err: unknown) {
           console.error("Point-in-time restore error:", err);
           setRestoreError(
-            errorText(err, "Ocurrió un error en la recuperación point-in-time.")
+            errorText(err, i18n.t("backup:runtime.pitrFailed"))
           );
         } finally {
           setIsRestoring(false);
@@ -103,7 +104,7 @@ export function useRestoreActions(state: BackupRestoreBaseState & ReturnType<typ
       }
 
       if (!restoreBackupDir.trim()) {
-        setRestoreError("Por favor selecciona una carpeta de respaldo estructurado.");
+        setRestoreError(i18n.t("backup:runtime.selectStructuredFolder"));
         return;
       }
 
@@ -133,7 +134,7 @@ export function useRestoreActions(state: BackupRestoreBaseState & ReturnType<typ
       } catch (err: unknown) {
         console.error("Directory restore error:", err);
         setRestoreError(
-          errorText(err, "Ocurrió un error al restaurar el respaldo estructurado.")
+          errorText(err, i18n.t("backup:runtime.structuredRestoreFailed"))
         );
       } finally {
         setIsRestoring(false);
@@ -142,7 +143,7 @@ export function useRestoreActions(state: BackupRestoreBaseState & ReturnType<typ
     }
 
     if (!restoreFilePath) {
-      setRestoreError("Por favor selecciona un archivo SQL de respaldo.");
+      setRestoreError(i18n.t("backup:runtime.selectSqlFile"));
       return;
     }
 
@@ -171,7 +172,7 @@ export function useRestoreActions(state: BackupRestoreBaseState & ReturnType<typ
     } catch (err: unknown) {
       console.error("Restore error:", err);
       setRestoreError(
-        errorText(err, "Ocurrió un error al restaurar el respaldo.")
+        errorText(err, i18n.t("backup:runtime.restoreFailed"))
       );
     } finally {
       setIsRestoring(false);

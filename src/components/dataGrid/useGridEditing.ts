@@ -140,8 +140,7 @@ export function useGridEditing({
       if (!hasPrimaryKey && noPrimaryKeyMode === "block") {
         setSaveStatus({
           success: false,
-          message:
-            "Esta tabla no tiene una clave primaria. La edición está deshabilitada en tu configuración.",
+          message: i18n.t("dataGrid:runtime.editDisabled"),
         });
         setTimeout(() => setSaveStatus(null), 5000);
         return;
@@ -160,7 +159,7 @@ export function useGridEditing({
           if (pkIndex === -1) {
             setSaveStatus({
               success: false,
-              message: `Error: La columna de clave primaria '${pkCol}' no está presente en la vista.`,
+              message: i18n.t("dataGrid:runtime.missingPkInView", { column: pkCol }),
             });
             setTimeout(() => setSaveStatus(null), 5000);
             return;
@@ -169,7 +168,7 @@ export function useGridEditing({
           if (pkVal === undefined || pkVal === null) {
             setSaveStatus({
               success: false,
-              message: `Error: El valor de la clave primaria '${pkCol}' es nulo en esta fila.`,
+              message: i18n.t("dataGrid:runtime.nullPk", { column: pkCol }),
             });
             setTimeout(() => setSaveStatus(null), 5000);
             return;
@@ -318,9 +317,8 @@ export function useGridEditing({
 
       if (!isEditingAllowed) {
         useUIStore.getState().showAlert({
-          title: "Edición Bloqueada",
-          message:
-            "Esta tabla no tiene una clave primaria y la configuración actual bloquea operaciones sin clave.",
+          title: i18n.t("dataGrid:runtime.editBlockedTitle"),
+          message: i18n.t("dataGrid:runtime.blockedOps"),
           variant: "warning",
           icon: "alert",
         });
@@ -398,7 +396,7 @@ export function useGridEditing({
       const valLabel = payloadValue === null ? "NULL" : `"${payloadValue}"`;
       setSaveStatus({
         success: true,
-        message: `${modifiedCount} celda(s) establecidas en ${valLabel} (en cola).`,
+        message: i18n.t("dataGrid:runtime.cellsSet", { n: modifiedCount, value: valLabel }),
       });
       setTimeout(() => setSaveStatus(null), 3000);
     },
@@ -436,9 +434,8 @@ export function useGridEditing({
 
       if (!isEditingAllowed) {
         useUIStore.getState().showAlert({
-          title: "Edición Bloqueada",
-          message:
-            "Esta tabla no tiene una clave primaria y la configuración actual bloquea operaciones sin clave.",
+          title: i18n.t("dataGrid:runtime.editBlockedTitle"),
+          message: i18n.t("dataGrid:runtime.blockedOps"),
           variant: "warning",
           icon: "alert",
         });
@@ -466,7 +463,7 @@ export function useGridEditing({
 
       if (validation.errors.length > 0) {
         useUIStore.getState().showAlert({
-          title: "Error al Pegar",
+          title: i18n.t("dataGrid:runtime.pasteErrorTitle"),
           message: validation.errors.join("\n"),
           variant: "danger",
           icon: "alert",
@@ -537,7 +534,7 @@ export function useGridEditing({
 
     setSaveStatus({
       success: true,
-      message: `${pendingPasteValidation.totalCells} celda(s) pegadas en cola (${pendingPasteValidation.affectedRowsCount} filas).`,
+      message: i18n.t("dataGrid:runtime.cellsPasted", { cells: pendingPasteValidation.totalCells, rows: pendingPasteValidation.affectedRowsCount }),
     });
     setTimeout(() => setSaveStatus(null), 4000);
 
@@ -560,9 +557,8 @@ export function useGridEditing({
 
       if (!isEditingAllowed) {
         useUIStore.getState().showAlert({
-          title: "Operación Bloqueada",
-          message:
-            "Esta tabla no tiene una clave primaria y la configuración actual bloquea modificaciones sin clave.",
+          title: i18n.t("dataGrid:runtime.blockedTitle"),
+          message: i18n.t("dataGrid:runtime.blockedModify"),
           variant: "warning",
           icon: "alert",
         });
@@ -615,7 +611,7 @@ export function useGridEditing({
           clearSelection();
           setSaveStatus({
             success: true,
-            message: `${changesToStage.length} fila(s) marcadas para borrado en cola.`,
+            message: i18n.t("dataGrid:runtime.rowsQueuedForDelete", { n: changesToStage.length }),
           });
           setTimeout(() => setSaveStatus(null), 3000);
         }

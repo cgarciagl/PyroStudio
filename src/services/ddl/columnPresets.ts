@@ -1,4 +1,5 @@
 import type { DbEngine, ColumnDefinition } from "../../types/database";
+import i18n from "../../i18n";
 
 export const INTEGER_TYPES = [
   "INT",
@@ -45,7 +46,7 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
       isNullable: false,
       isUnique: false,
       defaultValue: "",
-      comment: "Identificador único autoincremental",
+      comment: i18n.t("schema:createTable.presets.id_autoincrement.comment"),
     }),
   },
   {
@@ -82,7 +83,7 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
               : engine === "sqlserver"
                 ? "NEWID()"
                 : "",
-      comment: "Identificador único universal (UUID)",
+      comment: i18n.t("schema:createTable.presets.uuid.comment"),
     }),
   },
   {
@@ -99,7 +100,7 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
       isNullable: false,
       isUnique: false,
       defaultValue: "",
-      comment: "Código identificador de negocio",
+      comment: i18n.t("schema:createTable.presets.code.comment"),
     }),
   },
 ];

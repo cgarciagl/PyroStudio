@@ -216,7 +216,27 @@
     "ddlPreview": "Pré-visualização do DDL (CREATE TABLE):",
     "cancel": "Cancelar",
     "creating": "Criando tabela...",
-    "submit": "Criar tabela (CREATE TABLE)"
+    "submit": "Criar tabela (CREATE TABLE)",
+    "presets": {
+      "id_autoincrement": {
+        "label": "ID autoincremental",
+        "description": "Padrão relacional recomendado (BIGINT / INTEGER AUTO_INCREMENT)",
+        "badge": "1 clique",
+        "comment": "Identificador único autoincremental"
+      },
+      "uuid": {
+        "label": "UUID v4",
+        "description": "Identificador universal distribuído de 36 caracteres",
+        "badge": "Universal",
+        "comment": "Identificador único universal (UUID)"
+      },
+      "code": {
+        "label": "Código de negócio",
+        "description": "Chave alfanumérica única de catálogo ou de negócio",
+        "badge": "Negócio",
+        "comment": "Código identificador de negócio"
+      }
+    }
   },
   "erDiagram": {
     "exportPngError": "Não foi possível exportar para PNG",
@@ -411,7 +431,11 @@
     "exportSql": "Exportar .sql",
     "runUp": "Executar UP",
     "warningsTitle": "Avisos de perda de dados",
-    "copy": "Copiar"
+    "copy": "Copiar",
+    "dragTable": "Arraste para mover a tabela na tela",
+    "unnamed": "(sem nome)",
+    "togglePkHint": "Clique com o botão direito para alternar PK / Auto-Increment",
+    "nameClash": "Já existe com esse nome"
   },
   "ragnos": {
     "title": "Gerar dataset Ragnos",
@@ -511,5 +535,15 @@
       "emptyValue": "Não pode ficar vazio.",
       "emptyList": "Deve ter pelo menos um elemento."
     }
+  },
+  "ddl": {
+    "invalidEngine": "Motor de armazenamento inválido: {{engine}}",
+    "invalidCollation": "Collation inválida: {{collation}}",
+    "tableNotFound": "A tabela {{table}} não foi encontrada.",
+    "columnNotFound": "A coluna {{column}} não foi encontrada.",
+    "sqliteAddKeyColumn": "O SQLite não permite adicionar colunas PRIMARY KEY, UNIQUE ou autoincrementais a uma tabela existente.",
+    "sqliteNotNullDefault": "No SQLite, uma nova coluna NOT NULL precisa de um valor padrão.",
+    "sqliteRebuild1": "O SQLite reconstrói a tabela para alterar o tipo, NULL ou o valor padrão",
+    "sqliteRebuild2": "(procedimento oficial de 12 passos). Você verá o script completo antes de aplicá-lo."
   }
 }

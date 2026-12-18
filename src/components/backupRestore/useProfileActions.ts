@@ -7,6 +7,7 @@ import { formatBytes } from "./formatBytes";
 import type { BackupRestoreBaseState } from "./useBackupRestoreState";
 import { uid } from "../../utils/uid";
 import { errorText, reportError } from "../../utils/errors";
+import i18n from "../../i18n";
 
 /** Scheduled backup profiles: create, edit, save, delete, run now, retention and history cleanup. */
 export function useProfileActions(state: BackupRestoreBaseState) {
@@ -64,22 +65,22 @@ export function useProfileActions(state: BackupRestoreBaseState) {
         setEditingProfile({ ...editingProfile, target_dir: dir });
       }
     } catch (err) {
-      reportError("No se pudo abrir el selector de carpetas", err);
+      reportError(i18n.t("errors:ui.folderPicker"), err);
     }
   };
 
   const handleSaveProfile = async () => {
     if (!editingProfile) return;
     if (!editingProfile.name.trim()) {
-      setProfileActionError("Por favor ingresa un nombre para el perfil.");
+      setProfileActionError(i18n.t("backup:runtime.profileNameRequired"));
       return;
     }
     if (!editingProfile.database.trim()) {
-      setProfileActionError("Por favor selecciona una base de datos para el perfil.");
+      setProfileActionError(i18n.t("backup:runtime.profileDatabaseRequired"));
       return;
     }
     if (!editingProfile.target_dir.trim()) {
-      setProfileActionError("Por favor especifica un directorio de destino para los respaldos.");
+      setProfileActionError(i18n.t("backup:runtime.profileDirRequired"));
       return;
     }
 
@@ -92,16 +93,16 @@ export function useProfileActions(state: BackupRestoreBaseState) {
     } catch (err) {
       console.error("Error saving backup profile:", err);
       setProfileActionError(
-        errorText(err, "Error al guardar el perfil.")
+        errorText(err, i18n.t("backup:runtime.profileSaveFailed"))
       );
     }
   };
 
   const handleDeleteProfile = (profile: BackupProfile) => {
     useUIStore.getState().showConfirm({
-      title: "Eliminar Perfil de Respaldo",
-      message: `¿Estás seguro de que deseas eliminar el perfil "${profile.name}"? Los respaldos existentes en disco no se borrarán.`,
-      confirmText: "Eliminar",
+      title: i18n.t("backup:runtime.deleteProfileTitle"),
+      message: i18n.t("backup:runtime.deleteProfileMessage", { name: profile.name }),
+      confirmText: i18n.t("backup:runtime.delete"),
       variant: "danger",
       onConfirm: async () => {
         try {
@@ -111,7 +112,7 @@ export function useProfileActions(state: BackupRestoreBaseState) {
         } catch (err) {
           console.error("Error deleting profile:", err);
           setProfileActionError(
-            errorText(err, "Error al eliminar el perfil.")
+            errorText(err, i18n.t("backup:runtime.profileDeleteFailed"))
           );
         }
       },
@@ -124,13 +125,13 @@ export function useProfileActions(state: BackupRestoreBaseState) {
     setProfileActionSuccess(null);
     try {
       await dbService.runBackupProfile(profile.id);
-      setProfileActionSuccess(`Respaldo ejecutado exitosamente para el perfil "${profile.name}".`);
+      setProfileActionSuccess(i18n.t("backup:runtime.profileRun", { name: profile.name }));
       await loadProfiles();
       await loadHistory();
     } catch (err) {
       console.error("Error running backup profile:", err);
       setProfileActionError(
-        errorText(err, "Error al ejecutar el perfil de respaldo.")
+        errorText(err, i18n.t("backup:runtime.profileRunFailed"))
       );
     } finally {
       setRunningProfileId(null);
@@ -143,16 +144,16 @@ export function useProfileActions(state: BackupRestoreBaseState) {
     setProfileActionSuccess(null);
     try {
       const res = await dbService.enforceProfileRetention(profile.id);
-      let msg = `Retención aplicada: ${res.deleted_backups} copias purgadas (${formatBytes(res.freed_bytes)} liberados).`;
+      let msg = i18n.t("backup:runtime.retentionApplied", { deleted: res.deleted_backups, freed: formatBytes(res.freed_bytes) });
       if (res.protected_base_backups > 0) {
-        msg += ` ${res.protected_base_backups} respaldos base protegidos contra purga por dependencias activas.`;
+        msg += i18n.t("backup:runtime.retentionProtected", { n: res.protected_base_backups });
       }
       setProfileActionSuccess(msg);
       await loadProfiles();
     } catch (err) {
       console.error("Error enforcing profile retention:", err);
       setProfileActionError(
-        errorText(err, "Error al aplicar retención.")
+        errorText(err, i18n.t("backup:runtime.retentionFailed"))
       );
     } finally {
       setEnforcingRetentionId(null);
@@ -161,16 +162,16 @@ export function useProfileActions(state: BackupRestoreBaseState) {
 
   const handleClearHistory = () => {
     useUIStore.getState().showConfirm({
-      title: "Limpiar Historial de Respaldos",
-      message: "¿Deseas eliminar todo el historial de registros de ejecución de respaldos?",
-      confirmText: "Limpiar historial",
+      title: i18n.t("backup:runtime.clearHistoryTitle"),
+      message: i18n.t("backup:runtime.clearHistoryMessage"),
+      confirmText: i18n.t("backup:runtime.clearHistoryConfirm"),
       variant: "danger",
       onConfirm: async () => {
         try {
           await dbService.clearBackupHistory();
           await loadHistory();
         } catch (err) {
-          reportError("No se pudo limpiar el historial de respaldos", err);
+          reportError(i18n.t("backup:runtime.clearHistoryFailed"), err);
         }
       },
     });

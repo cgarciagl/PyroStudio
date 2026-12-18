@@ -1,5 +1,6 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type { RoutineMetadata } from "../types/database";
+import i18n from "../i18n";
 
 /**
  * Standard and extended SQL functions, allocated once at module scope.
@@ -30,9 +31,9 @@ export const SQL_STATIC_COMPLETIONS: readonly Completion[] = [
   { label: "VEC_DISTANCE_COSINE", type: "function", detail: "VEC_DISTANCE_COSINE(vec1, vec2) (MariaDB Vector)", boost: 1 },
   { label: "VEC_DISTANCE_EUCLIDEAN", type: "function", detail: "VEC_DISTANCE_EUCLIDEAN(vec1, vec2) (MariaDB Vector)", boost: 1 },
   // MariaDB Temporal keywords
-  { label: "FOR SYSTEM_TIME ALL", type: "keyword", detail: "Historial completo (MariaDB Temporal)", boost: 1 },
-  { label: "FOR SYSTEM_TIME AS OF", type: "keyword", detail: "Estado exacto en fecha (MariaDB Temporal)", boost: 1 },
-  { label: "FOR SYSTEM_TIME BETWEEN", type: "keyword", detail: "Intervalo temporal (MariaDB Temporal)", boost: 1 },
+  { label: "FOR SYSTEM_TIME ALL", type: "keyword", get detail() { return i18n.t("queryEditor:editor.completion.temporalAll"); }, boost: 1 },
+  { label: "FOR SYSTEM_TIME AS OF", type: "keyword", get detail() { return i18n.t("queryEditor:editor.completion.temporalAsOf"); }, boost: 1 },
+  { label: "FOR SYSTEM_TIME BETWEEN", type: "keyword", get detail() { return i18n.t("queryEditor:editor.completion.temporalBetween"); }, boost: 1 },
   // MariaDB Sequences keywords
   { label: "NEXT VALUE FOR", type: "keyword", detail: "NEXT VALUE FOR sequence_name", boost: 1 },
   { label: "PREVIOUS VALUE FOR", type: "keyword", detail: "PREVIOUS VALUE FOR sequence_name", boost: 1 },
@@ -97,7 +98,7 @@ export class SqlCompletionIndex {
       generalItems.push({
         label: r.name,
         type: "function",
-        detail: r.routine_type === "FUNCTION" ? "Función" : "Procedimiento",
+        detail: r.routine_type === "FUNCTION" ? i18n.t("queryEditor:editor.completion.function") : i18n.t("queryEditor:editor.completion.procedure"),
         boost: 2,
       });
     }

@@ -1,6 +1,7 @@
 import { dbService } from "../tauriDb";
 import { SQL_LITERALS, qualifiedTable } from "../sqlLiterals";
 import type { AddColumnSpec, ChangeColumnSpec, ColumnSpec, CreateTableSpec, DdlBuilder } from "./types";
+import i18n from "../../i18n";
 
 /** Common declared types; SQLite maps any name to an affinity. */
 export const SQLITE_DATA_TYPES = [
@@ -77,11 +78,11 @@ function createTable(spec: CreateTableSpec): string {
 function addColumn({ database, table, column }: AddColumnSpec): string {
   if (column.primaryKey || column.unique || column.autoIncrement) {
     throw new Error(
-      "SQLite no permite añadir columnas PRIMARY KEY, UNIQUE o autoincrementales a una tabla existente.",
+      i18n.t("schema:ddl.sqliteAddKeyColumn"),
     );
   }
   if (!column.nullable && !sqliteDefault(column.defaultValue)) {
-    throw new Error("En SQLite, una columna nueva NOT NULL necesita un valor por defecto.");
+    throw new Error(i18n.t("schema:ddl.sqliteNotNullDefault"));
   }
   return `ALTER TABLE ${qualifiedTable(rules, database, table)} ADD COLUMN ${columnSql(column, 0)};`;
 }
@@ -103,8 +104,8 @@ export const SQLITE_DDL: DdlBuilder = {
   addColumn,
   describeColumnChange: () =>
     [
-      "-- SQLite reconstruye la tabla para cambiar el tipo, NULL o el valor por defecto",
-      "-- (procedimiento oficial de 12 pasos). Verás el script completo antes de aplicarlo.",
+      `-- ${i18n.t("schema:ddl.sqliteRebuild1")}`,
+      `-- ${i18n.t("schema:ddl.sqliteRebuild2")}`,
     ].join("\n"),
   planColumnChange: (spec) => dbService.planSqliteColumnChange(columnChangeRequest(spec)),
   applyColumnChange: (spec) => dbService.applySqliteColumnChange(columnChangeRequest(spec)),

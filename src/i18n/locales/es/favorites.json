@@ -125,5 +125,13 @@
     "valuePlaceholder": "Valor para :{{name}} (o NULL)",
     "cancel": "Cancelar",
     "runWithParams": "Ejecutar con Parámetros"
+  },
+  "categories": {
+    "diagnostics": "Diagnóstico",
+    "users": "Usuarios",
+    "reports": "Reportes",
+    "administration": "Administración",
+    "performance": "Rendimiento",
+    "general": "General"
   }
 }

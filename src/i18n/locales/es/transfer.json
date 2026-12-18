@@ -198,6 +198,13 @@
       "colCause": "Causa",
       "dryRunSuccess": "Dry Run correcto: {{count}} filas listas para importar. No se modificó la base de datos.",
       "importSuccess": "¡Importación 100% exitosa! Todas las filas se sincronizaron en MariaDB sin inconsistencias."
+    },
+    "runtime": {
+      "pickFailed": "Error al seleccionar archivo",
+      "previewFailed": "Error al previsualizar Excel",
+      "starting": "Iniciando proceso de importación...",
+      "targetTableRequired": "Por favor define el nombre de la tabla de destino.",
+      "importFailed": "Fallo en la importación"
     }
   },
   "dataTransfer": {

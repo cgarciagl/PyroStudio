@@ -9,7 +9,9 @@
   },
   "favorites": {
     "changedOnDisk": "La consulta cambió en disco desde que se abrió.",
-    "workspaceUnavailable": "El workspace no está disponible; la consulta no se ha guardado."
+    "workspaceUnavailable": "El workspace no está disponible; la consulta no se ha guardado.",
+    "saveFailed": "No se pudo guardar la consulta",
+    "deleteFailed": "No se pudo eliminar la consulta"
   },
   "updater": {
     "desktopOnly": "La comprobación automática solo está disponible en la aplicación de escritorio.",
@@ -112,5 +114,24 @@
       "suggestedAction": "Verifica los parámetros de la consulta y revisa el log del servidor de base de datos para más detalles.",
       "explanation": "El servidor de base de datos devolvió un error durante la ejecución de la sentencia."
     }
+  },
+  "load": {
+    "databases": "No se pudo cargar la lista de bases de datos",
+    "objects": "No se pudieron cargar los objetos de {{database}}",
+    "tables": "No se pudieron cargar las tablas",
+    "tableColumns": "No se pudieron cargar las columnas de la tabla",
+    "columns": "No se pudieron cargar las columnas",
+    "tableDetails": "No se pudieron cargar los detalles de la tabla",
+    "analyzeIndexes": "No se pudieron analizar los índices",
+    "backupProfiles": "No se pudieron cargar los perfiles de respaldo",
+    "backupHistory": "No se pudo cargar el historial de respaldos"
+  },
+  "ui": {
+    "clipboard": "No se pudo copiar al portapapeles",
+    "filePicker": "No se pudo abrir el selector de archivos",
+    "folderPicker": "No se pudo abrir el selector de carpetas",
+    "scriptFailed": "Error al ejecutar el script",
+    "exportTable": "Error al exportar la tabla",
+    "tauriRequired": "PyroStudio requiere el runtime nativo de Tauri para comunicarse con el backend y bases de datos. Estás abriendo la interfaz en un navegador web convencional. Para desarrollo nativo ejecuta 'pnpm run tauri dev' en la terminal o ejecuta 'PyroStudio.exe'."
   }
 }

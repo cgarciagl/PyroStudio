@@ -258,7 +258,7 @@ export const favoritesStorage = {
       return updated;
     } catch (e) {
       // Returning [] here made the panel look as if every query had been deleted.
-      reportError("No se pudo guardar la consulta", e);
+      reportError(i18n.t("errors:favorites.saveFailed"), e);
       return this.getFavorites();
     }
   },
@@ -270,7 +270,7 @@ export const favoritesStorage = {
       localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(updated));
       return updated;
     } catch (e) {
-      reportError("No se pudo eliminar la consulta", e);
+      reportError(i18n.t("errors:favorites.deleteFailed"), e);
       return this.getFavorites();
     }
   },

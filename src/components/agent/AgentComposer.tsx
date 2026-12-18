@@ -5,7 +5,7 @@ import { sql } from "@codemirror/lang-sql";
 import { AtSign, Lightbulb, Send, Square, Target, X } from "lucide-react";
 import { useIsLightTheme } from "../../stores/preferenceStore";
 import { ghostBtn, menuItem, menuPanel, primaryBtn, secondaryBtn } from "../ui/styles";
-import { SUGGESTED_PROMPTS } from "./agentText";
+import { suggestedPrompts } from "./agentText";
 import { TablePicker } from "./TablePicker";
 import type { DatabaseAgent } from "./useDatabaseAgent";
 
@@ -146,7 +146,7 @@ export function AgentComposer(p: ComposerProps) {
               </button>
               {picker === "suggest" && (
                 <div role="menu" className={`${menuPanel} left-0 right-auto bottom-full mb-1 mt-0 w-80`} onMouseLeave={() => setPicker(null)}>
-                  {SUGGESTED_PROMPTS.map((q) => (
+                  {suggestedPrompts().map((q) => (
                     <button
                       key={q}
                       role="menuitem"

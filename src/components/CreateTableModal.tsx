@@ -409,13 +409,13 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                         >
                           <div className="flex flex-col text-left py-0.5">
                             <div className="flex items-center space-x-2">
-                              <span className="font-semibold text-fg text-xs">{preset.label}</span>
+                              <span className="font-semibold text-fg text-xs">{t(`createTable.presets.${preset.id}.label`, { defaultValue: preset.label })}</span>
                               <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface border border-line text-fg-muted font-mono">
-                                {preset.badge}
+                                {t(`createTable.presets.${preset.id}.badge`, { defaultValue: preset.badge })}
                               </span>
                             </div>
                             <span className="text-[11px] text-fg-muted font-normal mt-0.5">
-                              {preset.description}
+                              {t(`createTable.presets.${preset.id}.description`, { defaultValue: preset.description })}
                             </span>
                           </div>
                         </button>

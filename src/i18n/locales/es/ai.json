@@ -93,17 +93,44 @@
       "fixed": "Corregida"
     },
     "tools": {
-      "explain": { "label": "Explicar", "hint": "Lógica, filtros y uniones en lenguaje claro" },
-      "optimize": { "label": "Optimizar", "hint": "Índices y reescritura para ir más rápido" },
-      "fix": { "label": "Diagnosticar y corregir", "hint": "Errores, ambigüedades y tipos incompatibles" },
-      "create_view": { "label": "Convertir en vista", "hint": "CREATE OR REPLACE VIEW reutilizable" },
-      "tests": { "label": "Casos de prueba", "hint": "Escenarios, bordes y aserciones" },
-      "docs": { "label": "Documentar", "hint": "Comentarios y diccionario de columnas" }
+      "explain": {
+        "label": "Explicar",
+        "hint": "Lógica, filtros y uniones en lenguaje claro"
+      },
+      "optimize": {
+        "label": "Optimizar",
+        "hint": "Índices y reescritura para ir más rápido"
+      },
+      "fix": {
+        "label": "Diagnosticar y corregir",
+        "hint": "Errores, ambigüedades y tipos incompatibles"
+      },
+      "create_view": {
+        "label": "Convertir en vista",
+        "hint": "CREATE OR REPLACE VIEW reutilizable"
+      },
+      "tests": {
+        "label": "Casos de prueba",
+        "hint": "Escenarios, bordes y aserciones"
+      },
+      "docs": {
+        "label": "Documentar",
+        "hint": "Comentarios y diccionario de columnas"
+      }
     },
     "context": {
-      "none": { "label": "Nueva consulta", "title": "Generar desde cero usando solo el esquema" },
-      "editor": { "label": "Consulta del editor", "title": "Modificar la consulta que tienes en el editor" },
-      "last": { "label": "Último resultado", "title": "Refinar el último SQL generado" }
+      "none": {
+        "label": "Nueva consulta",
+        "title": "Generar desde cero usando solo el esquema"
+      },
+      "editor": {
+        "label": "Consulta del editor",
+        "title": "Modificar la consulta que tienes en el editor"
+      },
+      "last": {
+        "label": "Último resultado",
+        "title": "Refinar el último SQL generado"
+      }
     },
     "composer": {
       "refinePlaceholder": "¿Qué quieres cambiar? Ej.: «agrupa por mes y ordena de mayor a menor»",
@@ -286,6 +313,29 @@
     "copyButton": {
       "copy": "Copiar",
       "copied": "Copiado"
+    },
+    "runtime": {
+      "focus": " (enfoque en {{tables}})",
+      "step1": "Analizando la solicitud y planificando la inspección",
+      "step2": "Inspeccionando metadatos del esquema{{focus}}",
+      "step3": "Evaluando planes EXPLAIN y estructura de índices",
+      "step4": "Sintetizando diagnóstico y recomendaciones",
+      "mentionTable": "Analiza el rendimiento y estructura de {{table}}",
+      "explainPrompt": "Explica el siguiente plan de ejecución:",
+      "openAiSettings": "Abrir ajustes de IA",
+      "runFailed": "Error al ejecutar el agente de base de datos.",
+      "newSessionTitle": "Nueva sesión del agente",
+      "newSessionMessage": "Se borrará la conversación actual. Las tablas en las que se enfoca se conservan.",
+      "newSessionConfirm": "Borrar conversación",
+      "transcriptUser": "Usuario",
+      "transcriptAgent": "Agente de base de datos",
+      "suggested": {
+        "redundantIndexes": "¿Hay índices redundantes o duplicados?",
+        "noPk": "¿Qué tablas no tienen clave primaria?",
+        "biggest": "¿Cuáles son las 5 tablas con más filas?",
+        "slowQuery": "¿Por qué esta consulta no usa índices eficientes?",
+        "audit": "Audita la salud general y los cuellos de botella de este esquema"
+      }
     }
   }
 }

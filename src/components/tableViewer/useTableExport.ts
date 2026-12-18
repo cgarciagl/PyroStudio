@@ -60,7 +60,7 @@ export function useTableExport(
       setTimeout(() => setExportSummary(null), 8000);
     } catch (err) {
       console.error("Export error:", err);
-      onError(errorText(err, "Error al exportar la tabla"));
+      onError(errorText(err, i18n.t("errors:ui.exportTable")));
     } finally {
       setExportProgress(null);
       setIsExporting(false);

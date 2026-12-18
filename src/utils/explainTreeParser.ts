@@ -1,4 +1,5 @@
 import type { ExplainNode, ExplainPlanTreeNode, ExplainRow } from "../types/database";
+import i18n from "../i18n";
 
 /**
  * Builds a hierarchical ExplainPlanTreeNode tree from either:
@@ -85,7 +86,7 @@ export function buildExplainTree(params: {
   // 3. Fallback: Empty node
   return {
     id: "empty",
-    name: "Sin pasos de ejecución",
+    name: i18n.t("queryEditor:editor.planEmpty"),
     operationType: "other",
     flags: [],
     children: [],
@@ -520,7 +521,7 @@ export function buildTreeFromSqliteExplainRows(rows: SqliteExplainRow[]): Explai
   if (!rows || rows.length === 0) {
     return {
       id: "empty",
-      name: "Sin pasos de ejecución",
+      name: i18n.t("queryEditor:editor.planEmpty"),
       operationType: "other",
       flags: [],
       children: [],

@@ -198,6 +198,13 @@
       "colCause": "Causa",
       "dryRunSuccess": "Dry run correto: {{count}} linhas prontas para importar. O banco de dados não foi modificado.",
       "importSuccess": "Importação 100% bem-sucedida! Todas as linhas foram sincronizadas no MariaDB sem inconsistências."
+    },
+    "runtime": {
+      "pickFailed": "Erro ao selecionar o arquivo",
+      "previewFailed": "Erro ao pré-visualizar o arquivo",
+      "starting": "Iniciando o processo de importação...",
+      "targetTableRequired": "Defina o nome da tabela de destino.",
+      "importFailed": "Falha na importação"
     }
   },
   "dataTransfer": {

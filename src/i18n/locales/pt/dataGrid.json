@@ -339,5 +339,43 @@
       "unclosedParen": "Falta fechar um parêntese."
     }
   },
-  "emptyStringIsNull": "O Oracle armazena a string vazia como NULL."
+  "emptyStringIsNull": "O Oracle armazena a string vazia como NULL.",
+  "runtime": {
+    "blockedTitle": "Operação bloqueada",
+    "blockedModify": "Esta tabela não tem chave primária e a configuração atual bloqueia modificações sem chave.",
+    "editBlockedTitle": "Edição bloqueada",
+    "blockedOps": "Esta tabela não tem chave primária e a configuração atual bloqueia operações sem chave.",
+    "editDisabled": "Esta tabela não tem chave primária. A edição está desativada na sua configuração.",
+    "pasteErrorTitle": "Erro ao colar",
+    "missingColumnTitle": "Coluna ausente",
+    "missingPkInResults": "A coluna de chave primária '{{column}}' não está presente nos resultados.",
+    "missingPkInView": "Erro: a coluna de chave primária '{{column}}' não está presente na visualização.",
+    "nullPk": "Erro: o valor da chave primária '{{column}}' é nulo nesta linha.",
+    "rowMarkedForDelete": "Linha #{{row}} marcada para exclusão nas alterações pendentes.",
+    "rowsMarkedForDelete": "{{n}} linhas marcadas para exclusão nas alterações pendentes.",
+    "rowsQueuedForDelete": "{{n}} linha(s) marcada(s) para exclusão na fila.",
+    "cellsSet": "{{n}} célula(s) definida(s) como {{value}} (na fila).",
+    "cellsPasted": "{{cells}} célula(s) colada(s) na fila ({{rows}} linhas).",
+    "noInsertTarget": "Não foi especificada a tabela de destino para inserir o registro.",
+    "noInsertValues": "Nenhum valor foi informado para inserir.",
+    "inserted": "Registro inserido com sucesso em `{{table}}`.",
+    "insertFailed": "Erro ao inserir o registro",
+    "applied": "{{n}} alteração(ões) aplicada(s) atomicamente em {{database}}.{{table}}.",
+    "applyFailed": "Erro ao aplicar o lote",
+    "txError": "Erro na transação: {{message}}",
+    "discarded": "Alterações pendentes descartadas.",
+    "copied": "Copiado ({{format}}): {{rows}} linha(s), {{cols}} col(s).",
+    "copyFailed": "Não foi possível copiar para a área de transferência: {{error}}",
+    "columnNameCopied": "Nome da coluna '{{column}}' copiado para a área de transferência.",
+    "paste": {
+      "notInteger": "O valor '{{value}}' não é um inteiro válido para '{{type}}'",
+      "notNumber": "O valor '{{value}}' não é um número válido para '{{type}}'",
+      "dateMismatch": "O valor '{{value}}' pode não corresponder ao formato de data/hora de '{{type}}'",
+      "blocked": "A edição está bloqueada para esta tabela (sem chave primária no modo estrito).",
+      "invalidTarget": "Coordenadas de destino da colagem inválidas.",
+      "truncated": "{{n}} linha(s) da área de transferência foram truncada(s) porque excedem o limite de linhas carregadas nesta página.",
+      "rowSkipped": "Linha #{{row}} ignorada: não tem um valor de chave primária válido para identificar o registro.",
+      "pkOverwrite": "Atenção: esta operação sobrescreverá valores em coluna(s) de chave primária: [{{columns}}]. Isso mudará a identidade do registro no banco de dados."
+    }
+  }
 }

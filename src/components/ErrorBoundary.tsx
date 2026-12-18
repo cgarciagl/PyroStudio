@@ -47,8 +47,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   handleCopyError = () => {
     const { error, errorInfo } = this.state;
     const errorText = [
-      `Mensaje: ${error?.message || i18n.t("modals:errorBoundary.unknownMessage")}`,
-      `Nombre: ${error?.name || "Error"}`,
+      `${i18n.t("modals:errorBoundary.reportMessage")}: ${error?.message || i18n.t("modals:errorBoundary.unknownMessage")}`,
+      `${i18n.t("modals:errorBoundary.reportName")}: ${error?.name || "Error"}`,
       `Stack: ${error?.stack || i18n.t("modals:errorBoundary.noStack")}`,
       `Component Stack: ${errorInfo?.componentStack || i18n.t("modals:errorBoundary.noComponentStack")}`,
     ].join("\n\n");

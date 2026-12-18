@@ -9,7 +9,9 @@
   },
   "favorites": {
     "changedOnDisk": "A consulta mudou no disco desde que foi aberta.",
-    "workspaceUnavailable": "O workspace não está disponível; a consulta não foi salva."
+    "workspaceUnavailable": "O workspace não está disponível; a consulta não foi salva.",
+    "saveFailed": "Não foi possível salvar a consulta",
+    "deleteFailed": "Não foi possível excluir a consulta"
   },
   "updater": {
     "desktopOnly": "A verificação automática só está disponível no aplicativo de desktop.",
@@ -112,5 +114,24 @@
       "suggestedAction": "Verifique os parâmetros da consulta e revise o log do servidor de banco de dados para mais detalhes.",
       "explanation": "O servidor de banco de dados retornou um erro durante a execução da instrução."
     }
+  },
+  "load": {
+    "databases": "Não foi possível carregar a lista de bancos de dados",
+    "objects": "Não foi possível carregar os objetos de {{database}}",
+    "tables": "Não foi possível carregar as tabelas",
+    "tableColumns": "Não foi possível carregar as colunas da tabela",
+    "columns": "Não foi possível carregar as colunas",
+    "tableDetails": "Não foi possível carregar os detalhes da tabela",
+    "analyzeIndexes": "Não foi possível analisar os índices",
+    "backupProfiles": "Não foi possível carregar os perfis de backup",
+    "backupHistory": "Não foi possível carregar o histórico de backups"
+  },
+  "ui": {
+    "clipboard": "Não foi possível copiar para a área de transferência",
+    "filePicker": "Não foi possível abrir o seletor de arquivos",
+    "folderPicker": "Não foi possível abrir o seletor de pastas",
+    "scriptFailed": "Erro ao executar o script",
+    "exportTable": "Erro ao exportar a tabela",
+    "tauriRequired": "O PyroStudio requer o runtime nativo do Tauri para se comunicar com o backend e os bancos de dados. Você está abrindo a interface em um navegador web comum. Para desenvolvimento nativo, execute 'pnpm run tauri dev' no terminal ou execute 'PyroStudio.exe'."
   }
 }

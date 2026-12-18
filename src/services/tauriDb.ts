@@ -105,6 +105,7 @@ import type {
   GbakRestoreRequest,
   GbakRunResult,
 } from "../types/database";
+import i18n from "../i18n";
 
 export const isTauriEnvironment = (): boolean => {
   if (typeof window === "undefined") return false;
@@ -121,9 +122,7 @@ const safeInvoke = async <T>(
 ): Promise<T> => {
   if (!isTauriEnvironment()) {
     throw new Error(
-      "PyroStudio requiere el runtime nativo de Tauri para comunicarse con el backend y bases de datos. " +
-      "Estás abriendo la interfaz en un navegador web convencional. " +
-      "Para desarrollo nativo ejecuta 'pnpm run tauri dev' en la terminal o ejecuta 'PyroStudio.exe'."
+      i18n.t("errors:ui.tauriRequired")
     );
   }
   return await invoke<T>(cmd, args);

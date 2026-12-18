@@ -23,6 +23,7 @@ import { useUIStore } from "../../stores/uiStore";
 import { useCapabilitiesStore } from "../../stores/capabilitiesStore";
 import type { TabMode, ExportContentMode } from "./types";
 import { reportError } from "../../utils/errors";
+import i18n from "../../i18n";
 
 /** Shared state of the backup/restore modal plus its lifecycle effects (init, events, Escape). */
 export function useBackupRestoreState() {
@@ -136,7 +137,7 @@ export function useBackupRestoreState() {
       const list = await dbService.getBackupProfiles();
       setProfiles(list);
     } catch (err) {
-      reportError("No se pudieron cargar los perfiles de respaldo", err);
+      reportError(i18n.t("errors:load.backupProfiles"), err);
     } finally {
       setIsLoadingProfiles(false);
     }
@@ -148,7 +149,7 @@ export function useBackupRestoreState() {
       const list = await dbService.getBackupHistory(100);
       setHistoryRecords(list);
     } catch (err) {
-      reportError("No se pudo cargar el historial de respaldos", err);
+      reportError(i18n.t("errors:load.backupHistory"), err);
     } finally {
       setIsLoadingHistory(false);
     }

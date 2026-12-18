@@ -14,6 +14,7 @@ import type {
   TriggerMetadata,
 } from "../types/database";
 import { reportError } from "../utils/errors";
+import i18n from "../i18n";
 
 /** Objects the engine does not have are not requested (e.g. routines on SQLite). */
 function listIfSupported<T>(feature: EngineFeature, load: () => Promise<T[]>): Promise<T[]> {
@@ -83,7 +84,7 @@ export const useSchemaStore = create<SchemaState>((set, get) => ({
         await get().loadSchemaObjects(trimmed);
       }
     } catch (err) {
-      reportError("No se pudo cargar la lista de bases de datos", err);
+      reportError(i18n.t("errors:load.databases"), err);
     } finally {
       set({ isDbListLoading: false });
     }
@@ -165,7 +166,7 @@ export const useSchemaStore = create<SchemaState>((set, get) => ({
         }));
       } catch (err) {
         if (session === currentSchemaSession()) {
-          reportError(`No se pudieron cargar los objetos de ${dbName}`, err);
+          reportError(i18n.t("errors:load.objects", { database: dbName }), err);
         }
       } finally {
         // Only the load still registered for this db cleans up: a stale one must never

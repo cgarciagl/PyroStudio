@@ -216,7 +216,27 @@
     "ddlPreview": "DDL Preview (CREATE TABLE):",
     "cancel": "Cancel",
     "creating": "Creating Table...",
-    "submit": "Create Table (CREATE TABLE)"
+    "submit": "Create Table (CREATE TABLE)",
+    "presets": {
+      "id_autoincrement": {
+        "label": "Auto-increment ID",
+        "description": "Recommended relational standard (BIGINT / INTEGER AUTO_INCREMENT)",
+        "badge": "1 click",
+        "comment": "Unique auto-increment identifier"
+      },
+      "uuid": {
+        "label": "UUID v4",
+        "description": "36-character distributed universal identifier",
+        "badge": "Universal",
+        "comment": "Universally unique identifier (UUID)"
+      },
+      "code": {
+        "label": "Business code",
+        "description": "Unique alphanumeric catalog or business key",
+        "badge": "Business",
+        "comment": "Business identifier code"
+      }
+    }
   },
   "erDiagram": {
     "exportPngError": "Could not export to PNG",
@@ -411,7 +431,11 @@
     "exportSql": "Export .sql",
     "runUp": "Execute UP",
     "warningsTitle": "Data loss warnings",
-    "copy": "Copy"
+    "copy": "Copy",
+    "dragTable": "Drag to move the table on the canvas",
+    "unnamed": "(unnamed)",
+    "togglePkHint": "Right-click to toggle PK / Auto-Increment",
+    "nameClash": "That name already exists"
   },
   "ragnos": {
     "title": "Generate Ragnos dataset",
@@ -511,5 +535,15 @@
       "emptyValue": "It cannot be empty.",
       "emptyList": "It must have at least one item."
     }
+  },
+  "ddl": {
+    "invalidEngine": "Invalid storage engine: {{engine}}",
+    "invalidCollation": "Invalid collation: {{collation}}",
+    "tableNotFound": "Table {{table}} was not found.",
+    "columnNotFound": "Column {{column}} was not found.",
+    "sqliteAddKeyColumn": "SQLite does not allow adding PRIMARY KEY, UNIQUE or auto-increment columns to an existing table.",
+    "sqliteNotNullDefault": "In SQLite, a new NOT NULL column needs a default value.",
+    "sqliteRebuild1": "SQLite rebuilds the table to change the type, NULL or the default value",
+    "sqliteRebuild2": "(official 12-step procedure). You will see the whole script before applying it."
   }
 }

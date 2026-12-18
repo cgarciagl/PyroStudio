@@ -23,6 +23,15 @@ import { errorText } from "../utils/errors";
 import { FavoritesList, type FavoriteGroup } from "./favorites/FavoritesList";
 import { FavoriteDetail } from "./favorites/FavoriteDetail";
 import { FavoriteForm, type FavoriteFormValues } from "./favorites/FavoriteForm";
+
+const BUILT_IN_CATEGORY_IDS: Record<string, string> = {
+  Diagnóstico: "diagnostics",
+  Usuarios: "users",
+  Reportes: "reports",
+  Administración: "administration",
+  Rendimiento: "performance",
+  General: "general",
+};
 interface FavoritesModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -54,6 +63,11 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
   docked = false,
 }) => {
   const { t } = useTranslation("favorites");
+  /** Built-in category names are stored in Spanish; show them in the active language. */
+  const categoryLabel = (c: string) => {
+    const id = BUILT_IN_CATEGORY_IDS[c];
+    return id ? t(`categories.${id}` as never) : c;
+  };
   const databases = useSchemaStore((s) => s.databases);
   const canScope = !!(defaultConnectionId && defaultDatabase);
   const [scope, setScope] = useState<"db" | "all">(canScope ? "db" : "all");
@@ -186,7 +200,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
     for (const f of rest) byCategory.set(f.category, [...(byCategory.get(f.category) ?? []), f]);
     const out: FavoriteGroup[] = [];
     if (quick.length) out.push({ key: "__quick__", label: t("quickAccess"), quick: true, items: quick });
-    for (const [cat, items] of byCategory) out.push({ key: cat, label: cat, items });
+    for (const [cat, items] of byCategory) out.push({ key: cat, label: categoryLabel(cat), items });
     return out;
   }, [filteredFavorites, searchTerm, selectedCategory, t]);
 
@@ -349,7 +363,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
     !(favoritesStorage.isPreset(fav.id) && !favoritesStorage.workspaceQuery(fav.id) && useWorkspaceStore.getState().isFolderMode());
 
   const metaOf = (fav: SqlFavorite): string[] => {
-    const meta = [fav.category, fav.database ? t("meta.database", { name: fav.database }) : t("meta.anyDatabase")];
+    const meta = [categoryLabel(fav.category), fav.database ? t("meta.database", { name: fav.database }) : t("meta.anyDatabase")];
     if (fav.folder) meta.push(t("meta.folder", { name: fav.folder }));
     if (favoritesStorage.isPreset(fav.id)) meta.push(t("meta.builtIn"));
     return meta;
@@ -475,7 +489,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
             >
               {categories.map((c) => (
                 <option key={c} value={c}>
-                  {c === "Todos" ? t("toolbar.allCategories") : c}
+                  {c === "Todos" ? t("toolbar.allCategories") : categoryLabel(c)}
                 </option>
               ))}
             </select>

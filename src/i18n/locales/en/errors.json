@@ -9,7 +9,9 @@
   },
   "favorites": {
     "changedOnDisk": "The query changed on disk since it was opened.",
-    "workspaceUnavailable": "Workspace is unavailable; the query was not saved."
+    "workspaceUnavailable": "Workspace is unavailable; the query was not saved.",
+    "saveFailed": "Could not save the query",
+    "deleteFailed": "Could not delete the query"
   },
   "updater": {
     "desktopOnly": "Automatic update check is only available in the desktop application.",
@@ -112,5 +114,24 @@
       "suggestedAction": "Check query parameters and review the database server log for more details.",
       "explanation": "The database server returned an error while executing the statement."
     }
+  },
+  "load": {
+    "databases": "Could not load the list of databases",
+    "objects": "Could not load the objects of {{database}}",
+    "tables": "Could not load the tables",
+    "tableColumns": "Could not load the table columns",
+    "columns": "Could not load the columns",
+    "tableDetails": "Could not load the table details",
+    "analyzeIndexes": "Could not analyze the indexes",
+    "backupProfiles": "Could not load the backup profiles",
+    "backupHistory": "Could not load the backup history"
+  },
+  "ui": {
+    "clipboard": "Could not copy to the clipboard",
+    "filePicker": "Could not open the file picker",
+    "folderPicker": "Could not open the folder picker",
+    "scriptFailed": "Error running the script",
+    "exportTable": "Error exporting the table",
+    "tauriRequired": "PyroStudio needs the native Tauri runtime to talk to the backend and databases. You are opening the interface in a regular web browser. For native development run 'pnpm run tauri dev' in the terminal or run 'PyroStudio.exe'."
   }
 }

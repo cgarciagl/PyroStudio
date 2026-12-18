@@ -1,3 +1,4 @@
+import i18n from "../../i18n";
 /** Pure helpers of the database agent: message parsing, prompt context and errors. */
 
 export interface MessageChunk {
@@ -65,15 +66,12 @@ export interface TranscriptMessage {
 /** Conversation as Markdown, for copying out. */
 export function transcriptMarkdown(messages: TranscriptMessage[]): string {
   return messages
-    .map((m) => `### ${m.sender === "user" ? "Usuario" : "Agente de base de datos"} (${m.timestamp})\n\n${m.text}\n`)
+    .map((m) => `### ${m.sender === "user" ? i18n.t("ai:agent.runtime.transcriptUser") : i18n.t("ai:agent.runtime.transcriptAgent")} (${m.timestamp})\n\n${m.text}\n`)
     .join("\n---\n\n");
 }
 
 /** Questions offered before (and during) a conversation. */
-export const SUGGESTED_PROMPTS = [
-  "¿Hay índices redundantes o duplicados?",
-  "¿Qué tablas no tienen clave primaria?",
-  "¿Cuáles son las 5 tablas con más filas?",
-  "¿Por qué esta consulta no usa índices eficientes?",
-  "Audita la salud general y los cuellos de botella de este esquema",
-];
+export const suggestedPrompts = (): string[] =>
+  (["redundantIndexes", "noPk", "biggest", "slowQuery", "audit"] as const).map((k) =>
+    i18n.t(`ai:agent.runtime.suggested.${k}`),
+  );

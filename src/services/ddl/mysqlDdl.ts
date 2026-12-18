@@ -1,6 +1,7 @@
 import { dbService } from "../tauriDb";
 import { SQL_LITERALS } from "../sqlLiterals";
 import type { AddColumnSpec, ChangeColumnSpec, ColumnSpec, CreateTableSpec, DdlBuilder } from "./types";
+import i18n from "../../i18n";
 
 export const MYSQL_DATA_TYPES = [
   "BIGINT",
@@ -106,12 +107,12 @@ export function tableOptions(engine?: string, collation?: string): string {
   const parts: string[] = [];
   const cleanEngine = engine?.trim();
   if (cleanEngine) {
-    if (!OPTION_TOKEN.test(cleanEngine)) throw new Error(`Motor de almacenamiento inválido: ${cleanEngine}`);
+    if (!OPTION_TOKEN.test(cleanEngine)) throw new Error(i18n.t("schema:ddl.invalidEngine", { engine: cleanEngine }));
     parts.push(`ENGINE=${cleanEngine}`);
   }
   const cleanCollation = collation?.trim();
   if (cleanCollation) {
-    if (!OPTION_TOKEN.test(cleanCollation)) throw new Error(`Colación inválida: ${cleanCollation}`);
+    if (!OPTION_TOKEN.test(cleanCollation)) throw new Error(i18n.t("schema:ddl.invalidCollation", { collation: cleanCollation }));
     const charset = cleanCollation.toLowerCase() === "binary" ? "binary" : cleanCollation.split("_")[0];
     parts.push(`DEFAULT CHARSET=${charset} COLLATE=${cleanCollation}`);
   } else {
