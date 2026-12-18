@@ -1,0 +1,122 @@
+{
+  "confirm": {
+    "cancel": "Cancelar",
+    "understood": "Entendi",
+    "delete": "Excluir",
+    "confirm": "Confirmar"
+  },
+  "dialog": {
+    "closeTitle": "Fechar (Esc)",
+    "closeAriaLabel": "Fechar diálogo"
+  },
+  "hint": {
+    "dismissTitle": "Entendi, não mostrar novamente",
+    "dismissAriaLabel": "Fechar dica"
+  },
+  "scopeBar": {
+    "noConnection": "Sem conexão",
+    "operatingOn": "{{tool}} · operando sobre o banco de dados"
+  },
+  "dock": {
+    "resizeTitle": "Arraste para redimensionar"
+  },
+  "errorBoundary": {
+    "criticalTitle": "Erro crítico no Pyro Studio",
+    "defaultTitle": "Erro ao renderizar a visualização",
+    "description": "Ocorreu uma exceção inesperada durante o carregamento deste componente. O aplicativo continua funcionando.",
+    "unknownMessage": "Desconhecido",
+    "noStack": "Sem stack trace",
+    "noComponentStack": "Sem component stack",
+    "viewComponentTree": "Ver árvore de componentes do React",
+    "copyTitle": "Copiar detalhes técnicos para a área de transferência",
+    "copied": "Copiado",
+    "copyError": "Copiar erro",
+    "closeTab": "Fechar aba",
+    "retry": "Tentar novamente"
+  },
+  "safeExecution": {
+    "criticalTitle": "Modo Seguro: operação crítica detectada",
+    "warningTitle": "Modo Seguro: aviso de modificação",
+    "operationLabel": "Operação:",
+    "hint": "O Modo Seguro interrompe as instruções de risco (DROP, TRUNCATE, DELETE ou UPDATE sem WHERE) e pede sua confirmação antes de enviá-las. Você pode desativá-lo em Preferências.",
+    "prodTitle": "⚠️ AVISO: ambiente de PRODUÇÃO.",
+    "prodDescription": "Esta consulta será executada diretamente no banco de dados de produção. Qualquer alteração de esquema ou exclusão de registros é imediata.",
+    "dryRunTitle": "Impacto calculado (Dry Run)",
+    "dryRunBefore": "Atenção: esta operação afetará aproximadamente",
+    "dryRunCount": "{{count}} registro(s)",
+    "dryRunAfter": "na tabela. Confirma a execução?",
+    "detectedScope": "Escopo detectado:",
+    "ambiguousWarning": "⚠️ Aviso de ambiguidade: a instrução contém elementos que não podem ser avaliados estaticamente com total certeza.",
+    "ddlNoticePrefix": "Nota do motor MariaDB/MySQL:",
+    "ddlNoticeBody": "As instruções DDL provocam um COMMIT implícito e imediato. Não é possível reverter esta operação com ROLLBACK.",
+    "sqlPreviewTitle": "Instrução SQL a executar:",
+    "typeConfirmBefore": "Digite",
+    "typeConfirmAfter": "para habilitar a execução em massa:",
+    "typeDbBefore": "Digite o nome do banco",
+    "typeDbAfter": "para confirmar em produção:",
+    "understandRisks": "Entendo os riscos e desejo executar esta consulta destrutiva no banco de dados.",
+    "cancel": "Cancelar",
+    "executeAnyway": "Executar mesmo assim",
+    "confirmWord": "CONFIRMAR",
+    "messages": {
+      "writesServerFile": "A instrução grava um arquivo no sistema de arquivos do servidor ('INTO {{word}}'). Pode sobrescrever arquivos ou expor informações sensíveis.",
+      "sideEffectFunction": "A consulta invoca '{{func}}()', que lê arquivos do servidor ou consome recursos durante sua execução.",
+      "nestedWrite": "A consulta contém '{{word}}' em uma posição não reconhecida. Aplica-se a política conservadora do Modo Seguro.",
+      "emptyStatement": "Instrução vazia.",
+      "delimiterDirective": "Diretiva de cliente SQL para mudar o delimitador para '{{delimiter}}'.",
+      "malformedSql": "Sintaxe SQL malformada ou incompleta ({{reason}}). Aplica-se a política conservadora do Modo Seguro.",
+      "noKeywords": "Consulta sem palavras-chave operacionais.",
+      "drop": "A instrução '{{entity}}' destruirá de forma permanente e irreversível a estrutura e os dados associados (os DDL fazem autocommit implícito no MariaDB/MySQL).",
+      "truncate": "A instrução 'TRUNCATE TABLE' esvaziará completamente a tabela e reiniciará seus contadores de autoincremento sem possibilidade de rollback transacional.",
+      "deleteWithoutWhere": "ALERTA CRÍTICO! 'DELETE' sem cláusula WHERE excluirá TODOS os registros da tabela.",
+      "deleteWithWhere": "A instrução 'DELETE' excluirá os registros da tabela que correspondam à condição WHERE especificada.",
+      "updateWithoutWhere": "ALERTA CRÍTICO! 'UPDATE' sem cláusula WHERE modificará ou sobrescreverá TODOS os registros da tabela.",
+      "updateWithWhere": "A instrução 'UPDATE' modificará os registros da tabela de destino que cumpram a condição WHERE.",
+      "alter": "A instrução 'ALTER' modificará a definição ou a estrutura existente da tabela ou do esquema (autocommit implícito).",
+      "rename": "A instrução 'RENAME' mudará o nome de uma ou mais tabelas ou estruturas.",
+      "call": "A execução de um procedimento armazenado ('CALL') pode invocar operações de modificação ou DDL internas que não podem ser inspecionadas estaticamente.",
+      "privileges": "A instrução '{{word}}' modificará os privilégios e as permissões de acesso no servidor.",
+      "create": "A instrução 'CREATE' criará ou substituirá objetos do esquema (autocommit implícito).",
+      "insert": "A instrução '{{word}}' inserirá ou substituirá registros no banco de dados.",
+      "readOnly": "Consulta segura somente leitura.",
+      "setVariable": "Configuração de variável de sessão.",
+      "transaction": "Controle de transação SQL ({{word}}).",
+      "maintenance": "Manutenção ou otimização do banco de dados ({{word}}).",
+      "sqliteSchemas": "Gerenciamento de esquemas no SQLite ({{word}}).",
+      "pragmaWrite": "Modificação de configuração interna do SQLite ('{{pragma}}').",
+      "pragmaRead": "Consulta de metadados ou configuração do SQLite ('{{pragma}}').",
+      "unknownStatement": "Instrução SQL com sintaxe que não pode ser categorizada com certeza ('{{word}}'). Aplica-se a política conservadora do Modo Seguro.",
+      "emptyScript": "Consulta vazia ou sem instruções executáveis."
+    },
+    "scopes": {
+      "serverFilesystem": "Sistema de arquivos do servidor",
+      "serverSideEffects": "Efeitos colaterais no servidor",
+      "notEvaluated": "Não avaliado",
+      "notEvaluatedSyntax": "Não avaliado / erro de sintaxe",
+      "permanentDdl": "DDL permanente",
+      "wholeTable": "Tabela inteira",
+      "filteredRows": "Linhas filtradas",
+      "ddlStructure": "Estrutura DDL",
+      "procedureSideEffects": "Procedimento / efeitos colaterais",
+      "userSecurity": "Segurança de usuários",
+      "insertedRows": "Inserção de registros",
+      "maintenance": "Manutenção",
+      "schemas": "Esquemas",
+      "sqliteConfig": "Configuração do SQLite"
+    },
+    "operations": {
+      "deleteWithoutWhere": "DELETE (sem WHERE)",
+      "updateWithoutWhere": "UPDATE (sem WHERE)",
+      "selectWithFunction": "SELECT com {{func}}()",
+      "nestedUnknown": "UNKNOWN ({{word}} aninhado)"
+    },
+    "unclosed": {
+      "executableComment": "Comentário executável não fechado",
+      "blockComment": "Comentário de bloco não fechado",
+      "dollarString": "String com $$ não fechada",
+      "stringLiteral": "Literal de string não fechado",
+      "backtickIdentifier": "Identificador entre crases não fechado",
+      "unknown": "sintaxe não fechada"
+    }
+  }
+}

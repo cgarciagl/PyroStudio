@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import i18n, { resources, resolveLanguage } from "../index";
+import i18n, { INTERFACE_LANGUAGES, resources, resolveLanguage } from "../index";
 
 function collectEntries(obj: Record<string, unknown>, prefix = ""): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -20,13 +20,21 @@ function extractPlaceholders(value: unknown): string[] {
   return [...new Set(matches.map((m) => m.replace(/[{}]/g, "").trim()))].sort();
 }
 
+type Lang = keyof typeof resources;
+
 describe("i18n quality and parity", () => {
   const esNamespaces = Object.keys(resources.es).sort();
-  const enNamespaces = Object.keys(resources.en).sort();
+  const otherLanguages = INTERFACE_LANGUAGES.filter((l) => l !== "es") as Lang[];
 
-  it("should have identical namespaces in es and en", () => {
-    expect(enNamespaces).toEqual(esNamespaces);
+  it("should ship a dictionary for every interface language", () => {
+    expect(Object.keys(resources).sort()).toEqual([...INTERFACE_LANGUAGES].sort());
   });
+
+  for (const lang of otherLanguages) {
+    it(`should have identical namespaces in es and ${lang}`, () => {
+      expect(Object.keys(resources[lang]).sort()).toEqual(esNamespaces);
+    });
+  }
 
   it("should register all namespaces in i18next config", () => {
     const configured = Array.isArray(i18n.options.ns)
@@ -38,31 +46,35 @@ describe("i18n quality and parity", () => {
   it("should resolve explicit languages consistently", () => {
     expect(resolveLanguage("es")).toBe("es");
     expect(resolveLanguage("en")).toBe("en");
+    expect(resolveLanguage("pt")).toBe("pt");
   });
 
-  for (const ns of esNamespaces) {
-    it(`should have identical keys, non-empty values, and matching placeholders in "${ns}"`, () => {
-      const esEntries = collectEntries(resources.es[ns as keyof typeof resources.es] as Record<string, unknown>);
-      const enEntries = collectEntries(resources.en[ns as keyof typeof resources.en] as Record<string, unknown>);
+  for (const lang of otherLanguages) {
+    for (const ns of esNamespaces) {
+      it(`should have identical keys, non-empty values, and matching placeholders in "${lang}:${ns}"`, () => {
+        const esEntries = collectEntries(resources.es[ns as keyof typeof resources.es] as Record<string, unknown>);
+        const otherEntries = collectEntries(
+          (resources[lang] as Record<string, unknown>)[ns] as Record<string, unknown>,
+        );
 
-      const esKeys = Object.keys(esEntries).sort();
-      const enKeys = Object.keys(enEntries).sort();
-      expect(enKeys).toEqual(esKeys);
+        const esKeys = Object.keys(esEntries).sort();
+        expect(Object.keys(otherEntries).sort()).toEqual(esKeys);
 
-      for (const key of esKeys) {
-        const esVal = esEntries[key];
-        const enVal = enEntries[key];
-        if (typeof esVal === "string") {
-          expect(esVal.trim().length, `Empty es value at ${ns}:${key}`).toBeGreaterThan(0);
+        for (const key of esKeys) {
+          const esVal = esEntries[key];
+          const otherVal = otherEntries[key];
+          if (typeof esVal === "string") {
+            expect(esVal.trim().length, `Empty es value at ${ns}:${key}`).toBeGreaterThan(0);
+          }
+          if (typeof otherVal === "string") {
+            expect(otherVal.trim().length, `Empty ${lang} value at ${ns}:${key}`).toBeGreaterThan(0);
+          }
+          expect(
+            extractPlaceholders(otherVal),
+            `Placeholder mismatch at ${lang}:${ns}:${key}`,
+          ).toEqual(extractPlaceholders(esVal));
         }
-        if (typeof enVal === "string") {
-          expect(enVal.trim().length, `Empty en value at ${ns}:${key}`).toBeGreaterThan(0);
-        }
-        expect(
-          extractPlaceholders(enVal),
-          `Placeholder mismatch at ${ns}:${key}`,
-        ).toEqual(extractPlaceholders(esVal));
-      }
-    });
+      });
+    }
   }
 });

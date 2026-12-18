@@ -210,7 +210,7 @@ const getInitialTheme = (): AppTheme => {
 
 const getInitialLanguage = (): AppLanguage => {
   const saved = getSavedPreferences();
-  if (saved.language === "es" || saved.language === "en" || saved.language === "system") {
+  if (saved.language === "es" || saved.language === "en" || saved.language === "pt" || saved.language === "system") {
     return saved.language;
   }
   return "es"; // Default is Spanish

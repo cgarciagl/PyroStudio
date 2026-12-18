@@ -93,6 +93,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
               {([
                 { id: "es" as const, title: "Español", desc: t("settings:onboarding.step0EsDesc") },
                 { id: "en" as const, title: "English", desc: t("settings:onboarding.step0EnDesc") },
+                { id: "pt" as const, title: "Português", desc: t("settings:onboarding.step0PtDesc") },
                 { id: "system" as const, title: t("common:languages.system"), desc: t("settings:onboarding.step0SystemDesc") },
               ]).map((opt) => {
                 const active = language === opt.id;

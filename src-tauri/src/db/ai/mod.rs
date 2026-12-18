@@ -88,6 +88,14 @@ mod local_endpoint_tests {
 
 /// Factory function to instantiate an AI Provider based on configuration and secure vault credentials.
 pub fn create_ai_provider(config: &AiConfig) -> Result<Box<dyn AiProvider>, PyroError> {
+    let provider = create_base_ai_provider(config)?;
+    Ok(security::localize_provider(
+        provider,
+        config.language_code(),
+    ))
+}
+
+fn create_base_ai_provider(config: &AiConfig) -> Result<Box<dyn AiProvider>, PyroError> {
     if !config.enabled {
         return Err(PyroError::InvalidOperation(
             "La integración de IA está deshabilitada en la configuración de PyroStudio.".into(),

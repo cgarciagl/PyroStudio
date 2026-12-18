@@ -1,0 +1,27 @@
+{
+  "actions": {
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "close": "Fechar",
+    "confirm": "Confirmar",
+    "delete": "Excluir",
+    "copy": "Copiar",
+    "export": "Exportar",
+    "import": "Importar",
+    "refresh": "Atualizar",
+    "apply": "Aplicar",
+    "reset": "Restaurar"
+  },
+  "status": {
+    "saved": "Salvo",
+    "loading": "Carregando...",
+    "error": "Erro",
+    "ready": "Pronto"
+  },
+  "languages": {
+    "es": "Español",
+    "en": "English",
+    "pt": "Português",
+    "system": "Sistema"
+  }
+}

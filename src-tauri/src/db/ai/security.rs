@@ -1,4 +1,6 @@
+use super::provider::{AiCompletionRequest, AiCompletionResponse, AiMessageRole, AiProvider};
 use crate::db::engine::DbEngine;
+use crate::db::error::PyroError;
 use regex::Regex;
 use std::sync::OnceLock;
 
@@ -94,17 +96,92 @@ pub fn system_instructions(engine: DbEngine) -> String {
     )
 }
 
-/// Returns true when the requested UI language is English.
+/// Returns true when the prompts for `language` are built from the English
+/// templates. Portuguese reuses them: [`localize_provider`] then swaps the
+/// response-language directives for Brazilian Portuguese before sending.
 pub fn is_english_lang(language: Option<&str>) -> bool {
     language
-        .map(|l| l.to_ascii_lowercase().starts_with("en"))
+        .map(|l| {
+            let l = l.to_ascii_lowercase();
+            l.starts_with("en") || l.starts_with("pt")
+        })
         .unwrap_or(false)
+}
+
+/// True when the UI language is Portuguese.
+pub fn is_portuguese_lang(language: Option<&str>) -> bool {
+    language
+        .map(|l| l.to_ascii_lowercase().starts_with("pt"))
+        .unwrap_or(false)
+}
+
+const PT_LANGUAGE_NAME: &str = "Brazilian Portuguese (português do Brasil)";
+
+/// Rewrites the English response-language directives of a prompt so the
+/// model answers in Brazilian Portuguese.
+pub fn portuguese_directives(text: &str) -> String {
+    text.replace(" in English", &format!(" in {PT_LANGUAGE_NAME}"))
+}
+
+/// Returns a copy of `req` whose prompts ask for Brazilian Portuguese answers.
+pub fn localize_request_pt(req: &AiCompletionRequest) -> AiCompletionRequest {
+    let mut out = req.clone();
+    out.system_prompt = out.system_prompt.as_deref().map(portuguese_directives);
+    // Only the prompts PyroStudio writes; tool results carry database data.
+    for msg in out
+        .messages
+        .iter_mut()
+        .filter(|m| matches!(m.role, AiMessageRole::System | AiMessageRole::User))
+    {
+        msg.content = portuguese_directives(&msg.content);
+    }
+    out
+}
+
+/// Provider adapter that localizes every request into Portuguese.
+struct PortugueseProvider {
+    inner: Box<dyn AiProvider>,
+}
+
+impl AiProvider for PortugueseProvider {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn model(&self) -> &str {
+        self.inner.model()
+    }
+
+    fn complete<'a>(
+        &'a self,
+        req: &'a AiCompletionRequest,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<AiCompletionResponse, PyroError>> + Send + 'a>,
+    > {
+        let localized = localize_request_pt(req);
+        Box::pin(async move { self.inner.complete(&localized).await })
+    }
+}
+
+/// Wraps `provider` so its answers follow `language` when the prompt
+/// templates alone do not cover it (Portuguese).
+pub fn localize_provider(provider: Box<dyn AiProvider>, language: &str) -> Box<dyn AiProvider> {
+    if is_portuguese_lang(Some(language)) {
+        Box::new(PortugueseProvider { inner: provider })
+    } else {
+        provider
+    }
 }
 
 /// System prompt scoped to both the connected database engine and the active UI language.
 pub fn system_instructions_for(engine: DbEngine, language: Option<&str>) -> String {
     let base = system_instructions(engine);
-    if is_english_lang(language) {
+    if is_portuguese_lang(language) {
+        base.replace(
+            "6. LANGUAGE RULE: ALWAYS respond in Spanish (Español) in all explanations, summaries, comments, diagnostics, warnings, test cases, and agent conclusions, regardless of the prompt language.",
+            &format!("6. LANGUAGE RULE: ALWAYS respond in {PT_LANGUAGE_NAME} in all explanations, summaries, comments, diagnostics, warnings, test cases, and agent conclusions, regardless of the prompt language."),
+        )
+    } else if is_english_lang(language) {
         base.replace(
             "6. LANGUAGE RULE: ALWAYS respond in Spanish (Español) in all explanations, summaries, comments, diagnostics, warnings, test cases, and agent conclusions, regardless of the prompt language.",
             "6. LANGUAGE RULE: ALWAYS respond in English in all explanations, summaries, comments, diagnostics, warnings, test cases, and agent conclusions, regardless of the prompt language.",
@@ -150,6 +227,51 @@ mod tests {
 
         let es = system_instructions_for(DbEngine::MySql, Some("es"));
         assert!(es.contains("ALWAYS respond in Spanish"));
+
+        let pt = system_instructions_for(DbEngine::MySql, Some("pt"));
+        assert!(pt.contains("ALWAYS respond in Brazilian Portuguese"));
+        assert!(!pt.contains("Spanish"));
+    }
+
+    #[test]
+    fn portuguese_requests_ask_for_portuguese_answers() {
+        use crate::db::ai::provider::AiMessage;
+        assert!(is_english_lang(Some("pt")));
+        assert!(is_portuguese_lang(Some("pt-BR")));
+        assert!(!is_portuguese_lang(Some("en")));
+
+        let req = AiCompletionRequest {
+            system_prompt: Some(system_instructions_for(DbEngine::Postgres, Some("en"))),
+            messages: vec![
+                AiMessage {
+                    role: AiMessageRole::User,
+                    content: "Explain entirely in English:\nRespond in Markdown in English.".into(),
+                    tool_call_id: None,
+                    tool_calls: Vec::new(),
+                    extra_content: None,
+                },
+                AiMessage {
+                    role: AiMessageRole::Tool,
+                    content: "row: written in English".into(),
+                    tool_call_id: Some("t1".into()),
+                    tool_calls: Vec::new(),
+                    extra_content: None,
+                },
+            ],
+            tools: Vec::new(),
+            temperature: None,
+            max_tokens: None,
+        };
+        let pt = localize_request_pt(&req);
+        let system = pt.system_prompt.unwrap();
+        assert!(system.contains("ALWAYS respond in Brazilian Portuguese"));
+        assert!(!system.contains("in English"));
+        assert_eq!(
+            pt.messages[0].content,
+            "Explain entirely in Brazilian Portuguese (português do Brasil):\nRespond in Markdown in Brazilian Portuguese (português do Brasil)."
+        );
+        // Tool results are database data and stay untouched.
+        assert_eq!(pt.messages[1].content, "row: written in English");
     }
 
     #[test]

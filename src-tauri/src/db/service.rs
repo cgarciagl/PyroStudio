@@ -984,10 +984,10 @@ fn optional_ai_provider(
         Some(cfg) if cfg.enabled => match crate::db::ai::create_ai_provider(cfg) {
             Ok(p) => (Some(p), None),
             Err(e) => {
-                let prefix = if cfg.language_code() == "en" {
-                    "Generated without AI"
-                } else {
-                    "Se generó sin IA"
+                let prefix = match cfg.language_code() {
+                    "en" => "Generated without AI",
+                    "pt" => "Gerado sem IA",
+                    _ => "Se generó sin IA",
                 };
                 (None, Some(format!("{prefix}: {e}")))
             }

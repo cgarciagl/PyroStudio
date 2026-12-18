@@ -1,0 +1,129 @@
+{
+  "title": "Consultas salvas",
+  "count": "{{count}} consulta",
+  "count_other": "{{count}} consultas",
+  "filteredCount": "{{filtered}} de {{total}}",
+  "newBtn": "Nova",
+  "newBtnTooltip": "Salvar uma nova consulta",
+  "closeAriaLabel": "Fechar",
+  "closeTooltip": "Fechar (Esc)",
+  "quickAccess": "Acesso rápido",
+  "meta": {
+    "database": "Banco de dados {{name}}",
+    "anyDatabase": "Qualquer banco de dados",
+    "folder": "Pasta {{name}}",
+    "builtIn": "Integrada ao PyroStudio"
+  },
+  "toolbar": {
+    "searchAriaLabel": "Buscar consultas",
+    "searchPlaceholder": "Buscar por título, SQL ou descrição",
+    "scopeAriaLabel": "Escopo",
+    "scopeDbTooltip": "Consultas deste banco de dados e as gerais",
+    "scopeAll": "Todas",
+    "scopeAllTooltip": "Consultas de qualquer banco de dados",
+    "categoryAriaLabel": "Categoria",
+    "categorySearchTooltip": "A busca inclui todas as categorias",
+    "categoryFilterTooltip": "Filtrar por categoria",
+    "allCategories": "Todas as categorias"
+  },
+  "empty": {
+    "noMatches": "Nenhum resultado",
+    "noQueries": "Ainda não há consultas salvas aqui",
+    "noMatchesInDb": "Nada corresponde em {{db}} nem nas consultas gerais.",
+    "noMatchesHint": "Tente outra palavra do título ou do SQL.",
+    "noQueriesHint": "Salve a consulta do editor com Ctrl+S ou crie uma nova.",
+    "searchAllDbs": "Buscar em todos os bancos de dados",
+    "newQuery": "Nova consulta"
+  },
+  "hints": {
+    "select": "escolher",
+    "run": "executar",
+    "runNewTab": "em nova aba",
+    "clearSearch": "limpar busca",
+    "close": "fechar"
+  },
+  "conflict": {
+    "title": "A consulta mudou fora do PyroStudio",
+    "message": "O arquivo .sql foi modificado no disco desde que você o abriu (outro computador ou um editor externo).",
+    "details": "«Sobrescrever» substitui a versão do disco pela sua. «Salvar como cópia» mantém as duas versões; depois você pode recarregar a lista para ver a externa.",
+    "overwrite": "Sobrescrever",
+    "saveCopy": "Salvar como cópia",
+    "saveError": "Não foi possível salvar a consulta",
+    "deleteConflictError": "A consulta mudou no disco; recarregue antes de excluí-la",
+    "deleteError": "Não foi possível excluir a consulta"
+  },
+  "deleteModal": {
+    "title": "Excluir consulta salva",
+    "message": "Excluir «{{title}}»? Esta ação não pode ser desfeita.",
+    "confirm": "Excluir"
+  },
+  "list": {
+    "ariaLabel": "Consultas salvas",
+    "savedInDb": "Salva em {{db}}"
+  },
+  "detail": {
+    "copyError": "Não foi possível copiar o SQL",
+    "titleAriaLabel": "Título",
+    "categoryAriaLabel": "Categoria ou pasta",
+    "categoryPlaceholder": "Categoria",
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "workspaceFileTooltip": "Arquivo no workspace",
+    "sqlAriaLabel": "SQL da consulta",
+    "copyTooltip": "Copiar SQL para a área de transferência",
+    "editTooltip": "Editar SQL e detalhes",
+    "moreActions": "Mais ações",
+    "quickRename": "Renomear rápido",
+    "openInTab": "Abrir em sua aba",
+    "delete": "Excluir",
+    "insert": "Inserir",
+    "insertTooltip": "Inserir o SQL no editor atual sem executar",
+    "newTab": "Nova aba",
+    "newTabTooltip": "Executar em uma nova aba (Ctrl+Enter)",
+    "run": "Executar",
+    "runTooltip": "Executar nesta aba (Enter)"
+  },
+  "form": {
+    "editTitle": "Editar consulta",
+    "newTitle": "Nova consulta",
+    "backToList": "Lista",
+    "titleLabel": "Título",
+    "titlePlaceholder": "Relatório mensal de vendas",
+    "categoryLabel": "Categoria",
+    "categoryPlaceholder": "Geral",
+    "descriptionLabel": "Descrição",
+    "optional": "(opcional)",
+    "descriptionPlaceholder": "O que retorna e quando usá-la",
+    "linkToDb": "Salvar em um banco de dados do explorador",
+    "databaseLabel": "Banco de dados",
+    "folderLabel": "Pasta",
+    "folderPlaceholder": "Raiz",
+    "sqlLabel": "SQL",
+    "cancel": "Cancelar",
+    "save": "Salvar"
+  },
+  "envVars": {
+    "title": "Variáveis de ambiente",
+    "descriptionPrefix": "Escreva ",
+    "descriptionMiddle1": " em uma consulta ou snippet e escolha o ambiente no cabeçalho: ao executar, é substituído pelo seu valor. Uma variável por linha (",
+    "keyValueExample": "nome=valor",
+    "descriptionMiddle2": "). ",
+    "descriptionWorkspace": "Elas são salvas no workspace e compartilhadas com ele; o ambiente ativo é de cada computador.",
+    "descriptionLocal": "Sem workspace, elas são salvas apenas neste computador.",
+    "descriptionPasswordWarning": " Não coloque senhas aqui.",
+    "envNamePlaceholder": "Nome do ambiente (dev, staging, prod…)",
+    "removeEnv": "Remover ambiente",
+    "addEnv": "Adicionar ambiente",
+    "saving": "Salvando…",
+    "save": "Salvar variáveis",
+    "saveError": "Não foi possível salvar as variáveis"
+  },
+  "sqlVars": {
+    "title": "Parâmetros dinâmicos da consulta",
+    "subtitle": "Foram detectadas {{count}} variável(is) com nome (:param)",
+    "hint": "Informe os valores a vincular. Aspas e tipos serão escapados automaticamente.",
+    "valuePlaceholder": "Valor para :{{name}} (ou NULL)",
+    "cancel": "Cancelar",
+    "runWithParams": "Executar com parâmetros"
+  }
+}

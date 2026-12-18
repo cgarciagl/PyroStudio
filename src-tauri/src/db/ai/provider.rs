@@ -154,10 +154,11 @@ pub struct AiConfig {
 }
 
 impl AiConfig {
-    /// Resolved response language code (`"en"` or `"es"`, defaulting to `"es"`).
+    /// Resolved response language code (`"en"`, `"pt"` or `"es"`, defaulting to `"es"`).
     pub fn language_code(&self) -> &str {
         match self.language.as_deref() {
             Some(lang) if lang.to_ascii_lowercase().starts_with("en") => "en",
+            Some(lang) if lang.to_ascii_lowercase().starts_with("pt") => "pt",
             _ => "es",
         }
     }

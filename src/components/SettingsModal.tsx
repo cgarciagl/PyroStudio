@@ -25,7 +25,7 @@ import {
   Download,
   ZoomIn,
 } from "lucide-react";
-import { detectSystemLanguage } from "../i18n";
+import { detectSystemLanguage, INTERFACE_LANGUAGES } from "../i18n";
 import { CSV_PART_ROWS, DEFAULT_UI_SCALE, MAX_UI_SCALE, MIN_UI_SCALE, UI_SCALE_OPTIONS, DEFAULT_EDITOR_FONT_SIZE, DEFAULT_GRID_FONT_SIZE, FONT_SIZE_OPTIONS, LONG_TRANSACTION_MINUTES, gridMetricsFor, usePreferenceStore } from "../stores/preferenceStore";
 import { useUIStore } from "../stores/uiStore";
 import { FontSizeCombo } from "./ui/FontSizeCombo";
@@ -475,8 +475,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {t("settings:appearance.languageDescription")}
                   </p>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {(["es", "en", "system"] as const).map((langOption) => {
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {([...INTERFACE_LANGUAGES, "system"] as const).map((langOption) => {
                       const isSelected = language === langOption;
                       const detectedCode = detectSystemLanguage();
                       const detectedLabel = t(`common:languages.${detectedCode}`);
@@ -509,9 +509,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               ? t("settings:appearance.languageSystemDescription", {
                                   detected: detectedLabel,
                                 })
-                              : langOption === "es"
-                                ? "ES"
-                                : "EN"}
+                              : langOption.toUpperCase()}
                           </p>
                         </button>
                       );

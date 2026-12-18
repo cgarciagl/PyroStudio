@@ -17,8 +17,11 @@ import type {
   SchemaDiffResult,
 } from "../types/database";
 
-function activeAiLanguage(): "es" | "en" {
-  return i18n.language?.toLowerCase().startsWith("en") ? "en" : "es";
+function activeAiLanguage(): "es" | "en" | "pt" {
+  const code = i18n.language?.toLowerCase() ?? "";
+  if (code.startsWith("en")) return "en";
+  if (code.startsWith("pt")) return "pt";
+  return "es";
 }
 
 function withLanguage(config: AiConfig): AiConfig {

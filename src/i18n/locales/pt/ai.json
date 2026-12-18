@@ -1,0 +1,318 @@
+{
+  "notice": {
+    "aiSettings": "Configurações de IA"
+  },
+  "assistant": {
+    "analyzeError": "Erro ao analisar a consulta.",
+    "copiedPrompt": "Prompt para IA copiado para a área de transferência!",
+    "copiedIndex": "Índice #{{num}} copiado!",
+    "title": "Assistente SQL & diagnóstico com metadados",
+    "localBadge": "Local, sem enviar dados",
+    "subtitle": "Diagnóstico de antipadrões, heurísticas de índices e exportação segura para LLMs.",
+    "reanalyzeTitle": "Analisar novamente",
+    "tabs": {
+      "heuristic": "Diagnóstico heurístico local",
+      "aiContext": "Camada de contexto para IA (desacoplada)"
+    },
+    "loading": "Analisando sintaxe, chaves e índices do banco de dados...",
+    "errorTitle": "Erro no diagnóstico",
+    "noIssues": "Consulta sem problemas estruturais evidentes",
+    "issuesCount": "{{count}} observação(ões) detectada(s)",
+    "observationsTitle": "Observações e antipadrões",
+    "recommendedIndexesTitle": "Índices recomendados",
+    "copy": "Copiar",
+    "rewriteTitle": "Proposta de reescrita da consulta",
+    "applyToEditor": "Aplicar ao editor",
+    "sanitizedTitle": "Contexto sanitizado para modelos de IA (ChatGPT / Claude / Gemini / Ollama)",
+    "copyFullPrompt": "Copiar instrução completa",
+    "downloadJson": "Baixar JSON",
+    "sanitizedDesc": "O PyroStudio não compartilha credenciais, senhas, URLs nem dados reais de linhas. Apenas a estrutura DDL das tabelas envolvidas e o plano de otimização são exportados.",
+    "ddlPreviewTitle": "Pré-visualização do DDL e dos metadados envolvidos",
+    "noSpecificTables": "(Nenhuma tabela específica detectada)",
+    "schemaLabel": "Esquema:",
+    "close": "Fechar",
+    "prompt": {
+      "header": "### Contexto do banco de dados ({{engine}})",
+      "db": "- Banco de dados: `{{db}}`",
+      "serverVersion": "- Versão do servidor: {{version}}",
+      "ddlHeader": "### Definições DDL das tabelas:",
+      "queryHeader": "### Consulta SQL alvo:",
+      "errorHeader": "### Erro detectado:",
+      "statsHeader": "### Estatísticas das tabelas:",
+      "instructionsHeader": "### Instruções para a IA (responder em português do Brasil):",
+      "instructionsBody": "Por favor, diagnostique possíveis gargalos de desempenho, revise a sintaxe, verifique o uso de índices e proponha uma consulta reescrita e otimizada com explicações detalhadas em português do Brasil."
+    }
+  },
+  "copilot": {
+    "starters": {
+      "s1": "Os 10 clientes com maior valor total de vendas este ano, com seu país",
+      "s2": "Registros duplicados por e-mail na tabela de usuários",
+      "s3": "Vendas mensais dos últimos 12 meses comparadas com o ano anterior",
+      "s4": "Tabelas com colunas sem índice usadas como chave estrangeira"
+    },
+    "refinePrefix": "Use como ponto de partida a seguinte consulta SQL e modifique-a conforme o pedido (retorne a consulta completa):",
+    "errors": {
+      "explainEmpty": "Informe uma consulta SQL para explicar.",
+      "optimizeEmpty": "Informe uma consulta SQL para otimizar.",
+      "fixEmpty": "Informe uma consulta SQL para diagnosticar.",
+      "fixDefaultError": "Erro de sintaxe ou do motor SQL",
+      "testsEmpty": "Informe uma consulta SQL para gerar testes.",
+      "docsEmpty": "Informe uma consulta ou tabela para documentar.",
+      "actionFailed": "Erro ao executar a ação do assistente.",
+      "generateFailed": "Não foi possível gerar o SQL.",
+      "viewNameRequired": "Informe um nome para a view.",
+      "viewNameInvalid": "O nome da view só pode conter letras, números e sublinhados (_).",
+      "viewSqlEmpty": "A consulta SQL para definir a view está vazia.",
+      "viewCreateFailed": "Erro ao criar a view no banco de dados."
+    },
+    "copied": "{{label}} copiado",
+    "insertedInEditor": "Inserido no editor",
+    "appendedToEditor": "Adicionado ao final do editor",
+    "executedInEditor": "Executado no editor",
+    "insert": "Inserir",
+    "apply": "Aplicar",
+    "append": "No final",
+    "appendTitle": "Adicionar este SQL ao final do editor sem sobrescrever a consulta atual",
+    "openInNewTabTitle": "Abrir este SQL em uma nova aba de consulta",
+    "saveFavoriteTitle": "Salvar este SQL nos Favoritos",
+    "showDiffTitle": "Comparar com a consulta atual do editor",
+    "hideDiffTitle": "Ocultar comparação",
+    "diffBtn": "Diff",
+    "copySql": "Copiar SQL",
+    "convertToView": "Converter em view",
+    "replaceEditorTitle": "Substituir o conteúdo do editor por este SQL",
+    "runInEditorTitle": "Inserir no editor e executar (respeita o Modo Seguro)",
+    "run": "Executar",
+    "back": "Voltar",
+    "focusTablesPrefix": "Limite a consulta a estas tabelas do esquema:",
+    "diff": {
+      "title": "Alterações em relação ao editor atual"
+    },
+    "tabTitle": {
+      "optimized": "Otimizada",
+      "fixed": "Corrigida"
+    },
+    "tools": {
+      "explain": {
+        "label": "Explicar",
+        "hint": "Lógica, filtros e junções em linguagem clara"
+      },
+      "optimize": {
+        "label": "Otimizar",
+        "hint": "Índices e reescrita para ficar mais rápido"
+      },
+      "fix": {
+        "label": "Diagnosticar e corrigir",
+        "hint": "Erros, ambiguidades e tipos incompatíveis"
+      },
+      "create_view": {
+        "label": "Converter em view",
+        "hint": "CREATE OR REPLACE VIEW reutilizável"
+      },
+      "tests": {
+        "label": "Casos de teste",
+        "hint": "Cenários, limites e asserções"
+      },
+      "docs": {
+        "label": "Documentar",
+        "hint": "Comentários e dicionário de colunas"
+      }
+    },
+    "context": {
+      "none": {
+        "label": "Nova consulta",
+        "title": "Gerar do zero usando apenas o esquema"
+      },
+      "editor": {
+        "label": "Consulta do editor",
+        "title": "Modificar a consulta que está no editor"
+      },
+      "last": {
+        "label": "Último resultado",
+        "title": "Refinar o último SQL gerado"
+      }
+    },
+    "composer": {
+      "refinePlaceholder": "O que você quer mudar? Ex.: «agrupe por mês e ordene do maior para o menor»",
+      "defaultPlaceholder": "Descreva com suas palavras os dados de que precisa. Pode ser tão detalhado quanto quiser: tabelas, filtros, agrupamentos, ordem, formato das colunas…",
+      "startPointAria": "Ponto de partida",
+      "generateTitle": "Gerar SQL (Ctrl+Enter)",
+      "generateAria": "Gerar SQL",
+      "stopTitle": "Parar geração",
+      "stopAria": "Parar geração",
+      "focusTables": "Tabelas",
+      "focusTablesCount": "{{count}} tabelas",
+      "focusTablesTitle": "Focar a geração em tabelas específicas (economiza tokens e melhora a precisão)",
+      "filterTablesPlaceholder": "Filtrar tabelas…",
+      "noTablesMatch": "Nenhuma tabela corresponde.",
+      "clearFocusedTables": "Limpar seleção",
+      "removeFocusedTable": "Remover tabela {{table}}"
+    },
+    "thread": {
+      "editAndResend": "Editar e reenviar",
+      "startingFrom": "Partindo de {{source}}",
+      "editorQuery": "a consulta do editor",
+      "prevResult": "o resultado anterior",
+      "tablesUsed": "Tabelas usadas",
+      "focusedOn": "Focado em: {{tables}}",
+      "howItWorks": "Como funciona",
+      "thinking": "Analisando o esquema e escrevendo o SQL…",
+      "restoredFromHistory": "Recuperado do histórico · sem consumo de tokens",
+      "newThread": "Nova conversa",
+      "newThreadTitle": "Limpar a conversa atual desta aba",
+      "fixThisError": "Corrigir este erro",
+      "fixThisErrorPrompt": "Corrija o seguinte erro ao executar a consulta:\n{{error}}"
+    },
+    "hub": {
+      "lastFailed": "A última execução falhou",
+      "fixWithAi": "Corrigir com IA",
+      "whatData": "De quais dados você precisa?",
+      "recentTitle": "Pedidos recentes e respostas salvas (↑ na caixa vazia recupera o último)",
+      "recent": "Recentes",
+      "clearRecent": "Apagar recentes",
+      "savedAnswer": "Com resposta",
+      "restoreAnswerTitle": "Ver a resposta salva sem gastar tokens",
+      "reusePromptTitle": "Carregar apenas o prompt na caixa",
+      "removeRecentTitle": "Remover do histórico",
+      "pinTitle": "Fixar para manter esta resposta",
+      "unpinTitle": "Desafixar do histórico",
+      "searchHistoryPlaceholder": "Buscar no histórico (prompt, SQL, tabela)…",
+      "searchHistoryInDbPlaceholder": "Buscar em {{db}} (prompt, SQL, tabela)…",
+      "clearSearchAria": "Limpar busca",
+      "includeOtherDbs": "Outros BDs",
+      "noHistoryForDb": "Não há histórico salvo para {{db}}.",
+      "noHistoryMatches": "Nenhum resultado no histórico.",
+      "searchOtherDbsAction": "Buscar também em outros BDs ({{count}})",
+      "historyNavHint": "↑↓ navegar · Enter restaurar",
+      "withEditorQuery": "Com a consulta do editor",
+      "editorEmpty": "O editor está vazio",
+      "resultAvailable": "Resultado disponível"
+    },
+    "view": {
+      "createdPrefix": "View",
+      "createdMiddle": "criada em",
+      "queryView": "Consultar a view",
+      "copyDdl": "Copiar DDL",
+      "createAnother": "Criar outra view",
+      "viewNameLabel": "Nome da view",
+      "targetDbLabel": "Banco de dados de destino",
+      "replaceIfExists": "Substituir se já existir",
+      "statementTitle": "Instrução a executar",
+      "insertInEditor": "Inserir no editor",
+      "createViewBtn": "Criar view"
+    },
+    "results": {
+      "copyMarkdown": "Copiar Markdown",
+      "explanation": "Explicação",
+      "optimizedQuery": "Consulta otimizada",
+      "optimizedSqlLabel": "SQL otimizado",
+      "perfAnalysis": "Análise de desempenho",
+      "correctedQuery": "Consulta corrigida",
+      "correctedSqlLabel": "SQL corrigido",
+      "problemExplanation": "Explicação do problema",
+      "testCases": "Casos de teste",
+      "documentation": "Documentação"
+    },
+    "header": {
+      "title": "Assistente de IA",
+      "providerDbTitle": "Provedor de IA e banco de dados ativo",
+      "privacyAria": "Modo privado",
+      "noDb": "sem BD",
+      "rerunTitle": "Executar novamente",
+      "settingsTitle": "Configurações de IA (modelo, provedor, privacidade)",
+      "closeTitle": "Fechar (Esc)"
+    },
+    "copyError": "Copiar",
+    "openAiSettings": "Abrir configurações de IA",
+    "loading": "Consultando o modelo e analisando o esquema…"
+  },
+  "agent": {
+    "openAiSettings": "Abrir configurações de IA",
+    "header": {
+      "title": "Agente de banco de dados",
+      "tablesCount": " · {{count}} tabelas",
+      "readOnlyTitle": "O agente só lê: nunca executa alterações",
+      "readOnly": "somente leitura",
+      "providerTitle": "Provedor e modelo de IA",
+      "conversationCopied": "Conversa copiada",
+      "moreActions": "Mais ações",
+      "copyMarkdown": "Copiar conversa (Markdown)",
+      "newSession": "Nova sessão",
+      "aiSettings": "Configurações de IA"
+    },
+    "composer": {
+      "focusedAria": "Tabelas em foco",
+      "focusedIn": "Focado em",
+      "removeTable": "Remover {{table}}",
+      "clearAll": "Remover todas",
+      "placeholder": "Pergunte sobre {{database}} ou cole uma consulta SQL",
+      "inputAria": "Pergunta para o agente",
+      "focusTitle": "Fazer o agente priorizar estas tabelas",
+      "focus": "Focar",
+      "filterTables": "Filtrar tabelas",
+      "mentionTitle": "Inserir o nome de uma tabela na pergunta",
+      "mention": "Mencionar",
+      "searchTable": "Buscar tabela",
+      "explainTitle": "Adicionar um modelo EXPLAIN para que o agente analise o plano",
+      "suggestions": "Sugestões",
+      "ctrlEnterToSend": "Ctrl+Enter para enviar",
+      "stop": "Parar",
+      "sendTitleReady": "Enviar (Ctrl+Enter)",
+      "sendTitleNotReady": "Revise as configurações de IA",
+      "send": "Enviar"
+    },
+    "message": {
+      "you": "Você",
+      "agent": "Agente",
+      "tableCount_one": "{{count}} tabela",
+      "tableCount_other": "{{count}} tabelas",
+      "copyMessage": "Copiar a mensagem",
+      "overloadedTitle": "O provedor de IA está sobrecarregado",
+      "errorTitle": "O agente não conseguiu responder",
+      "overloadedDesc": "Foi atingido um limite temporário de demanda ou de cota. Costuma se resolver ao tentar novamente em alguns segundos ou com outro modelo.",
+      "errorDesc": "O provedor retornou um erro.",
+      "retry": "Tentar novamente",
+      "editPrompt": "Editar a pergunta",
+      "changeModel": "Trocar modelo",
+      "inspectionDone": "Inspeção realizada: {{count}} {{stepWord}}",
+      "step_one": "passo",
+      "step_other": "passos",
+      "showFullTitle": "Mostrar a resposta completa",
+      "showFull": "Mostrar tudo",
+      "proposedActionsAria": "Ações propostas",
+      "proposedActionsNote": "Ações propostas · revise-as antes de executá-las; o agente não modifica o banco de dados",
+      "reviewInEditor": "Revisar no editor",
+      "risk": {
+        "low": "Risco baixo",
+        "medium": "Risco médio",
+        "high": "Risco alto",
+        "critical": "Risco crítico"
+      }
+    },
+    "activity": {
+      "agent": "Agente",
+      "investigating": "investigando o banco de dados",
+      "stop": "Parar"
+    },
+    "empty": {
+      "title": "Pergunte ao agente sobre {{database}}",
+      "desc": "Ele inspeciona o esquema, revisa planos EXPLAIN e audita índices para responder. Só lê: qualquer alteração que proponha, você revisa no editor.",
+      "suggestionsAria": "Perguntas sugeridas"
+    },
+    "tablePicker": {
+      "selectedCount": "{{selected}} de {{total}} selecionadas",
+      "all": "Todas",
+      "none": "Nenhuma",
+      "empty": "Não há tabelas com esse nome."
+    },
+    "codeBlock": {
+      "code": "Código",
+      "openInTabTitle": "Abrir em uma aba de consulta",
+      "openInEditor": "Abrir no editor"
+    },
+    "copyButton": {
+      "copy": "Copiar",
+      "copied": "Copiado"
+    }
+  }
+}

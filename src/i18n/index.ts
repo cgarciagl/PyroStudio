@@ -36,9 +36,30 @@ import enCompare from "./locales/en/compare.json";
 import enAi from "./locales/en/ai.json";
 import enErrors from "./locales/en/errors.json";
 import enMessages from "./locales/en/messages.json";
+import ptCommon from "./locales/pt/common.json";
+import ptSettings from "./locales/pt/settings.json";
+import ptModals from "./locales/pt/modals.json";
+import ptShell from "./locales/pt/shell.json";
+import ptConnection from "./locales/pt/connection.json";
+import ptFavorites from "./locales/pt/favorites.json";
+import ptQueryEditor from "./locales/pt/queryEditor.json";
+import ptDataGrid from "./locales/pt/dataGrid.json";
+import ptTableViewer from "./locales/pt/tableViewer.json";
+import ptSchema from "./locales/pt/schema.json";
+import ptObjects from "./locales/pt/objects.json";
+import ptTransfer from "./locales/pt/transfer.json";
+import ptBackup from "./locales/pt/backup.json";
+import ptDiagnostics from "./locales/pt/diagnostics.json";
+import ptCompare from "./locales/pt/compare.json";
+import ptAi from "./locales/pt/ai.json";
+import ptErrors from "./locales/pt/errors.json";
+import ptMessages from "./locales/pt/messages.json";
 
-export type AppLanguage = "es" | "en" | "system";
-export type ResolvedLanguage = "es" | "en";
+export type AppLanguage = "es" | "en" | "pt" | "system";
+export type ResolvedLanguage = "es" | "en" | "pt";
+
+/** Interface languages, in the order the language pickers show them. */
+export const INTERFACE_LANGUAGES: readonly ResolvedLanguage[] = ["es", "en", "pt"];
 
 export const resources = {
   es: {
@@ -81,11 +102,34 @@ export const resources = {
     errors: enErrors,
     messages: enMessages,
   },
+  pt: {
+    common: ptCommon,
+    settings: ptSettings,
+    modals: ptModals,
+    shell: ptShell,
+    connection: ptConnection,
+    favorites: ptFavorites,
+    queryEditor: ptQueryEditor,
+    dataGrid: ptDataGrid,
+    tableViewer: ptTableViewer,
+    schema: ptSchema,
+    objects: ptObjects,
+    transfer: ptTransfer,
+    backup: ptBackup,
+    diagnostics: ptDiagnostics,
+    compare: ptCompare,
+    ai: ptAi,
+    errors: ptErrors,
+    messages: ptMessages,
+  },
 } as const;
 
 export const detectSystemLanguage = (): ResolvedLanguage => {
   if (typeof navigator !== "undefined" && typeof navigator.language === "string") {
-    return navigator.language.toLowerCase().startsWith("es") ? "es" : "en";
+    const code = navigator.language.toLowerCase();
+    if (code.startsWith("es")) return "es";
+    if (code.startsWith("pt")) return "pt";
+    return "en";
   }
   return "es";
 };
@@ -94,7 +138,7 @@ export const resolveLanguage = (language: AppLanguage): ResolvedLanguage => {
   if (language === "system") {
     return detectSystemLanguage();
   }
-  return language === "en" ? "en" : "es";
+  return language === "en" || language === "pt" ? language : "es";
 };
 
 export const applyLanguageToDom = (language: AppLanguage): ResolvedLanguage => {

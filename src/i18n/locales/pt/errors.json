@@ -1,0 +1,116 @@
+{
+  "unknown": "Erro desconhecido.",
+  "connection": {
+    "noHttpTunnel": "Esta conexão não tem um túnel HTTP configurado para alternar.",
+    "postgresOnlySwitch": "Trocar o banco de dados da sessão só está disponível para conexões PostgreSQL.",
+    "saveFailed": "Não foi possível salvar a conexão",
+    "deleteFailed": "Não foi possível excluir a conexão",
+    "workspaceUnavailable": "O workspace não está disponível; as alterações não foram salvas em nenhum outro lugar."
+  },
+  "favorites": {
+    "changedOnDisk": "A consulta mudou no disco desde que foi aberta.",
+    "workspaceUnavailable": "O workspace não está disponível; a consulta não foi salva."
+  },
+  "updater": {
+    "desktopOnly": "A verificação automática só está disponível no aplicativo de desktop.",
+    "checkFailed": "Não foi possível verificar se há atualizações.",
+    "portableFailed": "Não foi possível concluir a atualização portátil. Baixe a nova versão manualmente no GitHub.",
+    "autoFailed": "Não foi possível concluir a atualização automática. Se você usa a versão portátil, baixe-a manualmente no GitHub."
+  },
+  "capabilities": {
+    "unverified": "Capacidade não verificada.",
+    "compatible": "Funcionalidade totalmente compatível e disponível neste servidor.",
+    "unsupportedVersion": "Requer a versão {{minVersion}} (servidor atual: {{currentVersion}}).",
+    "insufficientPrivileges": "Privilégios insuficientes: é necessário {{privilege}}.",
+    "disabledByConfig": "Desativado pela configuração do servidor ({{variable}} = '{{currentValue}}', esperava-se '{{expectedValue}}').",
+    "unverifiedReason": "Não verificado: {{reason}}",
+    "unsupportedEngine": "Não disponível em {{engine}}.",
+    "unknownStatus": "Estado de compatibilidade desconhecido.",
+    "resUnsupportedVersion": "Atualize o servidor MariaDB para a versão {{minVersion}} ou superior.",
+    "resInsufficientPrivileges": "Peça ao administrador para executar: GRANT {{privilege}} ON *.* TO ...;",
+    "resDisabledByConfig": "Ative a variável no servidor executando: SET GLOBAL {{variable}} = {{expectedValue}}; ou editando o my.cnf."
+  },
+  "aiReadiness": {
+    "disabledTitle": "A IA está desativada",
+    "disabledMessage": "Ative-a nas configurações de IA para usar o agente.",
+    "privacyTitle": "O modo privado só permite modelos locais",
+    "privacyMessage": "Configure o Ollama ou desative o modo privado nas configurações de IA para usar um provedor na nuvem."
+  },
+  "sqlDiagnostics": {
+    "err1064": {
+      "category": "Sintaxe SQL (Erro 1064)",
+      "suggestedAction": "Revise a sintaxe SQL perto da posição indicada na mensagem. Verifique palavras reservadas sem escape, aspas faltando ou vírgulas sobrando.",
+      "explanation": "O analisador sintático do MariaDB/MySQL encontrou um token inesperado. Se você estiver usando uma palavra reservada como nome de coluna ou tabela (ex. `order`, `group`, `status`), deve colocá-la entre crases (`coluna`)."
+    },
+    "err1146": {
+      "category": "Objeto não encontrado (Erro 1146)",
+      "suggestedAction": "Verifique se o nome da tabela está escrito corretamente e se você está conectado ao banco de dados certo (`USE database;` ou qualifique com `db.table`).",
+      "explanation": "A tabela ou view especificada não existe no esquema selecionado. Em sistemas Linux, os nomes de tabelas diferenciam maiúsculas de minúsculas conforme a variável `lower_case_table_names`."
+    },
+    "err1054": {
+      "category": "Coluna desconhecida (Erro 1054)",
+      "suggestedAction": "Verifique os nomes das colunas com o inspetor de tabelas ou execute 'DESCRIBE `tabela`;'.",
+      "explanation": "Uma ou mais colunas especificadas em SELECT, WHERE, ORDER BY ou JOIN não existem nas tabelas envolvidas na consulta."
+    },
+    "err1062": {
+      "category": "Violação de chave única (Erro 1062)",
+      "suggestedAction": "Verifique se o registro já existe antes de inseri-lo, ou use 'INSERT ... ON DUPLICATE KEY UPDATE' ou 'INSERT IGNORE'.",
+      "explanation": "Você tentou inserir ou atualizar uma linha com um valor que já existe em uma coluna ou conjunto de colunas com restrição PRIMARY KEY ou UNIQUE KEY."
+    },
+    "err1452": {
+      "category": "Restrição de chave estrangeira (Erro 1452)",
+      "suggestedAction": "Verifique se o valor da chave estrangeira existe na tabela pai referenciada antes de inserir ou modificar o registro filho.",
+      "explanation": "A restrição de integridade referencial (Foreign Key) bloqueou a operação porque o ID referenciado não existe na tabela principal."
+    },
+    "err1451": {
+      "category": "Restrição de chave estrangeira (Erro 1451)",
+      "suggestedAction": "Exclua ou atualize primeiro os registros filhos dependentes, ou configure a chave estrangeira com 'ON DELETE CASCADE' se for apropriado.",
+      "explanation": "Não é possível excluir a linha pai porque existem registros secundários em outra tabela que dependem dela."
+    },
+    "err1205": {
+      "category": "Tempo de espera de bloqueio excedido (Erro 1205)",
+      "suggestedAction": "Verifique transações abertas não confirmadas ('SHOW ENGINE INNODB STATUS') ou reduza a duração das transações na sua aplicação.",
+      "explanation": "Uma transação InnoDB esperou por um bloqueio de linha mantido por outra sessão por mais tempo que 'innodb_lock_wait_timeout'."
+    },
+    "err1213": {
+      "category": "Deadlock (Erro 1213)",
+      "suggestedAction": "Tente novamente a transação na aplicação e garanta que todas as consultas acessem as tabelas na mesma ordem.",
+      "explanation": "Duas ou mais transações ficaram bloqueadas mutuamente esperando recursos que a outra mantém. O motor InnoDB cancelou automaticamente uma das transações."
+    },
+    "err1045": {
+      "category": "Autenticação / Permissões (Erro 1045)",
+      "suggestedAction": "Verifique as credenciais (usuário e senha) e garanta que o usuário tenha permissões ('GRANT') para se conectar a partir do seu host.",
+      "explanation": "O servidor rejeitou as credenciais fornecidas ou o usuário não tem permissões suficientes sobre o recurso solicitado."
+    },
+    "err1114": {
+      "category": "Tablespace esgotado (Erro 1114)",
+      "suggestedAction": "Verifique o espaço em disco do servidor ou aumente 'innodb_data_file_path' e 'max_heap_table_size'.",
+      "explanation": "O espaço alocado ao tablespace da tabela ou às tabelas temporárias em memória se esgotou."
+    },
+    "err1364": {
+      "category": "Coluna obrigatória sem valor (Erro 1364)",
+      "suggestedAction": "Especifique um valor para a coluna na instrução INSERT ou defina um valor padrão ('DEFAULT') na tabela.",
+      "explanation": "No modo estrito (STRICT_TRANS_TABLES), o MariaDB/MySQL não permite omitir colunas NOT NULL que não tenham um valor padrão configurado."
+    },
+    "err1317": {
+      "category": "Operação cancelada (Erro 1317)",
+      "suggestedAction": "A consulta foi interrompida intencionalmente a pedido do usuário ou por timeout.",
+      "explanation": "A thread de execução no MariaDB/MySQL recebeu um sinal de cancelamento (KILL QUERY) e interrompeu o processamento da instrução com segurança."
+    },
+    "timeout": {
+      "category": "Tempo de espera excedido (Timeout)",
+      "suggestedAction": "Aumente o tempo limite na barra de ferramentas do editor ou adicione índices para acelerar a consulta.",
+      "explanation": "A consulta demorou mais para terminar do que o limite máximo configurado para a sessão interativa."
+    },
+    "network": {
+      "category": "Erro de conexão / rede",
+      "suggestedAction": "Verifique se o servidor de banco de dados está em execução, se a porta está acessível e se o firewall não bloqueia o tráfego.",
+      "explanation": "Não foi possível estabelecer ou manter o canal de comunicação com o motor de banco de dados."
+    },
+    "fallback": {
+      "category": "Erro de execução SQL",
+      "suggestedAction": "Verifique os parâmetros da consulta e revise o log do servidor de banco de dados para mais detalhes.",
+      "explanation": "O servidor de banco de dados retornou um erro durante a execução da instrução."
+    }
+  }
+}
