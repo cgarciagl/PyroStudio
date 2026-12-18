@@ -1,0 +1,10 @@
+DROP SCHEMA IF EXISTS shop CASCADE; CREATE SCHEMA shop;
+CREATE TABLE shop.customers(id int PRIMARY KEY, name text NOT NULL, city text, created date);
+CREATE TABLE shop.orders(id int PRIMARY KEY, customer_id int REFERENCES shop.customers(id), status text, total numeric(10,2), created timestamp);
+CREATE TABLE shop.order_lines(order_id int, line int, product text, qty int, price numeric(10,2), PRIMARY KEY(order_id,line));
+CREATE INDEX ix_orders_customer ON shop.orders(customer_id);
+INSERT INTO shop.customers SELECT g,'cust '||g,(ARRAY['Madrid','CDMX','Lima','Bogotá'])[1+g%4],date '2020-01-01'+g%1500 FROM generate_series(1,20000) g;
+INSERT INTO shop.orders SELECT g,1+g%20000,(ARRAY['new','paid','shipped'])[1+g%3],(g%997)*1.5,timestamp '2024-01-01'+(g%700)*interval '1 day' FROM generate_series(1,100000) g;
+INSERT INTO shop.order_lines SELECT o,l,'prod '||(o*l)%300,1+l,9.99 FROM generate_series(1,100000) o, generate_series(1,3) l;
+CREATE VIEW shop.v_big AS SELECT c.city, count(*) n FROM shop.orders o JOIN shop.customers c ON c.id=o.customer_id GROUP BY c.city;
+ANALYZE;

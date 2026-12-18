@@ -24,3 +24,7 @@ src-tauri/target
 *.sln
 *.sw?
 *.exe
+
+# E2E screenshots and fixtures (scripts/e2e)
+e2e-shots*/
+e2e-shop.sqlite

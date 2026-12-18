@@ -4,7 +4,11 @@
 #   - cargo install tauri-driver
 #   - sudo apt-get install -y xvfb webkit2gtk-driver
 #   - pnpm run build && cargo build --manifest-path src-tauri/Cargo.toml
+# Usage: scripts/e2e/run-tauri-driver.sh [script]   (default scripts/e2e/desktop-e2e.mjs)
+#   e.g. PYRO_E2E_ENGINE=sqlserver scripts/e2e/run-tauri-driver.sh scripts/e2e/plans-e2e.mjs
 set -euo pipefail
+
+SCRIPT="${1:-scripts/e2e/desktop-e2e.mjs}"
 
 BIN="${PYRO_E2E_BINARY:-src-tauri/target/debug/pyro-studio}"
 if [ ! -x "$BIN" ]; then
@@ -31,5 +35,5 @@ for _ in $(seq 1 30); do
   sleep 0.5
 done
 
-echo "Running desktop E2E flow against $BIN..."
-TAURI_DRIVER_URL="http://127.0.0.1:${PORT}" PYRO_E2E_BINARY="$BIN" node scripts/e2e/desktop-e2e.mjs
+echo "Running $SCRIPT against $BIN..."
+TAURI_DRIVER_URL="http://127.0.0.1:${PORT}" PYRO_E2E_BINARY="$BIN" node "$SCRIPT"

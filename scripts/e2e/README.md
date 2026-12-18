@@ -1,0 +1,19 @@
+# Pruebas E2E con el binario real
+
+Cada script maneja `src-tauri/target/debug/pyro-studio` con `tauri-driver` bajo Xvfb (Linux), guarda una captura por paso y termina con `PASS …` o `FAIL …`.
+
+```bash
+pnpm run build && pnpm run tauri:build --debug --no-bundle
+scripts/e2e/run-tauri-driver.sh scripts/e2e/<script>.mjs
+```
+
+Arranque `tauri-driver` con `XDG_DATA_HOME` y `XDG_CONFIG_HOME` vacíos para que la app empiece limpia.
+
+| Script | Qué recorre | Datos |
+| --- | --- | --- |
+| `desktop-e2e.mjs` | Flujo inicial de escritorio | — |
+| `firebird-e2e.mjs`, `oracle-e2e.mjs`, `sqlserver-e2e.mjs` | Conexión, explorador, rejilla, consulta y herramientas de cada motor | Demos de `docs/demo/` |
+| `plans-e2e.mjs` | EXPLAIN de 12 consultas en tabla y árbol; `report.json` con el texto de cada plan. `PYRO_E2E_ENGINE=postgres\|mariadb\|sqlserver\|oracle\|sqlite` | `fixtures/plans-*.sql` |
+| `sqlserver-diff-e2e.mjs` | «Ejecutar con ANALYZE» y diferencias de esquema `pyro_da → pyro_db` hasta dejarlos idénticos | `fixtures/plans-sqlserver.sql` y `fixtures/schema-diff-sqlserver.sql` (recárguelo antes de cada corrida) |
+
+La conexión se pasa con `PYRO_E2E_CONN=usuario/clave@host:puerto/base` (en Oracle, el servicio). El protocolo de pruebas de usabilidad está en `USABILITY_TEST_PROTOCOL.md`.
