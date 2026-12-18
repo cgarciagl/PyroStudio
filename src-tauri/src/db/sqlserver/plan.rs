@@ -10,7 +10,10 @@ use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 use serde_json::{json, Value};
 
-use crate::db::models::{ExplainNode, ExplainRow, SlowQueryAnalysis};
+use crate::db::models::{
+    AnalyzeExecutionResult, ExplainNode, ExplainRow, HealthSeverity, NodeTelemetry,
+    PlanDiscrepancy, SlowQueryAnalysis,
+};
 
 /// The table or index an operator reads.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -35,6 +38,13 @@ pub struct RelOp {
     pub object: Option<PlanObject>,
     /// The operator filters rows itself (a `<Predicate>` or `<SeekPredicates>`).
     pub has_predicate: bool,
+    /// Executions the optimizer expected: `EstimateRows` is per execution.
+    pub estimated_executions: f64,
+    /// Actual plan (`SET STATISTICS XML`): rows and executions summed over
+    /// the threads, elapsed time of the slowest one.
+    pub actual_rows: Option<f64>,
+    pub actual_executions: Option<f64>,
+    pub actual_elapsed_ms: Option<f64>,
     pub children: Vec<RelOp>,
 }
 
@@ -123,8 +133,29 @@ pub fn parse_showplan(xml: &str) -> ParsedPlan {
                     estimated_cost: attr_f64(e, "EstimatedTotalSubtreeCost"),
                     object: None,
                     has_predicate: false,
+                    estimated_executions: 1.0
+                        + attr_f64(e, "EstimateRebinds").unwrap_or(0.0)
+                        + attr_f64(e, "EstimateRewinds").unwrap_or(0.0),
+                    actual_rows: None,
+                    actual_executions: None,
+                    actual_elapsed_ms: None,
                     children: Vec::new(),
                 }),
+                "RunTimeCountersPerThread" => {
+                    if let Some(op) = ops.last_mut() {
+                        let add = |total: Option<f64>, value: Option<f64>| match value {
+                            Some(v) => Some(total.unwrap_or(0.0) + v),
+                            None => total,
+                        };
+                        op.actual_rows = add(op.actual_rows, attr_f64(e, "ActualRows"));
+                        op.actual_executions =
+                            add(op.actual_executions, attr_f64(e, "ActualExecutions"));
+                        if let Some(ms) = attr_f64(e, "ActualElapsedms") {
+                            op.actual_elapsed_ms =
+                                Some(op.actual_elapsed_ms.unwrap_or(0.0).max(ms));
+                        }
+                    }
+                }
                 "Predicate" | "SeekPredicates" | "SeekPredicateNew" => {
                     if let Some(op) = ops.last_mut() {
                         op.has_predicate = true;
@@ -239,6 +270,11 @@ fn relop_json(op: &RelOp) -> Value {
         "estimated_rows": op.estimated_rows,
         "estimated_cost": op.estimated_cost,
     });
+    if let Some(actual) = op.actual_rows {
+        node["actual_rows"] = json!(actual);
+        node["actual_executions"] = json!(op.actual_executions);
+        node["actual_elapsed_ms"] = json!(op.actual_elapsed_ms);
+    }
     if let Some(object) = &op.object {
         node["object"] = json!({
             "schema": object.schema,
@@ -291,6 +327,157 @@ fn first_join(op: &RelOp) -> Option<String> {
         return Some(format!("{} ({})", op.physical_op, op.logical_op));
     }
     op.children.iter().find_map(first_join)
+}
+
+/// One telemetry entry per operator of an actual plan, depth first; an
+/// estimate far from the actual rows becomes a discrepancy. Below a TOP,
+/// operators stop early, so fewer rows than estimated is expected there.
+fn collect_telemetry(
+    op: &RelOp,
+    under_top: bool,
+    telemetry: &mut Vec<NodeTelemetry>,
+    discrepancies: &mut Vec<PlanDiscrepancy>,
+) {
+    let estimated = op.estimated_rows * op.estimated_executions.max(1.0);
+    let table = op.object.as_ref().map(display_table);
+    let ratio = op.actual_rows.map(|actual| {
+        if estimated > 0.0 {
+            actual / estimated
+        } else if actual > 0.0 {
+            actual
+        } else {
+            1.0
+        }
+    });
+    let target = table.clone().unwrap_or_else(|| op.physical_op.clone());
+    if let (Some(actual), Some(ratio)) = (op.actual_rows, ratio) {
+        let severity = if ratio >= 10.0 && actual >= 100.0 {
+            Some((
+                HealthSeverity::Critical,
+                "Filas reales (subestimación severa)",
+            ))
+        } else if ratio >= 3.0 && actual >= 50.0 {
+            Some((
+                HealthSeverity::Warning,
+                "Filas reales (subestimación moderada)",
+            ))
+        } else if ratio <= 0.1 && estimated >= 500.0 && !under_top {
+            Some((
+                HealthSeverity::Information,
+                "Filas reales (sobreestimación)",
+            ))
+        } else {
+            None
+        };
+        if let Some((severity, metric)) = severity {
+            discrepancies.push(PlanDiscrepancy {
+                target: target.clone(),
+                metric: metric.into(),
+                estimated,
+                actual,
+                ratio,
+                severity,
+                description: format!(
+                    "{}: el optimizador estimó {estimated} filas y obtuvo {actual}.",
+                    op.physical_op
+                ),
+                recommendation: match &op.object {
+                    Some(object) => format!(
+                        "Ejecuta UPDATE STATISTICS sobre '{}' para actualizar sus estadísticas.",
+                        object.table
+                    ),
+                    None => "Actualiza las estadísticas de las tablas involucradas con UPDATE STATISTICS.".into(),
+                },
+            });
+        }
+    }
+    telemetry.push(NodeTelemetry {
+        table_name: table.unwrap_or_default(),
+        access_type: op.physical_op.clone(),
+        estimated_rows: estimated,
+        actual_rows: op.actual_rows,
+        estimated_filtered: None,
+        actual_filtered: None,
+        loops: op.actual_executions.map(|n| n.round() as u64),
+        read_time_ms: op.actual_elapsed_ms,
+        discrepancy_ratio: ratio,
+    });
+    let under_top = under_top || op.physical_op == "Top" || op.logical_op.starts_with("Top");
+    for child in &op.children {
+        collect_telemetry(child, under_top, telemetry, discrepancies);
+    }
+}
+
+/// Telemetry of an actual plan (`SET STATISTICS XML ON`): estimated and
+/// actual rows per operator, executions and elapsed time.
+pub fn analyze_result(
+    sql: &str,
+    xml: &str,
+    elapsed_ms: f64,
+    rows_affected: u64,
+) -> AnalyzeExecutionResult {
+    let plan = parse_showplan(xml);
+    let mut node_telemetry = Vec::new();
+    let mut discrepancies = Vec::new();
+    for root in plan.statements.iter().filter_map(|s| s.root.as_ref()) {
+        collect_telemetry(root, false, &mut node_telemetry, &mut discrepancies);
+    }
+    let root = plan.statements.iter().find_map(|s| s.root.as_ref());
+    let mut warnings = vec![
+        "La sentencia se ejecutó dentro de una transacción que se revirtió: no quedaron cambios."
+            .to_string(),
+    ];
+    if xml.is_empty() {
+        warnings.push("SQL Server no devolvió un plan real; verifica el permiso SHOWPLAN.".into());
+    }
+    AnalyzeExecutionResult {
+        sql: sql.to_string(),
+        total_execution_time_ms: root
+            .and_then(|r| first_measured(r, |op| op.actual_elapsed_ms))
+            .unwrap_or(elapsed_ms),
+        estimated_total_rows: plan
+            .statements
+            .iter()
+            .find_map(|s| s.estimated_rows)
+            .or(root.map(|r| r.estimated_rows))
+            .unwrap_or(0.0),
+        actual_total_rows: root
+            .and_then(|r| first_measured(r, |op| op.actual_rows))
+            .unwrap_or(0.0),
+        json_plan: json!({
+            "engine": "sqlserver",
+            "statements": plan.statements.iter().map(statement_json).collect::<Vec<_>>(),
+            "plan_xml": xml,
+        }),
+        discrepancies,
+        node_telemetry,
+        rows_affected,
+        warnings,
+    }
+}
+
+/// The value of the topmost operator that measured it: a root such as
+/// Compute Scalar often has no runtime counters, its single child does.
+fn first_measured(op: &RelOp, value: impl Fn(&RelOp) -> Option<f64>) -> Option<f64> {
+    let mut current = op;
+    loop {
+        if let Some(v) = value(current) {
+            return Some(v);
+        }
+        match current.children.as_slice() {
+            [only] => current = only,
+            _ => return None,
+        }
+    }
+}
+
+fn statement_json(s: &PlanStatement) -> Value {
+    json!({
+        "statement": s.text,
+        "estimated_rows": s.estimated_rows,
+        "subtree_cost": s.subtree_cost,
+        "plan": s.root.as_ref().map(relop_json),
+    })
 }
 
 /// Rows above which a sort is worth an index that delivers them in order,
@@ -432,12 +619,7 @@ pub fn analysis(sql: &str, xml: String) -> SlowQueryAnalysis {
     let json_plan = (!plan.statements.is_empty()).then(|| {
         json!({
             "engine": "sqlserver",
-            "statements": plan.statements.iter().map(|s| json!({
-                "statement": s.text,
-                "estimated_rows": s.estimated_rows,
-                "subtree_cost": s.subtree_cost,
-                "plan": s.root.as_ref().map(relop_json),
-            })).collect::<Vec<_>>(),
+            "statements": plan.statements.iter().map(statement_json).collect::<Vec<_>>(),
             "missing_indexes": plan.missing_indexes.iter().map(|m| json!({
                 "table": m.table,
                 "schema": m.schema,
@@ -465,7 +647,7 @@ pub fn analysis(sql: &str, xml: String) -> SlowQueryAnalysis {
             .iter()
             .find_map(|s| s.root.as_ref().and_then(first_join)),
         potential_optimizations,
-        is_analyze_supported: false,
+        is_analyze_supported: true,
         tree_plan: Some(xml),
     }
 }
@@ -611,6 +793,73 @@ mod tests {
             plan["children"][0]["children"][1]["object"]["table"],
             "customers"
         );
+    }
+
+    #[test]
+    fn actual_totals_come_from_the_first_measured_operator() {
+        let xml = r#"<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan"><BatchSequence><Batch><Statements>
+<StmtSimple StatementText="q" StatementEstRows="4"><QueryPlan>
+<RelOp NodeId="0" PhysicalOp="Compute Scalar" LogicalOp="Compute Scalar" EstimateRows="4">
+  <ComputeScalar>
+    <RelOp NodeId="1" PhysicalOp="Hash Match" LogicalOp="Aggregate" EstimateRows="4">
+      <RunTimeInformation><RunTimeCountersPerThread Thread="0" ActualRows="3" ActualExecutions="1" ActualElapsedms="5" /></RunTimeInformation>
+    </RelOp>
+  </ComputeScalar>
+</RelOp>
+</QueryPlan></StmtSimple></Statements></Batch></BatchSequence></ShowPlanXML>"#;
+        let result = analyze_result("q", xml, 9.0, 0);
+        assert_eq!(result.actual_total_rows, 3.0);
+        assert_eq!(result.total_execution_time_ms, 5.0);
+    }
+
+    #[test]
+    fn actual_plans_sum_threads_and_scale_estimates_by_executions() {
+        let xml = r#"<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan"><BatchSequence><Batch><Statements>
+<StmtSimple StatementText="q" StatementEstRows="40"><QueryPlan>
+<RelOp NodeId="0" PhysicalOp="Nested Loops" LogicalOp="Inner Join" EstimateRows="40">
+  <RunTimeInformation><RunTimeCountersPerThread Thread="0" ActualRows="4000" ActualExecutions="1" ActualElapsedms="12" /></RunTimeInformation>
+  <NestedLoops>
+    <RelOp NodeId="1" PhysicalOp="Clustered Index Scan" LogicalOp="Clustered Index Scan" EstimateRows="20">
+      <RunTimeInformation>
+        <RunTimeCountersPerThread Thread="1" ActualRows="10" ActualExecutions="1" ActualElapsedms="3" />
+        <RunTimeCountersPerThread Thread="2" ActualRows="10" ActualExecutions="1" ActualElapsedms="5" />
+      </RunTimeInformation>
+      <IndexScan><Object Schema="[dbo]" Table="[a]" Index="[PK_a]" /></IndexScan>
+    </RelOp>
+    <RelOp NodeId="2" PhysicalOp="Clustered Index Seek" LogicalOp="Clustered Index Seek" EstimateRows="2" EstimateRebinds="19" EstimateRewinds="0">
+      <RunTimeInformation><RunTimeCountersPerThread Thread="0" ActualRows="4000" ActualExecutions="20" ActualElapsedms="9" /></RunTimeInformation>
+      <IndexScan><Object Schema="[dbo]" Table="[b]" Index="[PK_b]" /></IndexScan>
+    </RelOp>
+  </NestedLoops>
+</RelOp></QueryPlan></StmtSimple></Statements></Batch></BatchSequence></ShowPlanXML>"#;
+        let r = analyze_result("q", xml, 99.0, 0);
+        assert_eq!(r.total_execution_time_ms, 12.0);
+        assert_eq!(r.estimated_total_rows, 40.0);
+        assert_eq!(r.actual_total_rows, 4000.0);
+        let nodes: Vec<_> = r
+            .node_telemetry
+            .iter()
+            .map(|n| {
+                (
+                    n.table_name.as_str(),
+                    n.estimated_rows,
+                    n.actual_rows,
+                    n.loops,
+                    n.read_time_ms,
+                )
+            })
+            .collect();
+        assert_eq!(
+            nodes,
+            vec![
+                ("", 40.0, Some(4000.0), Some(1), Some(12.0)),
+                ("a", 20.0, Some(20.0), Some(2), Some(5.0)),
+                // Two rows per execution, twenty executions.
+                ("b", 40.0, Some(4000.0), Some(20), Some(9.0)),
+            ]
+        );
+        let targets: Vec<_> = r.discrepancies.iter().map(|d| d.target.as_str()).collect();
+        assert_eq!(targets, vec!["Nested Loops", "b"]);
     }
 
     #[test]

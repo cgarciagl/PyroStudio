@@ -430,6 +430,10 @@ pub async fn execute_analyze_format_json(
         return super::oracle::explain::analyze_execution(backend, database, sql, trimmed.trim())
             .await;
     }
+    if backend.engine() == super::engine::DbEngine::SqlServer {
+        // Always rolled back, so it needs no confirmation.
+        return analyze_sqlserver(backend, database, sql, trimmed.trim()).await;
+    }
 
     // 1. Safety check: ANALYZE executes the query!
     let safety = analyze_sql_safety(trimmed);
@@ -442,74 +446,6 @@ pub async fn execute_analyze_format_json(
             "ANALYZE ejecuta la instrucción en el servidor. La sentencia fue clasificada como '{:?}' ({}). Requiere confirmación explícita para ejecutarse.",
             safety.danger_level, safety.message
         )));
-    }
-
-    if backend.engine() == super::engine::DbEngine::SqlServer {
-        let start = std::time::Instant::now();
-        let stmts = vec![
-            "SET STATISTICS XML ON".to_string(),
-            trimmed.to_string(),
-            "SET STATISTICS XML OFF".to_string(),
-        ];
-        let script_res = backend
-            .execute_script(&stmts, database, None, false)
-            .await?;
-        let duration_ms = start.elapsed().as_secs_f64() * 1000.0;
-
-        let xml = script_res
-            .statements
-            .iter()
-            .flat_map(|r| r.rows.iter())
-            .flat_map(|row| row.iter())
-            .filter_map(|v| v.as_str())
-            .find(|s| s.contains("<ShowPlanXML"))
-            .unwrap_or_default()
-            .to_string();
-
-        let est_re = regex::Regex::new(r#"EstimateRows="([^"]+)""#).ok();
-        let act_re = regex::Regex::new(r#"ActualRows="([^"]+)""#).ok();
-        let total_est = est_re
-            .as_ref()
-            .and_then(|re| re.captures(&xml))
-            .and_then(|c| c.get(1))
-            .and_then(|m| m.as_str().parse::<f64>().ok())
-            .unwrap_or(0.0);
-        let total_act = act_re
-            .as_ref()
-            .and_then(|re| re.captures(&xml))
-            .and_then(|c| c.get(1))
-            .and_then(|m| m.as_str().parse::<f64>().ok())
-            .unwrap_or(0.0);
-
-        let mut warnings = Vec::new();
-        if xml.is_empty() {
-            warnings.push(
-                "SQL Server no devolvió un bloque <ShowPlanXML>; verifica el permiso SHOWPLAN."
-                    .into(),
-            );
-        } else if xml.contains("<MissingIndexes>") {
-            warnings.push(
-                "SQL Server detectó índices faltantes (<MissingIndexes>) en el plan real.".into(),
-            );
-        } else {
-            warnings.push("Plan real obtenido con SET STATISTICS XML ON.".into());
-        }
-
-        let affected = script_res.statements.iter().map(|r| r.affected_rows).sum();
-        return Ok(AnalyzeExecutionResult {
-            sql: sql.to_string(),
-            total_execution_time_ms: duration_ms,
-            estimated_total_rows: total_est,
-            actual_total_rows: total_act,
-            json_plan: serde_json::json!({
-                "engine": "sqlserver",
-                "plan_xml": xml,
-            }),
-            discrepancies: Vec::new(),
-            node_telemetry: Vec::new(),
-            rows_affected: affected,
-            warnings,
-        });
     }
 
     // 2. Execute ANALYZE FORMAT=JSON
@@ -561,6 +497,76 @@ pub async fn execute_analyze_format_json(
         rows_affected: res.affected_rows,
         warnings,
     })
+}
+
+/// Statements an actual plan can be taken from: a single query or DML
+/// statement. Anything else (DDL, EXEC, several statements) is refused.
+const SQLSERVER_ANALYZABLE: &[&str] = &["SELECT", "WITH", "INSERT", "UPDATE", "DELETE", "MERGE"];
+
+/// SQL Server actual plan: the statement runs with `SET STATISTICS XML ON`
+/// inside a transaction that is always rolled back.
+async fn analyze_sqlserver(
+    backend: &dyn DatabaseBackend,
+    database: Option<&str>,
+    sql: &str,
+    trimmed: &str,
+) -> Result<AnalyzeExecutionResult, PyroError> {
+    let engine = super::engine::DbEngine::SqlServer;
+    let tokens = super::safe_mode::tokenize_sql_for_engine(trimmed, engine);
+    let statements = super::safe_mode::split_statements(&tokens);
+    let [statement] = statements.as_slice() else {
+        return Err(PyroError::InvalidOperation(
+            "El plan real solo admite una sentencia a la vez.".into(),
+        ));
+    };
+    let lead = statement.iter().find_map(|token| match token {
+        super::safe_mode::Token::Word(word) => Some(word.to_ascii_uppercase()),
+        _ => None,
+    });
+    if !lead
+        .as_deref()
+        .is_some_and(|word| SQLSERVER_ANALYZABLE.contains(&word))
+    {
+        return Err(PyroError::InvalidOperation(
+            "El plan real solo admite SELECT, WITH, INSERT, UPDATE, DELETE o MERGE.".into(),
+        ));
+    }
+    // Every statement runs even when the query fails, so the session never
+    // goes back to the pool with STATISTICS XML on or a transaction open.
+    let script = vec![
+        "BEGIN TRANSACTION".to_string(),
+        "SET STATISTICS XML ON".to_string(),
+        trimmed.to_string(),
+        "SET STATISTICS XML OFF".to_string(),
+        "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION".to_string(),
+    ];
+    let start = std::time::Instant::now();
+    let result = backend
+        .execute_script(&script, database, None, false)
+        .await?;
+    let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let run = &result.statements[2.min(result.statements.len().saturating_sub(1))];
+    if let Some(error) = result
+        .statements
+        .iter()
+        .take(3)
+        .find_map(|statement| statement.error.clone())
+    {
+        return Err(PyroError::Database(error));
+    }
+    let xml = run
+        .rows
+        .iter()
+        .flatten()
+        .filter_map(|value| value.as_str())
+        .find(|text| text.contains("<ShowPlanXML"))
+        .unwrap_or_default();
+    Ok(super::sqlserver::plan::analyze_result(
+        sql,
+        xml,
+        elapsed_ms,
+        run.affected_rows,
+    ))
 }
 
 fn extract_telemetry_recursive(

@@ -44,7 +44,8 @@ interface SchemaDiffTabProps {
   initialSourceDb?: string;
   initialTargetDb?: string;
   databases?: DatabaseSchema[];
-  onExecuteMigration?: (sql: string) => void;
+  /** Opens the migration in an editor on `database` (the target schema). */
+  onExecuteMigration?: (sql: string, database: string) => void;
 }
 
 const SYSTEM_SCHEMAS = new Set(["information_schema", "mysql", "performance_schema", "sys"]);
@@ -235,7 +236,7 @@ export const SchemaDiffTab: React.FC<SchemaDiffTabProps> = ({
   const handleOpenMigrationInEditor = () => {
     if (!migrationPlan) return;
     if (onExecuteMigration) {
-      onExecuteMigration(migrationPlan.full_sql);
+      onExecuteMigration(migrationPlan.full_sql, migrationPlan.target_schema);
     } else {
       openTab({
         id: `query-migration-${uid()}`,

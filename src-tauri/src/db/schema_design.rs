@@ -11,6 +11,7 @@
 //! * Circular table dependencies are rejected, and every change that can lose
 //!   or truncate data produces a warning.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -127,6 +128,99 @@ pub(crate) fn qi(engine: DbEngine, name: &str) -> String {
     engine.dialect().quote_name(name)
 }
 
+thread_local! {
+    /// Schema the migration being built targets (SQL Server only: it has no
+    /// session schema, so every table name is qualified with it).
+    static TARGET_SCHEMA: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Sets the schema that [`qt`] qualifies tables with until it is dropped.
+pub(crate) struct TargetSchemaGuard(Option<String>);
+
+impl TargetSchemaGuard {
+    pub(crate) fn set(engine: DbEngine, schema: &str) -> Self {
+        let value = (engine == DbEngine::SqlServer && !schema.trim().is_empty())
+            .then(|| schema.trim().to_string());
+        TargetSchemaGuard(TARGET_SCHEMA.with(|cell| cell.replace(value)))
+    }
+}
+
+impl Drop for TargetSchemaGuard {
+    fn drop(&mut self) {
+        let previous = self.0.take();
+        TARGET_SCHEMA.with(|cell| *cell.borrow_mut() = previous);
+    }
+}
+
+fn target_schema() -> Option<String> {
+    TARGET_SCHEMA.with(|cell| cell.borrow().clone())
+}
+
+/// A table of the edited schema: qualified on SQL Server, bare elsewhere
+/// (the session schema / search path resolves it).
+pub(crate) fn qt(engine: DbEngine, table: &str) -> String {
+    match target_schema() {
+        Some(schema) if engine == DbEngine::SqlServer => {
+            format!("{}.{}", qi(engine, &schema), qi(engine, table))
+        }
+        _ => qi(engine, table),
+    }
+}
+
+/// `schema.table` as an `N'...'` literal for SQL Server catalog functions.
+fn tsql_object_literal(table: &str) -> String {
+    sql_string_literal(
+        DbEngine::SqlServer.dialect(),
+        &qt(DbEngine::SqlServer, table),
+    )
+}
+
+/// SQL Server: drops the default constraint of `column`, whatever its name.
+pub(crate) fn tsql_drop_default(table: &str, column: &str) -> String {
+    let engine = DbEngine::SqlServer;
+    let object = tsql_object_literal(table);
+    let alter = sql_string_literal(
+        engine.dialect(),
+        &format!("ALTER TABLE {} DROP CONSTRAINT ", qt(engine, table)),
+    );
+    format!(
+        "DECLARE @pyro_df nvarchar(300) = (SELECT QUOTENAME(d.name) FROM sys.default_constraints d \
+         WHERE d.parent_object_id = OBJECT_ID({object}) \
+         AND d.parent_column_id = COLUMNPROPERTY(OBJECT_ID({object}), {}, 'ColumnId'));\n\
+         IF @pyro_df IS NOT NULL EXEC({alter} + @pyro_df);",
+        sql_string_literal(engine.dialect(), column)
+    )
+}
+
+/// SQL Server: replaces the `MS_Description` of a column (empty removes it).
+fn tsql_column_comment(table: &str, column: &str, comment: &str) -> String {
+    let engine = DbEngine::SqlServer;
+    let lit = |text: &str| sql_string_literal(engine.dialect(), text);
+    let schema = target_schema().unwrap_or_else(|| "dbo".to_string());
+    let target = format!(
+        "@level0type = N'SCHEMA', @level0name = {}, @level1type = N'TABLE', @level1name = {}, \
+         @level2type = N'COLUMN', @level2name = {}",
+        lit(&schema),
+        lit(table),
+        lit(column)
+    );
+    let object = tsql_object_literal(table);
+    let mut sql = format!(
+        "IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 1 AND name = N'MS_Description' \
+         AND major_id = OBJECT_ID({object}) \
+         AND minor_id = COLUMNPROPERTY(OBJECT_ID({object}), {}, 'ColumnId')) \
+         EXEC sys.sp_dropextendedproperty @name = N'MS_Description', {target};",
+        lit(column)
+    );
+    if !comment.is_empty() {
+        sql.push_str(&format!(
+            "\nEXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = {}, {target};",
+            lit(comment)
+        ));
+    }
+    sql
+}
+
 fn ddl(engine: DbEngine) -> &'static DdlRules {
     engine.dialect().ddl()
 }
@@ -179,6 +273,9 @@ pub(crate) fn parse_default(
     if engine == DbEngine::Postgres {
         return parse_postgres_default(trimmed);
     }
+    if engine == DbEngine::SqlServer {
+        return parse_sqlserver_default(trimmed);
+    }
     if trimmed.len() >= 2 && trimmed.starts_with('\'') && trimmed.ends_with('\'') {
         return (
             Some(trimmed[1..trimmed.len() - 1].replace("''", "'")),
@@ -225,6 +322,31 @@ fn parse_postgres_default(trimmed: &str) -> (Option<String>, bool) {
         return (Some(trimmed.to_string()), false);
     }
     (Some(trimmed.to_string()), true)
+}
+
+/// SQL Server catalog defaults are wrapped in parentheses (`((0))`,
+/// `(N'abc')`, `(getdate())`): literals lose them, expressions keep the rest.
+fn parse_sqlserver_default(trimmed: &str) -> (Option<String>, bool) {
+    let bare = bare_expression(trimmed);
+    let quoted = bare
+        .strip_prefix('N')
+        .or_else(|| bare.strip_prefix('n'))
+        .filter(|rest| rest.starts_with('\''))
+        .unwrap_or(bare);
+    if quoted.len() >= 2 && quoted.starts_with('\'') && quoted.ends_with('\'') {
+        let body = &quoted[1..quoted.len() - 1];
+        // One literal, not `'a' + 'b'`: every inner quote is doubled.
+        if !body.replace("''", "").contains('\'') {
+            return (Some(body.replace("''", "'")), false);
+        }
+    }
+    if bare.parse::<f64>().is_ok() {
+        return (Some(bare.to_string()), false);
+    }
+    if bare.eq_ignore_ascii_case("null") {
+        return (None, false);
+    }
+    (Some(bare.to_string()), true)
 }
 
 /// `ON UPDATE current_timestamp()` from a MySQL `EXTRA` value.
@@ -389,6 +511,34 @@ async fn postgres_primary_key_names(
         .collect())
 }
 
+/// Primary key constraint name of each table of a SQL Server schema.
+async fn sqlserver_primary_key_names(
+    backend: &dyn DatabaseBackend,
+    schema: &str,
+) -> Result<HashMap<String, String>, PyroError> {
+    let schema = if schema.trim().is_empty() {
+        "dbo"
+    } else {
+        schema
+    };
+    let sql = format!(
+        "SELECT t.name, k.name FROM sys.key_constraints k \
+         JOIN sys.tables t ON t.object_id = k.parent_object_id \
+         WHERE k.type = 'PK' AND SCHEMA_NAME(t.schema_id) = {}",
+        sql_string_literal(backend.engine().dialect(), schema)
+    );
+    Ok(backend
+        .execute_query(&sql, None)
+        .await?
+        .rows
+        .into_iter()
+        .filter_map(|row| {
+            let text = |i: usize| row.get(i).and_then(|v| v.as_str()).map(str::to_string);
+            Some((text(0)?, text(1)?))
+        })
+        .collect())
+}
+
 /// Primary key constraint name of each table of a Firebird database.
 async fn firebird_primary_key_names(
     backend: &dyn DatabaseBackend,
@@ -423,6 +573,7 @@ pub async fn fetch_design_schema(
     let mut primary_key_names = match engine {
         DbEngine::Postgres => postgres_primary_key_names(backend, database).await?,
         DbEngine::Firebird => firebird_primary_key_names(backend).await?,
+        DbEngine::SqlServer => sqlserver_primary_key_names(backend, database).await?,
         _ => HashMap::new(),
     };
     let mut tables = Vec::new();
@@ -848,7 +999,7 @@ pub(crate) fn foreign_key_clause(engine: DbEngine, fk: &DesignForeignKey) -> Str
                 qi(engine, schema),
                 qi(engine, &fk.referenced_table)
             ),
-            None => qi(engine, &fk.referenced_table),
+            None => qt(engine, &fk.referenced_table),
         },
         name_list(engine, &fk.referenced_columns),
     )
@@ -883,7 +1034,7 @@ fn create_table_sql_named(engine: DbEngine, table_name: &str, table: &DesignTabl
     }
     format!(
         "CREATE TABLE {} (\n{}\n){};",
-        qi(engine, table_name),
+        qt(engine, table_name),
         lines.join(",\n"),
         ddl(engine).create_table_options
     )
@@ -1079,6 +1230,11 @@ pub(crate) fn normalized_type(column_type: &str) -> String {
         return base;
     }
     if base == "tinyint" && length != Some(1) {
+        return base;
+    }
+    // SQL Server reports the default fractional precision (`datetime2(7)`);
+    // no other engine accepts 7 digits, so the bare type means the same.
+    if matches!(base.as_str(), "datetime2" | "datetimeoffset" | "time") && length == Some(7) {
         return base;
     }
     canonical_type(column_type)
@@ -1302,6 +1458,9 @@ fn key_set(names: &[String]) -> Vec<String> {
 
 /// `COMMENT ON COLUMN` for engines without inline column comments.
 fn comment_on_column(engine: DbEngine, table: &str, column: &str, comment: &str) -> Option<String> {
+    if engine == DbEngine::SqlServer {
+        return Some(tsql_column_comment(table, column, comment));
+    }
     let rules = ddl(engine);
     if rules.inline_column_comments || rules.alter_strategy != AlterStrategy::InPlace {
         return None;
@@ -1337,8 +1496,9 @@ pub(crate) fn modify_column_sql(
     old: &DesignColumn,
     new: &DesignColumn,
 ) -> Vec<String> {
-    let table_sql = qi(engine, table);
+    let table_sql = qt(engine, table);
     match ddl(engine).modify_column {
+        ModifyColumn::TSql => return modify_column_tsql(engine, table, old, new),
         ModifyColumn::Modify => {
             return vec![format!(
                 "ALTER TABLE {table_sql} MODIFY COLUMN {};",
@@ -1402,6 +1562,46 @@ pub(crate) fn modify_column_sql(
     out
 }
 
+/// SQL Server: a default is a constraint that blocks `ALTER COLUMN`, so it
+/// is dropped first and added back after the type and nullability change.
+/// Identity cannot change on an existing column (`build_migration` refuses).
+fn modify_column_tsql(
+    engine: DbEngine,
+    table: &str,
+    old: &DesignColumn,
+    new: &DesignColumn,
+) -> Vec<String> {
+    let table_sql = qt(engine, table);
+    let column = qi(engine, &new.name);
+    let mut out = Vec::new();
+    let type_changed = normalized_type(&old.column_type) != normalized_type(&new.column_type);
+    let alter_column = type_changed || old.nullable != new.nullable;
+    let default_changed = !same_default(old, new);
+    let readd_default = default_changed || alter_column;
+    if old.default_value.is_some() && readd_default {
+        out.push(tsql_drop_default(table, &new.name));
+    }
+    if alter_column {
+        out.push(format!(
+            "ALTER TABLE {table_sql} ALTER COLUMN {column} {} {};",
+            new.column_type.trim(),
+            if new.nullable { "NULL" } else { "NOT NULL" }
+        ));
+    }
+    if readd_default && !new.auto_increment {
+        if let Some(default) = &new.default_value {
+            out.push(format!(
+                "ALTER TABLE {table_sql} ADD DEFAULT {} FOR {column};",
+                default_sql(engine, default, new.default_is_expression)
+            ));
+        }
+    }
+    if old.comment != new.comment {
+        out.push(tsql_column_comment(table, &new.name, &new.comment));
+    }
+    out
+}
+
 /// Oracle: `MODIFY (col …)` naming only what changed. Restating the current
 /// nullability fails (ORA-01442/ORA-01451), a default is removed with
 /// `DEFAULT NULL`, and an identity can be dropped but not added to an
@@ -1456,7 +1656,7 @@ fn table_column_ops(
     out: &mut Vec<MigrationStatement>,
     warnings: &mut Vec<String>,
 ) -> Result<(), PyroError> {
-    let table = qi(engine, &to.name);
+    let table = qt(engine, &to.name);
     let from_columns: HashMap<String, &DesignColumn> =
         from.columns.iter().map(|c| (key(&c.name), c)).collect();
     let to_columns: HashSet<String> = to.columns.iter().map(|c| key(&c.name)).collect();
@@ -1468,8 +1668,10 @@ fn table_column_ops(
     // MariaDB numbers the existing rows instead of failing on duplicate zeros.
     // Oracle/Firebird add the identity column first and the key after it (they
     // cannot turn an existing column into an identity).
-    let identity_on_add =
-        ddl(engine).modify_column == ModifyColumn::Parenthesized || engine == DbEngine::Firebird;
+    let identity_on_add = matches!(
+        ddl(engine).modify_column,
+        ModifyColumn::Parenthesized | ModifyColumn::TSql
+    ) || engine == DbEngine::Firebird;
     let inline_key = if from_pk.is_empty() && to_pk.len() == 1 && !identity_on_add {
         to.columns.iter().find(|c| {
             c.primary_key && c.auto_increment && !from_columns.contains_key(&key(&c.name))
@@ -1557,10 +1759,14 @@ fn table_column_ops(
 
     // 3. Primary key.
     if pk_changes && inline_key.is_none() {
-        let (drop_pk, add_pk) = if ddl(engine).modify_column == ModifyColumn::AlterParts {
-            // Constraints are named; new keys get PostgreSQL's default name (or PK_ on Firebird).
+        let (drop_pk, add_pk) = if matches!(
+            ddl(engine).modify_column,
+            ModifyColumn::AlterParts | ModifyColumn::TSql
+        ) {
+            // Constraints are named; new keys get PostgreSQL's default name
+            // (or PK_ on Firebird and SQL Server).
             let default_pk = |name: &str| {
-                if engine == DbEngine::Firebird {
+                if matches!(engine, DbEngine::Firebird | DbEngine::SqlServer) {
                     format!("PK_{name}")
                 } else {
                     format!("{name}_pkey")
@@ -1700,6 +1906,18 @@ fn table_column_ops(
             "Se eliminará la columna `{}.{}` junto con todos sus datos.",
             from.name, column.name
         ));
+        if engine == DbEngine::SqlServer && column.default_value.is_some() {
+            out.push(statement(
+                tsql_drop_default(&from.name, &column.name),
+                format!(
+                    "Quitar el valor por defecto de `{}` en `{}`",
+                    column.name, from.name
+                ),
+                DangerLevel::Medium,
+                false,
+                &from.name,
+            ));
+        }
         out.push(statement(
             format!(
                 "ALTER TABLE {table} DROP COLUMN {};",
@@ -1766,9 +1984,14 @@ fn apply_renames(
             )));
         }
         let old_name = renamed.tables[index].name.clone();
+        let schema = if engine == DbEngine::SqlServer {
+            target_schema()
+        } else {
+            None
+        };
         let sql = engine
             .dialect()
-            .rename_table(None, &old_name, &target.name)?;
+            .rename_table(schema.as_deref(), &old_name, &target.name)?;
         statements.push(statement(
             sql,
             format!("Renombrar tabla `{}` a `{}`", old_name, target.name),
@@ -1826,8 +2049,16 @@ fn apply_renames(
                     target.name, old.name
                 )));
             }
-            let table_sql = qi(engine, &table.name);
+            let table_sql = qt(engine, &table.name);
             let sql = match ddl(engine).column_rename {
+                ColumnRename::SpRename => format!(
+                    "EXEC sp_rename {}, {}, N'COLUMN';",
+                    sql_string_literal(
+                        engine.dialect(),
+                        &format!("{table_sql}.{}", qi(engine, &old.name))
+                    ),
+                    sql_string_literal(engine.dialect(), &column.name)
+                ),
                 ColumnRename::RenameColumn => format!(
                     "ALTER TABLE {table_sql} RENAME COLUMN {} TO {};",
                     qi(engine, &old.name),
@@ -2287,7 +2518,7 @@ fn diff_schemas(
                 statements.push(statement(
                     format!(
                         "ALTER TABLE {} {} {};",
-                        qi(engine, &old.name),
+                        qt(engine, &old.name),
                         ddl(engine).drop_foreign_key,
                         qi(engine, &fk.name)
                     ),
@@ -2309,7 +2540,7 @@ fn diff_schemas(
             table.name
         ));
         statements.push(statement(
-            format!("DROP TABLE {};", qi(engine, &table.name)),
+            format!("DROP TABLE {};", qt(engine, &table.name)),
             format!("Eliminar tabla `{}` (¡PÉRDIDA DE DATOS!)", table.name),
             DangerLevel::Critical,
             true,
@@ -2358,7 +2589,7 @@ fn diff_schemas(
                 statements.push(statement(
                     format!(
                         "ALTER TABLE {} ADD {};",
-                        qi(engine, &new.name),
+                        qt(engine, &new.name),
                         foreign_key_clause(engine, fk)
                     ),
                     format!("Agregar clave foránea `{}` en `{}`", fk.name, new.name),
@@ -2373,12 +2604,27 @@ fn diff_schemas(
     Ok((statements, warnings))
 }
 
-fn render_script(title: &str, database: &str, statements: &[MigrationStatement]) -> String {
+fn render_script(
+    engine: DbEngine,
+    title: &str,
+    database: &str,
+    statements: &[MigrationStatement],
+) -> String {
+    // SQL Server runs a script tab as `GO` batches: one per statement keeps
+    // each `DECLARE` in its own batch and lets later ones see new columns.
+    let batch_end = if engine == DbEngine::SqlServer {
+        "\nGO"
+    } else {
+        ""
+    };
     let mut sql = format!(
         "-- ----------------------------------------------------------------------------\n-- {title} generado por el Diseñador de esquemas de PyroStudio\n-- Base de datos: {database}\n-- ----------------------------------------------------------------------------\n\n"
     );
     for stmt in statements {
-        sql.push_str(&format!("-- {}\n{}\n\n", stmt.description, stmt.sql));
+        sql.push_str(&format!(
+            "-- {}\n{}{batch_end}\n\n",
+            stmt.description, stmt.sql
+        ));
     }
     sql
 }
@@ -2466,10 +2712,15 @@ pub async fn run_migration(
     // failed statement leaves the transaction aborted, and the script runner
     // closes that connection, which rolls it back.
     let transactional = backend.engine().dialect().ddl().transactional_ddl;
+    let (begin, commit) = if backend.engine() == DbEngine::SqlServer {
+        ("BEGIN TRANSACTION", "COMMIT TRANSACTION")
+    } else {
+        ("BEGIN", "COMMIT")
+    };
     let script: Vec<String> = if transactional {
-        std::iter::once("BEGIN".to_string())
+        std::iter::once(begin.to_string())
             .chain(statements.iter().cloned())
-            .chain(std::iter::once("COMMIT".to_string()))
+            .chain(std::iter::once(commit.to_string()))
             .collect()
     } else {
         statements.clone()
@@ -2527,6 +2778,41 @@ fn identity_additions(from: &DesignedSchema, to: &DesignedSchema) -> Vec<String>
         }
     }
     found
+}
+
+/// SQL Server rules on a design: an existing column cannot gain or lose
+/// IDENTITY, and `RESTRICT` is spelled `NO ACTION`.
+fn prepare_sqlserver_design(
+    current: &DesignedSchema,
+    desired: &mut DesignedSchema,
+) -> Result<(), PyroError> {
+    let added = identity_additions(current, desired);
+    if !added.is_empty() {
+        return Err(invalid(format!(
+            "SQL Server no puede convertir una columna existente en IDENTITY ({}): agrega una columna nueva con identidad.",
+            added.join(", ")
+        )));
+    }
+    let (down_from, down_to) = reverse_for_down(current, desired);
+    let removed = identity_additions(&down_from, &down_to);
+    if !removed.is_empty() {
+        return Err(invalid(format!(
+            "SQL Server no puede quitar IDENTITY de una columna existente ({}): crea una columna nueva sin identidad y copia los datos.",
+            removed.join(", ")
+        )));
+    }
+    for fk in desired
+        .tables
+        .iter_mut()
+        .flat_map(|t| t.foreign_keys.iter_mut())
+    {
+        for action in [&mut fk.on_delete, &mut fk.on_update] {
+            if action == "RESTRICT" {
+                *action = "NO ACTION".to_string();
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Oracle / Firebird rules on a design: no identity for an existing column,
@@ -2652,7 +2938,11 @@ pub fn build_migration(
     current: &DesignedSchema,
     desired: &DesignedSchema,
 ) -> Result<SchemaMigration, PyroError> {
+    let _schema = TargetSchemaGuard::set(engine, database);
     let mut desired = normalize_design(desired)?;
+    if engine == DbEngine::SqlServer {
+        prepare_sqlserver_design(current, &mut desired)?;
+    }
     if ddl(engine).auto_increment_is_primary_key {
         validate_sqlite_autoincrement(&desired)?;
     }
@@ -2691,8 +2981,8 @@ pub fn build_migration(
                 .to_string(),
         );
     }
-    let up_sql = render_script("Script UP", database, &up);
-    let down_sql = render_script("Script DOWN", database, &down);
+    let up_sql = render_script(engine, "Script UP", database, &up);
+    let down_sql = render_script(engine, "Script DOWN", database, &down);
     Ok(SchemaMigration {
         has_changes: !up.is_empty(),
         up,

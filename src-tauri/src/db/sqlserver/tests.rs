@@ -981,3 +981,305 @@ async fn accounts_are_created_granted_and_dropped() {
         b.execute_query(sql, None).await.expect(sql);
     }
 }
+
+/// Actual plans: per-operator telemetry, the statement rolled back, the
+/// session left clean, and only one query or DML statement accepted.
+#[tokio::test]
+#[ignore = "Requires live SQL Server (set PYRO_TEST_MSSQL_HOST)"]
+async fn actual_plans_report_operators_and_roll_back() {
+    use crate::db::explain::execute_analyze_format_json;
+    let Some(cfg) = test_config() else {
+        return;
+    };
+    let (b, _) = open_backend(&cfg).await.expect("connect to SQL Server");
+    for sql in [
+        "DROP TABLE IF EXISTS dbo.pyro_an",
+        "CREATE TABLE dbo.pyro_an (id int PRIMARY KEY, grp int NOT NULL)",
+        "INSERT INTO dbo.pyro_an SELECT TOP (3000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)), 1 FROM sys.all_objects a CROSS JOIN sys.all_objects b",
+    ] {
+        b.execute_query(sql, None).await.expect(sql);
+    }
+
+    let r = execute_analyze_format_json(&b, None, "SELECT * FROM dbo.pyro_an WHERE grp = 1", false)
+        .await
+        .unwrap();
+    assert_eq!(r.actual_total_rows, 3000.0);
+    let scan = r
+        .node_telemetry
+        .iter()
+        .find(|n| n.table_name.starts_with("pyro_an"))
+        .expect("scan telemetry");
+    assert_eq!(scan.actual_rows, Some(3000.0));
+    assert_eq!(scan.loops, Some(1));
+
+    // DML runs and is rolled back.
+    let r = execute_analyze_format_json(&b, None, "UPDATE dbo.pyro_an SET grp = 2", false)
+        .await
+        .unwrap();
+    assert!(!r.node_telemetry.is_empty());
+    let left = b
+        .execute_query("SELECT COUNT(*) FROM dbo.pyro_an WHERE grp = 2", None)
+        .await
+        .unwrap();
+    assert_eq!(left.rows[0][0], serde_json::json!(0));
+
+    // A failing statement leaves no transaction and no STATISTICS XML behind.
+    assert!(
+        execute_analyze_format_json(&b, None, "SELECT 1/0 FROM dbo.pyro_an", false)
+            .await
+            .is_err()
+    );
+    for _ in 0..4 {
+        let plain = b.execute_query("SELECT @@TRANCOUNT", None).await.unwrap();
+        assert_eq!(plain.columns.len(), 1);
+        assert_eq!(plain.rows[0][0], serde_json::json!(0));
+    }
+
+    for refused in [
+        "DROP TABLE dbo.pyro_an",
+        "SELECT 1; SELECT 2",
+        "EXEC sp_who",
+    ] {
+        assert!(
+            execute_analyze_format_json(&b, None, refused, true)
+                .await
+                .is_err(),
+            "{refused}"
+        );
+    }
+    b.execute_query("DROP TABLE dbo.pyro_an", None)
+        .await
+        .unwrap();
+}
+
+/// The table designer on SQL Server: change a type, a default, nullability,
+/// rename a column, add a column, a key, an index and a foreign key, apply
+/// it to a schema other than dbo, and get no changes when read back.
+#[tokio::test]
+#[ignore = "Requires live SQL Server (set PYRO_TEST_MSSQL_HOST)"]
+async fn table_designer_changes_apply_in_the_schema() {
+    use crate::db::schema_design::{
+        build_migration, fetch_design_schema, run_migration, DesignColumn, DesignForeignKey,
+        DesignTable, SchemaMigration,
+    };
+    let Some(cfg) = test_config() else {
+        return;
+    };
+    let (b, _) = open_backend(&cfg).await.expect("connect to SQL Server");
+    for sql in [
+        "DROP TABLE IF EXISTS pyro_dz.items, pyro_dz.orders, pyro_dz.customers",
+        "DROP SCHEMA IF EXISTS pyro_dz",
+        "CREATE SCHEMA pyro_dz",
+        "CREATE TABLE pyro_dz.customers (id int IDENTITY(1,1) PRIMARY KEY, name nvarchar(80) NOT NULL DEFAULT N'sin nombre', note nvarchar(max) NULL, active bit NULL DEFAULT 1)",
+        "CREATE TABLE pyro_dz.orders (code int NOT NULL, customer_id int NULL CONSTRAINT orders_customer REFERENCES pyro_dz.customers (id), total decimal(10,2) NULL DEFAULT 0)",
+        "INSERT INTO pyro_dz.customers (name) VALUES (N'Ana'), (N'Luis')",
+        "INSERT INTO pyro_dz.orders VALUES (10, 1, 5), (11, 2, 7)",
+    ] {
+        b.execute_query(sql, None).await.expect(sql);
+    }
+    let current = fetch_design_schema(&b, "pyro_dz").await.unwrap();
+    let same = build_migration("pyro_dz", DbEngine::SqlServer, &current, &current).unwrap();
+    assert!(!same.has_changes, "{}", same.up_sql);
+
+    let mut desired = current.clone();
+    {
+        let customers = desired
+            .tables
+            .iter_mut()
+            .find(|t| t.name == "customers")
+            .unwrap();
+        customers.columns[1].column_type = "nvarchar(120)".into();
+        customers.columns[1].default_value = Some("anónimo".into());
+        customers.columns[2].original_name = Some("note".into());
+        customers.columns[2].name = "notes".into();
+        customers.columns[2].comment = "nota libre".into();
+        customers.columns[3].nullable = false;
+        customers.columns.push(DesignColumn {
+            name: "created".into(),
+            column_type: "datetime2".into(),
+            nullable: false,
+            default_value: Some("sysdatetime()".into()),
+            default_is_expression: true,
+            ..Default::default()
+        });
+        let orders = desired
+            .tables
+            .iter_mut()
+            .find(|t| t.name == "orders")
+            .unwrap();
+        orders.columns[0].primary_key = true;
+        orders.columns[2].column_type = "decimal(12,2)".into();
+        orders.columns[2].default_value = Some("1".into());
+        orders.foreign_keys.clear();
+        desired.tables.push(DesignTable {
+            name: "items".into(),
+            columns: vec![
+                DesignColumn {
+                    name: "id".into(),
+                    column_type: "bigint".into(),
+                    primary_key: true,
+                    auto_increment: true,
+                    ..Default::default()
+                },
+                DesignColumn {
+                    name: "order_code".into(),
+                    column_type: "int".into(),
+                    nullable: true,
+                    ..Default::default()
+                },
+            ],
+            foreign_keys: vec![DesignForeignKey {
+                name: "items_order".into(),
+                columns: vec!["order_code".into()],
+                referenced_table: "orders".into(),
+                referenced_columns: vec!["code".into()],
+                on_delete: "CASCADE".into(),
+                on_update: "NO ACTION".into(),
+                referenced_schema: None,
+            }],
+            ..Default::default()
+        });
+    }
+    let migration = build_migration("pyro_dz", DbEngine::SqlServer, &current, &desired).unwrap();
+    run_migration(&b, "pyro_dz", &migration)
+        .await
+        .unwrap_or_else(|e| panic!("{e}\n{}", migration.up_sql));
+    let dbo = b
+        .execute_query(
+            "SELECT COUNT(*) FROM sys.tables WHERE schema_id = SCHEMA_ID('dbo') AND name IN ('items', 'customers', 'orders')",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(dbo.rows[0][0], serde_json::json!(0), "{}", migration.up_sql);
+
+    let after = fetch_design_schema(&b, "pyro_dz").await.unwrap();
+    let redo = build_migration("pyro_dz", DbEngine::SqlServer, &after, &desired).unwrap();
+    assert!(
+        !redo.has_changes,
+        "{}\n---\n{}",
+        migration.up_sql, redo.up_sql
+    );
+    let names = b
+        .execute_query(
+            "SELECT name, notes FROM pyro_dz.customers ORDER BY id",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(names.rows.len(), 2);
+
+    let down = SchemaMigration {
+        up: migration.down.clone(),
+        down: migration.up.clone(),
+        up_sql: migration.down_sql.clone(),
+        down_sql: migration.up_sql.clone(),
+        warnings: Vec::new(),
+        has_changes: true,
+    };
+    run_migration(&b, "pyro_dz", &down)
+        .await
+        .unwrap_or_else(|e| panic!("{e}\n{}", down.up_sql));
+    let back = fetch_design_schema(&b, "pyro_dz").await.unwrap();
+    let again = build_migration("pyro_dz", DbEngine::SqlServer, &back, &current).unwrap();
+    assert!(!again.has_changes, "{}", again.up_sql);
+
+    for sql in [
+        "DROP TABLE IF EXISTS pyro_dz.items, pyro_dz.orders, pyro_dz.customers",
+        "DROP SCHEMA pyro_dz",
+    ] {
+        b.execute_query(sql, None).await.expect(sql);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires a SQL Server server (PYRO_TEST_MSSQL_HOST)"]
+async fn schema_diff_migration_brings_the_target_in_line() {
+    use crate::db::models::DiffType;
+    let Some(cfg) = test_config() else {
+        return;
+    };
+    let (b, _) = open_backend(&cfg).await.expect("connect to SQL Server");
+    let reset = [
+        "DROP VIEW IF EXISTS pyro_da.v_big",
+        "DROP VIEW IF EXISTS pyro_db.v_big",
+        "DROP TABLE IF EXISTS pyro_da.orders, pyro_da.customers, pyro_da.notes",
+        "DROP TABLE IF EXISTS pyro_db.orders, pyro_db.customers, pyro_db.old_stuff, pyro_db.notes",
+        "DROP SCHEMA IF EXISTS pyro_da",
+        "DROP SCHEMA IF EXISTS pyro_db",
+    ];
+    for sql in reset.iter().chain(&[
+        "CREATE SCHEMA pyro_da",
+        "CREATE SCHEMA pyro_db",
+        "CREATE TABLE pyro_da.customers (id int IDENTITY(1,1) PRIMARY KEY, name nvarchar(120) NOT NULL DEFAULT N'sin nombre', email nvarchar(200) NULL)",
+        "CREATE TABLE pyro_da.orders (id int NOT NULL PRIMARY KEY, customer_id int NULL CONSTRAINT fk_orders_customer REFERENCES pyro_da.customers (id), total decimal(12,2) NULL DEFAULT 0)",
+        "CREATE INDEX ix_orders_customer ON pyro_da.orders (customer_id)",
+        "CREATE TABLE pyro_da.notes (id int IDENTITY(1,1) PRIMARY KEY, body nvarchar(max) NULL)",
+        "CREATE VIEW pyro_da.v_big AS SELECT o.id, o.total FROM pyro_da.orders o WHERE o.total > 10",
+        "CREATE TABLE pyro_db.customers (id int IDENTITY(1,1) PRIMARY KEY, name nvarchar(80) NULL DEFAULT N'x', legacy int NULL DEFAULT 0)",
+        "CREATE TABLE pyro_db.orders (id int NOT NULL, customer_id int NULL, total decimal(10,2) NULL)",
+        "CREATE TABLE pyro_db.old_stuff (id int NULL)",
+        "CREATE VIEW pyro_db.v_big AS SELECT o.id FROM pyro_db.orders o",
+        "INSERT INTO pyro_db.customers (name) VALUES (N'Ana')",
+        "INSERT INTO pyro_db.orders VALUES (1, 1, 20)",
+    ]) {
+        b.execute_query(sql, None).await.expect(sql);
+    }
+
+    let diff = crate::db::diff::compare_schemas(&b, "pyro_da", &b, "pyro_db")
+        .await
+        .unwrap();
+    assert_eq!(diff.engine, DbEngine::SqlServer);
+    let plan = crate::db::migration::generate_migration_plan(&diff);
+    assert!(
+        !plan.full_sql.contains("IF NOT EXISTS"),
+        "{}",
+        plan.full_sql
+    );
+    assert!(!plan.full_sql.contains("[pyro_da]"), "{}", plan.full_sql);
+    let batches =
+        crate::db::restore::split_sql_statements_for_engine(&plan.full_sql, DbEngine::SqlServer);
+    let applied = b
+        .execute_script(&batches, Some("pyro_db"), None, true)
+        .await
+        .unwrap();
+    assert!(applied.success, "{:?}\n{}", applied.error, plan.full_sql);
+    let dbo = b
+        .execute_query(
+            "SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID('dbo') AND name IN ('notes', 'v_big', 'orders', 'customers')",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(dbo.rows[0][0], serde_json::json!(0), "{}", plan.full_sql);
+
+    let again = crate::db::diff::compare_schemas(&b, "pyro_da", &b, "pyro_db")
+        .await
+        .unwrap();
+    let left: Vec<String> = again
+        .tables
+        .iter()
+        .filter(|t| t.diff_type != DiffType::Identical)
+        .flat_map(|t| {
+            t.columns
+                .iter()
+                .flat_map(|c| c.change_details.clone())
+                .chain(t.change_details.clone())
+                .chain(t.indexes.iter().flat_map(|i| i.change_details.clone()))
+                .chain(t.foreign_keys.iter().flat_map(|f| f.change_details.clone()))
+                .map(|d| format!("{}: {d}", t.table_name))
+                .collect::<Vec<_>>()
+        })
+        .chain(again.views.iter().map(|v| format!("vista {}", v.name)))
+        .collect();
+    assert!(left.is_empty(), "{left:#?}\n{}", plan.full_sql);
+    let rows = b
+        .execute_query("SELECT COUNT(*) FROM pyro_db.v_big", None)
+        .await
+        .unwrap();
+    assert_eq!(rows.rows[0][0], serde_json::json!(1));
+
+    for sql in reset {
+        b.execute_query(sql, None).await.expect(sql);
+    }
+}

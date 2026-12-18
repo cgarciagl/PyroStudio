@@ -97,6 +97,9 @@ import { useEditorPreferences } from "./queryEditor/useEditorPreferences";
 import { editorZoomExtension } from "./queryEditor/editorZoom";
 import { useEditableTarget } from "./queryEditor/useEditableTarget";
 
+/** Engines whose actual plan runs in a transaction that is always rolled back. */
+const ROLLED_BACK_ANALYZE_ENGINES = new Set(["postgres", "oracle", "sqlserver"]);
+
 
 interface QueryEditorTabProps {
   /** Tab id, used to link the tab to the saved query after Ctrl+S. */
@@ -155,12 +158,12 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
   const [explainAnalysis, setExplainAnalysis] = useState<SlowQueryAnalysis | null>(null);
   const [analyzeResult, setAnalyzeResult] = useState<AnalyzeExecutionResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  // MariaDB needs ANALYZE FORMAT=JSON (10.1+); PostgreSQL and Oracle always support it.
+  // MariaDB needs ANALYZE FORMAT=JSON (10.1+); PostgreSQL, Oracle and SQL
+  // Server always support it.
   const canAnalyze = useCapabilitiesStore(
     (state) =>
       state.supportsFeature("analyzeExecution") &&
-      (state.capabilities?.engine === "postgres" ||
-        state.capabilities?.engine === "oracle" ||
+      (ROLLED_BACK_ANALYZE_ENGINES.has(state.capabilities?.engine ?? "") ||
         state.isAvailable("analyze_format_json"))
   );
   const [saveStatus, setSaveStatus] = useState<{
@@ -868,7 +871,8 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
     }
   }, [query, database, t]);
 
-  // EXPLAIN ANALYZE runs the statement. PostgreSQL rolls it back; MariaDB
+  // EXPLAIN ANALYZE runs the statement. PostgreSQL, Oracle and SQL Server
+  // roll it back; MariaDB
   // keeps its changes, so anything but a query asks first.
   const handleRunAnalyze = useCallback(() => {
     const sql = query.trim();
@@ -885,7 +889,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
       }
     };
     const engine = useCapabilitiesStore.getState().capabilities?.engine;
-    if (engine === "postgres" || engine === "oracle" || isQueryStatement(sql)) {
+    if (ROLLED_BACK_ANALYZE_ENGINES.has(engine ?? "") || isQueryStatement(sql)) {
       void run();
       return;
     }
@@ -1469,10 +1473,9 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
             onRunAnalyze={canAnalyze ? handleRunAnalyze : undefined}
             onCloseAnalyze={() => setAnalyzeResult(null)}
             isAnalyzing={isAnalyzing}
-            analyzeRolledBack={
-              useCapabilitiesStore.getState().capabilities?.engine === "postgres" ||
-              useCapabilitiesStore.getState().capabilities?.engine === "oracle"
-            }
+            analyzeRolledBack={ROLLED_BACK_ANALYZE_ENGINES.has(
+              useCapabilitiesStore.getState().capabilities?.engine ?? ""
+            )}
           />
         ) : result ? (
           result.columns.length > 0 ? (

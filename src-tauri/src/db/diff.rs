@@ -186,14 +186,20 @@ pub fn compare_indexes(
     target_indexes: &[IndexMetadata],
 ) -> Vec<IndexDiff> {
     let mut diffs = Vec::new();
-    let src_map: HashMap<&str, &IndexMetadata> = source_indexes
-        .iter()
-        .map(|i| (i.key_name.as_str(), i))
-        .collect();
-    let tgt_map: HashMap<&str, &IndexMetadata> = target_indexes
-        .iter()
-        .map(|i| (i.key_name.as_str(), i))
-        .collect();
+    // A primary key is matched by role, not name: engines that name it
+    // after the table or with a random suffix (SQL Server `PK__t__1A2B…`)
+    // would otherwise show every key as dropped and added.
+    fn role(i: &IndexMetadata) -> &str {
+        if i.is_primary {
+            "PRIMARY"
+        } else {
+            i.key_name.as_str()
+        }
+    }
+    let src_map: HashMap<&str, &IndexMetadata> =
+        source_indexes.iter().map(|i| (role(i), i)).collect();
+    let tgt_map: HashMap<&str, &IndexMetadata> =
+        target_indexes.iter().map(|i| (role(i), i)).collect();
 
     let all_keys: HashSet<&str> = src_map
         .keys()
@@ -740,7 +746,15 @@ pub async fn compare_schemas(
                 });
             }
             (Some(s_def), Some(t_def)) => {
-                if s_def != t_def {
+                let same = if backend_tgt.engine() == super::engine::DbEngine::SqlServer
+                    && backend_src.engine() == super::engine::DbEngine::SqlServer
+                {
+                    use super::migration::comparable_sqlserver_view as neutral;
+                    neutral(v_name, source_schema, s_def) == neutral(v_name, target_schema, t_def)
+                } else {
+                    s_def == t_def
+                };
+                if !same {
                     total_diffs += 1;
                     view_diffs.push(ViewDiff {
                         name: v_name.to_string(),

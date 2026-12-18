@@ -56,6 +56,24 @@ const ORACLE_FEATURES: EngineFeature[] = [
   "databaseReports",
 ];
 
+/** SQL Server features (mirrors `EngineFeature::supported_by`); account
+ * management is added on connect when the login may manage users. */
+const SQLSERVER_FEATURES: EngineFeature[] = [
+  "sqlDump",
+  "schemaDiff",
+  "analyzeExecution",
+  "indexAdvisor",
+  "comments",
+  "routines",
+  "sequences",
+  "dashboard",
+  "healthMonitor",
+  "slowQueryAnalyzer",
+  "processList",
+  "locksInspector",
+  "tableMaintenance",
+];
+
 interface CapabilitiesState {
   capabilities: ServerCapabilities | null;
   /** Engine of the session the capabilities belong to (fallback when they fail to load). */
@@ -112,6 +130,7 @@ export const useCapabilitiesStore = create<CapabilitiesState>((set, get) => ({
     if (get().engine === "postgres") return POSTGRES_FEATURES.includes(feature);
     if (get().engine === "oracle") return ORACLE_FEATURES.includes(feature);
     if (get().engine === "firebird") return FIREBIRD_FEATURES.includes(feature);
+    if (get().engine === "sqlserver") return SQLSERVER_FEATURES.includes(feature);
     return true;
   },
 

@@ -128,6 +128,7 @@ impl EngineFeature {
             // Grows phase by phase (docs/SQLSERVER_PLAN.md).
             DbEngine::SqlServer => vec![
                 SqlDump,
+                SchemaDiff,
                 AnalyzeExecution,
                 IndexAdvisor,
                 Comments,

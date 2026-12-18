@@ -1281,8 +1281,8 @@ export const App: React.FC = () => {
                             initialSourceDb={tab.database}
                             initialTargetDb={tab.targetDatabase}
                             databases={databases}
-                            onExecuteMigration={(sql) =>
-                              handleNewQueryTab(sql, tab.targetDatabase || tab.database)
+                            onExecuteMigration={(sql, target) =>
+                              handleNewQueryTab(sql, target || tab.targetDatabase || tab.database)
                             }
                           />
                         )}

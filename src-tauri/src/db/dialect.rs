@@ -158,6 +158,8 @@ pub enum ColumnRename {
     RenameColumn,
     /// `ALTER COLUMN old TO new` (Firebird).
     AlterColumnTo,
+    /// `EXEC sp_rename N'schema.table.old', N'new', N'COLUMN'` (SQL Server).
+    SpRename,
 }
 
 /// How a table whose columns, keys or foreign keys change is altered.
@@ -231,6 +233,10 @@ pub enum ModifyColumn {
     /// `MODIFY (col type DEFAULT … NULL)` with only what changed, plus
     /// `COMMENT ON COLUMN` (Oracle: restating the current nullability fails).
     Parenthesized,
+    /// `ALTER COLUMN col type NULL|NOT NULL` restating type and nullability,
+    /// with the default as a separate `DEFAULT … FOR col` constraint and
+    /// comments as `MS_Description` extended properties (SQL Server).
+    TSql,
 }
 
 pub static MYSQL_DDL: DdlRules = DdlRules {
@@ -374,12 +380,12 @@ pub static SQLSERVER_DDL: DdlRules = DdlRules {
     auto_increment_is_primary_key: false,
     create_table_options: "",
     alter_strategy: AlterStrategy::InPlace,
-    column_rename: ColumnRename::RenameColumn,
-    defaults_verbatim: true,
+    column_rename: ColumnRename::SpRename,
+    defaults_verbatim: false,
     index_names_per_schema: false,
     create_or_replace_view: true,
     column_position: false,
-    modify_column: ModifyColumn::AlterParts,
+    modify_column: ModifyColumn::TSql,
     drop_foreign_key: "DROP CONSTRAINT",
     transactional_ddl: true,
     add_column: "ADD",
