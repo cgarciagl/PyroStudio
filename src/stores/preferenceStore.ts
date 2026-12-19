@@ -213,7 +213,8 @@ const getInitialLanguage = (): AppLanguage => {
   if (saved.language === "es" || saved.language === "en" || saved.language === "pt" || saved.language === "system") {
     return saved.language;
   }
-  return "es"; // Default is Spanish
+  // First run (nothing chosen yet): follow the operating system language.
+  return "system";
 };
 
 const getInitialSafeMode = (): boolean => {

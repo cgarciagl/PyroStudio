@@ -2,13 +2,12 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./App.css";
-import i18n from "./i18n";
+import i18n, { loadSystemLocale } from "./i18n";
 import { initPreferencesLanguage, initPreferencesTheme, initPreferencesUiScale } from "./stores/preferenceStore";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 
-// Initialize saved theme and language immediately to prevent FOUC
+// Initialize saved theme immediately to prevent FOUC
 initPreferencesTheme();
-initPreferencesLanguage();
 const uiScaleReady = initPreferencesUiScale();
 
 if (!document.getElementById("portal")) {
@@ -36,12 +35,17 @@ function showWindowAfterFirstPaint() {
   });
 }
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <ErrorBoundary fallbackTitle={i18n.t("modals:errorBoundary.criticalTitle")}>
-      <App />
-    </ErrorBoundary>
-  </React.StrictMode>,
-);
-
-showWindowAfterFirstPaint();
+// The window stays hidden until the first paint, so waiting for the OS locale (one
+// IPC round trip) costs no visible flash: the first screen is already in the right
+// language on a first run, which follows the operating system.
+void loadSystemLocale().then(() => {
+  initPreferencesLanguage();
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <ErrorBoundary fallbackTitle={i18n.t("modals:errorBoundary.criticalTitle")}>
+        <App />
+      </ErrorBoundary>
+    </React.StrictMode>,
+  );
+  showWindowAfterFirstPaint();
+});

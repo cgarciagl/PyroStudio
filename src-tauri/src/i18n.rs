@@ -19,15 +19,16 @@ pub enum Lang {
 }
 
 impl Lang {
-    /// `es`, `en`, `pt` or a locale such as `pt-BR`; anything else is Spanish.
+    /// `es`, `en`, `pt` or a locale such as `pt-BR` / `es_MX.UTF-8`; any other
+    /// language is English, as in the interface.
     pub fn from_code(code: &str) -> Lang {
         let code = code.trim().to_ascii_lowercase();
-        if code.starts_with("en") {
-            Lang::En
+        if code.starts_with("es") {
+            Lang::Es
         } else if code.starts_with("pt") {
             Lang::Pt
         } else {
-            Lang::Es
+            Lang::En
         }
     }
 
@@ -41,6 +42,36 @@ impl Lang {
 }
 
 static CURRENT: AtomicU8 = AtomicU8::new(Lang::Es as u8);
+
+/// Backend language for the operating system locale: Spanish or Portuguese when the
+/// system language is one of them, English for anything else (or when it is unknown).
+pub fn lang_for_system_locale(locale: Option<&str>) -> Lang {
+    locale
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && *l != "C" && *l != "POSIX")
+        .map(Lang::from_code)
+        .unwrap_or(Lang::En)
+}
+
+/// Starts the backend in the operating system language, until the frontend sends the
+/// interface language. `sys-locale` reads the user locale on Windows, the preferred
+/// languages on macOS and `LC_ALL`/`LC_MESSAGES`/`LANG` on Linux.
+pub fn init_from_system() {
+    let locale = sys_locale::get_locale();
+    CURRENT.store(
+        lang_for_system_locale(locale.as_deref()) as u8,
+        Ordering::Relaxed,
+    );
+}
+
+/// Operating system locale (`es-MX`, `pt-BR`, `fr-FR`…) for the frontend's first-run
+/// default. The webview's `navigator.language` is not reliable for this: WKWebView on
+/// macOS reports the app bundle's localization, and WebKitGTK falls back to `en-US`
+/// when the locale is not installed.
+#[tauri::command]
+pub fn get_system_locale() -> Option<String> {
+    sys_locale::get_locale()
+}
 
 pub fn set_language(code: &str) {
     CURRENT.store(Lang::from_code(code) as u8, Ordering::Relaxed);
@@ -278,6 +309,23 @@ mod tests {
         assert_eq!(Lang::from_code("pt-BR"), Lang::Pt);
         assert_eq!(Lang::from_code("en-US"), Lang::En);
         assert_eq!(Lang::from_code("es"), Lang::Es);
-        assert_eq!(Lang::from_code("fr"), Lang::Es);
+        assert_eq!(Lang::from_code("es_MX.UTF-8"), Lang::Es);
+        assert_eq!(Lang::from_code("pt_BR.UTF-8"), Lang::Pt);
+        assert_eq!(Lang::from_code("fr"), Lang::En);
+        assert_eq!(Lang::from_code("de_DE.UTF-8"), Lang::En);
+        assert_eq!(Lang::from_code(""), Lang::En);
+    }
+
+    #[test]
+    fn system_locale_picks_spanish_portuguese_or_english() {
+        assert_eq!(lang_for_system_locale(Some("es-MX")), Lang::Es);
+        assert_eq!(lang_for_system_locale(Some("es_AR.UTF-8")), Lang::Es);
+        assert_eq!(lang_for_system_locale(Some("pt-BR")), Lang::Pt);
+        assert_eq!(lang_for_system_locale(Some("pt-PT")), Lang::Pt);
+        assert_eq!(lang_for_system_locale(Some("fr-FR")), Lang::En);
+        assert_eq!(lang_for_system_locale(Some("ja-JP")), Lang::En);
+        assert_eq!(lang_for_system_locale(Some("C")), Lang::En);
+        assert_eq!(lang_for_system_locale(Some("")), Lang::En);
+        assert_eq!(lang_for_system_locale(None), Lang::En);
     }
 }

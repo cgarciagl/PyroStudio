@@ -50,6 +50,15 @@ const session = await wd("POST", "/session", {
 });
 const sid = session.sessionId;
 const js = (script, ...args) => wd("POST", `/session/${sid}/execute/sync`, { script, args });
+// The walkthrough matches the interface in PYRO_E2E_LANG. A first run follows the OS
+// language, so pick that language explicitly (as a user would) and reload first.
+await js(
+  `const key = "pyro_preferences_v1";
+  const prefs = JSON.parse(localStorage.getItem(key) || "{}");
+  if (prefs.language !== arguments[0]) { localStorage.setItem(key, JSON.stringify({ ...prefs, language: arguments[0] })); location.reload(); }`,
+  LANG,
+);
+await new Promise((resolve) => setTimeout(resolve, 3000));
 
 async function waitFor(fn, label, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;

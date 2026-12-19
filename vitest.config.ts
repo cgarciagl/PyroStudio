@@ -7,6 +7,6 @@ export default defineConfig({
   },
   test: {
     globals: true,
-    setupFiles: ["./src/test/setup.ts"],
+    setupFiles: ["./src/test/systemLocale.ts", "./src/test/setup.ts"],
   },
 });

@@ -125,21 +125,48 @@ export const resources = {
   },
 } as const;
 
-export const detectSystemLanguage = (): ResolvedLanguage => {
-  if (typeof navigator !== "undefined" && typeof navigator.language === "string") {
-    const code = navigator.language.toLowerCase();
-    if (code.startsWith("es")) return "es";
-    if (code.startsWith("pt")) return "pt";
-    return "en";
+/** Operating system locale reported by the Rust backend (see `loadSystemLocale`). */
+let systemLocale: string | undefined;
+
+/** Sets the OS locale used for the first-run default; exported for tests. */
+export const setSystemLocale = (locale: string | null | undefined): void => {
+  systemLocale = typeof locale === "string" && locale.trim() ? locale.trim() : undefined;
+};
+
+/**
+ * Asks the backend for the operating system locale. The webview's `navigator.language`
+ * is not enough: WKWebView on macOS reports the app bundle's localization and
+ * WebKitGTK falls back to en-US when the locale is not installed. Call it before the
+ * preferences apply the language. No-op outside Tauri (tests, browser preview).
+ */
+export const loadSystemLocale = async (): Promise<void> => {
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+  try {
+    setSystemLocale(await invoke<string | null>("get_system_locale"));
+  } catch {
+    /* older backend without the command: navigator.language decides */
   }
-  return "es";
+};
+
+/**
+ * Interface language that matches the operating system: Spanish or Portuguese when
+ * the system's main language is one of them (any region), English for anything else.
+ */
+export const detectSystemLanguage = (): ResolvedLanguage => {
+  const primary =
+    systemLocale ??
+    (typeof navigator !== "undefined"
+      ? (navigator.languages?.find((l) => typeof l === "string" && l.trim()) ?? navigator.language)
+      : undefined);
+  const code = typeof primary === "string" ? primary.trim().toLowerCase() : "";
+  if (code.startsWith("es")) return "es";
+  if (code.startsWith("pt")) return "pt";
+  return "en";
 };
 
 export const resolveLanguage = (language: AppLanguage): ResolvedLanguage => {
-  if (language === "system") {
-    return detectSystemLanguage();
-  }
-  return language === "en" || language === "pt" ? language : "es";
+  if (language === "es" || language === "en" || language === "pt") return language;
+  return detectSystemLanguage();
 };
 
 /**
@@ -173,8 +200,9 @@ export const applyLanguageToDom = (language: AppLanguage): ResolvedLanguage => {
 if (!i18n.isInitialized) {
   void i18n.use(initReactI18next).init({
     resources,
-    lng: "es",
-    fallbackLng: "es",
+    // Until the preferences apply the saved choice, follow the operating system.
+    lng: detectSystemLanguage(),
+    fallbackLng: "en",
     defaultNS: "common",
     ns: ["common", "settings", "modals", "shell", "connection", "favorites", "queryEditor", "dataGrid", "tableViewer", "schema", "objects", "transfer", "backup", "diagnostics", "compare", "ai", "errors", "messages"],
     interpolation: {

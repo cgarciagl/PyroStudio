@@ -58,6 +58,7 @@ pub fn run() {
                 .build(),
         )
         .setup(move |app| {
+            i18n::init_from_system();
             db::script_progress::init(app.handle().clone());
             db::transfer::init_progress(app.handle().clone());
             db::backup::start_scheduler_task(scheduler_state, Some(app.handle().clone()));
@@ -86,6 +87,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             show_main_window,
             i18n::set_app_language,
+            i18n::get_system_locale,
             db::save_credential,
             db::get_credential,
             db::has_credential,

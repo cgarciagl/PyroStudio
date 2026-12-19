@@ -67,6 +67,13 @@ on CodeIgniter 4 by the same author.
 - **Built-in content in your language:** factory saved queries, default
   snippets, the names proposed for new tables, columns, views, routines and
   triggers, and the routine and trigger templates.
+- **First start in your language:** with no language chosen yet, PyroStudio
+  opens in Spanish or Portuguese when that is the operating system language
+  (any region), and in English otherwise. The language is read from the
+  operating system itself, since webviews (macOS in particular) often report
+  en-US. Once you pick a language, it is kept.
+- Open tabs (dashboards, health, queries…) switch language with the interface;
+  tabs you renamed keep your name.
 - Numbers and dates use the interface language instead of the system locale.
 - Two automated checks keep it that way: `cargo test` and `pnpm test` fail when
   Spanish text is written directly in the code instead of the translation

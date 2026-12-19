@@ -74,6 +74,13 @@ declarativo sobre CodeIgniter 4 del mismo autor.
 - **Contenido incluido en tu idioma:** consultas guardadas de fábrica,
   snippets predeterminados, los nombres propuestos para tablas, columnas,
   vistas, rutinas y triggers nuevos, y las plantillas de rutinas y triggers.
+- **El primer inicio, en tu idioma:** mientras no se haya elegido un idioma,
+  PyroStudio abre en español o en portugués cuando ese es el idioma del
+  sistema operativo (cualquier región), y en inglés en cualquier otro caso. El
+  idioma se lee del propio sistema operativo, porque los webviews (sobre todo
+  en macOS) suelen informar en-US. Una vez elegido un idioma, se conserva.
+- Las pestañas abiertas (panel, salud, consultas…) cambian de idioma junto con
+  la interfaz; las que renombraste conservan tu nombre.
 - Los números y las fechas usan el idioma de la interfaz en lugar de la
   configuración regional del sistema.
 - Dos comprobaciones automáticas lo mantienen: `cargo test` y `pnpm test`

@@ -81,9 +81,9 @@ describe("preferenceStore", () => {
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
   });
 
-  it("should have es language by default", () => {
+  it("should follow the system language by default", () => {
     const { language } = usePreferenceStore.getState();
-    expect(language).toBe("es");
+    expect(language).toBe("system");
   });
 
   it("should set language to en, update DOM/i18n, and persist to localStorage", async () => {
