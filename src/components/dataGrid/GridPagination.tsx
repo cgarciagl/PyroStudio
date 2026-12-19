@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2 } from "lucide-react";
+import { uiLocale } from "../../i18n/format";
 
 const PAGE_SIZES = [50, 100, 250, 500, 1000, 5000];
 
@@ -58,7 +59,7 @@ export const GridPagination: React.FC<GridPaginationProps> = ({
     return (
       <div className="flex items-center space-x-2 font-mono text-xs">
         <span className="text-fg-muted px-1.5 whitespace-nowrap">
-          {t("pagination.loadedInfinite", { loaded: loadedRows.toLocaleString(), total: totalRowsLabel })}
+          {t("pagination.loadedInfinite", { loaded: loadedRows.toLocaleString(uiLocale()), total: totalRowsLabel })}
         </span>
         {exactCountControl}
         {isLoadingMore && (
@@ -93,7 +94,7 @@ export const GridPagination: React.FC<GridPaginationProps> = ({
   );
   const pagesLabel = isTotalUnknown
     ? "?"
-    : `${isTotalEstimated ? "≈" : ""}${totalPages.toLocaleString()}`;
+    : `${isTotalEstimated ? "≈" : ""}${totalPages.toLocaleString(uiLocale())}`;
   const lastPageOffset = Math.max(0, (totalPages - 1) * pageSize);
   const navBtn =
     "p-1 rounded text-fg-muted hover:text-fg hover:bg-hover disabled:opacity-30 disabled:pointer-events-none transition-colors";

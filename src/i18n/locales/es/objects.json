@@ -238,5 +238,35 @@
     "vacuumTooltip": "Recupera el espacio de filas borradas para reutilizarlo y actualiza las estadísticas, sin bloquear la tabla.",
     "vacuumFullTooltip": "Reescribe la tabla y devuelve el espacio libre al disco. Operación pesada: bloquea la tabla mientras dura.",
     "reindexTooltip": "Reconstruye todos los índices de la tabla."
+  },
+  "defaults": {
+    "names": {
+      "procedure": "sp_nuevo_procedimiento",
+      "function": "fn_nueva_funcion",
+      "package": "pkg_nuevo_paquete",
+      "trigger": "trg_nuevo_trigger",
+      "view": "v_nueva_vista",
+      "viewPlaceholder": "v_mi_vista",
+      "viewFromQuery": "v_consulta",
+      "column": "nueva_columna",
+      "table": "nueva_tabla",
+      "indexPlaceholder": "idx_columna_tabla",
+      "queryFile": "consulta",
+      "tableFile": "tabla",
+      "tablesFile": "tablas"
+    },
+    "templates": {
+      "procedureComment": "Escribe aquí la lógica de tu procedimiento almacenado",
+      "greeting": "Hola desde PyroStudio",
+      "valueLabel": "Valor: ",
+      "hello": "Hola ",
+      "resultParam": "p_resultado",
+      "resultColumn": "resultado",
+      "greetFunction": "saludo",
+      "nameParam": "p_nombre",
+      "triggerExample": "Ejemplo de lógica con triggers",
+      "createdColumn": "fecha_creacion",
+      "columnWord": "columna"
+    }
   }
 }

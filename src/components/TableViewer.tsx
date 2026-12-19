@@ -42,6 +42,7 @@ import { DdlPanel } from "./tableViewer/DdlPanel";
 import { StructurePanel } from "./tableViewer/StructurePanel";
 import { OptionsPanel } from "./tableViewer/OptionsPanel";
 import { formatGeneratedSql } from "../services/generatedSql";
+import { formatDecimal, uiLocale } from "../i18n/format";
 
 const ExcelImportModal = React.lazy(() => import("./ExcelImportModal").then(m => ({ default: m.ExcelImportModal })));
 const TestDataModal = React.lazy(() => import("./TestDataModal").then(m => ({ default: m.TestDataModal })));
@@ -222,7 +223,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
           <span className={`hidden md:inline text-[11px] font-mono truncate text-fg-subtle`}>
             {[
               table.rows_count !== null && table.rows_count !== undefined
-                ? t("viewer.rowsApprox", { count: table.rows_count.toLocaleString() })
+                ? t("viewer.rowsApprox", { count: table.rows_count.toLocaleString(uiLocale()) })
                 : null,
               table.data_length ? formatBytes(table.data_length) : null,
               table.table_type && table.table_type !== "BASE TABLE" ? table.table_type : null,
@@ -242,7 +243,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
           ) : exportSummary ? (
             <span className="flex items-center gap-1.5 text-[11px] text-fg-muted font-mono">
               <CheckCircle2 className="w-3.5 h-3.5 text-success" />
-              {t("viewer.exportedSummary", { rows: exportSummary.total_rows.toLocaleString(), kb: (exportSummary.file_size_bytes / 1024).toFixed(1) })}
+              {t("viewer.exportedSummary", { rows: exportSummary.total_rows.toLocaleString(uiLocale()), kb: formatDecimal((exportSummary.file_size_bytes / 1024), 1) })}
             </span>
           ) : actionStatus ? (
             <span className="flex items-center gap-1.5 text-[11px] text-fg-muted font-mono max-w-xs truncate" title={actionStatus.message}>

@@ -80,7 +80,7 @@ pub async fn open_tunnel(config: &SshTunnelConfig) -> Result<SshTunnel, PyroErro
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|error| PyroError::Connection(format!("No se pudo iniciar OpenSSH: {error}")))?;
+        .map_err(|error| PyroError::Connection(crate::tr!("db.ssh.startError", error = error)))?;
     let child = Arc::new(Mutex::new(child));
     let deadline = Instant::now() + Duration::from_secs(10);
     let tunnel = SshTunnel { local_port, child };
@@ -92,7 +92,7 @@ pub async fn open_tunnel(config: &SshTunnelConfig) -> Result<SshTunnel, PyroErro
         let exited = tunnel
             .child
             .lock()
-            .map_err(|_| PyroError::Connection("Estado SSH no disponible".into()))?
+            .map_err(|_| PyroError::Connection(crate::tr!("db.ssh.statusUnavailable").into()))?
             .try_wait()
             .map_err(|error| PyroError::Connection(crate::tr!("db.ssh.checkError", error = error)))?
             .is_some();

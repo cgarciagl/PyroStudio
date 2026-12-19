@@ -375,7 +375,8 @@
       "invalidTarget": "Coordenadas de destino da colagem inválidas.",
       "truncated": "{{n}} linha(s) da área de transferência foram truncada(s) porque excedem o limite de linhas carregadas nesta página.",
       "rowSkipped": "Linha #{{row}} ignorada: não tem um valor de chave primária válido para identificar o registro.",
-      "pkOverwrite": "Atenção: esta operação sobrescreverá valores em coluna(s) de chave primária: [{{columns}}]. Isso mudará a identidade do registro no banco de dados."
+      "pkOverwrite": "Atenção: esta operação sobrescreverá valores em coluna(s) de chave primária: [{{columns}}]. Isso mudará a identidade do registro no banco de dados.",
+      "typeWarning": "Linha #{{row}}, {{column}}: {{warning}}"
     }
   }
 }

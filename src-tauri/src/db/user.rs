@@ -277,7 +277,11 @@ pub async fn get_user_permissions(
     );
     let res = backend.execute_query(&sql, None).await?;
     let row = res.rows.first().ok_or_else(|| {
-        PyroError::InvalidOperation(format!("La cuenta '{user}'@'{host}' no existe."))
+        PyroError::InvalidOperation(crate::tr!(
+            "db.user.accountNotFound",
+            user = user,
+            host = host
+        ))
     })?;
     let mut attributes = parse_attributes(&res.columns, row);
     if column(&res.columns, row, "password_lifetime").is_none() {
@@ -817,8 +821,9 @@ pub fn build_user_plan(
             )))
         }
         (None, None) => {
-            return Err(PyroError::InvalidOperation(format!(
-                "La cuenta {acct} no existe."
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.user.accountNotFoundRaw",
+                acct = acct
             )))
         }
     };

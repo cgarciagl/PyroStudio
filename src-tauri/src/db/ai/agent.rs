@@ -321,7 +321,7 @@ fn limit_sample_query_for_engine(
     );
     if !is_select {
         return Err(PyroError::InvalidOperation(
-            "El Agente solo puede ejecutar consultas SELECT.".into(),
+            crate::tr!("db.ai.agent.selectOnly").into(),
         ));
     }
 
@@ -428,7 +428,7 @@ pub async fn run_database_agent(
         for tc in &resp.tool_calls {
             tools_invoked.push(tc.name.clone());
 
-            let step_title = format!("Ejecutando herramienta `{}`", tc.name);
+            let step_title = crate::tr!("db.ai.agent.runningTool", name = tc.name);
             activity_steps.push(AgentActivityStep {
                 step_number: step,
                 title: step_title,

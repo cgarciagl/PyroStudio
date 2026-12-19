@@ -10,6 +10,7 @@ import { EmptyState } from "../ui/Modal";
 import { dangerGhostBtn, ghostBtn, iconBtn, inputClass, tabClass } from "../ui/styles";
 import { errorText, reportError } from "../../utils/errors";
 import { formatSeconds, matchesFilter } from "./format";
+import { uiLocale } from "../../i18n/format";
 
 type SubTab = "digest" | "slow_log" | "processlist";
 
@@ -177,7 +178,7 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
           </div>
           <div className="flex items-baseline gap-1.5">
             <dt className="text-fg-muted">{t("slowQuery.server.sinceBoot")}</dt>
-            <dd className="font-mono tabular-nums text-fg">{report.total_server_slow_queries_count.toLocaleString()}</dd>
+            <dd className="font-mono tabular-nums text-fg">{report.total_server_slow_queries_count.toLocaleString(uiLocale())}</dd>
           </div>
           {!isPostgres && !isOracle && (
             <div className="flex items-baseline gap-1.5">
@@ -280,14 +281,14 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
                           </div>
                           {e.schema_name && <div className="text-[11px] text-fg-subtle">{e.schema_name}</div>}
                         </td>
-                        <td className={`${td} ${num}`}>{e.exec_count.toLocaleString()}</td>
+                        <td className={`${td} ${num}`}>{e.exec_count.toLocaleString(uiLocale())}</td>
                         <td className={`${td} ${num}`}>{formatSeconds(e.sum_timer_wait_sec)}</td>
                         <td className={`${td} ${num} ${slow(e.avg_timer_wait_sec)}`}>{formatSeconds(e.avg_timer_wait_sec)}</td>
                         <td className={`${td} ${num} ${slow(e.max_timer_wait_sec)}`}>{formatSeconds(e.max_timer_wait_sec)}</td>
-                        <td className={`${td} ${num} text-fg-muted`}>{e.sum_rows_examined.toLocaleString()}</td>
+                        <td className={`${td} ${num} text-fg-muted`}>{e.sum_rows_examined.toLocaleString(uiLocale())}</td>
                         {!isPostgres && !isOracle && (
                           <td className={`${td} ${num} ${e.sum_no_index_used > 0 ? "text-warning" : "text-fg-subtle"}`}>
-                            {e.sum_no_index_used.toLocaleString()}
+                            {e.sum_no_index_used.toLocaleString(uiLocale())}
                           </td>
                         )}
                         <td className={td}>
@@ -323,7 +324,7 @@ export function ServerActivity({ database, onExplain }: ServerActivityProps) {
                         </td>
                         <td className={`${td} ${num} ${slow(e.query_time_seconds)}`}>{formatSeconds(e.query_time_seconds)}</td>
                         <td className={`${td} ${num} text-fg-muted`}>{formatSeconds(e.lock_time_seconds)}</td>
-                        <td className={`${td} ${num} text-fg-muted`}>{e.rows_examined.toLocaleString()}</td>
+                        <td className={`${td} ${num} text-fg-muted`}>{e.rows_examined.toLocaleString(uiLocale())}</td>
                         <td className={`${td} max-w-sm`}>
                           <div className="font-mono text-fg truncate" title={e.sql_text}>
                             {e.sql_text}

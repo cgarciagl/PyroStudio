@@ -1,4 +1,6 @@
-const GENERIC_QUERY_TAB_RE = /^Consulta(?:\s+\d+(?:\s+\(Copia\))?|\s*·.*)$/i;
+import { defaultName } from "./defaultObjectNames";
+/** Default query tab titles in any UI language ("Consulta 2", "Query 1 (Copy)"…). */
+const GENERIC_QUERY_TAB_RE = /^(?:Consulta|Query)(?:\s+\d+(?:\s+\((?:Copia|Copy|Cópia)\))?|\s*·.*)$/i;
 
 export function isGenericQueryTabTitle(title: string | undefined): boolean {
   const trimmed = title?.trim() ?? "";
@@ -50,7 +52,8 @@ export function buildQueryExportDefaultName(
   }
 
   const safeDb = database ? sanitizeFilenameSegment(database, 40) : "";
-  return safeDb ? `consulta_${safeDb}_${timestamp}` : `consulta_${timestamp}`;
+  const base = defaultName("queryFile");
+  return safeDb ? `${base}_${safeDb}_${timestamp}` : `${base}_${timestamp}`;
 }
 
 /**
@@ -61,6 +64,6 @@ export function buildTableExportDefaultName(
   now: Date = new Date(),
 ): string {
   const timestamp = formatLocalTimestamp(now);
-  const safeTable = sanitizeFilenameSegment(table, 60) || "tabla";
+  const safeTable = sanitizeFilenameSegment(table, 60) || defaultName("tableFile");
   return `${safeTable}_${timestamp}`;
 }

@@ -375,7 +375,8 @@
       "invalidTarget": "Coordenadas de destino de pegado inválidas.",
       "truncated": "Se truncaron {{n}} fila(s) del portapapeles porque superan el límite de filas cargadas en esta página.",
       "rowSkipped": "Fila #{{row}} omitida: no tiene un valor válido de clave primaria para identificar el registro.",
-      "pkOverwrite": "Atención: Esta operación sobrescribirá valores en columna(s) de Clave Primaria: [{{columns}}]. Esto cambiará la identidad del registro en base de datos."
+      "pkOverwrite": "Atención: Esta operación sobrescribirá valores en columna(s) de Clave Primaria: [{{columns}}]. Esto cambiará la identidad del registro en base de datos.",
+      "typeWarning": "Fila #{{row}}, {{column}}: {{warning}}"
     }
   }
 }

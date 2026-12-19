@@ -241,7 +241,7 @@ export const parseClipboardMatrix = ({
 
       const typeWarning = checkTypeCompatibility(proposedVal, colType);
       if (typeWarning) {
-        warnings.push(`Fila #${gridRow + 1}, ${colName}: ${typeWarning}`);
+        warnings.push(i18n.t("dataGrid:runtime.paste.typeWarning", { row: gridRow + 1, column: colName, warning: typeWarning }));
       }
 
       changes.push({

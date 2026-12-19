@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from "react";
+import { formatBytes as formatSize } from "../utils/formatBytes";
+import { defaultName } from "../utils/defaultObjectNames";
 import { useTranslation } from "react-i18next";
+import { uiLocale } from "../i18n/format";
 
 const TableSizeTreemap = React.lazy(() =>
   import("./charts/StorageCharts").then((m) => ({ default: m.TableSizeTreemap })),
@@ -77,13 +80,7 @@ export const DatabaseTablesOverviewTab: React.FC<DatabaseTablesOverviewTabProps>
     loadTablesOverview();
   }, [database]);
 
-  const formatBytes = (bytes: number): string => {
-    if (bytes === 0) return "0 B";
-    const k = 1024;
-    const sizes = ["B", "KB", "MB", "GB", "TB"];
-    const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1);
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-  };
+  const formatBytes = (bytes: number): string => formatSize(bytes, 2);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -137,7 +134,7 @@ export const DatabaseTablesOverviewTab: React.FC<DatabaseTablesOverviewTabProps>
     ]);
 
     const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    downloadFile(csvContent, `tablas_${database}_${Date.now()}.csv`, "text/csv;charset=utf-8;");
+    downloadFile(csvContent, `${defaultName("tablesFile")}_${database}_${Date.now()}.csv`, "text/csv;charset=utf-8;");
   };
 
   const availableEngines = Array.from(
@@ -278,7 +275,7 @@ export const DatabaseTablesOverviewTab: React.FC<DatabaseTablesOverviewTabProps>
             {t("tablesOverview.estimatedRows")}
           </span>
           <div className="text-lg font-semibold text-success font-mono mt-1">
-            ~{data.total_rows.toLocaleString()}
+            ~{data.total_rows.toLocaleString(uiLocale())}
           </div>
           <span className="text-[11px] text-fg-subtle mt-0.5">{t("tablesOverview.wholeDb")}</span>
         </div>
@@ -467,7 +464,7 @@ export const DatabaseTablesOverviewTab: React.FC<DatabaseTablesOverviewTabProps>
                         </span>
                       </td>
                       <td className="py-2.5 px-4 text-right text-fg font-mono">
-                        {tbl.rows_count.toLocaleString()}
+                        {tbl.rows_count.toLocaleString(uiLocale())}
                       </td>
                       <td className="py-2.5 px-4 text-right text-fg font-mono">
                         {formatBytes(tbl.data_bytes)}

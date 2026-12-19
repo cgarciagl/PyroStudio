@@ -76,7 +76,10 @@ pub async fn sequence_definition(
 ) -> Result<SequenceDetail, PyroError> {
     let rows = fetch_rows(backend, &generators_sql(Some(sequence_name))).await?;
     let row = rows.first().ok_or_else(|| {
-        PyroError::InvalidOperation(format!("No existe el generador '{sequence_name}'."))
+        PyroError::InvalidOperation(crate::tr!(
+            "db.firebird.generatorNotFound",
+            sequence_name = sequence_name
+        ))
     })?;
     let properties = metadata(backend, row).await;
     let quoted = FIREBIRD_DIALECT.quote_identifier(sequence_name)?;

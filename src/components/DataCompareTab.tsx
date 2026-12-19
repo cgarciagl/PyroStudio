@@ -1,3 +1,4 @@
+import { formatDecimal } from "../i18n/format";
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, Copy, FileCode, GitCompareArrows } from "lucide-react";
@@ -328,7 +329,7 @@ export const DataCompareTab: React.FC<DataCompareTabProps> = ({ database, tableN
                 {result.used_checksums
                   ? t("dataCompare.summaryChunks", { identical: result.identical_chunks, total: result.chunks })
                   : ""}
-                {(result.elapsed_ms / 1000).toFixed(1)} s
+                {formatDecimal((result.elapsed_ms / 1000), 1)} s
               </span>
             </div>
 

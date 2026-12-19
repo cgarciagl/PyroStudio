@@ -1,3 +1,4 @@
+import { formatDecimal } from "../../i18n/format";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, FolderOpen, Loader2, Play, RefreshCw, Square, XCircle } from "lucide-react";
@@ -44,7 +45,7 @@ const RunOutput: React.FC<{ lines: string[]; result: GbakRunResult | null; error
         <div className="flex items-start gap-2 p-3 rounded-lg border border-line bg-raised text-xs text-fg">
           <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
           <span>
-            {t("firebird.success", { seconds: (result.durationMs / 1000).toFixed(1) })}
+            {t("firebird.success", { seconds: formatDecimal((result.durationMs / 1000), 1) })}
             {result.fileSize != null && ` · ${formatBytes(result.fileSize)}`}
           </span>
         </div>
@@ -351,7 +352,7 @@ export const FirebirdGbakPanel: React.FC<{
             <label className="flex items-center gap-2 text-xs text-fg">
               {t("firebird.pageSize")}
               <select
-                className={`${selectClass} w-auto`}
+                className={`${selectClass.replace("w-full", "w-auto")}`}
                 value={pageSize ?? ""}
                 disabled={running}
                 onChange={(e) => setPageSize(e.target.value ? Number(e.target.value) : null)}

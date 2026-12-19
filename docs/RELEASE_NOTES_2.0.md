@@ -55,6 +55,24 @@ on CodeIgniter 4 by the same author.
 - No connection data (host, user, password, tunnel) is ever written to a spec.
 - Guide: [docs/RAGNOS.md](https://github.com/cgarciagl/PyroStudio/blob/main/docs/RAGNOS.md).
 
+## Interface languages: Portuguese, and English everywhere
+
+- **Português (Brasil):** new interface language, next to Spanish and English.
+  Pick it in the onboarding or in Settings; the AI assistant, the agent and the
+  reports answer in Portuguese too.
+- **Backend messages follow the interface language:** errors, warnings,
+  progress, reports and dialog titles produced by the Rust core (connections,
+  backups, transfers, Excel, schema designer, every engine) are translated, and
+  switching the language applies to the next message without restarting.
+- **Built-in content in your language:** factory saved queries, default
+  snippets, the names proposed for new tables, columns, views, routines and
+  triggers, and the routine and trigger templates.
+- Numbers and dates use the interface language instead of the system locale.
+- Two automated checks keep it that way: `cargo test` and `pnpm test` fail when
+  Spanish text is written directly in the code instead of the translation
+  catalogs, and `scripts/e2e/i18n-e2e.mjs` walks the whole app in English or
+  Portuguese on any engine and reports leftover text in another language.
+
 ## Other improvements
 
 - Explorer: create and drop schemas in PostgreSQL; MariaDB/MySQL gains

@@ -372,7 +372,7 @@ async fn validate_import(
                 validation.total_rows,
                 index.saturating_sub(validation.invalid_rows.len()),
                 validation.invalid_rows.len(),
-                "Validando libro Excel".into(),
+                crate::tr!("excel.validatingWorkbook").into(),
             );
             tokio::task::yield_now().await;
         }

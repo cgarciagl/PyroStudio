@@ -390,7 +390,8 @@ pub async fn routine_definition(
 ) -> Result<RoutineDetail, PyroError> {
     let r_type = normalized_type(routine_type);
     let target = quoted(name)?;
-    let missing = || PyroError::InvalidOperation(format!("No existe la rutina '{name}'."));
+    let missing =
+        || PyroError::InvalidOperation(crate::tr!("db.firebird.routineNotFound", name = name));
     let charset = default_charset(backend).await?;
     let charset = charset.as_deref();
     let (ddl, params, return_type, comment) = match r_type {

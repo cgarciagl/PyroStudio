@@ -105,9 +105,13 @@ pub async fn run_make(
 
     let file_name = safe_file_name(file_name);
     let dir = work_dir();
-    tokio::fs::create_dir_all(&dir)
-        .await
-        .map_err(|e| PyroError::Io(format!("No se pudo crear {}: {e}", dir.display())))?;
+    tokio::fs::create_dir_all(&dir).await.map_err(|e| {
+        PyroError::Io(crate::tr!(
+            "db.ragnos.createError",
+            dir = dir.display(),
+            e = e
+        ))
+    })?;
     let spec_path = dir.join(&file_name);
     tokio::fs::write(&spec_path, normalize_file_text(spec_text))
         .await

@@ -142,7 +142,7 @@ pub fn delete_profile(id: &str) -> Result<(), PyroError> {
         .map_err(|e| PyroError::Io(crate::tr!("db.backup.profile.__1", e = e)))?;
 
     fs::rename(&tmp_path, profiles_file_path())
-        .map_err(|e| PyroError::Io(format!("No se pudo actualizar perfiles: {e}")))?;
+        .map_err(|e| PyroError::Io(crate::tr!("db.backup.profilesUpdateError", e = e)))?;
 
     Ok(())
 }

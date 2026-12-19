@@ -201,7 +201,7 @@ fn validate_explain_target(sql: &str, engine: super::engine::DbEngine) -> Result
         Some("SELECT" | "WITH" | "TABLE" | "VALUES")
     ) {
         return Err(PyroError::InvalidOperation(
-            "EXPLAIN solo permite analizar consultas SELECT/WITH de solo lectura.".into(),
+            crate::tr!("db.explain.readOnlyOnly").into(),
         ));
     }
     Ok(())

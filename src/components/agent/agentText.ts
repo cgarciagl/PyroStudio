@@ -47,9 +47,9 @@ export function isSqlChunk(chunk: MessageChunk): boolean {
 /** Prompt sent to the agent: the question plus the tables the user focused on. */
 export function promptWithFocus(text: string, database: string, pinnedTables: string[]): string {
   if (pinnedTables.length === 0) return text;
-  return `${text}\n\n[CONTEXTO PRIORITARIO - SCHEMA PINNING ACTIVADO]:\nEl usuario ha fijado y priorizado específicamente las siguientes tablas de '${database}': ${pinnedTables
+  return `${text}\n\n[PRIORITY CONTEXT - SCHEMA PINNING ENABLED]:\nThe user has pinned and prioritized these tables of '${database}': ${pinnedTables
     .map((t) => `\`${t}\``)
-    .join(", ")}.\nEnfoca tu análisis, explicaciones y consultas de inspección preferentemente en estas tablas.`;
+    .join(", ")}.\nFocus your analysis, explanations and inspection queries on these tables.`;
 }
 
 /** Provider busy or out of quota: worth retrying later, not a configuration problem. */

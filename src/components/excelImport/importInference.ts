@@ -1,4 +1,5 @@
 import type { ColumnMapping, ImportModeType, NewTableColumnDef } from "../../types/database";
+import { defaultName } from "../../utils/defaultObjectNames";
 import { isPrimaryKeyHeader, uniqueColumnName } from "../../services/ddl";
 
 /**
@@ -129,7 +130,7 @@ export function buildAutoMappings(
 
 /** Table name suggested from the sheet or the file name. */
 export function defaultTableName(path: string, sheet?: string | null): string {
-  const base = path.split(/[/\\]/).pop()?.replace(/\.[^/.]+$/, "") || "nueva_tabla";
+  const base = path.split(/[/\\]/).pop()?.replace(/\.[^/.]+$/, "") || defaultName("table");
   return (sheet || base).replace(/[^a-zA-Z0-9_]/g, "_").toLowerCase();
 }
 

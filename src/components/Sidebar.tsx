@@ -51,6 +51,7 @@ import { useConnectionStore } from "../stores/connectionStore";
 import { activeSavedConnectionId, isViewTableType } from "../types/database";
 import { useSchemaStore } from "../stores/schemaStore";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
+import { uiLocale } from "../i18n/format";
 
 interface SidebarProps {
   width?: number;
@@ -309,7 +310,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                           !isView && (
                                             <span className="text-[11px] text-fg-subtle font-mono flex items-center group-hover:hidden">
                                               <Hash className="w-2 h-2 opacity-60" />
-                                              {table.rows_count.toLocaleString()}
+                                              {table.rows_count.toLocaleString(uiLocale())}
                                             </span>
                                           )}
                                         {onOpenCreateTrigger && !isView && (

@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { TableExtendedStats } from "../../types/database";
 import { formatBytes } from "../../utils/formatBytes";
 import { InspectorLoading } from "./InspectorLoading";
+import { uiLocale } from "../../i18n/format";
 
 interface StatisticsPanelProps {
   isLoading: boolean;
@@ -21,7 +22,7 @@ export function StatisticsPanel({ isLoading, statistics }: StatisticsPanelProps)
         <div className="bg-surface border border-line rounded-lg p-4">
           <span className="text-[11px] text-fg-muted font-mono">{t("statistics.totalRows")}</span>
           <div className="text-lg font-semibold font-mono text-fg mt-1">
-            {statistics.table_rows.toLocaleString()}
+            {statistics.table_rows.toLocaleString(uiLocale())}
           </div>
           <span className="text-[11px] text-fg-subtle">{t("statistics.storageEstimate")}</span>
         </div>
@@ -73,7 +74,7 @@ export function StatisticsPanel({ isLoading, statistics }: StatisticsPanelProps)
           <div className="flex justify-between py-1 border-b border-line">
             <dt className="text-fg-muted">{t("statistics.nextAutoIncrement")}</dt>
             <dd className="font-semibold text-warning">
-              {statistics.auto_increment?.toLocaleString() || "—"}
+              {statistics.auto_increment?.toLocaleString(uiLocale()) || "—"}
             </dd>
           </div>
           <div className="flex justify-between py-1 border-b border-line">

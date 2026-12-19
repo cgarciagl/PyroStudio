@@ -174,7 +174,7 @@ export const GridToolbarActions: React.FC<GridToolbarActionsProps> = ({
     )}
 
     {dataResult && (
-      <div className="hidden sm:flex items-center space-x-2 text-fg-muted font-mono text-[11px]">
+      <div className="hidden sm:flex items-center space-x-2 text-fg-muted font-mono text-[11px] whitespace-nowrap">
         <span>{dataResult.execution_time_ms} ms</span>
         <span>•</span>
         <span>

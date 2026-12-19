@@ -221,6 +221,7 @@ describe("copilotHistory", () => {
       { kind: "same", text: "FROM t;" },
     ]);
     expect(formatDuration(450)).toBe("450 ms");
-    expect(formatDuration(1450)).toBe("1.4 s");
+    // Intl rounds half away from zero (toFixed gave 1.4 from the binary float).
+    expect(formatDuration(1450)).toBe("1.5 s");
   });
 });

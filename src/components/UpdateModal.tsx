@@ -1,4 +1,5 @@
 import React from "react";
+import { formatBytes as formatSize } from "../utils/formatBytes";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, CheckCircle2, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -7,10 +8,7 @@ import { cardClass, ghostBtn, primaryBtn, secondaryBtn, sectionLabel } from "./u
 import { RELEASES_LATEST_URL, useUpdaterStore } from "../stores/updaterStore";
 
 function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(0)} KB`;
-  return `${(kb / 1024).toFixed(1)} MB`;
+  return formatSize(bytes, 1);
 }
 
 export const UpdateModal: React.FC = () => {

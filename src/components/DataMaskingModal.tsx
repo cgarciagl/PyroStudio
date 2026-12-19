@@ -27,6 +27,7 @@ import {
 import { Modal, Spinner, EmptyState } from "./ui/Modal";
 import { ObjectIcon } from "./objectIcons";
 import { cardClass, ghostBtn, inputClass, primaryBtn, secondaryBtn, sectionLabel, selectClass } from "./ui/styles";
+import { uiLocale } from "../i18n/format";
 
 interface DataMaskingModalProps {
   isOpen: boolean;
@@ -295,7 +296,7 @@ export const DataMaskingModal: React.FC<DataMaskingModalProps> = ({ isOpen, onCl
 
   const footer = (
     <>
-      <span className="mr-auto text-[11px] text-fg-muted font-mono truncate">
+      <span className="mr-auto min-w-0 flex-1 text-[11px] text-fg-muted font-mono truncate">
         {exporting && exportProgress
           ? formatExportProgress(exportProgress)
           : t("dataMasking.footerSummary", { rules: selectedRules.length, tables: selectedTables.length })}
@@ -304,19 +305,19 @@ export const DataMaskingModal: React.FC<DataMaskingModalProps> = ({ isOpen, onCl
         aria-label={t("dataMasking.outputFormatAria")}
         value={effectiveFormat}
         onChange={(e) => setFormat(e.target.value as OutputFormat)}
-        className={`${selectClass} w-auto`}
+        className={`${selectClass.replace("w-full", "w-auto")} shrink-0`}
       >
         <option value="sql">{t("dataMasking.formatSql")}</option>
         <option value="sheet" disabled={!canSheet}>
           {t("dataMasking.formatSheet")}
         </option>
       </select>
-      <button type="button" className={secondaryBtn} onClick={onClose}>
+      <button type="button" className={`${secondaryBtn} shrink-0`} onClick={onClose}>
         {t("dataMasking.close")}
       </button>
       <button
         type="button"
-        className={primaryBtn}
+        className={`${primaryBtn} shrink-0 whitespace-nowrap`}
         onClick={() => void handleExport()}
         disabled={exporting || loading || selectedRules.length === 0}
       >
@@ -602,7 +603,7 @@ export const DataMaskingModal: React.FC<DataMaskingModalProps> = ({ isOpen, onCl
                 <div className={`${cardClass} p-3 text-xs space-y-1`}>
                   <p className="flex items-center gap-1.5 text-fg font-medium">
                     <CheckCircle2 className="w-3.5 h-3.5 text-success" />
-                    {t("dataMasking.exportReady", { rows: result.rows.toLocaleString() })}
+                    {t("dataMasking.exportReady", { rows: result.rows.toLocaleString(uiLocale()) })}
                     {result.masked !== undefined && t("dataMasking.maskedColsSuffix", { count: result.masked })}
                   </p>
                   <p className="font-mono text-[11px] text-fg-muted break-all">{result.path}</p>

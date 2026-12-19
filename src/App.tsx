@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
+import { defaultName as proposedName } from "./utils/defaultObjectNames";
 import { useTranslation } from "react-i18next";
 import i18n from "./i18n";
 import { Header } from "./components/Header";
@@ -791,10 +792,10 @@ export const App: React.FC = () => {
   ) => {
     const defaultName =
       routineType === "PROCEDURE"
-        ? "sp_nuevo_procedimiento"
+        ? proposedName("procedure")
         : routineType === "PACKAGE"
-          ? "pkg_nuevo_paquete"
-          : "fn_nueva_funcion";
+          ? proposedName("package")
+          : proposedName("function");
     const tabId = `routine-${dbName}-${uid()}`;
     openTab({
       id: tabId,
@@ -809,7 +810,7 @@ export const App: React.FC = () => {
   const handleOpenCreateTrigger = (dbName: string, tableName?: string) => {
     const defaultName = tableName
       ? `trg_${tableName}_before_insert`
-      : "trg_nuevo_trigger";
+      : proposedName("trigger");
     const tabId = `trigger-${dbName}-${uid()}`;
     openTab({
       id: tabId,

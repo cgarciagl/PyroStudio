@@ -84,9 +84,9 @@ pub async fn permissions(
         ),
     )
     .await?;
-    let row = rows
-        .first()
-        .ok_or_else(|| PyroError::InvalidOperation(format!("No existe el rol '{user}'.")))?;
+    let row = rows.first().ok_or_else(|| {
+        PyroError::InvalidOperation(crate::tr!("db.users.roleNotFound", user = user))
+    })?;
     let oid = text(row, 8);
     let connection_limit: i64 = text(row, 6).parse().unwrap_or(-1);
     let attributes = AccountAttributes {
@@ -299,9 +299,9 @@ pub fn build_plan(
             None => plan.push(plain(format!("CREATE ROLE {role} {login}"))),
         }
     } else if current.is_none() {
-        return Err(PyroError::InvalidOperation(format!(
-            "No existe el rol '{}'.",
-            request.user
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.users.roleNotFound",
+            user = request.user
         )));
     }
 

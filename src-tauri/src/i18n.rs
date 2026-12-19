@@ -172,6 +172,10 @@ pub fn set_app_language(language: String) {
 }
 
 #[cfg(test)]
+#[path = "i18n_literals_test.rs"]
+mod literals_test;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeSet;

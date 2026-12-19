@@ -74,7 +74,7 @@ export class SqlCompletionIndex {
       generalItems.push({
         label: tbl,
         type: "type",
-        detail: "Tabla",
+        detail: i18n.t("queryEditor:editor.completionTable"),
         boost: 5,
       });
 
@@ -83,7 +83,7 @@ export class SqlCompletionIndex {
         const colItem: Completion = {
           label: col,
           type: "property",
-          detail: `Columna (${tbl})`,
+          detail: i18n.t("queryEditor:editor.completionColumn", { table: tbl }),
           boost: 3,
         };
         colCompletions.push(colItem);

@@ -238,5 +238,35 @@
     "vacuumTooltip": "Reclaims the space of deleted rows for reuse and refreshes statistics, without locking the table.",
     "vacuumFullTooltip": "Rewrites the table and returns free space to the disk. Heavy operation: it locks the table while it runs.",
     "reindexTooltip": "Rebuilds every index of the table."
+  },
+  "defaults": {
+    "names": {
+      "procedure": "sp_new_procedure",
+      "function": "fn_new_function",
+      "package": "pkg_new_package",
+      "trigger": "trg_new_trigger",
+      "view": "v_new_view",
+      "viewPlaceholder": "v_my_view",
+      "viewFromQuery": "v_query",
+      "column": "new_column",
+      "table": "new_table",
+      "indexPlaceholder": "idx_table_column",
+      "queryFile": "query",
+      "tableFile": "table",
+      "tablesFile": "tables"
+    },
+    "templates": {
+      "procedureComment": "Write your stored procedure logic here",
+      "greeting": "Hello from PyroStudio",
+      "valueLabel": "Value: ",
+      "hello": "Hello ",
+      "resultParam": "p_result",
+      "resultColumn": "result",
+      "greetFunction": "greet",
+      "nameParam": "p_name",
+      "triggerExample": "Example trigger logic",
+      "createdColumn": "created_at",
+      "columnWord": "column"
+    }
   }
 }

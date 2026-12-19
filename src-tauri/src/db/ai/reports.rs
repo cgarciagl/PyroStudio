@@ -34,6 +34,8 @@ pub async fn generate_database_report(
     language: &str,
 ) -> Result<GeneratedReport, PyroError> {
     let now = chrono::Utc::now().to_rfc3339();
+    // Readable local time for the document; `timestamp` keeps RFC 3339.
+    let shown_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
     let (title, report_type, mut md, json_data, ai_task) = match report_type {
         "health" => {
@@ -48,7 +50,7 @@ pub async fn generate_database_report(
 
             let mut md = String::new();
             md.push_str(&crate::tr!("db.ai.reports._b1", database = database));
-            md.push_str(&crate::tr!("db.ai.reports._b2", now = now));
+            md.push_str(&crate::tr!("db.ai.reports._b2", now = shown_at));
             md.push_str(&crate::tr!(
                 "db.ai.reports.__1",
                 server_version = health.server_version
@@ -67,21 +69,23 @@ pub async fn generate_database_report(
                 "db.ai.reports.__4",
                 critical_count = health.summary.critical_count
             ));
-            md.push_str(&format!(
-                "- **Advertencias:** {}\n",
-                health.summary.warning_count
+            md.push_str(&crate::tr!(
+                "db.ai.reports.warningCount",
+                warning_count = health.summary.warning_count
             ));
-            md.push_str(&format!(
-                "- **Informativas:** {}\n\n",
-                health.summary.info_count
+            md.push_str(&crate::tr!(
+                "db.ai.reports.infoCount",
+                info_count = health.summary.info_count
             ));
 
             if !health.issues.is_empty() {
                 md.push_str(&crate::tr!("db.ai.reports.findingsHeading"));
                 for issue in &health.issues {
                     md.push_str(&format!(
-                        "- **[{:?}]** `{}`: {}\n",
-                        issue.severity, issue.title, issue.description
+                        "- **[{}]** `{}`: {}\n",
+                        severity_label(&issue.severity),
+                        issue.title,
+                        issue.description
                     ));
                 }
                 md.push('\n');
@@ -120,7 +124,7 @@ pub async fn generate_database_report(
                 .await?;
             let mut md = String::new();
             md.push_str(&crate::tr!("db.ai.reports._b4", database = database));
-            md.push_str(&crate::tr!("db.ai.reports._b2", now = now));
+            md.push_str(&crate::tr!("db.ai.reports._b2", now = shown_at));
             md.push_str(&crate::tr!(
                 "db.ai.reports.__1",
                 server_version = ctx.server_version
@@ -142,7 +146,7 @@ pub async fn generate_database_report(
                 md.push_str(&crate::tr!("db.ai.reports.tableHeading", name = tbl.name));
                 if let Some(ref c) = tbl.comment {
                     if !c.trim().is_empty() {
-                        md.push_str(&format!("*Comentario:* {}\n\n", c));
+                        md.push_str(&crate::tr!("db.ai.reports.tableComment", comment = c));
                     }
                 }
                 if let Some(ref ddl) = tbl.ddl {
@@ -193,29 +197,16 @@ pub async fn generate_database_report(
     };
 
     let mut ai_notice = None;
-    let en = is_english_lang(Some(language));
     if let Some(p) = provider {
         match ai_analysis(backend, p, &md, ai_task, language).await {
             Ok(analysis) => {
-                if en {
-                    md.push_str("## AI Analysis\n\n");
-                    md.push_str(
-                        "> AI-generated interpretation based on the data above. \
-                         Verify before applying any changes.\n\n",
-                    );
-                } else {
-                    md.push_str(&crate::tr!("db.ai.reports.__7"));
-                    md.push_str(&crate::tr!("db.ai.reports.__8"));
-                }
+                md.push_str(&crate::tr!("db.ai.reports.__7"));
+                md.push_str(&crate::tr!("db.ai.reports.__8"));
                 md.push_str(analysis.trim());
                 md.push('\n');
             }
             Err(e) => {
-                ai_notice = Some(if en {
-                    format!("AI analysis failed: {e}")
-                } else {
-                    crate::tr!("db.ai.reports.__9", e = e)
-                });
+                ai_notice = Some(crate::tr!("db.ai.reports.__9", e = e));
             }
         }
     }
@@ -269,6 +260,15 @@ async fn ai_analysis(
         max_tokens: Some(2000),
     };
     Ok(provider.complete(&req).await?.content)
+}
+
+fn severity_label(severity: &crate::db::models::HealthSeverity) -> String {
+    use crate::db::models::HealthSeverity;
+    match severity {
+        HealthSeverity::Information => crate::tr!("db.ai.reports.severityInformation"),
+        HealthSeverity::Warning => crate::tr!("db.ai.reports.severityWarning"),
+        HealthSeverity::Critical => crate::tr!("db.ai.reports.severityCritical"),
+    }
 }
 
 fn escape_html(s: &str) -> String {

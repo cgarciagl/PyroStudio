@@ -50,12 +50,24 @@ fn i18n_params(pairs: &[(&str, String)]) -> BTreeMap<String, String> {
 /// (`modals:safeExecution.unclosed.*`).
 fn unclosed_reason_key(reason: &str) -> &'static str {
     match reason {
-        "Comentario ejecutable no cerrado" => "executableComment",
-        "Comentario de bloque no cerrado" => "blockComment",
-        "Cadena con $$ no cerrada" => "dollarString",
-        "Literal de cadena no cerrado" => "stringLiteral",
-        "Identificador entre comillas invertidas no cerrado" => "backtickIdentifier",
+        "executableComment" => "executableComment",
+        "blockComment" => "blockComment",
+        "dollarString" => "dollarString",
+        "stringLiteral" => "stringLiteral",
+        "backtickIdentifier" => "backtickIdentifier",
         _ => "unknown",
+    }
+}
+
+/// Human-readable reason for the backend message, in the active language.
+fn unclosed_reason_text(reason: &str) -> String {
+    match unclosed_reason_key(reason) {
+        "executableComment" => crate::tr!("db.safe_mode.unclosed.executableComment"),
+        "blockComment" => crate::tr!("db.safe_mode.unclosed.blockComment"),
+        "dollarString" => crate::tr!("db.safe_mode.unclosed.dollarString"),
+        "stringLiteral" => crate::tr!("db.safe_mode.unclosed.stringLiteral"),
+        "backtickIdentifier" => crate::tr!("db.safe_mode.unclosed.backtickIdentifier"),
+        _ => reason.to_string(),
     }
 }
 
@@ -219,7 +231,7 @@ fn tokenize_sql_impl(sql: &str, backslash_escapes: bool, dollar_quotes: bool) ->
                     i += 1;
                 }
                 if !closed {
-                    tokens.push(Token::UnclosedSyntax("Comentario ejecutable no cerrado"));
+                    tokens.push(Token::UnclosedSyntax("executableComment"));
                     break;
                 }
                 // Tokenize inner executable statements and append them
@@ -239,7 +251,7 @@ fn tokenize_sql_impl(sql: &str, backslash_escapes: bool, dollar_quotes: bool) ->
                     i += 1;
                 }
                 if !closed {
-                    tokens.push(Token::UnclosedSyntax("Comentario de bloque no cerrado"));
+                    tokens.push(Token::UnclosedSyntax("blockComment"));
                     break;
                 }
                 continue;
@@ -262,7 +274,7 @@ fn tokenize_sql_impl(sql: &str, backslash_escapes: bool, dollar_quotes: bool) ->
                         i = body_start + pos + tag_len;
                     }
                     None => {
-                        tokens.push(Token::UnclosedSyntax("Cadena con $$ no cerrada"));
+                        tokens.push(Token::UnclosedSyntax("dollarString"));
                         break;
                     }
                 }
@@ -297,7 +309,7 @@ fn tokenize_sql_impl(sql: &str, backslash_escapes: bool, dollar_quotes: bool) ->
                 }
             }
             if !closed {
-                tokens.push(Token::UnclosedSyntax("Literal de cadena no cerrado"));
+                tokens.push(Token::UnclosedSyntax("stringLiteral"));
                 tokens.push(Token::StringLiteral(lit));
                 break;
             }
@@ -326,9 +338,7 @@ fn tokenize_sql_impl(sql: &str, backslash_escapes: bool, dollar_quotes: bool) ->
                 }
             }
             if !closed {
-                tokens.push(Token::UnclosedSyntax(
-                    "Identificador entre comillas invertidas no cerrado",
-                ));
+                tokens.push(Token::UnclosedSyntax("backtickIdentifier"));
                 tokens.push(Token::BacktickIdentifier(ident));
                 break;
             }
@@ -730,7 +740,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             is_destructive: true,
             danger_level: DangerLevel::Medium,
             operation: "MALFORMED_SQL".to_string(),
-            message: crate::tr!("db.safe_mode.__7", reason = reason),
+            message: crate::tr!("db.safe_mode.__7", reason = unclosed_reason_text(reason)),
             requires_explicit_confirmation: true,
             is_uncertain: true,
             affected_scope: Some(crate::tr!("db.safe_mode.__8")),

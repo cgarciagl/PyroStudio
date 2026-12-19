@@ -14,6 +14,7 @@ Arranque `tauri-driver` con `XDG_DATA_HOME` y `XDG_CONFIG_HOME` vacíos para que
 | `desktop-e2e.mjs` | Flujo inicial de escritorio | — |
 | `firebird-e2e.mjs`, `oracle-e2e.mjs`, `sqlserver-e2e.mjs` | Conexión, explorador, rejilla, consulta y herramientas de cada motor | Demos de `docs/demo/` |
 | `plans-e2e.mjs` | EXPLAIN de 12 consultas en tabla y árbol; `report.json` con el texto de cada plan. `PYRO_E2E_ENGINE=postgres\|mariadb\|sqlserver\|oracle\|sqlite` | `fixtures/plans-*.sql` |
+| `i18n-e2e.mjs` | Recorrido completo (formulario, explorador, visor, errores, EXPLAIN, todas las herramientas y ajustes, cambio de idioma en caliente) en inglés o portugués; falla con claves sin traducir o texto en otro idioma y avisa de etiquetas cortadas. `PYRO_E2E_LANG=en\|pt`, `PYRO_E2E_ENGINE=mariadb\|postgres\|sqlserver\|oracle\|firebird\|sqlite` | La tabla `PYRO_E2E_TABLE` (por defecto `customers`) |
 | `sqlserver-diff-e2e.mjs` | «Ejecutar con ANALYZE» y diferencias de esquema `pyro_da → pyro_db` hasta dejarlos idénticos | `fixtures/plans-sqlserver.sql` y `fixtures/schema-diff-sqlserver.sql` (recárguelo antes de cada corrida) |
 
 La conexión se pasa con `PYRO_E2E_CONN=usuario/clave@host:puerto/base` (en Oracle, el servicio). El protocolo de pruebas de usabilidad está en `USABILITY_TEST_PROTOCOL.md`.

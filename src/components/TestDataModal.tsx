@@ -1,3 +1,4 @@
+import { formatDecimal } from "../i18n/format";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlaskConical, RefreshCw } from "lucide-react";
@@ -126,7 +127,7 @@ export const TestDataModal: React.FC<TestDataModalProps> = ({ isOpen, onClose, d
         message: t("testData.generatedMsg", {
           inserted: summary.inserted,
           table,
-          seconds: (summary.elapsed_ms / 1000).toFixed(1),
+          seconds: formatDecimal((summary.elapsed_ms / 1000), 1),
         }),
         variant: "info",
         icon: "info",

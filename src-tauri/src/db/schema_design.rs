@@ -2410,7 +2410,11 @@ fn diff_schemas(
                     qi(engine, &temp_name),
                     qi(engine, &new.name)
                 ),
-                format!("Renombrar `{}` a `{}`", temp_name, new.name),
+                crate::tr!(
+                    "db.schemaDesign.renameTemp",
+                    temp_name = temp_name,
+                    name = new.name
+                ),
                 DangerLevel::Safe,
                 false,
                 &new.name,

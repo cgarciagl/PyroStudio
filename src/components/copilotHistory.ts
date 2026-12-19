@@ -1,3 +1,4 @@
+import { formatDecimal } from "../i18n/format";
 import type {
   DbEngine,
   SqlDocumentationResult,
@@ -7,6 +8,7 @@ import type {
   SqlOptimizationResult,
   SqlTestCasesResult,
 } from "../types/database";
+import { defaultName } from "../utils/defaultObjectNames";
 import { SQL_LITERALS, qualifiedTable } from "../services/sqlLiterals";
 import { uid } from "../utils/uid";
 
@@ -177,7 +179,7 @@ export function formatRelativeTime(timestamp: number, language: string, now = Da
 export function formatDuration(ms?: number): string {
   if (ms === undefined || ms < 0) return "";
   if (ms < 1000) return `${Math.round(ms)} ms`;
-  return `${(ms / 1000).toFixed(1)} s`;
+  return `${formatDecimal((ms / 1000), 1)} s`;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,7 +287,7 @@ export function buildCreateViewDdl(
   orReplace: boolean,
 ): string {
   const rules = SQL_LITERALS[engine];
-  const cleanName = viewName.trim() || "v_mi_vista";
+  const cleanName = viewName.trim() || defaultName("viewPlaceholder");
   const cleanSql = selectSql.trim().replace(/;+\s*$/, "");
   const qualified =
     engine === "sqlite"
@@ -304,7 +306,7 @@ export function buildCreateViewDdl(
 
 export function buildSelectViewSql(engine: DbEngine, viewName: string): string {
   const rules = SQL_LITERALS[engine];
-  const q = rules.quoteIdentifier(viewName.trim() || "v_mi_vista");
+  const q = rules.quoteIdentifier(viewName.trim() || defaultName("viewPlaceholder"));
   if (engine === "oracle") {
     return `SELECT * FROM ${q} FETCH FIRST 100 ROWS ONLY;`;
   }

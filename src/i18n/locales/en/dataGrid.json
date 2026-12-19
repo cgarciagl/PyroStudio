@@ -375,7 +375,8 @@
       "invalidTarget": "Invalid paste target coordinates.",
       "truncated": "{{n}} clipboard row(s) were truncated because they exceed the rows loaded on this page.",
       "rowSkipped": "Row #{{row}} skipped: it has no valid primary key value to identify the record.",
-      "pkOverwrite": "Warning: this operation will overwrite values in primary key column(s): [{{columns}}]. This changes the record's identity in the database."
+      "pkOverwrite": "Warning: this operation will overwrite values in primary key column(s): [{{columns}}]. This changes the record's identity in the database.",
+      "typeWarning": "Row #{{row}}, {{column}}: {{warning}}"
     }
   }
 }

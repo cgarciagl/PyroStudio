@@ -54,6 +54,7 @@ import {
 } from "./ui/styles";
 import { uid } from "../utils/uid";
 import { errorText } from "../utils/errors";
+import { uiLocale } from "../i18n/format";
 
 interface DataTransferTabProps {
   initialSourceDb?: string;
@@ -941,7 +942,7 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
                               <span className="font-mono truncate">{tbl.name}</span>
                               {tbl.rows_count !== null && tbl.rows_count !== undefined && (
                                 <span className="text-[11px] text-fg-subtle tabular-nums">
-                                  {t("dataTransfer.rowsApprox", { count: tbl.rows_count.toLocaleString() })}
+                                  {t("dataTransfer.rowsApprox", { count: tbl.rows_count.toLocaleString(uiLocale()) })}
                                 </span>
                               )}
                             </label>
@@ -1368,7 +1369,7 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
                   </span>
                 </div>
                 <span className="text-xs font-mono text-fg-muted tabular-nums">
-                  {progressPct}% · {t("dataTransfer.rowsCount", { count: (result?.total_rows_transferred ?? progress?.totalRowsTransferred ?? 0).toLocaleString() })}
+                  {progressPct}% · {t("dataTransfer.rowsCount", { count: (result?.total_rows_transferred ?? progress?.totalRowsTransferred ?? 0).toLocaleString(uiLocale()) })}
                 </span>
               </div>
 
@@ -1384,7 +1385,7 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
                   <span className="text-success">{t("dataTransfer.succeededCount", { count: result.succeeded })}</span>
                   <span className="text-warning">{t("dataTransfer.warningsCount", { count: result.warnings })}</span>
                   <span className="text-danger">{t("dataTransfer.errorsCount", { count: result.failed })}</span>
-                  <span className="text-fg-muted">{t("dataTransfer.totalRowsCount", { count: result.total_rows_transferred.toLocaleString() })}</span>
+                  <span className="text-fg-muted">{t("dataTransfer.totalRowsCount", { count: result.total_rows_transferred.toLocaleString(uiLocale()) })}</span>
                   <span
                     className={
                       result.verification_status === "verified"
@@ -1423,8 +1424,8 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
                         </div>
                         <span className="text-[11px] text-fg-muted tabular-nums shrink-0">
                           {t("dataTransfer.verificationRowCounts", {
-                            source: v.source_rows.toLocaleString(),
-                            target: v.target_rows.toLocaleString(),
+                            source: v.source_rows.toLocaleString(uiLocale()),
+                            target: v.target_rows.toLocaleString(uiLocale()),
                           })}
                         </span>
                       </div>
@@ -1480,7 +1481,7 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
                         <div className="flex items-center gap-3 shrink-0 text-fg-muted">
                           {item.rows_transferred > 0 && (
                             <span className="tabular-nums">
-                              {t("dataTransfer.rowsCount", { count: item.rows_transferred.toLocaleString() })}
+                              {t("dataTransfer.rowsCount", { count: item.rows_transferred.toLocaleString(uiLocale()) })}
                             </span>
                           )}
                           <span className="max-w-md truncate" title={item.message}>

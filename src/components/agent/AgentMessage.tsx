@@ -1,3 +1,4 @@
+import { formatDecimal } from "../../i18n/format";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, ArrowUpRight, CheckCircle2, Clock, CornerDownLeft, FastForward, RefreshCw, Target } from "lucide-react";
 import type { ProposedAction } from "../../types/database";
@@ -37,7 +38,7 @@ function MessageMeta({ msg, copy }: { msg: ChatMessage; copy: AgentMessageProps[
       {msg.durationMs !== undefined && (
         <>
           <span aria-hidden>·</span>
-          <span className="tabular-nums">{(msg.durationMs / 1000).toFixed(1)} s</span>
+          <span className="tabular-nums">{formatDecimal((msg.durationMs / 1000), 1)} s</span>
         </>
       )}
       {msg.pinnedTables?.length ? (

@@ -446,7 +446,7 @@ export const LocksInspectorTab: React.FC<LocksInspectorTabProps> = ({ database }
               aria-label="auto-refresh"
               value={autoRefreshSec}
               onChange={(e) => setAutoRefreshSec(Number(e.target.value))}
-              className={`${selectClass} w-auto`}
+              className={`${selectClass.replace("w-full", "w-auto")}`}
             >
               <option value={0}>{t("locks.autoOff")}</option>
               <option value={3}>{t("locks.autoSec", { sec: 3 })}</option>

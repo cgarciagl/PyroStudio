@@ -278,9 +278,7 @@ pub async fn get_active_locks_and_transactions(
             }
         }
         Err(err) => {
-            warnings.push(format!(
-                "No se pudo consultar information_schema.PROCESSLIST: {err}"
-            ));
+            warnings.push(crate::tr!("db.locks.processlistError", err = err));
         }
     }
 

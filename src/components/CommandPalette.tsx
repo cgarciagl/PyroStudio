@@ -58,6 +58,7 @@ import { openSavedQuery, useSavedQueriesVersion } from "./SavedQueriesFolder";
 import { activeSavedConnectionId, isViewTableType } from "../types/database";
 import { uid } from "../utils/uid";
 import { formatGeneratedSql } from "../services/generatedSql";
+import { uiLocale } from "../i18n/format";
 
 interface CommandItem {
   id: string;
@@ -682,7 +683,7 @@ export const CommandPalette: React.FC = () => {
           id: `recent-query-${hist.id || hIdx}`,
           category: t("palette.categories.recentQueries"),
           title: preview,
-          subtitle: `${hist.database} • ${hist.durationMs} ms • ${new Date(hist.timestamp).toLocaleTimeString()}`,
+          subtitle: `${hist.database} • ${hist.durationMs} ms • ${new Date(hist.timestamp).toLocaleTimeString(uiLocale())}`,
           icon: <History className="w-4 h-4 text-fg-muted" />,
           action: () => {
             const queryCount = tabs.filter((tab) => tab.type === "query").length + 1;
@@ -717,7 +718,7 @@ export const CommandPalette: React.FC = () => {
           isTable: !isView,
           subtitle: `${db.name} • ${isView ? t("palette.items.viewLabel") : t("palette.items.tableLabel")}${
             tbl.rows_count !== undefined && tbl.rows_count !== null
-              ? t("palette.items.approxRows", { count: tbl.rows_count.toLocaleString() as unknown as number })
+              ? t("palette.items.approxRows", { count: tbl.rows_count.toLocaleString(uiLocale()) as unknown as number })
               : ""
           }`,
           icon: isView ? (

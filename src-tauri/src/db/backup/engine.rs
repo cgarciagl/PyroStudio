@@ -828,8 +828,10 @@ async fn run_backup(
 
                     let (sha256, compressed_bytes) = encoder.finish()?;
                     std::fs::rename(&chunk_partial_path, &chunk_final_path).map_err(|e| {
-                        PyroError::Io(format!(
-                            "No se pudo renombrar chunk '{chunk_final_path:?}': {e}"
+                        PyroError::Io(crate::tr!(
+                            "db.backup.chunkRenameError",
+                            chunk_final_path = format!("{:?}", chunk_final_path),
+                            e = e
                         ))
                     })?;
 
@@ -952,8 +954,10 @@ async fn run_backup(
                     current_uncompressed_bytes += footer.len() as u64;
                     let (sha256, compressed_bytes) = enc.finish()?;
                     std::fs::rename(&chunk_partial_path, &chunk_final_path).map_err(|e| {
-                        PyroError::Io(format!(
-                            "No se pudo renombrar chunk '{chunk_final_path:?}': {e}"
+                        PyroError::Io(crate::tr!(
+                            "db.backup.chunkRenameError",
+                            chunk_final_path = format!("{:?}", chunk_final_path),
+                            e = e
                         ))
                     })?;
 

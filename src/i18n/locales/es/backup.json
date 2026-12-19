@@ -4,9 +4,9 @@
     "subtitleSqlite": "Copia de seguridad consistente mediante VACUUM INTO y gestión de archivos.",
     "subtitleMysql": "Herramienta integral para copias de seguridad de alta velocidad y restauración inteligente.",
     "tabs": {
-      "backup": "Respaldar base de datos",
-      "restore": "Restaurar base de datos",
-      "profiles": "Perfiles y Programación",
+      "backup": "Respaldar",
+      "restore": "Restaurar respaldo",
+      "profiles": "Perfiles y programación",
       "history": "Historial",
       "verify": "Verificar integridad"
     },

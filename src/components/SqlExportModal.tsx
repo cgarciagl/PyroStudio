@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { formatBytes as formatSize } from "../utils/formatBytes";
 import { useTranslation } from "react-i18next";
 import {
   FileCode2,
@@ -26,6 +27,7 @@ import { useUIStore } from "../stores/uiStore";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { Modal } from "./ui/Modal";
 import { errorText } from "../utils/errors";
+import { uiLocale } from "../i18n/format";
 
 interface SqlExportModalProps {
   isOpen: boolean;
@@ -110,13 +112,7 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
 
   const dbTables = tables[database] || [];
 
-  const formatBytes = (bytes: number): string => {
-    if (bytes === 0) return "0 B";
-    const k = 1024;
-    const sizes = ["B", "KB", "MB", "GB", "TB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-  };
+  const formatBytes = (bytes: number): string => formatSize(bytes, 2);
 
   const getSuggestedFilename = () => {
     const timestamp = new Date()
@@ -253,7 +249,7 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
                 </div>
                 <div className="bg-canvas p-2 rounded border border-line">
                   <span className="text-fg-muted text-[11px] block">{t("sqlExport.insertedRows")}</span>
-                  <span className="font-bold text-fg text-sm">{summary.total_rows_exported.toLocaleString()}</span>
+                  <span className="font-bold text-fg text-sm">{summary.total_rows_exported.toLocaleString(uiLocale())}</span>
                 </div>
                 <div className="bg-canvas p-2 rounded border border-line">
                   <span className="text-fg-muted text-[11px] block">{t("sqlExport.scriptSize")}</span>
@@ -369,7 +365,7 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({
                   ) : (
                     dbTables.map((tbl) => (
                       <option key={tbl.name} value={tbl.name}>
-                        {tbl.name} {tbl.rows_count !== null && tbl.rows_count !== undefined ? t("sqlExport.rowsSuffix", { count: tbl.rows_count.toLocaleString() }) : ""}
+                        {tbl.name} {tbl.rows_count !== null && tbl.rows_count !== undefined ? t("sqlExport.rowsSuffix", { count: tbl.rows_count.toLocaleString(uiLocale()) }) : ""}
                       </option>
                     ))
                   )}

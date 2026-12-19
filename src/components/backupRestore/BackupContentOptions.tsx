@@ -11,6 +11,7 @@ import {
 
 
 import type { BackupRestoreState } from "./useBackupRestore";
+import { uiLocale } from "../../i18n/format";
 
 /** Backup scope (database or tables), content mode and advanced SQL dump options. */
 export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ state }) => {
@@ -161,7 +162,7 @@ export const BackupContentOptions: React.FC<{ state: BackupRestoreState }> = ({ 
                       </div>
                       <span className="text-[11px] text-fg-muted font-mono">
                         {tbl.rows_count !== null && tbl.rows_count !== undefined
-                          ? t("contentOptions.rowsSuffix", { count: tbl.rows_count.toLocaleString() })
+                          ? t("contentOptions.rowsSuffix", { count: tbl.rows_count.toLocaleString(uiLocale()) })
                           : ""}
                       </span>
                     </label>

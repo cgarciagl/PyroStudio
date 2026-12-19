@@ -485,7 +485,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               onChange={(e) => setSelectedCategory(e.target.value)}
               disabled={searching}
               title={searching ? t("toolbar.categorySearchTooltip") : t("toolbar.categoryFilterTooltip")}
-              className={`${selectClass} w-auto max-w-[11rem] h-8 py-0`}
+              className={`${selectClass.replace("w-full", "w-auto")} max-w-[11rem] h-8 py-0`}
             >
               {categories.map((c) => (
                 <option key={c} value={c}>

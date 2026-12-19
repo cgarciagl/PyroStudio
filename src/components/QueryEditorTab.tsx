@@ -41,6 +41,7 @@ import { isClientTimeoutError, isTunnelTimeoutError, liveTunnelConfig, switchLiv
 import { ManualTxBar } from "./ManualTxBar";
 import { ghostBtn, tabClass } from "./ui/styles";
 import { activeSavedConnectionId, connectionEngine } from "../types/database";
+import { uiLocale } from "../i18n/format";
 
 const ResultChart = React.lazy(() => import("./charts/ResultChart"));
 
@@ -943,7 +944,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
       setSaveStatus({
         success: true,
         message: t("editor.exportSuccess", {
-          count: summary.total_rows.toLocaleString(),
+          count: summary.total_rows.toLocaleString(uiLocale()),
           ms: summary.execution_time_ms,
         }),
       });

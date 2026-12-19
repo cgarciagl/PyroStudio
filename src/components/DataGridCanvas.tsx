@@ -58,6 +58,7 @@ import {
 } from "./VisualFilterBuilder";
 import { uid } from "../utils/uid";
 import { fontZoomStep } from "../utils/fontZoom";
+import { uiLocale } from "../i18n/format";
 
 export { getStoredLayout, saveStoredLayout, type TableGridLayout } from "./dataGrid/layout";
 export { formatCellDisplay, MAX_CANVAS_TEXT_LENGTH } from "./dataGrid/cellFormat";
@@ -642,7 +643,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
   const isTotalUnknown = dataResult?.total_rows === undefined && hasMore;
   const totalRowsLabel = isTotalUnknown
     ? "?"
-    : `${isTotalEstimated ? "≈" : ""}${totalRowsCount.toLocaleString()}`;
+    : `${isTotalEstimated ? "≈" : ""}${totalRowsCount.toLocaleString(uiLocale())}`;
   const exactCountControl =
     !externalData && table && (isTotalEstimated || isTotalUnknown) ? (
       <ExactCountControl

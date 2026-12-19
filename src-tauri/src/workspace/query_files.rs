@@ -366,7 +366,7 @@ fn target_path(
             .join(QUERIES_DIR)
             .join(sanitize_segment(category, DEFAULT_CATEGORY)),
     };
-    let base = sanitize_segment(title, "consulta");
+    let base = sanitize_segment(title, &crate::tr!("workspace.defaultQueryFileName"));
     for n in 1..1000 {
         let name = if n == 1 {
             format!("{base}.sql")

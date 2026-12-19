@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 const TopTablesChart = React.lazy(() =>
   import("./charts/StorageCharts").then((m) => ({ default: m.TopTablesChart })),
 );
+import { formatBytes as formatSize } from "../utils/formatBytes";
 import {
   Activity,
   AlertTriangle,
@@ -151,13 +152,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     return () => clearInterval(timer);
   }, [refreshInterval, database, fetchLiveTelemetry]);
 
-  const formatBytes = (bytes: number): string => {
-    if (bytes === 0) return "0 B";
-    const k = 1024;
-    const sizes = ["B", "KB", "MB", "GB", "TB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-  };
+  const formatBytes = (bytes: number): string => formatSize(bytes, 2);
 
   const handleExportJson = () => {
     if (!data) return;
@@ -174,7 +169,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     } else {
       openTab({
         id: `slow-query-${database}`,
-        title: `Consultas Lentas: ${database}`,
+        title: t("dashboard.slowQueriesTabTitle", { database }),
         type: "slow_query",
         database,
         initialView: view,
@@ -188,7 +183,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     } else {
       openTab({
         id: `tables-overview-${database}`,
-        title: `Tablas (${database})`,
+        title: t("dashboard.tablesTabTitle", { database }),
         type: "tables_overview",
         database,
       });

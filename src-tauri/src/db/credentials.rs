@@ -111,9 +111,9 @@ impl Vault {
         if state.is_none() {
             *state = Some(self.resolve_master_key()?);
         }
-        let (key, _) = state
-            .as_ref()
-            .ok_or_else(|| PyroError::Vault("Clave maestra no disponible".into()))?;
+        let (key, _) = state.as_ref().ok_or_else(|| {
+            PyroError::Vault(crate::tr!("db.credentials.masterKeyUnavailable").into())
+        })?;
         f(&self.vault_path(), key)
     }
 
@@ -127,7 +127,9 @@ impl Vault {
         state
             .as_ref()
             .map(|(_, storage)| storage.clone())
-            .ok_or_else(|| PyroError::Vault("Clave maestra no disponible".into()))
+            .ok_or_else(|| {
+                PyroError::Vault(crate::tr!("db.credentials.masterKeyUnavailable").into())
+            })
     }
 
     /// Finds the master key, migrating a legacy `master.key` into the keychain.

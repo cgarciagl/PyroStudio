@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { defaultName, isDefaultName, templateWord } from "../utils/defaultObjectNames";
 import { useTranslation } from "react-i18next";
 import CodeMirror from "@uiw/react-codemirror";
 import { sql } from "@codemirror/lang-sql";
@@ -53,17 +54,15 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
   const isLight = useIsLightTheme();
   const isNew =
     !routineName ||
-    routineName === "nuevo_procedimiento" ||
-    routineName === "nueva_funcion" ||
-    routineName === "sp_nuevo_procedimiento" ||
-    routineName === "fn_nueva_funcion" ||
-    routineName === "pkg_nuevo_paquete";
+    isDefaultName(routineName, "procedure") ||
+    isDefaultName(routineName, "function") ||
+    isDefaultName(routineName, "package");
   const defaultNewName =
     routineType === "PROCEDURE"
-      ? upperNames ? "SP_NUEVO_PROCEDIMIENTO" : "sp_nuevo_procedimiento"
+      ? upperNames ? defaultName("procedure").toUpperCase() : defaultName("procedure")
       : routineType === "PACKAGE"
-        ? "PKG_NUEVO_PAQUETE"
-        : upperNames ? "FN_NUEVA_FUNCION" : "fn_nueva_funcion";
+        ? defaultName("package").toUpperCase()
+        : upperNames ? defaultName("function").toUpperCase() : defaultName("function");
   const [name, setName] = useState(isNew ? defaultNewName : routineName);
   const [originalName, setOriginalName] = useState(isNew ? null : routineName);
   const currentType = routineType;
@@ -92,12 +91,12 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
         setParams([{ mode: "IN", name: "P_PARAM1", data_type: "NUMBER" }]);
       } else if (currentType === "PACKAGE") {
         setCode(
-          `CREATE OR REPLACE PACKAGE ${target} AS\n  FUNCTION saludo(p_nombre IN VARCHAR2) RETURN VARCHAR2;\nEND;\n/\n\nCREATE OR REPLACE PACKAGE BODY ${target} AS\n  FUNCTION saludo(p_nombre IN VARCHAR2) RETURN VARCHAR2 IS\n  BEGIN\n    RETURN 'Hola ' || p_nombre;\n  END;\nEND;\n/`
+          `CREATE OR REPLACE PACKAGE ${target} AS\n  FUNCTION ${templateWord("greetFunction")}(${templateWord("nameParam")} IN VARCHAR2) RETURN VARCHAR2;\nEND;\n/\n\nCREATE OR REPLACE PACKAGE BODY ${target} AS\n  FUNCTION ${templateWord("greetFunction")}(${templateWord("nameParam")} IN VARCHAR2) RETURN VARCHAR2 IS\n  BEGIN\n    RETURN '${templateWord("hello")}' || ${templateWord("nameParam")};\n  END;\nEND;\n/`
         );
         setParams([]);
       } else {
         setCode(
-          `CREATE OR REPLACE FUNCTION ${target} (\n  p_param1 IN NUMBER\n) RETURN VARCHAR2 AS\nBEGIN\n  RETURN 'Valor: ' || p_param1;\nEND;`
+          `CREATE OR REPLACE FUNCTION ${target} (\n  p_param1 IN NUMBER\n) RETURN VARCHAR2 AS\nBEGIN\n  RETURN '${templateWord("valueLabel")}' || p_param1;\nEND;`
         );
         setParams([{ mode: "IN", name: "P_PARAM1", data_type: "NUMBER" }]);
         setReturnType("VARCHAR2");
@@ -109,20 +108,20 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
       const target = `"${name.replace(/"/g, '""')}"`;
       if (currentType === "PROCEDURE") {
         setCode(
-          `SET TERM ^ ;\n\nCREATE OR ALTER PROCEDURE ${target} (\n  P_PARAM1 INTEGER\n)\nRETURNS (\n  RESULTADO VARCHAR(100)\n)\nAS\nBEGIN\n  RESULTADO = 'PyroStudio: ' || P_PARAM1;\n  SUSPEND;\nEND^\n\nSET TERM ; ^`
+          `SET TERM ^ ;\n\nCREATE OR ALTER PROCEDURE ${target} (\n  P_PARAM1 INTEGER\n)\nRETURNS (\n  ${templateWord("resultColumn").toUpperCase()} VARCHAR(100)\n)\nAS\nBEGIN\n  ${templateWord("resultColumn").toUpperCase()} = 'PyroStudio: ' || P_PARAM1;\n  SUSPEND;\nEND^\n\nSET TERM ; ^`
         );
         setParams([
           { mode: "IN", name: "P_PARAM1", data_type: "INTEGER" },
-          { mode: "OUT", name: "RESULTADO", data_type: "VARCHAR(100)" },
+          { mode: "OUT", name: templateWord("resultColumn").toUpperCase(), data_type: "VARCHAR(100)" },
         ]);
       } else if (currentType === "PACKAGE") {
         setCode(
-          `SET TERM ^ ;\n\nCREATE OR ALTER PACKAGE ${target}\nAS\nBEGIN\n  FUNCTION SALUDO(P_NOMBRE VARCHAR(50)) RETURNS VARCHAR(60);\nEND^\n\nRECREATE PACKAGE BODY ${target}\nAS\nBEGIN\n  FUNCTION SALUDO(P_NOMBRE VARCHAR(50)) RETURNS VARCHAR(60)\n  AS\n  BEGIN\n    RETURN 'Hola ' || P_NOMBRE;\n  END\nEND^\n\nSET TERM ; ^`
+          `SET TERM ^ ;\n\nCREATE OR ALTER PACKAGE ${target}\nAS\nBEGIN\n  FUNCTION ${templateWord("greetFunction").toUpperCase()}(${templateWord("nameParam").toUpperCase()} VARCHAR(50)) RETURNS VARCHAR(60);\nEND^\n\nRECREATE PACKAGE BODY ${target}\nAS\nBEGIN\n  FUNCTION ${templateWord("greetFunction").toUpperCase()}(${templateWord("nameParam").toUpperCase()} VARCHAR(50)) RETURNS VARCHAR(60)\n  AS\n  BEGIN\n    RETURN '${templateWord("hello")}' || ${templateWord("nameParam").toUpperCase()};\n  END\nEND^\n\nSET TERM ; ^`
         );
         setParams([]);
       } else {
         setCode(
-          `SET TERM ^ ;\n\nCREATE OR ALTER FUNCTION ${target} (\n  P_PARAM1 INTEGER\n)\nRETURNS VARCHAR(100)\nAS\nBEGIN\n  RETURN 'Valor: ' || P_PARAM1;\nEND^\n\nSET TERM ; ^`
+          `SET TERM ^ ;\n\nCREATE OR ALTER FUNCTION ${target} (\n  P_PARAM1 INTEGER\n)\nRETURNS VARCHAR(100)\nAS\nBEGIN\n  RETURN '${templateWord("valueLabel")}' || P_PARAM1;\nEND^\n\nSET TERM ; ^`
         );
         setParams([{ mode: "IN", name: "P_PARAM1", data_type: "INTEGER" }]);
         setReturnType("VARCHAR(100)");
@@ -139,7 +138,7 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
         setParams([{ mode: "IN", name: "p_param1", data_type: "integer" }]);
       } else {
         setCode(
-          `CREATE OR REPLACE FUNCTION ${target}(\n p_param1 integer\n)\nRETURNS varchar(100)\nLANGUAGE plpgsql\nAS $$\nBEGIN\n RETURN 'Valor: ' || p_param1;\nEND;\n$$`
+          `CREATE OR REPLACE FUNCTION ${target}(\n p_param1 integer\n)\nRETURNS varchar(100)\nLANGUAGE plpgsql\nAS $$\nBEGIN\n RETURN '${templateWord("valueLabel")}' || p_param1;\nEND;\n$$`
         );
         setParams([{ mode: "IN", name: "p_param1", data_type: "integer" }]);
         setReturnType("varchar(100)");
@@ -150,15 +149,15 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
       // Default template
       if (currentType === "PROCEDURE") {
         setCode(
-          `CREATE PROCEDURE \`${database}\`.\`${name}\`(\n IN p_param1 INT,\n OUT p_resultado VARCHAR(100)\n)\nBEGIN\n -- Escribe aquí la lógica de tu procedimiento almacenado\n SELECT 'Hola desde PyroStudio' INTO p_resultado;\nEND`
+          `CREATE PROCEDURE \`${database}\`.\`${name}\`(\n IN p_param1 INT,\n OUT ${templateWord("resultParam")} VARCHAR(100)\n)\nBEGIN\n -- ${templateWord("procedureComment")}\n SELECT '${templateWord("greeting")}' INTO ${templateWord("resultParam")};\nEND`
         );
         setParams([
           { mode: "IN", name: "p_param1", data_type: "INT" },
-          { mode: "OUT", name: "p_resultado", data_type: "VARCHAR(100)" },
+          { mode: "OUT", name: templateWord("resultParam"), data_type: "VARCHAR(100)" },
         ]);
       } else {
         setCode(
-          `CREATE FUNCTION \`${database}\`.\`${name}\`(\n p_param1 INT\n)\nRETURNS VARCHAR(100) CHARSET utf8mb4\nDETERMINISTIC\nBEGIN\n DECLARE v_res VARCHAR(100);\n SET v_res = CONCAT('Valor: ', p_param1);\n RETURN v_res;\nEND`
+          `CREATE FUNCTION \`${database}\`.\`${name}\`(\n p_param1 INT\n)\nRETURNS VARCHAR(100) CHARSET utf8mb4\nDETERMINISTIC\nBEGIN\n DECLARE v_res VARCHAR(100);\n SET v_res = CONCAT('${templateWord("valueLabel")}', p_param1);\n RETURN v_res;\nEND`
         );
         setParams([{ mode: "IN", name: "p_param1", data_type: "INT" }]);
         setReturnType("VARCHAR(100)");

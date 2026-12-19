@@ -1,12 +1,10 @@
 import React, { useMemo } from "react";
+import { formatBytes as formatSize } from "../../utils/formatBytes";
 import { useTranslation } from "react-i18next";
 import { EChart, axisStyle, baseOption, chartColors } from "./EChart";
 
 export function formatBytes(bytes: number): string {
-  if (!bytes) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  return `${(bytes / 1024 ** i).toFixed(i ? 1 : 0)} ${units[i]}`;
+  return formatSize(bytes, 1);
 }
 
 interface SizedTable {

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { defaultName } from "../utils/defaultObjectNames";
 import { ORACLE_DATA_TYPES } from "../services/ddl/oracleDdl";
 import { useTranslation } from "react-i18next";
 import {
@@ -680,7 +681,7 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
 
   const addTable = () => {
     if (!schema) return;
-    const name = uniqueColumnName("nueva_tabla", schema.tables.map((t) => t.name));
+    const name = uniqueColumnName(defaultName("table"), schema.tables.map((t) => t.name));
     const pk = PRIMARY_KEY_PRESETS[0].createColumn(engine);
     const colType =
       engine === "sqlite"

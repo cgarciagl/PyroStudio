@@ -7,6 +7,7 @@ import { useIsLightTheme } from "../../stores/preferenceStore";
 import { ghostBtn, primaryBtn, sectionLabel } from "../ui/styles";
 import { QueryPlanViewer } from "../QueryPlanViewer";
 import type { ExplainAnalysis } from "./useExplainAnalysis";
+import { uiLocale } from "../../i18n/format";
 
 /**
  * Write or paste a query, run EXPLAIN, read the diagnosis and the plan. The editor and
@@ -89,7 +90,7 @@ export function ExplainAnalyzer({ query, setQuery, analysis, fromCache, isLoadin
           <dl className="flex flex-wrap gap-x-6 gap-y-1.5 text-xs">
             <div className="flex items-baseline gap-1.5">
               <dt className="text-fg-muted">{t("slowQuery.explain.estimatedRows")}</dt>
-              <dd className="font-mono tabular-nums text-fg">~{analysis.estimated_total_rows.toLocaleString()}</dd>
+              <dd className="font-mono tabular-nums text-fg">~{analysis.estimated_total_rows.toLocaleString(uiLocale())}</dd>
             </div>
             <div className="flex items-baseline gap-1.5 min-w-0">
               <dt className="text-fg-muted">{t("slowQuery.explain.join")}</dt>

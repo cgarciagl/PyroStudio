@@ -12,6 +12,7 @@ import type { SqlSafetyAnalysis } from "../types/database";
 import { useConnectionStore } from "../stores/connectionStore";
 import { iconBtn, modalHeader, modalTitle, secondaryBtn } from "./ui/styles";
 import { localizeSafetyAnalysis } from "../utils/safetyAnalysisText";
+import { uiLocale } from "../i18n/format";
 
 interface SafeExecutionModalProps {
   isOpen: boolean;
@@ -155,7 +156,7 @@ export const SafeExecutionModal: React.FC<SafeExecutionModalProps> = ({
           {estimatedAffectedRows !== undefined && estimatedAffectedRows !== null && (
             <div className="p-3 rounded-xl border border-line bg-surface text-danger text-xs flex items-center space-x-3.5">
               <div className="px-3 py-2 rounded-lg bg-raised border border-line text-danger font-bold text-sm font-mono shrink-0">
-                ~{estimatedAffectedRows.toLocaleString()}
+                ~{estimatedAffectedRows.toLocaleString(uiLocale())}
               </div>
               <div className="flex-1">
                 <span className="text-[11px] font-medium text-danger font-mono block">
@@ -164,7 +165,7 @@ export const SafeExecutionModal: React.FC<SafeExecutionModalProps> = ({
                 <p className="text-xs text-danger mt-0.5 leading-snug">
                   {t("safeExecution.dryRunBefore")}{" "}
                   <strong className="font-bold underline text-fg font-mono">
-                    {t("safeExecution.dryRunCount", { count: estimatedAffectedRows.toLocaleString() as unknown as number })}
+                    {t("safeExecution.dryRunCount", { count: estimatedAffectedRows.toLocaleString(uiLocale()) as unknown as number })}
                   </strong>{" "}
                   {t("safeExecution.dryRunAfter")}
                 </p>

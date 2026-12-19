@@ -307,6 +307,8 @@
       "temporalAll": "Full history (MariaDB Temporal)",
       "temporalAsOf": "Exact state at a date (MariaDB Temporal)",
       "temporalBetween": "Time range (MariaDB Temporal)"
-    }
+    },
+    "completionTable": "Table",
+    "completionColumn": "Column ({{table}})"
   }
 }

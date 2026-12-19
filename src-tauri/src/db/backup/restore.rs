@@ -307,9 +307,16 @@ async fn execute_directory_restore_on(
                 failed: &mut failed_statements,
                 errors: &mut errors,
             };
-            restore_object_file(backend, target_db, &views_path, "vistas", &req, &mut tally)
-                .await
-                .map(|bytes| bytes_processed += bytes)?;
+            restore_object_file(
+                backend,
+                target_db,
+                &views_path,
+                &crate::tr!("db.backup.kindViews"),
+                &req,
+                &mut tally,
+            )
+            .await
+            .map(|bytes| bytes_processed += bytes)?;
         }
     }
 
@@ -326,7 +333,7 @@ async fn execute_directory_restore_on(
                 backend,
                 target_db,
                 &routines_path,
-                "rutinas",
+                &crate::tr!("db.backup.kindRoutines"),
                 &req,
                 &mut tally,
             )
@@ -493,7 +500,7 @@ async fn execute_directory_restore_on(
                 backend,
                 target_db,
                 &triggers_path,
-                "triggers",
+                &crate::tr!("db.backup.kindTriggers"),
                 &req,
                 &mut tally,
             )

@@ -9,6 +9,7 @@ import {
 
 import { formatBytes } from "./formatBytes";
 import type { BackupRestoreState } from "./useBackupRestore";
+import { formatDecimal, uiLocale } from "../../i18n/format";
 
 /** Result of the last backup run: error, SQL dump, directory, binlog incremental or SQLite summaries. */
 export const BackupResults: React.FC<{ state: BackupRestoreState }> = ({ state }) => {
@@ -71,7 +72,7 @@ export const BackupResults: React.FC<{ state: BackupRestoreState }> = ({ state }
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block">{t("backupResults.rowsDumped")}</span>
               <span className="font-bold text-fg text-sm">
-                {backupSummary.total_rows_exported.toLocaleString()}
+                {backupSummary.total_rows_exported.toLocaleString(uiLocale())}
               </span>
             </div>
             <div className="bg-canvas p-2 rounded border border-line">
@@ -150,13 +151,13 @@ export const BackupResults: React.FC<{ state: BackupRestoreState }> = ({ state }
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block">{t("backupResults.rowsDumped")}</span>
               <span className="font-bold text-fg text-sm">
-                {dirBackupSummary.total_rows.toLocaleString()}
+                {dirBackupSummary.total_rows.toLocaleString(uiLocale())}
               </span>
             </div>
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block">{t("backupResults.compression")}</span>
               <span className="font-bold text-fg text-sm uppercase">
-                {dirBackupSummary.compression} ({dirBackupSummary.compression_ratio.toFixed(2)}x)
+                {dirBackupSummary.compression} ({formatDecimal(dirBackupSummary.compression_ratio, 2)}x)
               </span>
             </div>
           </div>
@@ -244,7 +245,7 @@ export const BackupResults: React.FC<{ state: BackupRestoreState }> = ({ state }
             </div>
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block">{t("backupResults.binlogEvents")}</span>
-              <span className="font-bold text-fg text-sm">{binlogBackupSummary.total_events.toLocaleString()}</span>
+              <span className="font-bold text-fg text-sm">{binlogBackupSummary.total_events.toLocaleString(uiLocale())}</span>
             </div>
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block">{t("backupResults.compressedSize")}</span>

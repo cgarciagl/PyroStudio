@@ -60,7 +60,10 @@ pub async fn sequence_definition(
 ) -> Result<SequenceDetail, PyroError> {
     let rows = fetch_rows(backend, &sequences_sql(database, Some(sequence_name))).await?;
     let row = rows.first().ok_or_else(|| {
-        PyroError::InvalidOperation(format!("No existe la secuencia '{sequence_name}'."))
+        PyroError::InvalidOperation(crate::tr!(
+            "db.sequences.notFound",
+            sequence_name = sequence_name
+        ))
     })?;
     let properties = metadata(row);
     let reference = ORACLE_DIALECT.qualify_table(target_database(database), sequence_name)?;

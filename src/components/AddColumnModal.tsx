@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { defaultName } from "../utils/defaultObjectNames";
 import { useTranslation } from "react-i18next";
 import {
   Plus,
@@ -177,7 +178,7 @@ export const AddColumnModal: React.FC<AddColumnModalProps> = ({
       database,
       table,
       column: {
-        name: columnName.trim() || "nueva_columna",
+        name: columnName.trim() || defaultName("column"),
         dataType,
         length,
         nullable: isNullable,

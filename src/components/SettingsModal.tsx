@@ -35,6 +35,7 @@ import { SaveTunnelScriptModal, type TunnelScriptKind } from "./SaveTunnelScript
 import { ShortcutsList } from "./ShortcutsModal";
 import { WorkspaceSettings } from "./WorkspaceSettings";
 import { cardClass, iconBtn, modalHeader, modalTitle, primaryBtn, secondaryBtn } from "./ui/styles";
+import { uiLocale } from "../i18n/format";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -600,7 +601,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             : "bg-raised text-fg-muted border-line hover:text-fg"
                         }`}
                       >
-                        {rows === 0 ? t("settings:database.csvSingleFile") : t("settings:database.csvRows", { count: rows.toLocaleString() as unknown as number })}
+                        {rows === 0 ? t("settings:database.csvSingleFile") : t("settings:database.csvRows", { count: rows.toLocaleString(uiLocale()) as unknown as number })}
                       </button>
                     ))}
                   </div>
@@ -783,7 +784,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             : "bg-raised text-fg border-line hover:border-line-strong"
                         }`}
                       >
-                        {t("settings:database.pageSizeRows", { count: size.toLocaleString() as unknown as number })}
+                        {t("settings:database.pageSizeRows", { count: size.toLocaleString(uiLocale()) as unknown as number })}
                       </button>
                     ))}
                   </div>

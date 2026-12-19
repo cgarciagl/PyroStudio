@@ -61,6 +61,27 @@ declarativo sobre CodeIgniter 4 del mismo autor.
 - La spec nunca lleva datos de conexión (host, usuario, contraseña, túnel).
 - Guía: [docs/RAGNOS.es.md](https://github.com/cgarciagl/PyroStudio/blob/main/docs/RAGNOS.es.md).
 
+## Idiomas de la interfaz: portugués, e inglés en todas partes
+
+- **Português (Brasil):** nuevo idioma de la interfaz, junto al español y el
+  inglés. Se elige en la bienvenida o en Configuración; el asistente de IA, el
+  agente y los informes también responden en portugués.
+- **Los mensajes del backend siguen el idioma de la interfaz:** errores,
+  advertencias, progreso, informes y títulos de diálogos del núcleo en Rust
+  (conexiones, respaldos, transferencias, Excel, diseñador de esquemas, todos
+  los motores) están traducidos, y el cambio de idioma se aplica al siguiente
+  mensaje sin reiniciar.
+- **Contenido incluido en tu idioma:** consultas guardadas de fábrica,
+  snippets predeterminados, los nombres propuestos para tablas, columnas,
+  vistas, rutinas y triggers nuevos, y las plantillas de rutinas y triggers.
+- Los números y las fechas usan el idioma de la interfaz en lugar de la
+  configuración regional del sistema.
+- Dos comprobaciones automáticas lo mantienen: `cargo test` y `pnpm test`
+  fallan si se escribe texto en español directamente en el código en lugar de
+  en los catálogos de traducción, y `scripts/e2e/i18n-e2e.mjs` recorre toda la
+  aplicación en inglés o portugués con cualquier motor y reporta el texto que
+  quede en otro idioma.
+
 ## Otras mejoras
 
 - Explorador: crear y borrar esquemas en PostgreSQL; MariaDB/MySQL gana

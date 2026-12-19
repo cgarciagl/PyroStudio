@@ -11,6 +11,7 @@ import {
 import { primaryBtn } from "../ui/styles";
 import { dbService } from "../../services/tauriDb";
 import type { ImportWizard } from "./useImportWizard";
+import { formatDecimal, uiLocale } from "../../i18n/format";
 
 /** Paso 5: ejecución, progreso y resumen. */
 export function StepExecution({ previewData, targetType, selectedExistingTable, newTableName, importMode, batchSize, dryRun, truncateBeforeImport, isExecuting, progress, executionSummary, executionError, handleExecuteImport }: Pick<ImportWizard, "previewData" | "targetType" | "selectedExistingTable" | "newTableName" | "importMode" | "batchSize" | "dryRun" | "truncateBeforeImport" | "isExecuting" | "progress" | "executionSummary" | "executionError" | "handleExecuteImport">) {
@@ -26,7 +27,7 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
           </div>
           <div>
             <h3 className="text-sm font-semibold text-fg">
-              {t("excelImport.stepExecution.readyTitle", { count: previewData?.total_rows.toLocaleString() })}
+              {t("excelImport.stepExecution.readyTitle", { count: previewData?.total_rows.toLocaleString(uiLocale()) })}
             </h3>
             <p className="text-xs text-fg-muted mt-1 max-w-md mx-auto">
               {t("excelImport.stepExecution.targetTable")}{" "}
@@ -82,7 +83,7 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
             </div>
             <div className="text-right shrink-0">
               <span className="text-lg font-mono font-semibold text-fg">
-                {progress ? `${progress.percentage.toFixed(1)}%` : "0.0%"}
+                {progress ? `${formatDecimal(progress.percentage, 1)}%` : "0.0%"}
               </span>
             </div>
           </div>
@@ -101,18 +102,18 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
               <span>
                 {t("excelImport.stepExecution.processed")}{" "}
                 <strong className="text-fg">
-                  {(progress?.current_row || 0).toLocaleString()}
+                  {(progress?.current_row || 0).toLocaleString(uiLocale())}
                 </strong>{" "}
                 /{" "}
                 {(
                   progress?.total_rows ||
                   previewData?.total_rows ||
                   0
-                ).toLocaleString()}{" "}
+                ).toLocaleString(uiLocale())}{" "}
                 {t("excelImport.stepExecution.rowsUnit")}
               </span>
               <span className="text-warning/90 font-medium">
-                {t("excelImport.stepExecution.batchesOf", { count: batchSize.toLocaleString() })}
+                {t("excelImport.stepExecution.batchesOf", { count: batchSize.toLocaleString(uiLocale()) })}
               </span>
             </div>
           </div>
@@ -124,7 +125,7 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
                 {t("excelImport.stepExecution.succeeded")}
               </span>
               <span className="text-xs font-bold font-mono text-success">
-                {(progress?.successful_rows || 0).toLocaleString()}
+                {(progress?.successful_rows || 0).toLocaleString(uiLocale())}
               </span>
             </div>
             <div className="p-2.5 rounded-lg border border-line flex items-center justify-between">
@@ -132,7 +133,7 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
                 {t("excelImport.stepExecution.errors")}
               </span>
               <span className="text-xs font-bold font-mono text-danger">
-                {(progress?.failed_rows || 0).toLocaleString()}
+                {(progress?.failed_rows || 0).toLocaleString(uiLocale())}
               </span>
             </div>
             <div className="p-2.5 rounded-lg bg-accent-soft border border-accent/30 flex items-center justify-between">
@@ -142,7 +143,7 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
               </span>
               <span className="text-xs font-bold font-mono text-accent-text">
                 {progress?.rows_per_sec
-                  ? t("excelImport.stepExecution.rowsPerSec", { count: progress.rows_per_sec.toLocaleString() })
+                  ? t("excelImport.stepExecution.rowsPerSec", { count: progress.rows_per_sec.toLocaleString(uiLocale()) })
                   : "—"}
               </span>
             </div>
@@ -194,7 +195,7 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
                 {t("excelImport.stepExecution.totalProcessed")}
               </span>
               <span className="text-base font-semibold font-mono text-fg">
-                {executionSummary.total_processed.toLocaleString()}
+                {executionSummary.total_processed.toLocaleString(uiLocale())}
               </span>
             </div>
 
@@ -203,7 +204,7 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
                 {dryRun ? t("excelImport.stepExecution.validRowsEst") : t("excelImport.stepExecution.imported")}
               </span>
               <span className="text-base font-semibold font-mono text-success">
-                {executionSummary.successful_rows.toLocaleString()}
+                {executionSummary.successful_rows.toLocaleString(uiLocale())}
               </span>
             </div>
 
@@ -212,7 +213,7 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
                 {t("excelImport.stepExecution.skipped")}
               </span>
               <span className="text-base font-semibold font-mono text-danger">
-                {(executionSummary.skipped_rows ?? executionSummary.failed_rows).toLocaleString()}
+                {(executionSummary.skipped_rows ?? executionSummary.failed_rows).toLocaleString(uiLocale())}
               </span>
             </div>
 
@@ -221,14 +222,14 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
                 {t("excelImport.stepExecution.errorsDetected")}
               </span>
               <span className="text-base font-semibold font-mono text-accent-text">
-                {(executionSummary.error_count ?? executionSummary.errors.length).toLocaleString()}
+                {(executionSummary.error_count ?? executionSummary.errors.length).toLocaleString(uiLocale())}
               </span>
             </div>
           </div>
           <p className="text-right text-[11px] text-fg-subtle">
             {t("excelImport.stepExecution.completedIn", {
               label: dryRun ? t("excelImport.stepExecution.validationLabel") : t("excelImport.stepExecution.importLabel"),
-              seconds: (executionSummary.execution_time_ms / 1000).toFixed(2),
+              seconds: formatDecimal((executionSummary.execution_time_ms / 1000), 2),
             })}
           </p>
 
@@ -275,7 +276,7 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
               <CheckCircle2 className="w-5 h-5 text-success shrink-0" />
               <span>
                 {dryRun
-                  ? t("excelImport.stepExecution.dryRunSuccess", { count: executionSummary.successful_rows.toLocaleString() })
+                  ? t("excelImport.stepExecution.dryRunSuccess", { count: executionSummary.successful_rows.toLocaleString(uiLocale()) })
                   : t("excelImport.stepExecution.importSuccess")}
               </span>
             </div>

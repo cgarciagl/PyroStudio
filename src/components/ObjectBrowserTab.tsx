@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { formatBytes as formatSize } from "../utils/formatBytes";
 import { useTranslation } from "react-i18next";
 import {
   ChevronRight,
@@ -39,6 +40,7 @@ import {
   type GroupKind,
 } from "../utils/objectGroups";
 import { uid } from "../utils/uid";
+import { uiLocale } from "../i18n/format";
 
 
 interface ObjectBrowserTabProps {
@@ -78,12 +80,9 @@ interface Column {
 
 const formatBytes = (v: string | number | undefined) => {
   const n = Number(v ?? 0);
-  if (!n) return "—";
-  const u = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), u.length - 1);
-  return `${(n / 1024 ** i).toFixed(i ? 1 : 0)} ${u[i]}`;
+  return n ? formatSize(n, 1) : "—";
 };
-const formatNumber = (v: string | number | null | undefined) => (v == null || v === "" ? "—" : Number(v).toLocaleString());
+const formatNumber = (v: string | number | null | undefined) => (v == null || v === "" ? "—" : Number(v).toLocaleString(uiLocale()));
 const formatDate = (v: string | number | undefined) => {
   if (v === undefined || v === "") return "—";
   const d = typeof v === "number" ? new Date(v) : new Date(String(v).replace(" ", "T"));

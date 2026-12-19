@@ -4,8 +4,8 @@
     "subtitleSqlite": "Backup consistente com VACUUM INTO e gerenciamento de arquivos.",
     "subtitleMysql": "Ferramenta completa para backups de alta velocidade e restauração inteligente.",
     "tabs": {
-      "backup": "Fazer backup do banco de dados",
-      "restore": "Restaurar banco de dados",
+      "backup": "Fazer backup",
+      "restore": "Restaurar backup",
       "profiles": "Perfis e agendamento",
       "history": "Histórico",
       "verify": "Verificar integridade"

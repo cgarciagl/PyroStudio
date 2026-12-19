@@ -5,6 +5,7 @@ import {
   Loader2,
 } from "lucide-react";
 import type { ImportWizard } from "./useImportWizard";
+import { uiLocale } from "../../i18n/format";
 
 /** Paso 1: elegir el archivo (o soltarlo) y previsualizar hojas y filas. */
 export function StepFile({ filePath, setFilePath, selectedSheet, setSelectedSheet, previewData, isLoadingPreview, previewError, isDraggingFile, handleDragOver, handleDragLeave, handleDrop, handlePickFile, loadPreview }: Pick<ImportWizard, "filePath" | "setFilePath" | "selectedSheet" | "setSelectedSheet" | "previewData" | "isLoadingPreview" | "previewError" | "isDraggingFile" | "handleDragOver" | "handleDragLeave" | "handleDrop" | "handlePickFile" | "loadPreview">) {
@@ -122,7 +123,7 @@ export function StepFile({ filePath, setFilePath, selectedSheet, setSelectedShee
               <span>{t("excelImport.stepFile.columnsDetected", { count: previewData.headers.length })}</span>
               <span>•</span>
               <span className="text-success font-semibold">
-                {t("excelImport.stepFile.dataRows", { count: previewData.total_rows.toLocaleString() })}
+                {t("excelImport.stepFile.dataRows", { count: previewData.total_rows.toLocaleString(uiLocale()) })}
               </span>
             </div>
           </div>

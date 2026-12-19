@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { defaultName } from "../utils/defaultObjectNames";
 import { useTranslation } from "react-i18next";
 import {
   Sparkles,
@@ -143,14 +144,14 @@ export function buildGenerationPrompt(
  * Genera un nombre sugerido para la vista a partir de la consulta SQL
  */
 function suggestViewName(sql: string): string {
-  if (!sql.trim()) return "v_nueva_vista";
+  if (!sql.trim()) return defaultName("view");
   const match = sql.match(/(?:from|join)\s+[`"']?([a-zA-Z0-9_]+)[`"']?/i);
   if (match && match[1]) {
     const raw = match[1].toLowerCase();
     const clean = raw.startsWith("v_") ? `${raw}_resumen` : `v_${raw}`;
     return clean.slice(0, 32);
   }
-  return `v_consulta_${new Date().toISOString().slice(11, 19).replace(/:/g, "")}`;
+  return `${defaultName("viewFromQuery")}_${new Date().toISOString().slice(11, 19).replace(/:/g, "")}`;
 }
 
 const SqlBlock: React.FC<{ sql: string }> = ({ sql }) => (
@@ -1225,7 +1226,7 @@ export const SqlCopilotDrawer: React.FC<SqlCopilotDrawerProps> = ({
                 type="text"
                 value={viewName}
                 onChange={(e) => setViewName(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
-                placeholder="v_mi_vista"
+                placeholder={defaultName("viewPlaceholder")}
                 className={`${inputClass} font-mono`}
               />
             </div>

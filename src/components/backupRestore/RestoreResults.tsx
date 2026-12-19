@@ -9,6 +9,7 @@ import {
 
 import { formatBytes } from "./formatBytes";
 import type { BackupRestoreState } from "./useBackupRestore";
+import { formatDecimal, uiLocale } from "../../i18n/format";
 
 /** Restore progress (SQL or directory) and the summary of the last restore, including point-in-time. */
 export const RestoreResults: React.FC<{ state: BackupRestoreState }> = ({ state }) => {
@@ -49,7 +50,7 @@ export const RestoreResults: React.FC<{ state: BackupRestoreState }> = ({ state 
               <span className="font-bold text-fg text-sm">{restoreProgress.stage}</span>
             </div>
             <span className="font-mono text-fg font-bold">
-              {restoreProgress.percent_complete.toFixed(1)}%
+              {formatDecimal(restoreProgress.percent_complete, 1)}%
             </span>
           </div>
 
@@ -62,7 +63,7 @@ export const RestoreResults: React.FC<{ state: BackupRestoreState }> = ({ state 
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-fg-muted font-mono">
-            <span>{t("restoreResults.stmtsExecuted", { count: restoreProgress.statements_executed.toLocaleString() })}</span>
+            <span>{t("restoreResults.stmtsExecuted", { count: restoreProgress.statements_executed.toLocaleString(uiLocale()) })}</span>
             <span>
               {formatBytes(restoreProgress.bytes_read)} / {formatBytes(restoreProgress.total_bytes)}
             </span>
@@ -85,7 +86,7 @@ export const RestoreResults: React.FC<{ state: BackupRestoreState }> = ({ state 
               <span className="font-bold text-fg text-sm">{dirRestoreProgress.stage}</span>
             </div>
             <span className="font-mono text-accent-text font-bold">
-              {dirRestoreProgress.percent_complete.toFixed(1)}%
+              {formatDecimal(dirRestoreProgress.percent_complete, 1)}%
             </span>
           </div>
 
@@ -102,7 +103,7 @@ export const RestoreResults: React.FC<{ state: BackupRestoreState }> = ({ state 
               {dirRestoreProgress.current_table ? t("restoreResults.tablePrefix", { table: dirRestoreProgress.current_table }) : t("restoreResults.processingMetadata")}
             </span>
             <span>
-              {t("restoreResults.rowsRestored", { count: dirRestoreProgress.rows_restored.toLocaleString() })}
+              {t("restoreResults.rowsRestored", { count: dirRestoreProgress.rows_restored.toLocaleString(uiLocale()) })}
             </span>
           </div>
         </div>
@@ -145,13 +146,13 @@ export const RestoreResults: React.FC<{ state: BackupRestoreState }> = ({ state 
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block">{t("restoreResults.totalStmts")}</span>
               <span className="font-bold text-fg text-sm">
-                {restoreSummary.total_statements.toLocaleString()}
+                {restoreSummary.total_statements.toLocaleString(uiLocale())}
               </span>
             </div>
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block">{t("restoreResults.succeeded")}</span>
               <span className="font-bold text-success text-sm">
-                {restoreSummary.successful_statements.toLocaleString()}
+                {restoreSummary.successful_statements.toLocaleString(uiLocale())}
               </span>
             </div>
             <div className="bg-canvas p-2 rounded border border-line">
@@ -163,7 +164,7 @@ export const RestoreResults: React.FC<{ state: BackupRestoreState }> = ({ state 
                     : "text-danger"
                 }`}
               >
-                {restoreSummary.failed_statements.toLocaleString()}
+                {restoreSummary.failed_statements.toLocaleString(uiLocale())}
               </span>
             </div>
           </div>
@@ -211,19 +212,19 @@ export const RestoreResults: React.FC<{ state: BackupRestoreState }> = ({ state 
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block">{t("restoreResults.tables")}</span>
               <span className="font-bold text-fg text-sm">
-                {dirRestoreSummary.total_tables.toLocaleString()}
+                {dirRestoreSummary.total_tables.toLocaleString(uiLocale())}
               </span>
             </div>
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block">{t("restoreResults.chunks")}</span>
               <span className="font-bold text-fg text-sm">
-                {dirRestoreSummary.total_chunks.toLocaleString()}
+                {dirRestoreSummary.total_chunks.toLocaleString(uiLocale())}
               </span>
             </div>
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block">{t("restoreResults.insertedRows")}</span>
               <span className="font-bold text-success text-sm">
-                {dirRestoreSummary.total_rows.toLocaleString()}
+                {dirRestoreSummary.total_rows.toLocaleString(uiLocale())}
               </span>
             </div>
           </div>
@@ -260,7 +261,7 @@ export const RestoreResults: React.FC<{ state: BackupRestoreState }> = ({ state 
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block font-sans">{t("restoreResults.baseTables")}</span>
               <span className="font-bold text-fg text-sm">
-                {pointInTimeSummary.base_tables_restored.toLocaleString()}
+                {pointInTimeSummary.base_tables_restored.toLocaleString(uiLocale())}
               </span>
             </div>
             <div className="bg-canvas p-2 rounded border border-line">
@@ -272,7 +273,7 @@ export const RestoreResults: React.FC<{ state: BackupRestoreState }> = ({ state 
             <div className="bg-canvas p-2 rounded border border-line">
               <span className="text-fg-muted text-[11px] block font-sans">{t("restoreResults.binlogEvents")}</span>
               <span className="font-bold text-success text-sm">
-                {pointInTimeSummary.events_replayed.toLocaleString()}
+                {pointInTimeSummary.events_replayed.toLocaleString(uiLocale())}
               </span>
             </div>
           </div>

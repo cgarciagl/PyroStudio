@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { defaultName, isDefaultName, templateWord } from "../utils/defaultObjectNames";
 import { useTranslation } from "react-i18next";
 import CodeMirror from "@uiw/react-codemirror";
 import { sql } from "@codemirror/lang-sql";
@@ -48,15 +49,14 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
   const isLight = useIsLightTheme();
   const isNew =
     !triggerName ||
-    triggerName === "nuevo_trigger" ||
-    triggerName === "trg_nuevo_trigger" ||
+    isDefaultName(triggerName, "trigger") ||
     (!!initialTableName && triggerName === `trg_${initialTableName}_before_insert`);
   const targetTable = initialTableName || t("triggerEditor.targetTableFallback");
   const defaultTriggerName = initialTableName
     ? `trg_${initialTableName}_before_insert`
-    : "trg_nuevo_trigger";
+    : defaultName("trigger");
   const [name, setName] = useState(
-    triggerName && triggerName !== "trg_nuevo_trigger" ? triggerName : defaultTriggerName
+    triggerName && !isDefaultName(triggerName, "trigger") ? triggerName : defaultTriggerName
   );
   const [originalName, setOriginalName] = useState(
     isNew ? null : triggerName
@@ -82,7 +82,7 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
         // PostgreSQL triggers run a trigger function; the schema comes from the search path.
         const fn = `${name}_fn`;
         setCode(
-          `CREATE OR REPLACE FUNCTION "${fn}"() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n -- IF NEW.fecha_creacion IS NULL THEN\n --   NEW.fecha_creacion := now();\n -- END IF;\n RETURN NEW;\nEND\n$$;\n\nCREATE TRIGGER "${name}"\n${timing} ${event} ON "${tableName}"\nFOR EACH ROW EXECUTE FUNCTION "${fn}"();`
+          `CREATE OR REPLACE FUNCTION "${fn}"() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n -- IF NEW.${templateWord("createdColumn")} IS NULL THEN\n --   NEW.${templateWord("createdColumn")} := now();\n -- END IF;\n RETURN NEW;\nEND\n$$;\n\nCREATE TRIGGER "${name}"\n${timing} ${event} ON "${tableName}"\nFOR EACH ROW EXECUTE FUNCTION "${fn}"();`
         );
         return;
       }
@@ -90,7 +90,7 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
         const nameQ = `"${name.replace(/"/g, '""')}"`;
         const tableQ = `"${tableName.replace(/"/g, '""')}"`;
         setCode(
-          `SET TERM ^ ;\n\nCREATE OR ALTER TRIGGER ${nameQ} FOR ${tableQ}\nACTIVE ${timing} ${event} POSITION 0\nAS\nBEGIN\n  -- Ejemplo de lógica con triggers\n  -- IF (NEW.FECHA_CREACION IS NULL) THEN\n  --   NEW.FECHA_CREACION = CURRENT_TIMESTAMP;\nEND^\n\nSET TERM ; ^`
+          `SET TERM ^ ;\n\nCREATE OR ALTER TRIGGER ${nameQ} FOR ${tableQ}\nACTIVE ${timing} ${event} POSITION 0\nAS\nBEGIN\n  -- ${templateWord("triggerExample")}\n  -- IF (NEW.${templateWord("createdColumn").toUpperCase()} IS NULL) THEN\n  --   NEW.${templateWord("createdColumn").toUpperCase()} = CURRENT_TIMESTAMP;\nEND^\n\nSET TERM ; ^`
         );
         return;
       }
@@ -99,12 +99,12 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
         const nameQ = `"${name.replace(/"/g, '""')}"`;
         const tableQ = `"${tableName.replace(/"/g, '""')}"`;
         setCode(
-          `CREATE OR REPLACE TRIGGER ${dbQ}.${nameQ}\n${timing} ${event} ON ${dbQ}.${tableQ}\nFOR EACH ROW\nBEGIN\n  -- Ejemplo de lógica con triggers\n  -- IF :NEW.fecha_creacion IS NULL THEN\n  --   :NEW.fecha_creacion := SYSTIMESTAMP;\n  -- END IF;\n  NULL;\nEND;`
+          `CREATE OR REPLACE TRIGGER ${dbQ}.${nameQ}\n${timing} ${event} ON ${dbQ}.${tableQ}\nFOR EACH ROW\nBEGIN\n  -- ${templateWord("triggerExample")}\n  -- IF :NEW.${templateWord("createdColumn")} IS NULL THEN\n  --   :NEW.${templateWord("createdColumn")} := SYSTIMESTAMP;\n  -- END IF;\n  NULL;\nEND;`
         );
         return;
       }
       setCode(
-        `CREATE TRIGGER \`${database}\`.\`${name}\`\n${timing} ${event} ON \`${database}\`.\`${tableName}\`\nFOR EACH ROW\nBEGIN\n -- Ejemplo de lógica con triggers\n -- IF NEW.fecha_creacion IS NULL THEN\n -- SET NEW.fecha_creacion = NOW();\n -- END IF;\nEND`
+        `CREATE TRIGGER \`${database}\`.\`${name}\`\n${timing} ${event} ON \`${database}\`.\`${tableName}\`\nFOR EACH ROW\nBEGIN\n -- ${templateWord("triggerExample")}\n -- IF NEW.${templateWord("createdColumn")} IS NULL THEN\n -- SET NEW.${templateWord("createdColumn")} = NOW();\n -- END IF;\nEND`
       );
       return;
     }
@@ -332,8 +332,8 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
             <ul className="list-disc list-inside space-y-1 text-fg-muted text-[11px]">
               {!isDatabaseLevel && (
                 <>
-                  <li><code className="text-warning font-mono">NEW.columna</code>: {t("triggerEditor.newVarDesc")}</li>
-                  <li><code className="text-warning font-mono">OLD.columna</code>: {t("triggerEditor.oldVarDesc")}</li>
+                  <li><code className="text-warning font-mono">NEW.{templateWord("columnWord")}</code>: {t("triggerEditor.newVarDesc")}</li>
+                  <li><code className="text-warning font-mono">OLD.{templateWord("columnWord")}</code>: {t("triggerEditor.oldVarDesc")}</li>
                 </>
               )}
               {isDatabaseLevel && timing !== "ON" && (

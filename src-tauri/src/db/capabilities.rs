@@ -185,7 +185,7 @@ impl CapabilityAvailability {
                 )
             }
             Self::Unverified { reason } => {
-                format!("Estado no verificado: {reason}")
+                crate::tr!("db.capabilities.unverified", reason = reason)
             }
             Self::UnsupportedEngine { engine } => format!("No disponible en {engine}."),
         }

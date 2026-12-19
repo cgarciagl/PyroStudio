@@ -29,6 +29,7 @@ import {
 } from "../utils/explainTreeParser";
 import { ExplainPlanTree } from "./ExplainPlanTree";
 import { ExplainJsonViewer } from "./ExplainJsonViewer";
+import { formatDecimal, uiLocale } from "../i18n/format";
 
 interface QueryPlanViewerProps {
   planRows?: ExplainRow[];
@@ -231,7 +232,7 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
             <span className="flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5" />
               {t("plan.metrics.estimatedRows")}
-              <span className="font-mono text-fg">~{totalEstimatedRows.toLocaleString()}</span>
+              <span className="font-mono text-fg">~{totalEstimatedRows.toLocaleString(uiLocale())}</span>
             </span>
           )}
           <span className="flex items-center gap-1.5">
@@ -505,7 +506,7 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
                           </td>
                           <td className="py-1.5 px-3 text-[11px] text-fg-muted">{row.key_len || "—"}</td>
                           <td className="py-1.5 px-3 text-[11px] text-fg-muted">{row.ref || "—"}</td>
-                          <td className="py-1.5 px-3 text-right font-medium text-fg">{hasRowEstimates ? row.rows.toLocaleString() : "—"}</td>
+                          <td className="py-1.5 px-3 text-right font-medium text-fg">{hasRowEstimates ? row.rows.toLocaleString(uiLocale()) : "—"}</td>
                           <td className="py-1.5 px-3 text-right text-fg">
                             {row.filtered != null ? `${row.filtered}%` : "—"}
                           </td>
@@ -525,14 +526,14 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
 };
 
 const formatRows = (value: number) =>
-  Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  Number.isInteger(value) ? value.toLocaleString(uiLocale()) : value.toLocaleString(undefined, { maximumFractionDigits: 1 });
 
 /** "×12" when the engine got more rows than estimated, "÷40" when fewer. */
 const formatRatio = (ratio: number) => {
-  if (ratio >= 1) return `×${ratio >= 10 ? Math.round(ratio) : ratio.toFixed(1)}`;
+  if (ratio >= 1) return `×${ratio >= 10 ? Math.round(ratio) : formatDecimal(ratio, 1)}`;
   if (ratio <= 0) return "÷∞";
   const inverse = 1 / ratio;
-  return `÷${inverse >= 10 ? Math.round(inverse) : inverse.toFixed(1)}`;
+  return `÷${inverse >= 10 ? Math.round(inverse) : formatDecimal(inverse, 1)}`;
 };
 
 const severityColor: Record<string, string> = {
@@ -563,7 +564,7 @@ const AnalyzePanel: React.FC<{
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-fg-muted">
         <span>
-          {t("plan.analyze.time")} <span className="font-mono text-fg">{result.total_execution_time_ms.toFixed(2)} ms</span>
+          {t("plan.analyze.time")} <span className="font-mono text-fg">{formatDecimal(result.total_execution_time_ms, 2)} ms</span>
         </span>
         <span>
           {t("plan.analyze.estimated")} <span className="font-mono text-fg">{formatRows(result.estimated_total_rows)}</span>
@@ -615,7 +616,7 @@ const AnalyzePanel: React.FC<{
                 <td className="pr-3 text-right">{formatRows(node.estimated_rows)}</td>
                 <td className="pr-3 text-right">{node.actual_rows == null ? "—" : formatRows(node.actual_rows)}</td>
                 <td className="pr-3 text-right">{node.loops ?? "—"}</td>
-                <td className="text-right">{node.read_time_ms == null ? "—" : node.read_time_ms.toFixed(2)}</td>
+                <td className="text-right">{node.read_time_ms == null ? "—" : formatDecimal(node.read_time_ms, 2)}</td>
               </tr>
             ))}
           </tbody>
