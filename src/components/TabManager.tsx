@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { tabTitle } from "../utils/tabTitle";
 import { useTranslation } from "react-i18next";
 import {
   X,
@@ -210,7 +211,7 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
   // Start inline rename
   const handleStartRename = (tab: OpenTab) => {
     setEditingTabId(tab.id);
-    setEditingTitle(tab.title);
+    setEditingTitle(tabTitle(tab));
     setContextMenu(null);
   };
 
@@ -423,9 +424,9 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
   }`;
 
   const getTooltip = (tab: OpenTab) => {
-    const parts: string[] = [tab.title];
+    const parts: string[] = [tabTitle(tab)];
     if (tab.database) parts.push(t("tabs.tooltipDb", { database: tab.database }));
-    if (tab.tableName && tab.tableName !== tab.title) parts.push(t("tabs.tooltipTable", { table: tab.tableName }));
+    if (tab.tableName && tab.tableName !== tabTitle(tab)) parts.push(t("tabs.tooltipTable", { table: tab.tableName }));
     if (tab.isPinned) parts.push(t("tabs.tooltipPinned"));
     if (tab.isModified) parts.push(t("tabs.tooltipModified"));
     return parts.join(" • ");
@@ -514,7 +515,7 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
                   className="bg-elevated text-fg text-xs font-mono px-1 py-0.5 rounded border border-accent/70 outline-none w-28 pointer-events-auto"
                 />
               ) : (
-                <span className="truncate max-w-[130px]">{tab.title}</span>
+                <span className="truncate max-w-[130px]">{tabTitle(tab)}</span>
               )}
 
               {tab.id === props.splitTabId && (
@@ -577,7 +578,7 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
             <>
               {/* Header Info */}
               <div className="px-3 py-1 text-[11px] font-medium text-fg-subtle border-b border-line mb-1 flex items-center justify-between">
-                <span className="truncate max-w-[130px]">{contextMenu.tab.title}</span>
+                <span className="truncate max-w-[130px]">{tabTitle(contextMenu.tab)}</span>
                 <span className="text-accent-text font-normal lowercase">
                   {contextMenu.tab.type}
                 </span>
@@ -746,7 +747,7 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
               {/* Copy Title */}
               <button
                 onClick={() => {
-                  if (contextMenu.tab) handleCopyTitle(contextMenu.tab.title, contextMenu.tab.id);
+                  if (contextMenu.tab) handleCopyTitle(tabTitle(contextMenu.tab), contextMenu.tab.id);
                 }}
                 className="w-full flex items-center justify-between px-3 py-1.5 hover:bg-hover hover:text-fg transition-colors text-left"
               >

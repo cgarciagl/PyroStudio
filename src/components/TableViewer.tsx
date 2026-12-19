@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { keyedTitle } from "../utils/tabTitle";
 import { useTranslation } from "react-i18next";
 import { formatExportProgress } from "../utils/exportProgress";
 import {
@@ -288,7 +289,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
                       setOpenMenu(null);
                       openTab({
                         id: `data-diff-${uid()}`,
-                        title: t("viewer.compareDataTitle", { table: table.name }),
+                        ...keyedTitle("tableViewer:viewer.compareDataTitle", { table: table.name }),
                         type: "data_diff",
                         database,
                         tableName: table.name,
@@ -574,7 +575,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
           onOpenInEditor={(sql) =>
             openTab({
               id: `query-${uid()}`,
-              title: t("viewer.indexesTabTitle", { table: table.name }),
+              ...keyedTitle("tableViewer:viewer.indexesTabTitle", { table: table.name }),
               type: "query",
               database,
               queryContent: formatGeneratedSql(sql),

@@ -18,7 +18,8 @@ export type DefaultNameKind =
   | "indexPlaceholder"
   | "queryFile"
   | "tableFile"
-  | "tablesFile";
+  | "tablesFile"
+  | "reportFile";
 
 export type TemplateWord =
   | "procedureComment"

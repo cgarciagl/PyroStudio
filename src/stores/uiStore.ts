@@ -6,6 +6,7 @@ import { pendingStatements } from "./manualTxStore";
 import { applyStagedChanges, discardStagedChanges, stagedChanges } from "./pendingChangesStore";
 import { uid } from "../utils/uid";
 import { errorText } from "../utils/errors";
+import { plainTitle, tabTitle } from "../utils/tabTitle";
 
 export interface DialogOptions {
   title: string;
@@ -489,7 +490,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     const duplicatedTab: OpenTab = {
       ...sourceTab,
       id: newId,
-      title: `${sourceTab.title} (Copia)`,
+      ...plainTitle(i18n.t("objects:objectBrowser.copySuffix", { title: tabTitle(sourceTab) })),
       isPinned: false,
     };
     const newTabs = [...tabs];
@@ -502,7 +503,7 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   linkTabToSavedQuery: (id, savedQueryId, title) => {
     set((state) => ({
-      tabs: state.tabs.map((t) => (t.id === id ? { ...t, savedQueryId, title, isModified: false } : t)),
+      tabs: state.tabs.map((t) => (t.id === id ? { ...t, savedQueryId, ...plainTitle(title), isModified: false } : t)),
     }));
   },
 
@@ -510,7 +511,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     const trimmed = newTitle.trim();
     if (!trimmed) return;
     set((state) => ({
-      tabs: state.tabs.map((t) => (t.id === id ? { ...t, title: trimmed } : t)),
+      tabs: state.tabs.map((t) => (t.id === id ? { ...t, ...plainTitle(trimmed) } : t)),
     }));
   },
 

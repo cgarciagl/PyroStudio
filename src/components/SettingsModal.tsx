@@ -991,7 +991,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           onClose();
                           useUIStore.getState().openSnippetsModal();
                         }}
-                        className={secondaryBtn}
+                        className={`${secondaryBtn} shrink-0 whitespace-nowrap`}
                       >
                         {t("settings:editor.manageSnippets")}
                       </button>
@@ -1057,7 +1057,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       resetHints();
                       triggerFeedback();
                     }}
-                    className={secondaryBtn}
+                    className={`${secondaryBtn} shrink-0 whitespace-nowrap`}
                   >
                     {t("settings:about.resetHints")}
                   </button>

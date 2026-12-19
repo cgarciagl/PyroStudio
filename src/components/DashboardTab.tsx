@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 const TopTablesChart = React.lazy(() =>
   import("./charts/StorageCharts").then((m) => ({ default: m.TopTablesChart })),
 );
+import { keyedTitle } from "../utils/tabTitle";
 import { formatBytes as formatSize } from "../utils/formatBytes";
 import {
   Activity,
@@ -169,7 +170,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     } else {
       openTab({
         id: `slow-query-${database}`,
-        title: t("dashboard.slowQueriesTabTitle", { database }),
+        ...keyedTitle("diagnostics:dashboard.slowQueriesTabTitle", { database }),
         type: "slow_query",
         database,
         initialView: view,
@@ -183,7 +184,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     } else {
       openTab({
         id: `tables-overview-${database}`,
-        title: t("dashboard.tablesTabTitle", { database }),
+        ...keyedTitle("diagnostics:dashboard.tablesTabTitle", { database }),
         type: "tables_overview",
         database,
       });

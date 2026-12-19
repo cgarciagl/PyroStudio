@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { keyedTitle, tabTitle } from "../utils/tabTitle";
 import { useTranslation } from "react-i18next";
 import {
   Command,
@@ -163,7 +164,7 @@ export const CommandPalette: React.FC = () => {
         const queryCount = tabs.filter((tab) => tab.type === "query").length + 1;
         openTab({
           id: `query-${uid()}`,
-          title: t("palette.queryTabTitle", { n: queryCount }),
+          ...keyedTitle("shell:palette.queryTabTitle", { n: queryCount }),
           type: "query",
           database: activeDb,
           queryContent: formatGeneratedSql(dialect.starterQuery),
@@ -283,7 +284,7 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           openTab({
             id: `dashboard-${activeDb}`,
-            title: t("palette.items.dashboardTabTitle", { db: activeDb }),
+            ...keyedTitle("shell:palette.items.dashboardTabTitle", { db: activeDb }),
             type: "dashboard",
             database: activeDb,
           });
@@ -299,7 +300,7 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           openTab({
             id: `health-${activeDb}`,
-            title: t("palette.items.healthTabTitle", { db: activeDb }),
+            ...keyedTitle("shell:palette.items.healthTabTitle", { db: activeDb }),
             type: "health",
             database: activeDb,
           });
@@ -315,7 +316,7 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           openTab({
             id: "locks",
-            title: t("palette.items.locksTabTitle"),
+            ...keyedTitle("shell:palette.items.locksTabTitle"),
             type: "locks",
             database: activeDb,
           });
@@ -332,7 +333,7 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           openTab({
             id: `slow-query-${activeDb}-${uid()}`,
-            title: t("palette.items.slowQueryTabTitle", { db: activeDb }),
+            ...keyedTitle("shell:palette.items.slowQueryTabTitle", { db: activeDb }),
             type: "slow_query",
             database: activeDb,
           });
@@ -348,7 +349,7 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           openTab({
             id: `advisor-${activeDb}`,
-            title: t("palette.items.advisorTabTitle", { db: activeDb }),
+            ...keyedTitle("shell:palette.items.advisorTabTitle", { db: activeDb }),
             type: "advisor",
             database: activeDb,
           });
@@ -364,7 +365,7 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           openTab({
             id: `er-${activeDb}`,
-            title: t("palette.items.erTabTitle", { db: activeDb }),
+            ...keyedTitle("shell:palette.items.erTabTitle", { db: activeDb }),
             type: "er",
             database: activeDb,
           });
@@ -380,7 +381,7 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           openTab({
             id: `data-diff-${uid()}`,
-            title: t("palette.items.dataDiffTabTitle"),
+            ...keyedTitle("shell:palette.items.dataDiffTabTitle"),
             type: "data_diff",
             database: activeDb,
           });
@@ -396,7 +397,7 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           openTab({
             id: `data-transfer-${uid()}`,
-            title: t("palette.items.dataTransferTabTitle"),
+            ...keyedTitle("shell:palette.items.dataTransferTabTitle"),
             type: "data_transfer",
             database: activeDb,
           });
@@ -412,7 +413,7 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           openTab({
             id: `diff-${activeDb}-${uid()}`,
-            title: t("palette.items.schemaDiffTabTitle"),
+            ...keyedTitle("shell:palette.items.schemaDiffTabTitle"),
             type: "diff",
             database: activeDb,
           });
@@ -428,7 +429,7 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           openTab({
             id: `operations-${activeDb}`,
-            title: t("palette.items.operationsTabTitle", { db: activeDb }),
+            ...keyedTitle("shell:palette.items.operationsTabTitle", { db: activeDb }),
             type: "operations",
             database: activeDb,
           });
@@ -499,7 +500,7 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           openTab({
             id: `agent-${activeDb}`,
-            title: t("palette.items.agentTabTitle", { db: activeDb }),
+            ...keyedTitle("shell:palette.items.agentTabTitle", { db: activeDb }),
             type: "agent",
             database: activeDb,
           });
@@ -590,7 +591,7 @@ export const CommandPalette: React.FC = () => {
       list.push({
         id: "action-close-tab",
         category: catActions,
-        title: t("palette.items.closeTabTitle"),
+        ...keyedTitle("shell:palette.items.closeTabTitle"),
         subtitle: t("palette.items.closeTabSubtitle"),
         shortcut: "Ctrl+W",
         icon: <X className="w-4 h-4 text-fg-muted" />,
@@ -616,7 +617,7 @@ export const CommandPalette: React.FC = () => {
     list.push({
       id: "action-reopen-tab",
       category: catActions,
-      title: t("palette.items.reopenTabTitle"),
+      ...keyedTitle("shell:palette.items.reopenTabTitle"),
       subtitle: t("palette.items.reopenTabSubtitle"),
       shortcut: "Ctrl+Shift+T",
       icon: <RotateCcw className="w-4 h-4 text-fg-muted" />,
@@ -644,7 +645,7 @@ export const CommandPalette: React.FC = () => {
       list.push({
         id: `tab-switch-${tab.id}`,
         category: t("palette.categories.openTabs"),
-        title: tab.title,
+        title: tabTitle(tab),
         subtitle: `${tab.database}${tab.tableName ? ` • ${tab.tableName}` : ""} ${
           isCurrent ? t("palette.items.currentTabLabel") : t("palette.items.tabPositionLabel", { pos: index + 1 })
         }`,
@@ -689,7 +690,7 @@ export const CommandPalette: React.FC = () => {
             const queryCount = tabs.filter((tab) => tab.type === "query").length + 1;
             openTab({
               id: `query-hist-${uid()}`,
-              title: t("palette.queryTabTitle", { n: queryCount }),
+              ...keyedTitle("shell:palette.queryTabTitle", { n: queryCount }),
               type: "query",
               database: hist.database || activeDb,
               queryContent: hist.sql,
@@ -804,7 +805,7 @@ export const CommandPalette: React.FC = () => {
             const queryCount = tabs.filter((tab) => tab.type === "query").length + 1;
             openTab({
               id: `query-seq-${uid()}`,
-              title: t("palette.queryTabTitle", { n: queryCount }),
+              ...keyedTitle("shell:palette.queryTabTitle", { n: queryCount }),
               type: "query",
               database: db.name,
               queryContent: formatGeneratedSql(
@@ -829,7 +830,7 @@ export const CommandPalette: React.FC = () => {
             const queryCount = tabs.filter((tab) => tab.type === "query").length + 1;
             openTab({
               id: `query-event-${uid()}`,
-              title: t("palette.queryTabTitle", { n: queryCount }),
+              ...keyedTitle("shell:palette.queryTabTitle", { n: queryCount }),
               type: "query",
               database: db.name,
               queryContent: formatGeneratedSql(`SHOW CREATE EVENT \`${db.name}\`.\`${ev.name}\`;`),

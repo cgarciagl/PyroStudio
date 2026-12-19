@@ -253,7 +253,8 @@
       "indexPlaceholder": "idx_table_column",
       "queryFile": "query",
       "tableFile": "table",
-      "tablesFile": "tables"
+      "tablesFile": "tables",
+      "reportFile": "report"
     },
     "templates": {
       "procedureComment": "Write your stored procedure logic here",

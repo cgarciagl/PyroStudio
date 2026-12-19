@@ -203,6 +203,11 @@ export interface ConnectionStatus {
 export interface OpenTab {
   id: string;
   title: string;
+  /** Catalog key of a generated title, so it follows a live language switch. */
+  titleKey?: string;
+  titleParams?: Record<string, string | number>;
+  /** Text appended to the translated title, such as " (shop)". */
+  titleSuffix?: string;
   type:
     | "table"
     | "query"

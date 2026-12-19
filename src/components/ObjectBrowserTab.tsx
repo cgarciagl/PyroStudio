@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { keyedTitle } from "../utils/tabTitle";
 import { formatBytes as formatSize } from "../utils/formatBytes";
 import { useTranslation } from "react-i18next";
 import {
@@ -396,7 +397,7 @@ export const ObjectBrowserTab: React.FC<ObjectBrowserTabProps> = ({
     else if (isQueries) {
       ui().openTab({
         id: `query-${uid()}`,
-        title: t("objectBrowser.queryTabTitle", { database }),
+        ...keyedTitle("objects:objectBrowser.queryTabTitle", { database }),
         type: "query",
         database,
         queryContent: "",

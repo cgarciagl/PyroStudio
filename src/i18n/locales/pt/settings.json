@@ -5,7 +5,7 @@
   "navAriaLabel": "Seções de configuração",
   "tabs": {
     "appearance": "Aparência e tema",
-    "database": "Banco de dados e tabelas",
+    "database": "Banco de dados",
     "workspace": "Workspace",
     "editor": "Editor SQL e grade",
     "ai": "Inteligência artificial",

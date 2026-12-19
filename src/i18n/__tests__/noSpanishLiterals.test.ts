@@ -39,7 +39,7 @@ const SPANISH_WORDS = new Set(
     "completado conexiones conexión consulta consultas columna columnas tabla tablas usuario usuarios " +
     "fila filas servidor esquema esquemas guardar cancelar aceptar cerrar eliminar borrar nuevo nueva " +
     "buscar ejecutar abrir copiar pegar editar agregar añadir datos registros vista vistas seleccione " +
-    "escriba ningún ninguna también está están"
+    "escriba ningún ninguna también está están reporte respaldo informe"
   ).split(" "),
 );
 

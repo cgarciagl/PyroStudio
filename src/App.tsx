@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
+import { keyedTitle, tabTitle } from "./utils/tabTitle";
 import { defaultName as proposedName } from "./utils/defaultObjectNames";
 import { useTranslation } from "react-i18next";
 import i18n from "./i18n";
@@ -857,7 +858,7 @@ export const App: React.FC = () => {
 
     openTab({
       id: tabId,
-      title: t("app.queryTabTitle", { n: queryCount }),
+      ...keyedTitle("shell:app.queryTabTitle", { n: queryCount }),
       type: "query",
       database: currentDb,
       queryContent: defaultSql,
@@ -870,7 +871,7 @@ export const App: React.FC = () => {
   /** Opens (or focuses) a per-database tab and makes that database the active one. */
   const openDbTab = (
     type: OpenTab["type"],
-    label: string,
+    labelKey: string,
     dbName?: string,
     extra: Partial<OpenTab> & { idPrefix?: string; idSuffix?: string } = {},
   ) => {
@@ -878,7 +879,7 @@ export const App: React.FC = () => {
     const { idPrefix = type, idSuffix = "", ...rest } = extra;
     openTab({
       id: `${idPrefix}-${targetDb}${idSuffix}`,
-      title: `${label} (${targetDb})`,
+      ...keyedTitle(labelKey, undefined, ` (${targetDb})`),
       type,
       database: targetDb,
       ...rest,
@@ -887,25 +888,25 @@ export const App: React.FC = () => {
   };
 
   // P3 Diagnostic & Administration Tab Handlers
-  const handleOpenDashboard = (dbName?: string) => openDbTab("dashboard", t("app.tabTitles.dashboard"), dbName);
-  const handleOpenHealth = (dbName?: string) => openDbTab("health", t("app.tabTitles.health"), dbName);
-  const handleOpenIndexAdvisor = (dbName?: string) => openDbTab("advisor", t("app.tabTitles.indexAdvisor"), dbName);
-  const handleOpenOperations = (dbName?: string) => openDbTab("operations", t("app.tabTitles.operations"), dbName);
-  const handleOpenErDiagram = (dbName?: string) => openDbTab("er", t("app.tabTitles.er"), dbName);
-  const handleOpenTablesOverview = (dbName?: string) => openDbTab("tables_overview", t("app.tabTitles.tables"), dbName, { idPrefix: "tables-overview" });
-  const handleOpenAgent = (dbName?: string) => openDbTab("agent", t("app.tabTitles.agent"), dbName);
+  const handleOpenDashboard = (dbName?: string) => openDbTab("dashboard", "shell:app.tabTitles.dashboard", dbName);
+  const handleOpenHealth = (dbName?: string) => openDbTab("health", "shell:app.tabTitles.health", dbName);
+  const handleOpenIndexAdvisor = (dbName?: string) => openDbTab("advisor", "shell:app.tabTitles.indexAdvisor", dbName);
+  const handleOpenOperations = (dbName?: string) => openDbTab("operations", "shell:app.tabTitles.operations", dbName);
+  const handleOpenErDiagram = (dbName?: string) => openDbTab("er", "shell:app.tabTitles.er", dbName);
+  const handleOpenTablesOverview = (dbName?: string) => openDbTab("tables_overview", "shell:app.tabTitles.tables", dbName, { idPrefix: "tables-overview" });
+  const handleOpenAgent = (dbName?: string) => openDbTab("agent", "shell:app.tabTitles.agent", dbName);
   // Accounts are server-wide: a single tab, opened with the database used to add scopes.
   const handleOpenUsers = (dbName?: string) =>
-    openTab({ id: "users", title: t("app.tabTitles.users"), type: "users", database: resolveDb(dbName) });
+    openTab({ id: "users", ...keyedTitle("shell:app.tabTitles.users"), type: "users", database: resolveDb(dbName) });
   const handleOpenLocks = (dbName?: string) =>
-    openTab({ id: "locks", title: t("app.tabTitles.locks"), type: "locks", database: resolveDb(dbName) });
+    openTab({ id: "locks", ...keyedTitle("shell:app.tabTitles.locks"), type: "locks", database: resolveDb(dbName) });
 
   const handleOpenSlowQuery = (
     dbName?: string,
     initialSql?: string,
     initialView?: "custom" | "server_log",
   ) =>
-    openDbTab("slow_query", t("app.tabTitles.slowQuery"), dbName, {
+    openDbTab("slow_query", "shell:app.tabTitles.slowQuery", dbName, {
       idPrefix: "slow-query",
       idSuffix: `-${uid()}`,
       queryContent: initialSql || "",
@@ -929,7 +930,7 @@ export const App: React.FC = () => {
     const tabId = `diff-${sDb}-vs-${tDb}-${uid()}`;
     openTab({
       id: tabId,
-      title: t("app.tabTitles.schemaDiff", { source: sDb, target: tDb }),
+      ...keyedTitle("shell:app.tabTitles.schemaDiff", { source: sDb, target: tDb }),
       type: "diff",
       database: sDb,
       targetDatabase: tDb,
@@ -939,7 +940,9 @@ export const App: React.FC = () => {
   const handleOpenDataCompare = (dbName?: string, tableName?: string) => {
     openTab({
       id: `data-diff-${uid()}`,
-      title: tableName ? t("app.tabTitles.dataCompareTable", { table: tableName }) : t("app.tabTitles.dataCompare"),
+      ...(tableName
+        ? keyedTitle("shell:app.tabTitles.dataCompareTable", { table: tableName })
+        : keyedTitle("shell:app.tabTitles.dataCompare")),
       type: "data_diff",
       database: resolveDb(dbName),
       tableName,
@@ -949,7 +952,7 @@ export const App: React.FC = () => {
   const handleOpenDataTransfer = (dbName?: string) => {
     openTab({
       id: `data-transfer-${uid()}`,
-      title: t("app.tabTitles.dataTransfer"),
+      ...keyedTitle("shell:app.tabTitles.dataTransfer"),
       type: "data_transfer",
       database: resolveDb(dbName),
     });
@@ -1141,7 +1144,7 @@ export const App: React.FC = () => {
                   >
                     <TabIdContext.Provider value={tab.id}>
                     <ErrorBoundary
-                      fallbackTitle={t("app.tabErrorTitle", { title: tab.title })}
+                      fallbackTitle={t("app.tabErrorTitle", { title: tabTitle(tab) })}
                       onClose={() => closeTab(tab.id)}
                     >
                       <React.Suspense fallback={<div className="flex h-full w-full items-center justify-center p-8"><Spinner className="w-6 h-6" /></div>}>

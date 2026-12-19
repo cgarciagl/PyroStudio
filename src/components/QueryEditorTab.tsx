@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef } from "react";
+import { tabTitle } from "../utils/tabTitle";
 import { useTranslation } from "react-i18next";
 import { formatExportProgress } from "../utils/exportProgress";
 import { listen } from "@tauri-apps/api/event";
@@ -920,9 +921,9 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
     try {
       const uiState = useUIStore.getState();
       const targetTabId = tabId ?? uiState.activeTabId;
-      const tabTitle = uiState.tabs.find((t) => t.id === targetTabId)?.title;
+      const targetTab = uiState.tabs.find((t) => t.id === targetTabId);
       // Sin extensión: el diálogo añade la del tipo elegido (Excel, CSV o CSV.gz).
-      const defaultName = buildQueryExportDefaultName(tabTitle, database);
+      const defaultName = buildQueryExportDefaultName(targetTab && tabTitle(targetTab), database);
       const chosenPath = await dbService.saveExcelDialog(defaultName);
       if (!chosenPath) {
         setExportProgress(null);
@@ -1573,9 +1574,8 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
 
       {/* Favorites / Snippets Modal */}
       {isFavoritesModalOpen && (() => {
-        const currentTabTitle = useUIStore
-          .getState()
-          .tabs.find((t) => t.id === (tabId ?? activeTabId))?.title;
+        const currentTab = useUIStore.getState().tabs.find((t) => t.id === (tabId ?? activeTabId));
+        const currentTabTitle = currentTab && tabTitle(currentTab);
         const suggestedTitle = !isGenericQueryTabTitle(currentTabTitle) ? currentTabTitle : undefined;
         const panel = (
           <FavoritesModal

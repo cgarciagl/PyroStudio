@@ -24,6 +24,7 @@ export function SqliteFileSection({ filePath, setFilePath, isSqlite, transport, 
           <input
             type="text"
             required
+            data-sqlite-file
             value={filePath}
             onChange={(e) => setFilePath(e.target.value)}
             placeholder={
@@ -33,11 +34,11 @@ export function SqliteFileSection({ filePath, setFilePath, isSqlite, transport, 
           />
           {transport !== "http" && (
             <>
-              <button type="button" onClick={() => pickSqliteFile(false)} className={ghostBtn}>
+              <button type="button" onClick={() => pickSqliteFile(false)} className={`${ghostBtn} shrink-0 whitespace-nowrap`}>
                 <FolderOpen className="w-3 h-3" />
                 {t("sqlite.open")}
               </button>
-              <button type="button" onClick={() => pickSqliteFile(true)} className={ghostBtn}>
+              <button type="button" onClick={() => pickSqliteFile(true)} className={`${ghostBtn} shrink-0 whitespace-nowrap`}>
                 <FilePlus2 className="w-3 h-3" />
                 {t("sqlite.new")}
               </button>

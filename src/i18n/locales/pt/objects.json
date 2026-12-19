@@ -253,7 +253,8 @@
       "indexPlaceholder": "idx_tabela_coluna",
       "queryFile": "consulta",
       "tableFile": "tabela",
-      "tablesFile": "tabelas"
+      "tablesFile": "tabelas",
+      "reportFile": "relatorio"
     },
     "templates": {
       "procedureComment": "Escreva aqui a lógica do seu procedimento armazenado",

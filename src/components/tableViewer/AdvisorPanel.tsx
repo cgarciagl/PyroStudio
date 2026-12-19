@@ -1,4 +1,5 @@
 import React from "react";
+import { keyedTitle } from "../../utils/tabTitle";
 import { useTranslation } from "react-i18next";
 import i18n from "../../i18n";
 import { InspectorLoading } from "./InspectorLoading";
@@ -175,7 +176,7 @@ export function AdvisorPanel({ database, tableName, engine, isLoading, report, i
                       onClick={() => {
                         useUIStore.getState().openTab({
                           id: `query-${uid()}`,
-                          title: t("advisor.optimizeTabTitle", { table: tableName }),
+                          ...keyedTitle("tableViewer:advisor.optimizeTabTitle", { table: tableName }),
                           type: "query",
                           database,
                           queryContent: formatGeneratedSql(

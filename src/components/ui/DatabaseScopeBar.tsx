@@ -44,11 +44,11 @@ export const DatabaseScopeBar: React.FC<DatabaseScopeBarProps> = ({ database, to
       {...dataAttrs}
       data-database-scope
       data-environment={environment || "none"}
-      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl border-l-4 border border-line bg-surface shrink-0 ${
+      className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border-l-4 border border-line bg-surface shrink-0 ${
         isProd ? "border-l-danger" : "border-l-accent"
       }`}
     >
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-3 min-w-0 flex-1 basis-64">
         <div className="w-10 h-10 rounded-lg bg-accent-soft flex items-center justify-center text-accent-text shrink-0">
           <Database className="w-5 h-5" />
         </div>
@@ -76,7 +76,9 @@ export const DatabaseScopeBar: React.FC<DatabaseScopeBarProps> = ({ database, to
           </div>
         </div>
       </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      {children && (
+        <div className="flex flex-wrap items-center justify-end gap-2 [&_button]:whitespace-nowrap">{children}</div>
+      )}
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { defaultName } from "../utils/defaultObjectNames";
 import { useTranslation } from "react-i18next";
 import {
   FileText,
@@ -104,7 +105,7 @@ export const DatabaseReportsModal: React.FC<DatabaseReportsModalProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `reporte_${database}_${reportType}_${Date.now()}.${extension}`;
+    a.download = `${defaultName("reportFile")}_${database}_${reportType}_${Date.now()}.${extension}`;
     a.click();
     URL.revokeObjectURL(url);
   };

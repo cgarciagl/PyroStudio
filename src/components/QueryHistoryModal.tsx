@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { keyedTitle } from "../utils/tabTitle";
 import { useTranslation } from "react-i18next";
 import {
   X,
@@ -141,7 +142,7 @@ export const QueryHistoryModal: React.FC<QueryHistoryModalProps> = ({
     }
     ui.openTab({
       id: `query-hist-${uid()}`,
-      title: t("history.newTabTitle", { index: queryCount }),
+      ...keyedTitle("queryEditor:history.newTabTitle", { index: queryCount }),
       type: "query",
       database: targetDb,
       queryContent: item.sql,

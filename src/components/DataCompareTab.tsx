@@ -1,4 +1,5 @@
 import { formatDecimal } from "../i18n/format";
+import { keyedTitle } from "../utils/tabTitle";
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, Copy, FileCode, GitCompareArrows } from "lucide-react";
@@ -246,7 +247,7 @@ export const DataCompareTab: React.FC<DataCompareTabProps> = ({ database, tableN
     useUIStore.getState().openTab({
       id: `query-${uid()}`,
       type: "query",
-      title: t("dataCompare.syncTabTitle", { table: target.table }),
+      ...keyedTitle("compare:dataCompare.syncTabTitle", { table: target.table }),
       database: target.database,
       queryContent: header + script,
     });

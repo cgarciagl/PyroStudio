@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { keyedTitle } from "../utils/tabTitle";
 import { useTranslation } from "react-i18next";
 import {
   AlertCircle,
@@ -240,7 +241,7 @@ export const SchemaDiffTab: React.FC<SchemaDiffTabProps> = ({
     } else {
       openTab({
         id: `query-migration-${uid()}`,
-        title: t("schemaDiff.migrationTabTitle", { source: migrationPlan.source_schema, target: migrationPlan.target_schema }),
+        ...keyedTitle("compare:schemaDiff.migrationTabTitle", { source: migrationPlan.source_schema, target: migrationPlan.target_schema }),
         type: "query",
         database: migrationPlan.target_schema,
         queryContent: migrationPlan.full_sql,

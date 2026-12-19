@@ -193,8 +193,8 @@ export const DatabaseTablesOverviewTab: React.FC<DatabaseTablesOverviewTabProps>
   return (
     <div className="pyro-view pyro-tables-overview flex-1 min-h-0 h-full p-6 bg-canvas overflow-y-auto space-y-6 select-none" data-tables-overview>
       {/* Top Header */}
-      <div data-tables-header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-line">
-        <div className="flex items-center space-x-3">
+      <div data-tables-header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
+        <div className="flex items-center space-x-3 min-w-0 flex-1 basis-64">
           <div className="w-10 h-10 rounded-lg border border-line flex items-center justify-center text-warning">
             <TableIcon className="w-5 h-5" />
           </div>
@@ -211,7 +211,7 @@ export const DatabaseTablesOverviewTab: React.FC<DatabaseTablesOverviewTabProps>
           </div>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 [&_button]:whitespace-nowrap">
           {onOpenCreateTable && (
             <button
               onClick={() => onOpenCreateTable(database)}

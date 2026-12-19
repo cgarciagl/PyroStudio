@@ -68,7 +68,9 @@ const SPANISH_ONLY = [
 ];
 const PORTUGUESE_ONLY = ["tabela", "tabelas", "coluna", "colunas", "linha", "linhas", "conexão", "não", "você", "dados", "salvar", "configurações"];
 const SPANISH_PT_SHARED = ["consulta", "consultas", "servidor", "esquema", "registros", "ejecución", "error al", "sin "];
-const FOREIGN = LANG === "pt" ? SPANISH_ONLY : [...SPANISH_ONLY, ...PORTUGUESE_ONLY, ...SPANISH_PT_SHARED];
+const foreignFor = (lang) => (lang === "pt" ? SPANISH_ONLY : [...SPANISH_ONLY, ...PORTUGUESE_ONLY, ...SPANISH_PT_SHARED]);
+// Reassigned by the live language switch: from then on the UI speaks the other language.
+let FOREIGN = foreignFor(LANG);
 // Database identifiers and sample data that legitimately contain those words.
 const IGNORE_RE = /information_schema|pg_catalog|\bshop\b|qa_en|`[^`]*`|'[^']*'|"[^"]*"/g;
 
@@ -207,10 +209,19 @@ const collect = () =>
     for (const b of document.querySelectorAll('button,[role=tab]')) {
       const text = (b.innerText || '').trim();
       if (!visible(b) || !text || text.includes(String.fromCharCode(10)) || text.length > 40) continue;
-      const range = document.createRange();
-      range.selectNodeContents(b);
-      const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
-      if (tops.size > 1) wrapped.push(text);
+      // Only text nodes: an icon beside the label sits at another height and is not a wrap.
+      const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+      let lines = 0;
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const tops = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top).sort((a, x) => a - x);
+        let count = tops.length ? 1 : 0;
+        for (let i = 1; i < tops.length; i++) if (tops[i] - tops[i - 1] > 4) count++;
+        lines = Math.max(lines, count);
+      }
+      if (lines > 1) wrapped.push(text);
     }
     return { text: document.body.innerText, attrs, spill: [...new Set(spill)], cut: [...new Set(cut)], wrapped: [...new Set(wrapped)] };
   `);
@@ -280,7 +291,7 @@ try {
     await clickButton(`^${ENGINE_BUTTON.replace(/[/]/g, "\\/")}$`);
     await sleep(600);
     if (ENGINE === "sqlite") {
-      await fill("input[placeholder*='.sqlite'], input[placeholder*='.db'], input[type=text]", SQLITE_FILE);
+      await fill("input[data-sqlite-file]", SQLITE_FILE);
     } else {
       await fill("input[placeholder='127.0.0.1']", HOST);
       await fill("input[type=number]", PORT);
@@ -396,6 +407,7 @@ try {
       found = await clickButton(`^${other[0]}`);
     }
     if (!found) throw new Error("language button not found");
+    FOREIGN = foreignFor(LANG === "en" ? "pt" : "en");
     await sleep(800);
     await closeDialogs();
     await clickButton(RE.newQuery);

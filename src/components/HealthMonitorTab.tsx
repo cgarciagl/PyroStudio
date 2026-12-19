@@ -132,8 +132,7 @@ export const HealthMonitorTab: React.FC<HealthMonitorTabProps> = ({
     <div className="pyro-view pyro-diagnostic-workspace pyro-health-workspace flex-1 flex flex-col p-6 bg-canvas overflow-y-auto space-y-6 min-h-0" data-health-view>
       {/* Header Toolbar */}
       <DatabaseScopeBar data-health-header database={database} tool={t("health.tool")}>
-
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {onOpenSlowQuery && (
             <button
               onClick={onOpenSlowQuery}
