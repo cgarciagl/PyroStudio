@@ -474,7 +474,9 @@ jobs:
 
       # The live tests are #[ignore]d so a plain `cargo test` skips them; the
       # filter also runs the Excel import and backend contract tests (direct
-      # driver and tunnel) whose names mention sqlserver.
+      # driver and tunnel) whose names mention sqlserver. One thread: the tests
+      # run DDL against the same server, and SQL Server picks one of two
+      # concurrent catalog changes as a deadlock victim (Msg 1205).
       - name: Run SQL Server tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml sqlserver -- --include-ignored --nocapture
+        run: cargo test --manifest-path src-tauri/Cargo.toml sqlserver -- --include-ignored --test-threads=1 --nocapture
 
