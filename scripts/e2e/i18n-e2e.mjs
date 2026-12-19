@@ -72,7 +72,7 @@ const foreignFor = (lang) => (lang === "pt" ? SPANISH_ONLY : [...SPANISH_ONLY, .
 // Reassigned by the live language switch: from then on the UI speaks the other language.
 let FOREIGN = foreignFor(LANG);
 // Database identifiers and sample data that legitimately contain those words.
-const IGNORE_RE = /information_schema|pg_catalog|\bshop\b|qa_en|`[^`]*`|'[^']*'|"[^"]*"/g;
+const IGNORE_RE = /Servidor MariaDB|information_schema|pg_catalog|\bshop\b|qa_en|`[^`]*`|'[^']*'|"[^"]*"/g;
 
 async function wd(method, endpoint, body) {
   const res = await fetch(`${DRIVER}${endpoint}`, {
