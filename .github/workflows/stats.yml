@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   update-stats:
-    name: Actualizar estadísticas y dashboard (rama stats)
+    name: Actualizar estadísticas y dashboard (rama pages/stats)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout del repositorio principal
@@ -28,17 +28,17 @@ jobs:
         with:
           node-version: 24
 
-      - name: Preparar rama huérfana stats
+      - name: Preparar rama huérfana pages
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf _stats_site
-          if git ls-remote --exit-code --heads origin stats >/dev/null 2>&1; then
-            git clone --depth=1 --branch stats "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" _stats_site
+          rm -rf _pages_site
+          if git ls-remote --exit-code --heads origin pages >/dev/null 2>&1; then
+            git clone --depth=1 --branch pages "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" _pages_site
           else
-            mkdir -p _stats_site
-            git -C _stats_site init -b stats
-            git -C _stats_site remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+            mkdir -p _pages_site
+            git -C _pages_site init -b pages
+            git -C _pages_site remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           fi
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -47,24 +47,24 @@ jobs:
         run: |
           node scripts/stats/collect-stats.mjs \
             --repo "${{ github.repository }}" \
-            --out _stats_site \
+            --out _pages_site/stats \
             --summary-md "$GITHUB_STEP_SUMMARY"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STATS_TRAFFIC_TOKEN: ${{ secrets.STATS_TRAFFIC_TOKEN }}
 
-      - name: Publicar cambios en la rama stats
+      - name: Publicar cambios en pages/stats
         shell: bash
         run: |
           set -euo pipefail
-          cd _stats_site
+          cd _pages_site
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add -A stats
           if git diff --cached --quiet; then
             echo "Sin cambios en las estadísticas."
             exit 0
           fi
           DATE_UTC="$(date -u +%Y-%m-%d)"
           git commit -m "stats: actualizar métricas de descargas (${DATE_UTC})"
-          git push -u origin stats
+          git push -u origin pages
