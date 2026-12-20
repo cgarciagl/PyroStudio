@@ -1,0 +1,2055 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PyroStudio — Download Analytics</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2316181d'/%3E%3Cpath d='M16.8 6c.4 4.2-2.6 6.4-2.6 9.8 0 1.8 1.2 3.1 2.7 3.1 1.7 0 2.9-1.5 2.9-3.6 0-.7-.1-1.4-.4-2.1 2.9 1.6 4.6 4.5 4.6 7.8 0 4.4-3.6 8-8 8s-8-3.6-8-8c0-4.9 3.6-8.4 8.8-15z' fill='%23ff5c16'/%3E%3C/svg%3E" />
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js" defer></script>
+  <style>
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+      /* Forja — Dark theme */
+      --canvas: #16181d;
+      --surface: #1b1e24;
+      --raised: #21252c;
+      --elevated: #292d36;
+      --hover: #272b34;
+      --line: #2e333d;
+      --line-strong: #3c424e;
+      --fg: #e2e5ea;
+      --fg-muted: #aab1bd;
+      --fg-subtle: #8b93a1;
+      --accent: #ff5c16;
+      --accent-hover: #ff7433;
+      --accent-soft: rgba(255, 92, 22, 0.12);
+      --accent-text: #ff8a4c;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --danger: #f43f5e;
+      --info: #38bdf8;
+      --purple: #a78bfa;
+      --grid-line: rgba(255, 255, 255, 0.06);
+      color-scheme: dark;
+    }
+
+    html[data-theme="light"] {
+      /* Forja — Light theme */
+      --canvas: #f4f5f7;
+      --surface: #ffffff;
+      --raised: #f8f9fb;
+      --elevated: #eef0f4;
+      --hover: #f1f3f6;
+      --line: #e2e5ec;
+      --line-strong: #cdd3de;
+      --fg: #181b20;
+      --fg-muted: #4b5563;
+      --fg-subtle: #6b7280;
+      --accent: #ea580c;
+      --accent-hover: #c2410c;
+      --accent-soft: rgba(234, 88, 12, 0.1);
+      --accent-text: #c2410c;
+      --success: #059669;
+      --warning: #d97706;
+      --danger: #e11d48;
+      --info: #0284c7;
+      --purple: #7c3aed;
+      --grid-line: rgba(15, 23, 42, 0.07);
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono { font-family: var(--font-mono); }
+    .num { font-variant-numeric: tabular-nums; }
+    .muted { color: var(--fg-subtle); }
+    .hidden { display: none !important; }
+
+    a { color: inherit; text-decoration: none; }
+    a:hover { color: var(--accent-text); }
+
+    /* Sticky Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .topbar-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 11px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      background: var(--raised);
+      border: 1px solid var(--line);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--fg-subtle);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 1px;
+    }
+
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--success);
+      display: inline-block;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Section Jump Sub-bar */
+    .subnav {
+      border-top: 1px solid var(--line);
+      background: var(--raised);
+    }
+
+    .subnav-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+    }
+
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--fg-muted);
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+      transition: color 120ms ease, border-color 120ms ease;
+    }
+
+    .nav-link:hover {
+      color: var(--fg);
+      border-bottom-color: var(--line-strong);
+    }
+
+    .nav-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--raised);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--fg-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .seg-btn:hover { color: var(--fg); background: var(--hover); }
+    .seg-btn.active { background: var(--accent-soft); color: var(--accent-text); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      background: var(--raised);
+      color: var(--fg-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .btn:hover {
+      background: var(--hover);
+      color: var(--fg);
+      border-color: var(--line-strong);
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 22px 24px 48px;
+    }
+
+    .dashboard-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 34px;
+    }
+
+    /* Concern Sections */
+    .concern-section {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scroll-margin-top: 112px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .section-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--fg-subtle);
+    }
+
+    .section-heading {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      color: var(--fg);
+    }
+
+    .section-subtitle {
+      margin: 0;
+      font-size: 12px;
+      color: var(--fg-muted);
+    }
+
+    /* Inline Section Summary Strip */
+    .mini-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+
+    .mini-stat {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .mini-stat-label {
+      font-size: 11px;
+      color: var(--fg-subtle);
+    }
+
+    .mini-stat-value {
+      font-size: 18px;
+      font-weight: 650;
+      color: var(--fg);
+      line-height: 1.25;
+    }
+
+    .mini-stat-sub {
+      font-size: 11px;
+      color: var(--fg-muted);
+    }
+
+    /* Notice Banner */
+    .notice {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--fg-muted);
+    }
+
+    /* Top Executive KPI Grid (4 clearly tagged concerns) */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 1040px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 120ms ease;
+    }
+
+    .kpi-card:hover { border-color: var(--line-strong); }
+
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--fg-muted);
+      font-weight: 500;
+    }
+
+    .kpi-scope {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--fg-subtle);
+      white-space: nowrap;
+    }
+
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--fg);
+    }
+
+    .kpi-meta {
+      font-size: 11px;
+      color: var(--fg-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .delta-pos { color: var(--success); font-weight: 600; }
+    .delta-zero { color: var(--fg-subtle); }
+
+    /* Grids & Panels */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+      gap: 14px;
+    }
+
+    .grid-2-equal {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 960px) {
+      .grid-2, .grid-2-equal { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-head {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fg);
+      margin: 0;
+    }
+
+    .panel-desc {
+      font-size: 11px;
+      color: var(--fg-subtle);
+      margin: 2px 0 0;
+    }
+
+    .panel-body {
+      padding: 14px 16px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .chart-box { width: 100%; height: 270px; }
+    .chart-box-sm { width: 100%; height: 195px; }
+
+    /* Breakdown Lists */
+    .os-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+
+    .os-row { display: flex; flex-direction: column; gap: 4px; }
+
+    .os-row-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      gap: 8px;
+    }
+
+    .os-name {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 500;
+    }
+
+    .os-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .bar-track {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--raised);
+      overflow: hidden;
+    }
+
+    .bar-fill { height: 100%; border-radius: 999px; }
+
+    /* Table */
+    .table-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .input, .select {
+      background: var(--raised);
+      border: 1px solid var(--line);
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      outline: none;
+    }
+
+    .input:focus, .select:focus { border-color: var(--accent); }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--fg-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-label input { accent-color: var(--accent); cursor: pointer; }
+
+    .table-wrap { width: 100%; overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    thead th {
+      text-align: left;
+      padding: 9px 14px;
+      font-weight: 600;
+      font-size: 11px;
+      color: var(--fg-subtle);
+      background: var(--raised);
+      border-bottom: 1px solid var(--line);
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    thead th:hover { color: var(--fg); }
+    thead th.right, tbody td.right { text-align: right; }
+
+    tbody td {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: middle;
+    }
+
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: var(--hover); }
+
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--raised);
+      border: 1px solid var(--line);
+      color: var(--fg);
+    }
+
+    .share-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      justify-content: flex-end;
+      min-width: 110px;
+    }
+
+    .mini-bar {
+      width: 56px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--raised);
+      overflow: hidden;
+    }
+
+    .mini-bar > div {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+    }
+
+    /* Loading & Error states */
+    .state-box {
+      padding: 48px 24px;
+      text-align: center;
+      color: var(--fg-muted);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+
+    .state-box h2 { margin: 0 0 8px; font-size: 16px; color: var(--fg); }
+
+    /* Footer */
+    .footer {
+      border-top: 1px solid var(--line);
+      padding-top: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--fg-subtle);
+    }
+
+    .footer-links { display: flex; align-items: center; gap: 14px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 32 32" fill="none">
+            <path d="M16.8 4c.4 4.8-2.9 7.3-2.9 11.2 0 2 1.3 3.5 3.1 3.5 1.9 0 3.3-1.7 3.3-4.1 0-.8-.2-1.6-.5-2.4 3.3 1.8 5.2 5.1 5.2 8.9 0 5-4.1 9-9.1 9s-9-4-9-9c0-5.6 4.1-9.6 9.9-17.1z" fill="var(--accent)"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">
+            <span>PyroStudio</span>
+            <span class="muted" style="font-weight:400;">·</span>
+            <span id="t-subtitle" style="font-weight:500;color:var(--fg-muted);">Analítica de distribución</span>
+          </div>
+          <div class="brand-sub">
+            <span class="dot-live"></span>
+            <a id="repo-link" href="https://github.com/cgarciagl/PyroStudio" target="_blank" rel="noopener" class="mono">cgarciagl/PyroStudio</a>
+            <span>·</span>
+            <span id="last-updated">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="segmented" role="group" aria-label="Rango de fechas">
+          <button class="seg-btn" data-range="7">7D</button>
+          <button class="seg-btn active" data-range="30">30D</button>
+          <button class="seg-btn" data-range="90">90D</button>
+          <button class="seg-btn" data-range="all" id="t-range-all">Todo</button>
+        </div>
+
+        <a class="btn" href="./data/history.csv" download="pyrostudio-downloads.csv" id="t-export-csv">CSV</a>
+        <a class="btn" href="./data/summary.json" target="_blank" rel="noopener">JSON</a>
+        <a class="btn" href="https://cgarciagl.github.io/escriba/" target="_blank" rel="noopener" id="t-link-escriba" title="Abrir dashboard de Escriba">Escriba ↗</a>
+
+        <button class="btn" id="btn-lang" title="Switch language">EN</button>
+        <button class="btn" id="btn-theme" title="Cambiar tema">☀</button>
+      </div>
+    </div>
+
+    <nav class="subnav" aria-label="Secciones del panel">
+      <div class="subnav-inner">
+        <a class="nav-link" href="#sec-overview">
+          <span class="nav-dot" style="background:var(--fg-subtle);"></span>
+          <span id="t-nav-overview">Resumen</span>
+        </a>
+        <a class="nav-link" href="#sec-downloads">
+          <span class="nav-dot" style="background:var(--accent);"></span>
+          <span id="t-nav-downloads">Descargas e instaladores</span>
+        </a>
+        <a class="nav-link" href="#sec-updater">
+          <span class="nav-dot" style="background:var(--warning);"></span>
+          <span id="t-nav-updater">Actividad de la app (Updater)</span>
+        </a>
+        <a class="nav-link hidden" id="nav-traffic" href="#sec-traffic">
+          <span class="nav-dot" style="background:var(--info);"></span>
+          <span id="t-nav-traffic">Tráfico web (GitHub)</span>
+        </a>
+        <a class="nav-link" href="#sec-assets">
+          <span class="nav-dot" style="background:var(--fg-muted);"></span>
+          <span id="t-nav-assets">Artefactos</span>
+        </a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div id="state-loading" class="state-box">
+      <h2 id="t-loading">Cargando estadísticas…</h2>
+      <p id="t-loading-sub">Leyendo snapshots de <code>data/summary.json</code> y <code>data/history.json</code>.</p>
+    </div>
+
+    <div id="state-error" class="state-box hidden">
+      <h2 id="t-error-title">No se pudieron cargar los datos</h2>
+      <p id="error-detail" class="mono"></p>
+    </div>
+
+    <div id="dashboard" class="dashboard-stack hidden">
+      <!-- 0. Executive Overview -->
+      <section id="sec-overview" class="concern-section">
+        <div id="history-notice" class="notice hidden">
+          <span id="history-notice-text"></span>
+        </div>
+
+        <div class="kpi-grid" aria-label="Resumen general">
+          <a href="#sec-downloads" class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label" id="t-kpi-total">Descargas de la app</span>
+              <span class="kpi-scope"><span class="nav-dot" style="background:var(--accent);"></span><span id="t-scope-bin">Binarios</span></span>
+            </div>
+            <div class="kpi-value num" id="kpi-total">—</div>
+            <div class="kpi-meta num" id="kpi-total-meta">—</div>
+          </a>
+
+          <a href="#sec-downloads" class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label" id="t-kpi-latest">Última versión</span>
+              <span class="kpi-scope mono" id="kpi-latest-tag">—</span>
+            </div>
+            <div class="kpi-value num" id="kpi-latest">—</div>
+            <div class="kpi-meta num" id="kpi-latest-meta">—</div>
+          </a>
+
+          <a href="#sec-updater" class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label" id="t-kpi-updater">Chequeos del updater</span>
+              <span class="kpi-scope"><span class="nav-dot" style="background:var(--warning);"></span><span>latest.json</span></span>
+            </div>
+            <div class="kpi-value num" id="kpi-updater">—</div>
+            <div class="kpi-meta num" id="kpi-updater-meta">—</div>
+          </a>
+
+          <a href="#sec-traffic" id="kpi-reach-link" class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label" id="t-kpi-reach">Visitantes en GitHub</span>
+              <span class="kpi-scope"><span class="nav-dot" style="background:var(--info);"></span><span id="t-scope-web">Web · 14d</span></span>
+            </div>
+            <div class="kpi-value num" id="kpi-reach">—</div>
+            <div class="kpi-meta num" id="kpi-reach-meta">—</div>
+          </a>
+        </div>
+      </section>
+
+      <!-- 1. CONCERN: App Downloads & Distribution -->
+      <section id="sec-downloads" class="concern-section">
+        <div class="section-header">
+          <div class="section-title-group">
+            <span class="section-kicker">
+              <span class="nav-dot" style="background:var(--accent);"></span>
+              <span id="t-kicker-downloads">Distribución de binarios</span>
+            </span>
+            <h2 class="section-heading" id="t-sec-downloads">Descargas e instaladores</h2>
+            <p class="section-subtitle" id="t-sec-downloads-sub">Instaladores y ejecutables reales descargados desde GitHub Releases (excluye firmas, checksums y latest.json).</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title" id="t-chart-trend">Evolución de descargas</h3>
+                <p class="panel-desc" id="t-chart-trend-desc">Binarios acumulados y variación diaria con marcadores de lanzamiento</p>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <div class="segmented">
+                  <button class="seg-btn active" data-trend-mode="cumulative" id="t-mode-cum">Acumulado</button>
+                  <button class="seg-btn" data-trend-mode="daily" id="t-mode-daily">Nuevas / día</button>
+                </div>
+                <div class="segmented">
+                  <button class="seg-btn active" data-trend-split="total" id="t-split-total">Total</button>
+                  <button class="seg-btn" data-trend-split="platform" id="t-split-os">Por SO</button>
+                </div>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="chart-trend" class="chart-box"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title" id="t-chart-os">Cuota por sistema operativo</h3>
+                <p class="panel-desc" id="t-chart-os-desc">Distribución total de instaladores descargados</p>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="chart-os" class="chart-box-sm"></div>
+              <div id="os-breakdown" class="os-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2-equal">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title" id="t-chart-releases">Descargas por versión</h3>
+                <p class="panel-desc" id="t-chart-releases-desc">Comparativa de adopción entre releases por sistema operativo</p>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="chart-releases" class="chart-box"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title" id="t-chart-formats">Formatos de paquete preferidos</h3>
+                <p class="panel-desc" id="t-chart-formats-desc">Qué instalador o ejecutable eligen los usuarios</p>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="chart-formats" class="chart-box"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. CONCERN: Installed App Activity (Updater) -->
+      <section id="sec-updater" class="concern-section">
+        <div class="section-header">
+          <div class="section-title-group">
+            <span class="section-kicker">
+              <span class="nav-dot" style="background:var(--warning);"></span>
+              <span id="t-kicker-updater">Señal de uso en instalaciones</span>
+            </span>
+            <h2 class="section-heading" id="t-sec-updater">Actividad de la app (Updater)</h2>
+            <p class="section-subtitle" id="t-sec-updater-sub">Consultas automáticas a <code>latest.json</code> realizadas por instancias de PyroStudio abiertas. Es independiente de las visitas web en GitHub.</p>
+          </div>
+        </div>
+
+        <div class="mini-stats">
+          <div class="mini-stat">
+            <span class="mini-stat-label" id="t-upd-stat-total">Consultas acumuladas</span>
+            <span class="mini-stat-value num" id="upd-stat-total">—</span>
+            <span class="mini-stat-sub" id="t-upd-stat-total-sub">Desde todas las versiones</span>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-stat-label" id="t-upd-stat-delta">Variación reciente</span>
+            <span class="mini-stat-value num" id="upd-stat-delta">—</span>
+            <span class="mini-stat-sub num" id="upd-stat-delta-sub">—</span>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-stat-label" id="t-upd-stat-avg">Media diaria (rango)</span>
+            <span class="mini-stat-value num" id="upd-stat-avg">—</span>
+            <span class="mini-stat-sub" id="t-upd-stat-avg-sub">Consultas por día</span>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title" id="t-chart-updater">Chequeos del updater en el tiempo</h3>
+                <p class="panel-desc" id="t-chart-updater-desc">Frecuencia diaria o acumulada de peticiones a latest.json</p>
+              </div>
+              <div class="segmented">
+                <button class="seg-btn active" data-updater-mode="daily" id="t-updater-daily">Por día</button>
+                <button class="seg-btn" data-updater-mode="cumulative" id="t-updater-cum">Acumulado</button>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="chart-updater-daily" class="chart-box"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title" id="t-chart-updater-rel">Consultas por versión</h3>
+                <p class="panel-desc" id="t-chart-updater-rel-desc">Total de descargas de latest.json registradas en cada release</p>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="chart-updater-releases" class="chart-box"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. CONCERN: GitHub Web Traffic & Discovery -->
+      <section id="sec-traffic" class="concern-section hidden">
+        <div class="section-header">
+          <div class="section-title-group">
+            <span class="section-kicker">
+              <span class="nav-dot" style="background:var(--info);"></span>
+              <span id="t-kicker-traffic">Adquisición y visitas en github.com</span>
+            </span>
+            <h2 class="section-heading" id="t-sec-traffic">Tráfico web y descubrimiento en GitHub</h2>
+            <p class="section-subtitle" id="t-sec-traffic-sub">Personas que visitan la página del repositorio en GitHub, clones y fuentes de origen. Se guarda en histórico permanente para superar el límite de 14 días.</p>
+          </div>
+        </div>
+
+        <div class="mini-stats">
+          <div class="mini-stat">
+            <span class="mini-stat-label" id="t-tr-views">Vistas (últimos 14d)</span>
+            <span class="mini-stat-value num" id="tr-views">—</span>
+            <span class="mini-stat-sub" id="t-tr-views-sub">Páginas vistas en el repo</span>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-stat-label" id="t-tr-uniques">Visitantes únicos (14d)</span>
+            <span class="mini-stat-value num" id="tr-uniques">—</span>
+            <span class="mini-stat-sub" id="t-tr-uniques-sub">Personas distintas</span>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-stat-label" id="t-tr-clones">Clones git (14d)</span>
+            <span class="mini-stat-value num" id="tr-clones">—</span>
+            <span class="mini-stat-sub num" id="tr-clones-sub">—</span>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-stat-label" id="t-tr-comm">Comunidad GitHub</span>
+            <span class="mini-stat-value num" id="tr-stars">—</span>
+            <span class="mini-stat-sub num" id="tr-forks">—</span>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title" id="t-chart-traffic">Vistas y visitantes únicos por día</h3>
+                <p class="panel-desc" id="t-chart-traffic-desc">Histórico diario acumulado del repositorio en github.com</p>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="chart-traffic" class="chart-box"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title" id="t-traffic-sources">Fuentes de origen y páginas</h3>
+                <p class="panel-desc" id="t-traffic-sources-desc">Últimos 14 días según GitHub Traffic</p>
+              </div>
+              <div class="segmented">
+                <button class="seg-btn active" data-traffic-tab="referrers" id="t-tab-referrers">Referrers</button>
+                <button class="seg-btn" data-traffic-tab="paths" id="t-tab-paths">Páginas</button>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="traffic-list" class="os-list" style="border-top:0;padding-top:0;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. CONCERN: Release & Asset Explorer -->
+      <section id="sec-assets" class="concern-section">
+        <div class="section-header">
+          <div class="section-title-group">
+            <span class="section-kicker">
+              <span class="nav-dot" style="background:var(--fg-muted);"></span>
+              <span id="t-kicker-assets">Auditoría de artefactos</span>
+            </span>
+            <h2 class="section-heading" id="t-table-title">Detalle por release y archivo</h2>
+            <p class="section-subtitle" id="t-table-desc">Inspección exacta de cada archivo publicado en GitHub Releases.</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="table-controls">
+              <select id="filter-release" class="select" aria-label="Filtrar por release"></select>
+              <input id="filter-search" class="input" type="search" placeholder="Buscar archivo…" />
+              <label class="checkbox-label">
+                <input id="toggle-aux" type="checkbox" />
+                <span id="t-toggle-aux">Mostrar auxiliares (.sig, .sha256, latest.json)</span>
+              </label>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th data-sort="tag" id="t-col-release">Release</th>
+                  <th data-sort="name" id="t-col-asset">Archivo</th>
+                  <th data-sort="platform" id="t-col-platform">Plataforma</th>
+                  <th data-sort="format" id="t-col-format">Formato</th>
+                  <th data-sort="size" class="right" id="t-col-size">Tamaño</th>
+                  <th data-sort="downloads" class="right" id="t-col-downloads">Descargas ↓</th>
+                </tr>
+              </thead>
+              <tbody id="assets-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <div id="t-footer-note">
+          Metodología: los totales de descargas cuentan únicamente instaladores y ejecutables reales; firmas (.sig), checksums (.sha256) y el updater (latest.json) se analizan por separado.
+        </div>
+        <div class="footer-links">
+          <a href="./data/history.csv" download="pyrostudio-downloads.csv">history.csv</a>
+          <a href="./data/summary.json" target="_blank" rel="noopener">summary.json</a>
+          <a href="./data/history.json" target="_blank" rel="noopener">history.json</a>
+          <a id="footer-releases-link" href="https://github.com/cgarciagl/PyroStudio/releases" target="_blank" rel="noopener">GitHub Releases</a>
+          <a id="t-footer-escriba" href="https://cgarciagl.github.io/escriba/" target="_blank" rel="noopener">Dashboard de Escriba ↗</a>
+        </div>
+      </footer>
+    </div>
+  </main>
+
+  <script>
+    const I18N = {
+      es: {
+        subtitle: "Analítica de distribución",
+        rangeAll: "Todo",
+        exportCsv: "CSV",
+        navOverview: "Resumen",
+        navDownloads: "Descargas e instaladores",
+        navUpdater: "Actividad de la app (Updater)",
+        navTraffic: "Tráfico web (GitHub)",
+        navAssets: "Artefactos",
+        loading: "Cargando estadísticas…",
+        loadingSub: "Leyendo snapshots de data/summary.json y data/history.json.",
+        errorTitle: "No se pudieron cargar los datos",
+        kpiTotal: "Descargas de la app",
+        scopeBin: "Binarios",
+        kpiLatest: "Última versión",
+        kpiUpdater: "Chequeos del updater",
+        kpiReachWeb: "Visitantes en GitHub",
+        scopeWeb: "Web · 14d",
+        kpiReachComm: "Comunidad GitHub",
+        scopeRepo: "Repositorio",
+        kickerDownloads: "Distribución de binarios",
+        secDownloads: "Descargas e instaladores",
+        secDownloadsSub: "Instaladores y ejecutables reales descargados desde GitHub Releases (excluye firmas, checksums y latest.json).",
+        chartTrend: "Evolución de descargas",
+        chartTrendDesc: "Binarios acumulados y variación diaria con marcadores de lanzamiento",
+        modeCum: "Acumulado",
+        modeDaily: "Nuevas / día",
+        splitTotal: "Total",
+        splitOs: "Por SO",
+        chartOs: "Cuota por sistema operativo",
+        chartOsDesc: "Distribución total de instaladores descargados",
+        chartReleases: "Descargas por versión",
+        chartReleasesDesc: "Comparativa de adopción entre releases por sistema operativo",
+        chartFormats: "Formatos de paquete preferidos",
+        chartFormatsDesc: "Qué instalador o ejecutable eligen los usuarios",
+        kickerUpdater: "Señal de uso en instalaciones",
+        secUpdater: "Actividad de la app (Updater)",
+        secUpdaterSub: "Consultas automáticas a latest.json realizadas por instancias de PyroStudio abiertas. Es independiente de las visitas web en GitHub.",
+        updStatTotal: "Consultas acumuladas",
+        updStatTotalSub: "Desde todas las versiones",
+        updStatDelta: "Variación reciente",
+        updStatAvg: "Media diaria (rango)",
+        updStatAvgSub: "Consultas por día",
+        chartUpdater: "Chequeos del updater en el tiempo",
+        chartUpdaterDesc: "Frecuencia diaria o acumulada de peticiones a latest.json",
+        updaterDaily: "Por día",
+        updaterCum: "Acumulado",
+        chartUpdaterRel: "Consultas por versión",
+        chartUpdaterRelDesc: "Total de descargas de latest.json registradas en cada release",
+        kickerTraffic: "Adquisición y visitas en github.com",
+        secTraffic: "Tráfico web y descubrimiento en GitHub",
+        secTrafficSub: "Personas que visitan la página del repositorio en GitHub, clones y fuentes de origen. Se guarda en histórico permanente para superar el límite de 14 días.",
+        trViews: "Vistas (últimos 14d)",
+        trViewsSub: "Páginas vistas en el repo",
+        trUniques: "Visitantes únicos (14d)",
+        trUniquesSub: "Personas distintas",
+        trClones: "Clones git (14d)",
+        trComm: "Comunidad GitHub",
+        chartTraffic: "Vistas y visitantes únicos por día",
+        chartTrafficDesc: "Histórico diario acumulado del repositorio en github.com",
+        trafficSources: "Fuentes de origen y páginas",
+        trafficSourcesDesc: "Últimos 14 días según GitHub Traffic",
+        tabReferrers: "Referrers",
+        tabPaths: "Páginas",
+        viewsWord: "Vistas",
+        uniquesWord: "Visitantes únicos",
+        uniquesShort: "únicos",
+        clonersShort: (n) => `${n} clonadores únicos`,
+        noTrafficItems: "Sin datos disponibles en los últimos 14 días.",
+        kickerAssets: "Auditoría de artefactos",
+        tableTitle: "Detalle por release y archivo",
+        tableDesc: "Inspección exacta de cada archivo publicado en GitHub Releases.",
+        toggleAux: "Mostrar auxiliares (.sig, .sha256, latest.json)",
+        searchPlaceholder: "Buscar archivo…",
+        allReleases: "Todas las versiones",
+        colRelease: "Release",
+        colAsset: "Archivo",
+        colPlatform: "Plataforma",
+        colFormat: "Formato",
+        colSize: "Tamaño",
+        colDownloads: "Descargas",
+        footerNote: "Metodología: los totales de descargas cuentan únicamente instaladores y ejecutables reales; firmas (.sig), checksums (.sha256) y el updater (latest.json) se analizan por separado.",
+        updatedPrefix: "Actualizado",
+        daysHistory: (n) => `${n} día${n === 1 ? "" : "s"} de histórico`,
+        noticeFirstDay: "Histórico recién iniciado: el workflow diario añadirá un nuevo punto cada día a las 06:00 UTC para mostrar los deltas diarios.",
+        ofTotal: (p) => `${p}% del total`,
+        perDay: (v) => `${v}/día`,
+        forksLabel: (n) => `${n} forks`,
+        viewsTotalSub: (v) => `${v} vistas totales`,
+        noDeltaYet: "Primer snapshot registrado",
+        kpiUpdaterSub: "Consultas a latest.json",
+        deltaDay: (d) => `${d >= 0 ? "+" : ""}${d} último día`,
+        delta7d: (d) => `${d >= 0 ? "+" : ""}${d} en 7d`,
+        noRows: "No hay archivos que coincidan con el filtro.",
+        linkEscriba: "Escriba ↗",
+        linkEscribaTitle: "Abrir dashboard de Escriba",
+        footerEscriba: "Dashboard de Escriba ↗",
+      },
+      en: {
+        subtitle: "Distribution analytics",
+        rangeAll: "All",
+        exportCsv: "CSV",
+        navOverview: "Overview",
+        navDownloads: "Downloads & installers",
+        navUpdater: "App activity (Updater)",
+        navTraffic: "GitHub web traffic",
+        navAssets: "Artifacts",
+        loading: "Loading analytics…",
+        loadingSub: "Reading snapshots from data/summary.json and data/history.json.",
+        errorTitle: "Could not load analytics data",
+        kpiTotal: "App downloads",
+        scopeBin: "Binaries",
+        kpiLatest: "Latest release",
+        kpiUpdater: "Updater checks",
+        kpiReachWeb: "GitHub visitors",
+        scopeWeb: "Web · 14d",
+        kpiReachComm: "GitHub community",
+        scopeRepo: "Repository",
+        kickerDownloads: "Binary distribution",
+        secDownloads: "Downloads & installers",
+        secDownloadsSub: "Real installers and executables downloaded from GitHub Releases (excludes signatures, checksums, and latest.json).",
+        chartTrend: "Download trend",
+        chartTrendDesc: "Accumulated binaries and daily delta with release launch markers",
+        modeCum: "Cumulative",
+        modeDaily: "New / day",
+        splitTotal: "Total",
+        splitOs: "By OS",
+        chartOs: "Operating system share",
+        chartOsDesc: "Total distribution of downloaded installers",
+        chartReleases: "Downloads by release",
+        chartReleasesDesc: "Adoption comparison across versions by operating system",
+        chartFormats: "Preferred package formats",
+        chartFormatsDesc: "Which installer or binary format users choose",
+        kickerUpdater: "Installed app usage signal",
+        secUpdater: "App activity (Updater)",
+        secUpdaterSub: "Automatic requests to latest.json from open PyroStudio instances. Independent from GitHub repository web visits.",
+        updStatTotal: "Total requests",
+        updStatTotalSub: "Across all versions",
+        updStatDelta: "Recent change",
+        updStatAvg: "Daily average (range)",
+        updStatAvgSub: "Checks per day",
+        chartUpdater: "Updater checks over time",
+        chartUpdaterDesc: "Daily or cumulative requests to latest.json",
+        updaterDaily: "Per day",
+        updaterCum: "Cumulative",
+        chartUpdaterRel: "Checks by release",
+        chartUpdaterRelDesc: "Total latest.json requests recorded per release",
+        kickerTraffic: "Acquisition & github.com visits",
+        secTraffic: "GitHub web traffic & discovery",
+        secTrafficSub: "People visiting the repository page on GitHub, git clones, and traffic referrers. Stored permanently beyond GitHub's 14-day window.",
+        trViews: "Views (last 14d)",
+        trViewsSub: "Repository page views",
+        trUniques: "Unique visitors (14d)",
+        trUniquesSub: "Distinct people",
+        trClones: "Git clones (14d)",
+        trComm: "GitHub community",
+        chartTraffic: "Daily views & unique visitors",
+        chartTrafficDesc: "Permanent daily history of repository traffic on github.com",
+        trafficSources: "Referrers & popular pages",
+        trafficSourcesDesc: "Last 14 days from GitHub Traffic",
+        tabReferrers: "Referrers",
+        tabPaths: "Pages",
+        viewsWord: "Views",
+        uniquesWord: "Unique visitors",
+        uniquesShort: "unique",
+        clonersShort: (n) => `${n} unique cloners`,
+        noTrafficItems: "No data available in the last 14 days.",
+        kickerAssets: "Artifact audit",
+        tableTitle: "Release & asset breakdown",
+        tableDesc: "Exact metrics for every artifact published on GitHub Releases.",
+        toggleAux: "Show auxiliary files (.sig, .sha256, latest.json)",
+        searchPlaceholder: "Filter filename…",
+        allReleases: "All releases",
+        colRelease: "Release",
+        colAsset: "Asset",
+        colPlatform: "Platform",
+        colFormat: "Format",
+        colSize: "Size",
+        colDownloads: "Downloads",
+        footerNote: "Methodology: download totals count real installers and executables only; signatures (.sig), checksums (.sha256), and updater checks (latest.json) are analyzed separately.",
+        updatedPrefix: "Updated",
+        daysHistory: (n) => `${n} day${n === 1 ? "" : "s"} of history`,
+        noticeFirstDay: "History just started: the daily workflow will append a new snapshot every day at 06:00 UTC to compute daily deltas.",
+        ofTotal: (p) => `${p}% of total`,
+        perDay: (v) => `${v}/day`,
+        forksLabel: (n) => `${n} forks`,
+        viewsTotalSub: (v) => `${v} total views`,
+        noDeltaYet: "First snapshot recorded",
+        kpiUpdaterSub: "Requests to latest.json",
+        deltaDay: (d) => `${d >= 0 ? "+" : ""}${d} last day`,
+        delta7d: (d) => `${d >= 0 ? "+" : ""}${d} in 7d`,
+        noRows: "No assets match the current filter.",
+        linkEscriba: "Escriba ↗",
+        linkEscribaTitle: "Open Escriba dashboard",
+        footerEscriba: "Escriba Dashboard ↗",
+      },
+    };
+
+    const OS_COLORS = {
+      windows: "#38bdf8",
+      macos: "#a78bfa",
+      linux: "#ff5c16",
+      other: "#94a3b8",
+      updater: "#fbbf24",
+      meta: "#6b7280",
+    };
+
+    const OS_LABELS = {
+      windows: "Windows",
+      macos: "macOS",
+      linux: "Linux",
+      other: "Other",
+      updater: "Updater",
+      meta: "Metadata",
+    };
+
+    const state = {
+      lang: localStorage.getItem("pyro-stats-lang") || (navigator.language?.startsWith("en") ? "en" : "es"),
+      theme: localStorage.getItem("pyro-stats-theme") || "dark",
+      range: "30",
+      trendMode: "cumulative",
+      trendSplit: "total",
+      updaterMode: "daily",
+      trafficTab: "referrers",
+      releaseFilter: "all",
+      search: "",
+      showAux: false,
+      sortKey: "downloads",
+      sortDir: "desc",
+      summary: null,
+      history: [],
+      charts: {},
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const t = (key) => I18N[state.lang][key];
+
+    function fmtNum(n) {
+      return new Intl.NumberFormat(state.lang === "es" ? "es-ES" : "en-US").format(Number(n || 0));
+    }
+
+    function esc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function fmtBytes(bytes) {
+      if (!bytes) return "—";
+      const mb = bytes / (1024 * 1024);
+      return mb >= 1 ? `${mb.toFixed(1)} MB` : `${(bytes / 1024).toFixed(1)} KB`;
+    }
+
+    function cssVar(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    function applyTheme() {
+      document.documentElement.setAttribute("data-theme", state.theme);
+      $("btn-theme").textContent = state.theme === "dark" ? "☀" : "☾";
+      localStorage.setItem("pyro-stats-theme", state.theme);
+    }
+
+    function applyLanguage() {
+      document.documentElement.lang = state.lang;
+      $("btn-lang").textContent = state.lang === "es" ? "EN" : "ES";
+      localStorage.setItem("pyro-stats-lang", state.lang);
+
+      const textBindings = [
+        ["t-subtitle", "subtitle"],
+        ["t-range-all", "rangeAll"],
+        ["t-export-csv", "exportCsv"],
+        ["t-nav-overview", "navOverview"],
+        ["t-nav-downloads", "navDownloads"],
+        ["t-nav-updater", "navUpdater"],
+        ["t-nav-traffic", "navTraffic"],
+        ["t-nav-assets", "navAssets"],
+        ["t-loading", "loading"],
+        ["t-loading-sub", "loadingSub"],
+        ["t-error-title", "errorTitle"],
+        ["t-kpi-total", "kpiTotal"],
+        ["t-scope-bin", "scopeBin"],
+        ["t-kpi-latest", "kpiLatest"],
+        ["t-kpi-updater", "kpiUpdater"],
+        ["t-kicker-downloads", "kickerDownloads"],
+        ["t-sec-downloads", "secDownloads"],
+        ["t-sec-downloads-sub", "secDownloadsSub"],
+        ["t-chart-trend", "chartTrend"],
+        ["t-chart-trend-desc", "chartTrendDesc"],
+        ["t-mode-cum", "modeCum"],
+        ["t-mode-daily", "modeDaily"],
+        ["t-split-total", "splitTotal"],
+        ["t-split-os", "splitOs"],
+        ["t-chart-os", "chartOs"],
+        ["t-chart-os-desc", "chartOsDesc"],
+        ["t-chart-releases", "chartReleases"],
+        ["t-chart-releases-desc", "chartReleasesDesc"],
+        ["t-chart-formats", "chartFormats"],
+        ["t-chart-formats-desc", "chartFormatsDesc"],
+        ["t-kicker-updater", "kickerUpdater"],
+        ["t-sec-updater", "secUpdater"],
+        ["t-sec-updater-sub", "secUpdaterSub"],
+        ["t-upd-stat-total", "updStatTotal"],
+        ["t-upd-stat-total-sub", "updStatTotalSub"],
+        ["t-upd-stat-delta", "updStatDelta"],
+        ["t-upd-stat-avg", "updStatAvg"],
+        ["t-upd-stat-avg-sub", "updStatAvgSub"],
+        ["t-chart-updater", "chartUpdater"],
+        ["t-chart-updater-desc", "chartUpdaterDesc"],
+        ["t-updater-daily", "updaterDaily"],
+        ["t-updater-cum", "updaterCum"],
+        ["t-chart-updater-rel", "chartUpdaterRel"],
+        ["t-chart-updater-rel-desc", "chartUpdaterRelDesc"],
+        ["t-kicker-traffic", "kickerTraffic"],
+        ["t-sec-traffic", "secTraffic"],
+        ["t-sec-traffic-sub", "secTrafficSub"],
+        ["t-tr-views", "trViews"],
+        ["t-tr-views-sub", "trViewsSub"],
+        ["t-tr-uniques", "trUniques"],
+        ["t-tr-uniques-sub", "trUniquesSub"],
+        ["t-tr-clones", "trClones"],
+        ["t-tr-comm", "trComm"],
+        ["t-chart-traffic", "chartTraffic"],
+        ["t-chart-traffic-desc", "chartTrafficDesc"],
+        ["t-traffic-sources", "trafficSources"],
+        ["t-traffic-sources-desc", "trafficSourcesDesc"],
+        ["t-tab-referrers", "tabReferrers"],
+        ["t-tab-paths", "tabPaths"],
+        ["t-kicker-assets", "kickerAssets"],
+        ["t-table-title", "tableTitle"],
+        ["t-table-desc", "tableDesc"],
+        ["t-toggle-aux", "toggleAux"],
+        ["t-footer-note", "footerNote"],
+        ["t-link-escriba", "linkEscriba"],
+        ["t-footer-escriba", "footerEscriba"],
+      ];
+      for (const [elId, key] of textBindings) {
+        const el = $(elId);
+        if (el) el.textContent = t(key);
+      }
+      const escribaLink = $("t-link-escriba");
+      if (escribaLink) escribaLink.title = t("linkEscribaTitle");
+      $("filter-search").placeholder = t("searchPlaceholder");
+      updateSortHeaders();
+    }
+
+    function updateSortHeaders() {
+      const map = {
+        tag: ["t-col-release", "colRelease"],
+        name: ["t-col-asset", "colAsset"],
+        platform: ["t-col-platform", "colPlatform"],
+        format: ["t-col-format", "colFormat"],
+        size: ["t-col-size", "colSize"],
+        downloads: ["t-col-downloads", "colDownloads"],
+      };
+      for (const [key, [elId, labelKey]] of Object.entries(map)) {
+        const arrow = state.sortKey === key ? (state.sortDir === "desc" ? " ↓" : " ↑") : "";
+        $(elId).textContent = `${t(labelKey)}${arrow}`;
+      }
+    }
+
+    function filteredHistory() {
+      if (state.range === "all") return state.history;
+      const days = Number(state.range);
+      if (!Number.isFinite(days) || state.history.length <= days) return state.history;
+      return state.history.slice(-days);
+    }
+
+    function renderOverview() {
+      const s = state.summary;
+      const updated = new Date(s.updatedAt);
+      const dateStr = updated.toLocaleString(state.lang === "es" ? "es-ES" : "en-US", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+      $("repo-link").textContent = s.repo;
+      $("repo-link").href = s.repoUrl;
+      $("footer-releases-link").href = `${s.repoUrl}/releases`;
+      $("last-updated").textContent = `${t("updatedPrefix")}: ${dateStr} · ${t("daysHistory")(s.historyDays)}`;
+
+      if (state.history.length < 2) {
+        $("history-notice").classList.remove("hidden");
+        $("history-notice-text").textContent = t("noticeFirstDay");
+      } else {
+        $("history-notice").classList.add("hidden");
+      }
+
+      // 1. Binary downloads
+      $("kpi-total").textContent = fmtNum(s.totals.downloads);
+      const metaParts = [];
+      if (s.deltas?.lastDay) {
+        const d = s.deltas.lastDay.total;
+        metaParts.push(`<span class="${d > 0 ? "delta-pos" : "delta-zero"}">${t("deltaDay")(d)}</span>`);
+      }
+      if (s.deltas?.last7d && s.historyDays > 2) {
+        const d7 = s.deltas.last7d.total;
+        metaParts.push(`<span>·</span><span class="${d7 > 0 ? "delta-pos" : "delta-zero"}">${t("delta7d")(d7)}</span>`);
+      }
+      $("kpi-total-meta").innerHTML = metaParts.length ? metaParts.join(" ") : `<span class="delta-zero">${t("noDeltaYet")}</span>`;
+
+      // 2. Latest release
+      const latest = s.latestRelease;
+      if (latest) {
+        const pct = s.totals.downloads ? Math.round((latest.total / s.totals.downloads) * 100) : 0;
+        $("kpi-latest-tag").textContent = latest.tag;
+        $("kpi-latest").textContent = fmtNum(latest.total);
+        const vel = latest.downloadsPerDay != null ? ` · ${t("perDay")(latest.downloadsPerDay)}` : "";
+        $("kpi-latest-meta").textContent = `${t("ofTotal")(pct)}${vel}`;
+      }
+
+      // 3. Updater checks
+      $("kpi-updater").textContent = fmtNum(s.totals.updaterChecks);
+      const updParts = [];
+      if (s.deltas?.lastDay) {
+        const du = s.deltas.lastDay.updaterChecks || 0;
+        updParts.push(`<span class="${du > 0 ? "delta-pos" : "delta-zero"}">${t("deltaDay")(du)}</span>`);
+      }
+      if (s.deltas?.last7d && s.historyDays > 2) {
+        const du7 = s.deltas.last7d.updaterChecks || 0;
+        updParts.push(`<span>·</span><span class="${du7 > 0 ? "delta-pos" : "delta-zero"}">${t("delta7d")(du7)}</span>`);
+      }
+      $("kpi-updater-meta").innerHTML = updParts.length ? updParts.join(" ") : `<span class="delta-zero">${t("kpiUpdaterSub")}</span>`;
+
+      // 4. GitHub web reach (or community fallback if traffic not enabled)
+      if (s.traffic) {
+        $("t-kpi-reach").textContent = t("kpiReachWeb");
+        $("t-scope-web").textContent = t("scopeWeb");
+        $("kpi-reach").textContent = fmtNum(s.traffic.uniqueVisitors14d);
+        $("kpi-reach-meta").textContent = `${t("viewsTotalSub")(fmtNum(s.traffic.views14d))} · ★ ${fmtNum(s.community.stars)}`;
+        $("kpi-reach-link").href = "#sec-traffic";
+      } else {
+        $("t-kpi-reach").textContent = t("kpiReachComm");
+        $("t-scope-web").textContent = t("scopeRepo");
+        $("kpi-reach").textContent = `★ ${fmtNum(s.community.stars)}`;
+        $("kpi-reach-meta").textContent = t("forksLabel")(fmtNum(s.community.forks));
+        $("kpi-reach-link").href = s.repoUrl;
+      }
+    }
+
+    function getChart(id) {
+      if (!window.echarts) return null;
+      if (!state.charts[id]) state.charts[id] = echarts.init($(id));
+      return state.charts[id];
+    }
+
+    function baseChartTheme() {
+      return {
+        fg: cssVar("--fg"),
+        muted: cssVar("--fg-muted"),
+        subtle: cssVar("--fg-subtle"),
+        line: cssVar("--line"),
+        gridLine: cssVar("--grid-line"),
+        surface: cssVar("--surface"),
+        raised: cssVar("--raised"),
+        accent: cssVar("--accent"),
+      };
+    }
+
+    function renderTrendChart() {
+      const chart = getChart("chart-trend");
+      if (!chart) return;
+      const th = baseChartTheme();
+      const rows = filteredHistory();
+      const dates = rows.map((r) => r.date);
+      const startOffset = state.history.length - rows.length;
+
+      const getVal = (idx, key) => {
+        const cur = key === "total" ? rows[idx].total : rows[idx].platforms?.[key] || 0;
+        if (state.trendMode === "cumulative") return cur;
+        const gIdx = startOffset + idx;
+        if (gIdx <= 0) return 0;
+        const prevRow = state.history[gIdx - 1];
+        const prev = key === "total" ? prevRow.total : prevRow.platforms?.[key] || 0;
+        return Math.max(0, cur - prev);
+      };
+
+      const isDaily = state.trendMode === "daily";
+      const dateSet = new Set(dates);
+      const releaseMarkers = (state.summary.releases || [])
+        .filter((r) => r.publishedAt && dateSet.has(r.publishedAt.slice(0, 10)))
+        .map((r) => ({
+          xAxis: r.publishedAt.slice(0, 10),
+          label: { formatter: r.tag, color: th.subtle, fontSize: 10, fontFamily: "monospace" },
+        }));
+      const markLine = releaseMarkers.length
+        ? { silent: true, symbol: "none", lineStyle: { type: "dashed", color: th.line, width: 1 }, data: releaseMarkers }
+        : undefined;
+
+      const series =
+        state.trendSplit === "total"
+          ? [
+              {
+                name: t("splitTotal"),
+                type: isDaily ? "bar" : "line",
+                smooth: 0.25,
+                symbolSize: rows.length <= 14 ? 7 : 4,
+                barMaxWidth: 28,
+                itemStyle: { color: th.accent, borderRadius: isDaily ? [4, 4, 0, 0] : 0 },
+                lineStyle: { width: 2.5, color: th.accent },
+                areaStyle: isDaily ? undefined : { color: "rgba(255, 92, 22, 0.14)" },
+                markLine,
+                data: rows.map((_, i) => getVal(i, "total")),
+              },
+            ]
+          : ["windows", "macos", "linux"].map((os, idx) => ({
+              name: OS_LABELS[os],
+              type: isDaily ? "bar" : "line",
+              stack: isDaily ? "os" : undefined,
+              smooth: 0.25,
+              symbolSize: rows.length <= 14 ? 6 : 4,
+              barMaxWidth: 28,
+              itemStyle: { color: OS_COLORS[os] },
+              lineStyle: { width: 2, color: OS_COLORS[os] },
+              ...(idx === 0 ? { markLine } : {}),
+              data: rows.map((_, i) => getVal(i, os)),
+            }));
+
+      chart.setOption(
+        {
+          animationDuration: 300,
+          grid: { left: 42, right: 18, top: 26, bottom: 28 },
+          tooltip: { trigger: "axis", backgroundColor: th.raised, borderColor: th.line, textStyle: { color: th.fg, fontSize: 12 } },
+          legend:
+            state.trendSplit === "platform"
+              ? { top: 0, right: 8, textStyle: { color: th.muted, fontSize: 11 }, icon: "circle", itemWidth: 8, itemHeight: 8 }
+              : { show: false },
+          xAxis: { type: "category", data: dates, axisLine: { lineStyle: { color: th.line } }, axisLabel: { color: th.subtle, fontSize: 11 } },
+          yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: th.gridLine } }, axisLabel: { color: th.subtle, fontSize: 11 } },
+          series,
+        },
+        true,
+      );
+    }
+
+    function renderOsChart() {
+      const chart = getChart("chart-os");
+      const th = baseChartTheme();
+      const p = state.summary.totals.platforms;
+      const total = state.summary.totals.downloads || 0;
+      const items = [
+        { key: "windows", name: "Windows", value: p.windows || 0, color: OS_COLORS.windows },
+        { key: "macos", name: "macOS", value: p.macos || 0, color: OS_COLORS.macos },
+        { key: "linux", name: "Linux", value: p.linux || 0, color: OS_COLORS.linux },
+      ];
+      if (p.other > 0) items.push({ key: "other", name: "Other", value: p.other, color: OS_COLORS.other });
+
+      if (chart) {
+        chart.setOption(
+          {
+            animationDuration: 300,
+            tooltip: { trigger: "item", backgroundColor: th.raised, borderColor: th.line, textStyle: { color: th.fg, fontSize: 12 }, formatter: "{b}: <b>{c}</b> ({d}%)" },
+            series: [
+              {
+                type: "pie",
+                radius: ["56%", "82%"],
+                avoidLabelOverlap: true,
+                itemStyle: { borderColor: th.surface, borderWidth: 2 },
+                label: { show: false },
+                data: items.map((i) => ({ name: i.name, value: i.value, itemStyle: { color: i.color } })),
+              },
+            ],
+          },
+          true,
+        );
+      }
+
+      $("os-breakdown").innerHTML = items
+        .map((i) => {
+          const pct = total ? ((i.value / total) * 100).toFixed(1) : "0.0";
+          return `
+            <div class="os-row">
+              <div class="os-row-head">
+                <span class="os-name"><span class="os-dot" style="background:${i.color};"></span>${i.name}</span>
+                <span class="num mono">${fmtNum(i.value)} <span class="muted">(${pct}%)</span></span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${i.color};"></div></div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderReleasesChart() {
+      const chart = getChart("chart-releases");
+      if (!chart) return;
+      const th = baseChartTheme();
+      const rels = [...state.summary.releases].reverse();
+
+      chart.setOption(
+        {
+          animationDuration: 300,
+          grid: { left: 42, right: 18, top: 32, bottom: 28 },
+          tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: th.raised, borderColor: th.line, textStyle: { color: th.fg, fontSize: 12 } },
+          legend: { top: 0, right: 8, textStyle: { color: th.muted, fontSize: 11 }, icon: "circle", itemWidth: 8, itemHeight: 8 },
+          xAxis: { type: "category", data: rels.map((r) => r.tag), axisLine: { lineStyle: { color: th.line } }, axisLabel: { color: th.subtle, fontSize: 11, fontFamily: "monospace" } },
+          yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: th.gridLine } }, axisLabel: { color: th.subtle, fontSize: 11 } },
+          series: ["windows", "macos", "linux"].map((os) => ({
+            name: OS_LABELS[os],
+            type: "bar",
+            stack: "releases",
+            barMaxWidth: 34,
+            itemStyle: { color: OS_COLORS[os] },
+            data: rels.map((r) => r.platforms?.[os] || 0),
+          })),
+        },
+        true,
+      );
+    }
+
+    function renderFormatsChart() {
+      const chart = getChart("chart-formats");
+      if (!chart) return;
+      const th = baseChartTheme();
+      const formats = [...(state.summary.formats || [])].reverse();
+
+      chart.setOption(
+        {
+          animationDuration: 300,
+          grid: { left: 155, right: 28, top: 14, bottom: 24 },
+          tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: th.raised, borderColor: th.line, textStyle: { color: th.fg, fontSize: 12 } },
+          xAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: th.gridLine } }, axisLabel: { color: th.subtle, fontSize: 11 } },
+          yAxis: { type: "category", data: formats.map((f) => f.format), axisLine: { lineStyle: { color: th.line } }, axisLabel: { color: th.muted, fontSize: 11 } },
+          series: [
+            {
+              type: "bar",
+              barMaxWidth: 18,
+              itemStyle: { color: th.accent, borderRadius: [0, 4, 4, 0] },
+              label: { show: true, position: "right", color: th.muted, fontSize: 11 },
+              data: formats.map((f) => f.downloads),
+            },
+          ],
+        },
+        true,
+      );
+    }
+
+    function renderUpdaterSection() {
+      const s = state.summary;
+      const rows = filteredHistory();
+      const dates = rows.map((r) => r.date);
+      const startOffset = state.history.length - rows.length;
+
+      const dailyVals = rows.map((r, idx) => {
+        const gIdx = startOffset + idx;
+        if (gIdx <= 0) return 0;
+        const prev = state.history[gIdx - 1];
+        return Math.max(0, (r.updaterChecks || 0) - (prev.updaterChecks || 0));
+      });
+      const cumVals = rows.map((r) => r.updaterChecks || 0);
+
+      // Updater mini-stats
+      $("upd-stat-total").textContent = fmtNum(s.totals.updaterChecks);
+      if (s.deltas?.lastDay) {
+        const du = s.deltas.lastDay.updaterChecks || 0;
+        $("upd-stat-delta").textContent = `${du >= 0 ? "+" : ""}${fmtNum(du)}`;
+        $("upd-stat-delta-sub").textContent = s.deltas?.last7d && s.historyDays > 2 ? t("delta7d")(s.deltas.last7d.updaterChecks || 0) : t("deltaDay")(du);
+      } else {
+        $("upd-stat-delta").textContent = "—";
+        $("upd-stat-delta-sub").textContent = t("noDeltaYet");
+      }
+
+      const validDays = rows.length > 1 ? dailyVals.slice(startOffset === 0 ? 1 : 0) : [];
+      $("upd-stat-avg").textContent = validDays.length > 0 ? (validDays.reduce((a, b) => a + b, 0) / validDays.length).toFixed(1) : "—";
+
+      // Daily/Cumulative chart
+      const chart = getChart("chart-updater-daily");
+      if (chart) {
+        const th = baseChartTheme();
+        const isDaily = state.updaterMode === "daily";
+        chart.setOption(
+          {
+            animationDuration: 300,
+            grid: { left: 42, right: 18, top: 20, bottom: 28 },
+            tooltip: { trigger: "axis", axisPointer: { type: isDaily ? "shadow" : "line" }, backgroundColor: th.raised, borderColor: th.line, textStyle: { color: th.fg, fontSize: 12 } },
+            xAxis: { type: "category", data: dates, axisLine: { lineStyle: { color: th.line } }, axisLabel: { color: th.subtle, fontSize: 11 } },
+            yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: th.gridLine } }, axisLabel: { color: th.subtle, fontSize: 11 } },
+            series: [
+              {
+                name: isDaily ? t("updaterDaily") : t("updaterCum"),
+                type: isDaily ? "bar" : "line",
+                smooth: 0.25,
+                symbolSize: rows.length <= 14 ? 7 : 4,
+                barMaxWidth: 28,
+                itemStyle: { color: OS_COLORS.updater, borderRadius: isDaily ? [4, 4, 0, 0] : 0 },
+                lineStyle: { width: 2.5, color: OS_COLORS.updater },
+                areaStyle: isDaily ? undefined : { color: "rgba(251, 191, 36, 0.14)" },
+                data: isDaily ? dailyVals : cumVals,
+              },
+            ],
+          },
+          true,
+        );
+      }
+
+      // Per-release updater chart
+      const relChart = getChart("chart-updater-releases");
+      if (relChart) {
+        const th = baseChartTheme();
+        const rels = [...s.releases].reverse();
+        relChart.setOption(
+          {
+            animationDuration: 300,
+            grid: { left: 68, right: 28, top: 14, bottom: 24 },
+            tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: th.raised, borderColor: th.line, textStyle: { color: th.fg, fontSize: 12 } },
+            xAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: th.gridLine } }, axisLabel: { color: th.subtle, fontSize: 11 } },
+            yAxis: { type: "category", data: rels.map((r) => r.tag), axisLine: { lineStyle: { color: th.line } }, axisLabel: { color: th.muted, fontSize: 11, fontFamily: "monospace" } },
+            series: [
+              {
+                name: "latest.json",
+                type: "bar",
+                barMaxWidth: 20,
+                itemStyle: { color: OS_COLORS.updater, borderRadius: [0, 4, 4, 0] },
+                label: { show: true, position: "right", color: th.muted, fontSize: 11 },
+                data: rels.map((r) => r.updaterChecks || 0),
+              },
+            ],
+          },
+          true,
+        );
+      }
+    }
+
+    function renderTrafficList() {
+      const traffic = state.summary?.traffic;
+      if (!traffic) return;
+      const items = state.trafficTab === "referrers" ? traffic.referrers || [] : traffic.paths || [];
+      const container = $("traffic-list");
+
+      if (!items.length) {
+        container.innerHTML = `<div class="muted" style="padding:18px 0;text-align:center;">${t("noTrafficItems")}</div>`;
+        return;
+      }
+
+      const maxCount = Math.max(1, ...items.map((i) => i.count || 0));
+      container.innerHTML = items
+        .slice(0, 10)
+        .map((item) => {
+          const pct = Math.round(((item.count || 0) / maxCount) * 100);
+          const label = state.trafficTab === "referrers" ? item.referrer : item.path.replace(/^\/[^/]+\/[^/]+/, "") || "/";
+          const color = state.trafficTab === "referrers" ? "var(--info)" : "var(--accent)";
+          return `
+            <div class="os-row">
+              <div class="os-row-head">
+                <span class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:62%;" title="${esc(item.title || label)}">${esc(label)}</span>
+                <span class="num mono">${fmtNum(item.count)} <span class="muted">(${fmtNum(item.uniques)} ${t("uniquesShort")})</span></span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color};"></div></div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderTrafficSection() {
+      const s = state.summary;
+      const traffic = s?.traffic;
+      const section = $("sec-traffic");
+      const navItem = $("nav-traffic");
+
+      if (!traffic) {
+        section.classList.add("hidden");
+        navItem.classList.add("hidden");
+        return;
+      }
+      section.classList.remove("hidden");
+      navItem.classList.remove("hidden");
+
+      $("tr-views").textContent = fmtNum(traffic.views14d);
+      $("tr-uniques").textContent = fmtNum(traffic.uniqueVisitors14d);
+      $("tr-clones").textContent = fmtNum(traffic.clones14d);
+      $("tr-clones-sub").textContent = t("clonersShort")(fmtNum(traffic.uniqueCloners14d));
+      $("tr-stars").textContent = `★ ${fmtNum(s.community.stars)}`;
+      $("tr-forks").textContent = t("forksLabel")(fmtNum(s.community.forks));
+
+      const chart = getChart("chart-traffic");
+      if (chart) {
+        const th = baseChartTheme();
+        let rows = Array.isArray(traffic.daily) ? traffic.daily : [];
+        if (state.range !== "all") {
+          const days = Number(state.range);
+          if (Number.isFinite(days) && rows.length > days) rows = rows.slice(-days);
+        }
+
+        chart.setOption(
+          {
+            animationDuration: 300,
+            grid: { left: 42, right: 18, top: 32, bottom: 28 },
+            tooltip: { trigger: "axis", backgroundColor: th.raised, borderColor: th.line, textStyle: { color: th.fg, fontSize: 12 } },
+            legend: { top: 0, right: 8, textStyle: { color: th.muted, fontSize: 11 }, icon: "circle", itemWidth: 8, itemHeight: 8 },
+            xAxis: { type: "category", data: rows.map((r) => r.date), axisLine: { lineStyle: { color: th.line } }, axisLabel: { color: th.subtle, fontSize: 11 } },
+            yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: th.gridLine } }, axisLabel: { color: th.subtle, fontSize: 11 } },
+            series: [
+              {
+                name: t("viewsWord"),
+                type: "bar",
+                barMaxWidth: 24,
+                itemStyle: { color: "rgba(56, 189, 248, 0.45)", borderRadius: [4, 4, 0, 0] },
+                data: rows.map((r) => r.views || 0),
+              },
+              {
+                name: t("uniquesWord"),
+                type: "line",
+                smooth: 0.25,
+                symbolSize: rows.length <= 14 ? 6 : 4,
+                itemStyle: { color: "#38bdf8" },
+                lineStyle: { width: 2.5, color: "#38bdf8" },
+                data: rows.map((r) => r.uniqueVisitors || 0),
+              },
+            ],
+          },
+          true,
+        );
+      }
+
+      renderTrafficList();
+    }
+
+    function populateReleaseFilter() {
+      const select = $("filter-release");
+      const current = state.releaseFilter;
+      select.innerHTML =
+        `<option value="all">${t("allReleases")}</option>` +
+        state.summary.releases.map((r) => `<option value="${esc(r.tag)}">${esc(r.tag)} (${fmtNum(r.total)})</option>`).join("");
+      select.value = current;
+    }
+
+    function renderAssetsTable() {
+      const rows = [];
+      for (const rel of state.summary.releases) {
+        if (state.releaseFilter !== "all" && rel.tag !== state.releaseFilter) continue;
+        for (const asset of rel.assets) {
+          if (!state.showAux && asset.kind !== "binary") continue;
+          if (state.search && !asset.name.toLowerCase().includes(state.search)) continue;
+          rows.push({ tag: rel.tag, relUrl: rel.htmlUrl, ...asset });
+        }
+      }
+
+      const dir = state.sortDir === "desc" ? -1 : 1;
+      rows.sort((a, b) => {
+        const av = a[state.sortKey];
+        const bv = b[state.sortKey];
+        if (typeof av === "number" && typeof bv === "number") return (av - bv) * dir;
+        return String(av || "").localeCompare(String(bv || "")) * dir;
+      });
+
+      const maxDl = Math.max(1, ...rows.map((r) => r.downloads));
+      const tbody = $("assets-tbody");
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--fg-subtle);">${t("noRows")}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows
+        .map((r) => {
+          const barW = Math.round((r.downloads / maxDl) * 100);
+          const color = OS_COLORS[r.platform] || OS_COLORS.other;
+          const label = OS_LABELS[r.platform] || r.platform;
+          return `
+            <tr>
+              <td><a class="tag-pill" href="${esc(r.relUrl)}" target="_blank" rel="noopener">${esc(r.tag)}</a></td>
+              <td class="mono"><a href="${esc(r.downloadUrl)}" target="_blank" rel="noopener">${esc(r.name)}</a></td>
+              <td><span class="os-name"><span class="os-dot" style="background:${color};"></span>${esc(label)}</span></td>
+              <td class="muted">${esc(r.format)}</td>
+              <td class="right mono num muted">${fmtBytes(r.size)}</td>
+              <td class="right mono num">
+                <span class="share-cell">
+                  <span class="mini-bar"><div style="width:${barW}%;"></div></span>
+                  <strong>${fmtNum(r.downloads)}</strong>
+                </span>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    function renderAll() {
+      if (!state.summary) return;
+      renderOverview();
+      renderTrendChart();
+      renderOsChart();
+      renderReleasesChart();
+      renderFormatsChart();
+      renderUpdaterSection();
+      renderTrafficSection();
+      populateReleaseFilter();
+      renderAssetsTable();
+    }
+
+    function wireEvents() {
+      document.querySelectorAll("[data-range]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-range]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.range = btn.dataset.range;
+          renderTrendChart();
+          renderUpdaterSection();
+          renderTrafficSection();
+        });
+      });
+
+      document.querySelectorAll("[data-trend-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-trend-mode]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.trendMode = btn.dataset.trendMode;
+          renderTrendChart();
+        });
+      });
+
+      document.querySelectorAll("[data-trend-split]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-trend-split]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.trendSplit = btn.dataset.trendSplit;
+          renderTrendChart();
+        });
+      });
+
+      document.querySelectorAll("[data-updater-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-updater-mode]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.updaterMode = btn.dataset.updaterMode;
+          renderUpdaterSection();
+        });
+      });
+
+      document.querySelectorAll("[data-traffic-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-traffic-tab]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.trafficTab = btn.dataset.trafficTab;
+          renderTrafficList();
+        });
+      });
+
+      $("filter-release").addEventListener("change", (e) => {
+        state.releaseFilter = e.target.value;
+        renderAssetsTable();
+      });
+
+      $("filter-search").addEventListener("input", (e) => {
+        state.search = e.target.value.trim().toLowerCase();
+        renderAssetsTable();
+      });
+
+      $("toggle-aux").addEventListener("change", (e) => {
+        state.showAux = e.target.checked;
+        renderAssetsTable();
+      });
+
+      document.querySelectorAll("thead th[data-sort]").forEach((th) => {
+        th.addEventListener("click", () => {
+          const key = th.dataset.sort;
+          if (state.sortKey === key) {
+            state.sortDir = state.sortDir === "desc" ? "asc" : "desc";
+          } else {
+            state.sortKey = key;
+            state.sortDir = key === "downloads" || key === "size" ? "desc" : "asc";
+          }
+          updateSortHeaders();
+          renderAssetsTable();
+        });
+      });
+
+      $("btn-lang").addEventListener("click", () => {
+        state.lang = state.lang === "es" ? "en" : "es";
+        applyLanguage();
+        renderAll();
+      });
+
+      $("btn-theme").addEventListener("click", () => {
+        state.theme = state.theme === "dark" ? "light" : "dark";
+        applyTheme();
+        renderAll();
+      });
+
+      window.addEventListener("resize", () => {
+        Object.values(state.charts).forEach((c) => c && c.resize());
+      });
+    }
+
+    async function init() {
+      applyTheme();
+      applyLanguage();
+      wireEvents();
+
+      try {
+        const [summaryRes, historyRes] = await Promise.all([
+          fetch("./data/summary.json", { cache: "no-cache" }),
+          fetch("./data/history.json", { cache: "no-cache" }),
+        ]);
+        if (!summaryRes.ok) throw new Error(`summary.json HTTP ${summaryRes.status}`);
+        if (!historyRes.ok) throw new Error(`history.json HTTP ${historyRes.status}`);
+
+        state.summary = await summaryRes.json();
+        state.history = await historyRes.json();
+
+        $("state-loading").classList.add("hidden");
+        $("dashboard").classList.remove("hidden");
+        renderAll();
+      } catch (err) {
+        $("state-loading").classList.add("hidden");
+        $("state-error").classList.remove("hidden");
+        $("error-detail").textContent = String(err.message || err);
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", init);
+  </script>
+</body>
+</html>
