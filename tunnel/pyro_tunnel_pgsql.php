@@ -120,6 +120,7 @@ $tunnelToken = '';
 
 error_reporting(0);
 ini_set('display_errors', '0');
+ini_set('html_errors', '0');
 header_remove('X-Powered-By');
 set_time_limit(120);
 
@@ -1110,7 +1111,8 @@ function pyro_db_connect(array $plan, string $host, string $login, string $passw
             }
             return $conn;
         }
-        $lastError = trim(preg_replace('/^pg_connect\(\): Unable to connect to PostgreSQL server: /', '', $errors[0] ?? ''));
+        $rawError = html_entity_decode($errors[0] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $lastError = trim(preg_replace('/^pg_connect\(\): Unable to connect to PostgreSQL server: /', '', $rawError));
         // Wrong credentials will not improve without TLS: report them now
         if (pyro_pg_auth_failed($lastError)) {
             break;

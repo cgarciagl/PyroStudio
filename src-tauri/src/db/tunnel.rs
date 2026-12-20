@@ -108,7 +108,8 @@ impl TunnelClient {
         let response = self.send_form_with_meta(&form, None).await?;
         let elapsed = start.elapsed().as_millis() as u64;
 
-        let (server_info_str, host_info) = parse_connect_response(&response.body)?;
+        let (server_info_str, host_info) =
+            parse_connect_response_for(&response.body, self.config.engine)?;
 
         // The tunnel reports a plain-text hop only for remote targets; the
         // client checks the host too so a loopback target never warns.
@@ -619,7 +620,7 @@ impl TunnelClient {
 
         let bytes = self.send_form(&form).await?;
         let mut offset = 0;
-        parse_header(&bytes, &mut offset)?;
+        parse_header(&bytes, &mut offset, self.config.engine)?;
         let msg = read_string_block(&bytes, &mut offset).unwrap_or_default();
         Ok(msg.contains("successfully"))
     }
@@ -1145,7 +1146,18 @@ fn read_u16_be(data: &[u8], offset: &mut usize) -> Result<u16, PyroError> {
     Ok(u16::from_be_bytes(bytes))
 }
 
-fn parse_header(data: &[u8], offset: &mut usize) -> Result<u32, PyroError> {
+fn engine_error_label(engine: DbEngine) -> &'static str {
+    match engine {
+        DbEngine::MySql => "MySQL",
+        DbEngine::Postgres => "PostgreSQL",
+        DbEngine::Sqlite => "SQLite",
+        DbEngine::Oracle => "Oracle",
+        DbEngine::Firebird => "Firebird",
+        DbEngine::SqlServer => "SQL Server",
+    }
+}
+
+fn parse_header(data: &[u8], offset: &mut usize, engine: DbEngine) -> Result<u32, PyroError> {
     if data.len() < 10 {
         return Err(PyroError::Tunnel(crate::tr!(
             "db.tunnel.__24",
@@ -1175,8 +1187,11 @@ fn parse_header(data: &[u8], offset: &mut usize) -> Result<u32, PyroError> {
             .map_err(|_| PyroError::Tunnel(crate::tr!("db.tunnel.__27", errno = errno)))?;
         let hint = tunnel_error_hint(errno);
         return Err(PyroError::Database(format!(
-            "MySQL Error [{}]: {}{}",
-            errno, error_msg, hint
+            "{} Error [{}]: {}{}",
+            engine_error_label(engine),
+            errno,
+            error_msg,
+            hint
         )));
     }
 
@@ -1184,8 +1199,15 @@ fn parse_header(data: &[u8], offset: &mut usize) -> Result<u32, PyroError> {
 }
 
 pub fn parse_connect_response(data: &[u8]) -> Result<(String, String), PyroError> {
+    parse_connect_response_for(data, DbEngine::MySql)
+}
+
+pub fn parse_connect_response_for(
+    data: &[u8],
+    engine: DbEngine,
+) -> Result<(String, String), PyroError> {
     let mut offset = 0;
-    parse_header(data, &mut offset)?;
+    parse_header(data, &mut offset, engine)?;
 
     let host_info = read_string_block(data, &mut offset)?;
     let _proto_info = read_string_block(data, &mut offset)?;
@@ -1266,7 +1288,7 @@ pub fn parse_query_outcomes(
     let context: DecodeContext = engine.into();
     let engine = context.engine;
     let mut offset = 0;
-    parse_header(data, &mut offset)?;
+    parse_header(data, &mut offset, engine)?;
 
     let mut results = Vec::new();
 
@@ -1701,6 +1723,32 @@ mod tests {
         let err_msg = result.unwrap_err().to_string();
         assert!(err_msg.contains("1045"));
         assert!(err_msg.contains("Access denied"));
+    }
+
+    #[test]
+    fn test_connect_error_uses_engine_name() {
+        let mut buf = build_packet_header(PYRO_TUNNEL_MAGIC, PYRO_TUNNEL_VERSION, 2002);
+        append_block(&mut buf, b"auth failed");
+
+        for (engine, expected) in [
+            (DbEngine::Postgres, "PostgreSQL Error [2002]"),
+            (DbEngine::Firebird, "Firebird Error [2002]"),
+            (DbEngine::SqlServer, "SQL Server Error [2002]"),
+            (DbEngine::Oracle, "Oracle Error [2002]"),
+            (DbEngine::Sqlite, "SQLite Error [2002]"),
+        ] {
+            let err = parse_connect_response_for(&buf, engine)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                err.contains(expected),
+                "expected `{expected}` in `{err}` for {engine:?}"
+            );
+            assert!(
+                !err.contains("MySQL Error"),
+                "unexpected MySQL prefix in `{err}` for {engine:?}"
+            );
+        }
     }
 
     #[test]
