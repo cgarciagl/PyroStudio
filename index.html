@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PyroStudio — Cliente SQL nativo de alto rendimiento</title>
+  <meta
+    name="description"
+    content="PyroStudio es un cliente de escritorio nativo (Tauri v2 + Rust) para MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird y SQLite. Grid Canvas a 60 FPS, bóveda AES-256-GCM, diagnósticos en vivo y asistente de IA."
+  />
+  <meta name="theme-color" content="#16181d" />
+
+  <!-- Open Graph / Social -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="PyroStudio — Cliente SQL nativo de alto rendimiento" />
+  <meta
+    property="og:description"
+    content="Velocidad nativa en Rust para MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird y SQLite. Sin Electron, código abierto MIT."
+  />
+  <meta property="og:image" content="assets/screenshots/es/editor-sql.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+
+  <!-- Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="styles.css" />
+
+  <!-- Prevent theme flash before first paint -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('pyro-site-theme');
+        var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content" data-i18n="a11y.skip">Saltar al contenido</a>
+
+  <!-- ======================== HEADER ======================== -->
+  <header class="site-header" id="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="PyroStudio">
+        <img src="assets/logo.png" alt="PyroStudio" class="brand-logo" width="30" height="30" />
+        <span class="brand-name">Pyro<span class="brand-accent">Studio</span></span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary navigation">
+        <a href="#showcase" data-i18n="nav.overview">Vista general</a>
+        <a href="#engines" data-i18n="nav.engines">Motores</a>
+        <a href="#workflows" data-i18n="nav.features">Capacidades</a>
+        <a href="#security" data-i18n="nav.security">Seguridad</a>
+        <a href="#download" data-i18n="nav.download">Descargar</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-switcher" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" id="lang-es" data-lang="es" aria-pressed="true">ES</button>
+          <button type="button" class="lang-btn" id="lang-en" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn" id="lang-pt" data-lang="pt" aria-pressed="false">PT</button>
+        </div>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="theme-toggle"
+          aria-label="Cambiar tema"
+          title="Cambiar tema"
+          data-i18n-aria-label="a11y.toggleTheme"
+          data-i18n-title="a11y.toggleTheme"
+        >
+          <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+
+        <a
+          href="https://github.com/cgarciagl/PyroStudio"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="icon-btn header-github-btn"
+          id="nav-github-link"
+          aria-label="GitHub"
+          title="GitHub"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+          </svg>
+        </a>
+
+        <a href="#download" class="btn btn-primary btn-sm header-cta" id="header-download-btn" data-i18n="nav.download">
+          Descargar
+        </a>
+
+        <button
+          type="button"
+          class="icon-btn mobile-menu-btn"
+          id="mobile-menu-toggle"
+          aria-label="Abrir menú"
+          aria-expanded="false"
+          aria-controls="mobile-drawer"
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Drawer -->
+    <div class="mobile-drawer" id="mobile-drawer" hidden>
+      <nav class="mobile-nav" aria-label="Mobile navigation">
+        <a href="#showcase" data-i18n="nav.overview">Vista general</a>
+        <a href="#engines" data-i18n="nav.engines">Motores</a>
+        <a href="#workflows" data-i18n="nav.features">Capacidades</a>
+        <a href="#security" data-i18n="nav.security">Seguridad</a>
+        <a href="#download" data-i18n="nav.download">Descargar</a>
+        <a href="https://github.com/cgarciagl/PyroStudio" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- ======================== HERO ======================== -->
+    <section class="hero" id="top">
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <div class="hero-meta">
+            <span class="mono release-tag" id="hero-version-tag">v1.6.0</span>
+            <span class="meta-sep" aria-hidden="true">/</span>
+            <span data-i18n="hero.meta">Tauri v2 · Rust · Licencia MIT</span>
+          </div>
+
+          <h1 class="hero-title" data-i18n="hero.title">
+            El cliente SQL nativo para quienes trabajan en serio.
+          </h1>
+
+          <p class="hero-subtitle" data-i18n="hero.subtitle">
+            Velocidad instantánea en Rust para MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird y SQLite. Sin el peso de Electron ni Java: grid Canvas a 60 FPS, diagnósticos en vivo, bóveda AES-256-GCM y asistentes de IA con modo privado.
+          </p>
+
+          <div class="hero-actions">
+            <a href="#download" class="btn btn-primary btn-lg" id="hero-primary-download">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span id="hero-download-label" data-i18n="hero.ctaDownload">Descargar PyroStudio</span>
+            </a>
+
+            <a
+              href="https://github.com/cgarciagl/PyroStudio"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-secondary btn-lg"
+              id="hero-github-btn"
+            >
+              <span data-i18n="hero.ctaGithub">Ver en GitHub</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7"></path>
+                <path d="M7 7h10v10"></path>
+              </svg>
+            </a>
+          </div>
+
+          <dl class="hero-specs">
+            <div class="spec-item">
+              <dt data-i18n="specs.enginesLabel">Motores SQL</dt>
+              <dd class="mono">7</dd>
+            </div>
+            <div class="spec-item">
+              <dt data-i18n="specs.gridLabel">Grid de datos</dt>
+              <dd class="mono">60 FPS</dd>
+            </div>
+            <div class="spec-item">
+              <dt data-i18n="specs.vaultLabel">Cifrado local</dt>
+              <dd class="mono">AES-256-GCM</dd>
+            </div>
+            <div class="spec-item">
+              <dt data-i18n="specs.platformsLabel">Plataformas</dt>
+              <dd class="mono">Win · macOS · Linux</dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- Interactive App Showcase -->
+        <div class="showcase" id="showcase">
+          <div class="showcase-bar">
+            <div class="showcase-tabs" role="tablist" aria-label="PyroStudio workspace views">
+              <button
+                type="button"
+                class="showcase-tab is-active"
+                role="tab"
+                id="tab-editor"
+                aria-selected="true"
+                data-shot="editor-sql.png"
+                data-caption-key="showcase.editor"
+              >
+                <span data-i18n="tabs.editor">Editor SQL</span>
+              </button>
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                id="tab-grid"
+                aria-selected="false"
+                data-shot="cuadricula-datos.png"
+                data-caption-key="showcase.grid"
+              >
+                <span data-i18n="tabs.grid">Grid 60 FPS</span>
+              </button>
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                id="tab-dashboard"
+                aria-selected="false"
+                data-shot="panel-control.png"
+                data-caption-key="showcase.dashboard"
+              >
+                <span data-i18n="tabs.dashboard">Panel en vivo</span>
+              </button>
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                id="tab-explain"
+                aria-selected="false"
+                data-shot="plan-explain-tema-claro.png"
+                data-caption-key="showcase.explain"
+              >
+                <span data-i18n="tabs.explain">Plan EXPLAIN</span>
+              </button>
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                id="tab-er"
+                aria-selected="false"
+                data-shot="diagrama-er.png"
+                data-caption-key="showcase.er"
+              >
+                <span data-i18n="tabs.er">Diagrama ER</span>
+              </button>
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                id="tab-palette"
+                aria-selected="false"
+                data-shot="paleta-comandos.png"
+                data-caption-key="showcase.palette"
+              >
+                <span data-i18n="tabs.palette">Ctrl+K</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              class="showcase-zoom-btn"
+              id="showcase-zoom-btn"
+              aria-label="Ampliar captura"
+              data-i18n-aria-label="showcase.zoom"
+              data-i18n-title="showcase.zoom"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 3 21 3 21 9"></polyline>
+                <polyline points="9 21 3 21 3 15"></polyline>
+                <line x1="21" y1="3" x2="14" y2="10"></line>
+                <line x1="3" y1="21" x2="10" y2="14"></line>
+              </svg>
+              <span data-i18n="showcase.expand">Ampliar</span>
+            </button>
+          </div>
+
+          <figure class="app-frame">
+            <img
+              src="assets/screenshots/es/editor-sql.png"
+              alt="PyroStudio SQL Editor"
+              id="showcase-image"
+              class="showcase-img"
+              width="1280"
+              height="800"
+              decoding="async"
+            />
+            <figcaption class="showcase-caption" id="showcase-caption" data-i18n="showcase.editor">
+              Editor SQL con resaltado, autocompletado de esquema, resultados instantáneos y cancelación out-of-band.
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== ENGINES & MATRIX ======================== -->
+    <section class="section section-surface" id="engines">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-eyebrow mono" data-i18n="engines.eyebrow">Arquitectura multimotor</p>
+          <h2 class="section-title" data-i18n="engines.title">
+            Siete motores, una sola herramienta coherente.
+          </h2>
+          <p class="section-lead" data-i18n="engines.lead">
+            Protocolos nativos en Rust, soporte directo por TCP, túnel SSH y túnel HTTP PHP endurecido para servidores tras cortafuegos estrictos. Sin instalar clientes pesados del fabricante.
+          </p>
+        </div>
+
+        <div class="engines-grid">
+          <article class="engine-card">
+            <div class="engine-head">
+              <h3>MariaDB &amp; MySQL</h3>
+              <span class="mono engine-ver">10.3+ / 5.7+</span>
+            </div>
+            <p data-i18n="engines.mysqlDesc">
+              Soporte completo para MariaDB, MySQL, Percona y Aurora. Diagnósticos de rendimiento, slow_log, eventos, particiones y respaldo directo.
+            </p>
+          </article>
+
+          <article class="engine-card">
+            <div class="engine-head">
+              <h3>PostgreSQL</h3>
+              <span class="mono engine-ver">13 – 17+</span>
+            </div>
+            <p data-i18n="engines.pgDesc">
+              Esquemas como bases de datos, edición segura vía ctid, enums nativos, EXPLAIN ANALYZE con rollback automático y pg_stat_statements.
+            </p>
+          </article>
+
+          <article class="engine-card">
+            <div class="engine-head">
+              <h3>Oracle</h3>
+              <span class="mono engine-ver">12.2 – 23ai</span>
+            </div>
+            <p data-i18n="engines.oracleDesc">
+              Sin Oracle Instant Client en conexiones directas o SSH. Paquetes PL/SQL, vistas V$ sensibles a privilegios, DBMS_OUTPUT y edición por ROWID.
+            </p>
+          </article>
+
+          <article class="engine-card">
+            <div class="engine-head">
+              <h3>Firebird</h3>
+              <span class="mono engine-ver">4.0 &amp; 5.0</span>
+            </div>
+            <p data-i18n="engines.fbDesc">
+              Protocolo de red en Rust puro sin depender de fbclient. WireCrypt, tablas MON$, EXPLAIN nativo sin ejecución y respaldos con gbak.
+            </p>
+          </article>
+
+          <article class="engine-card">
+            <div class="engine-head">
+              <h3>SQL Server</h3>
+              <span class="mono engine-ver">TDS nativo</span>
+            </div>
+            <p data-i18n="engines.mssqlDesc">
+              Conexión nativa a instancias de Microsoft SQL Server para exploración de esquemas, ejecución de consultas T-SQL y edición segura de registros.
+            </p>
+          </article>
+
+          <article class="engine-card">
+            <div class="engine-head">
+              <h3>SQLite</h3>
+              <span class="mono engine-ver">SQLite 3</span>
+            </div>
+            <p data-i18n="engines.sqliteDesc">
+              Motor integrado sin dependencias externas, archivos locales o vía túnel HTTP. Reconstrucción DDL en 12 pasos, VACUUM INTO en caliente y demo integrada.
+            </p>
+          </article>
+        </div>
+
+        <!-- Capabilities Matrix -->
+        <div class="matrix-wrap">
+          <div class="matrix-header">
+            <h3 data-i18n="matrix.title">Matriz de capacidades por motor</h3>
+            <span class="matrix-note mono" data-i18n="matrix.note">ServerCapabilities adapta la interfaz automáticamente</span>
+          </div>
+          <div class="table-scroll">
+            <table class="matrix-table">
+              <thead>
+                <tr>
+                  <th data-i18n="matrix.colFeature">Capacidad</th>
+                  <th>MariaDB / MySQL</th>
+                  <th>PostgreSQL</th>
+                  <th>Oracle</th>
+                  <th>Firebird</th>
+                  <th>SQLite</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-i18n="matrix.r1">TCP directo / archivo local</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                </tr>
+                <tr>
+                  <td data-i18n="matrix.r2">Túnel SSH</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-no">—</td>
+                </tr>
+                <tr>
+                  <td data-i18n="matrix.r3">Túnel HTTP (PHP)</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">● <span class="cell-hint">oci8</span></td>
+                  <td class="cell-yes">● <span class="cell-hint">pdo</span></td>
+                  <td class="cell-yes">●</td>
+                </tr>
+                <tr>
+                  <td data-i18n="matrix.r4">Grid 60 FPS y edición inline</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                </tr>
+                <tr>
+                  <td data-i18n="matrix.r5">Plan EXPLAIN visual</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">● <span class="cell-hint">+ANALYZE</span></td>
+                  <td class="cell-yes">● <span class="cell-hint">+ANALYZE</span></td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                </tr>
+                <tr>
+                  <td data-i18n="matrix.r6">Transferencia multimotor y Data Compare</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                </tr>
+                <tr>
+                  <td data-i18n="matrix.r7">Exportación/Importación Excel (.xlsx) y CSV</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                </tr>
+                <tr>
+                  <td data-i18n="matrix.r8">Herramientas de servidor (Panel, bloqueos, lentas)</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">● <span class="cell-hint">V$</span></td>
+                  <td class="cell-yes">● <span class="cell-hint">MON$</span></td>
+                  <td class="cell-no">—</td>
+                </tr>
+                <tr>
+                  <td data-i18n="matrix.r9">Diagrama ER y Asistente de IA</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== WORKFLOWS (EDITORIAL) ======================== -->
+    <section class="section" id="workflows">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-eyebrow mono" data-i18n="workflows.eyebrow">Diseñado para el trabajo diario</p>
+          <h2 class="section-title" data-i18n="workflows.title">
+            Precisión de IDE en cada etapa del ciclo de datos.
+          </h2>
+        </div>
+
+        <!-- Chapter 1: Data Grid & Editing -->
+        <article class="feature-row">
+          <div class="feature-copy">
+            <span class="chapter-index mono">01</span>
+            <h3 data-i18n="wf1.title">Explora, edita y grafica sin fricción</h3>
+            <p data-i18n="wf1.desc">
+              El grid de datos acelerado por hardware (Canvas a 60 FPS) mantiene fluidez sobre miles de registros tanto en modo tabla como en resultados de consultas. Edita en línea con soporte nativo para claves primarias compuestas, modo seguro de fila completa, previsualización exacta del SQL generado y exportación a Excel por streaming directo a disco.
+            </p>
+            <ul class="feature-list">
+              <li data-i18n="wf1.b1">Paridad total entre visor de tablas y resultados del editor SQL</li>
+              <li data-i18n="wf1.b2">Gráficas instantáneas (barras, líneas, pastel) en un clic</li>
+              <li data-i18n="wf1.b3">Diseñador de esquemas con vista previa de DDL en vivo</li>
+              <li data-i18n="wf1.b4">Paleta de comandos (Ctrl+K) para saltar a cualquier tabla o acción</li>
+            </ul>
+          </div>
+          <div class="feature-media">
+            <button type="button" class="shot-button" data-lightbox-shot="cuadricula-datos.png" data-lightbox-caption="wf1.shot1">
+              <img
+                src="assets/screenshots/es/cuadricula-datos.png"
+                data-i18n-shot="cuadricula-datos.png"
+                alt="Canvas Data Grid"
+                loading="lazy"
+                decoding="async"
+              />
+            </button>
+            <div class="media-thumbs">
+              <button type="button" class="thumb-btn" data-lightbox-shot="grafica-resultados.png" data-lightbox-caption="wf1.shot2">
+                <img src="assets/screenshots/es/grafica-resultados.png" data-i18n-shot="grafica-resultados.png" alt="Instant Charts" loading="lazy" decoding="async" />
+                <span data-i18n="wf1.thumb1">Gráficas instantáneas</span>
+              </button>
+              <button type="button" class="thumb-btn" data-lightbox-shot="estructura-tabla.png" data-lightbox-caption="wf1.shot3">
+                <img src="assets/screenshots/es/estructura-tabla.png" data-i18n-shot="estructura-tabla.png" alt="Schema Designer" loading="lazy" decoding="async" />
+                <span data-i18n="wf1.thumb2">Diseñador de tablas</span>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Chapter 2: Diagnostics -->
+        <article class="feature-row feature-row-reverse">
+          <div class="feature-copy">
+            <span class="chapter-index mono">02</span>
+            <h3 data-i18n="wf2.title">Diagnóstico de rendimiento en tiempo real</h3>
+            <p data-i18n="wf2.desc">
+              Detecta cuellos de botella antes de que afecten a producción. Inspecciona QPS, aciertos del Buffer Pool, conexiones activas y contención de bloqueos en vivo, analiza planes EXPLAIN visuales y recibe propuestas de índices basadas en heurísticas reales — nunca ejecutadas automáticamente.
+            </p>
+            <ul class="feature-list">
+              <li data-i18n="wf2.b1">Inspector de bloqueos con árbol de contención y KILL QUERY / KILL CONNECTION</li>
+              <li data-i18n="wf2.b2">Asesor de índices: detecta índices redundantes y FKs sin índice</li>
+              <li data-i18n="wf2.b3">Visor de consultas lentas (slow_log, pg_stat_statements, V$SQL)</li>
+              <li data-i18n="wf2.b4">EXPLAIN ANALYZE con rollback automático para nunca alterar datos</li>
+            </ul>
+          </div>
+          <div class="feature-media">
+            <button type="button" class="shot-button" data-lightbox-shot="panel-control.png" data-lightbox-caption="wf2.shot1">
+              <img
+                src="assets/screenshots/es/panel-control.png"
+                data-i18n-shot="panel-control.png"
+                alt="Live Engine Dashboard"
+                loading="lazy"
+                decoding="async"
+              />
+            </button>
+            <div class="media-thumbs">
+              <button type="button" class="thumb-btn" data-lightbox-shot="asesor-indices.png" data-lightbox-caption="wf2.shot2">
+                <img src="assets/screenshots/es/asesor-indices.png" data-i18n-shot="asesor-indices.png" alt="Index Advisor" loading="lazy" decoding="async" />
+                <span data-i18n="wf2.thumb1">Asesor de índices</span>
+              </button>
+              <button type="button" class="thumb-btn" data-lightbox-shot="inspector-bloqueos.png" data-lightbox-caption="wf2.shot3">
+                <img src="assets/screenshots/es/inspector-bloqueos.png" data-i18n-shot="inspector-bloqueos.png" alt="Locks Inspector" loading="lazy" decoding="async" />
+                <span data-i18n="wf2.thumb2">Inspector de bloqueos</span>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Chapter 3: AI Assistants & DB Agent -->
+        <article class="feature-row">
+          <div class="feature-copy">
+            <span class="chapter-index mono">03</span>
+            <h3 data-i18n="wf3.title">IA con tu esquema real y modo privado local</h3>
+            <p data-i18n="wf3.desc">
+              Genera SQL desde lenguaje natural, optimiza consultas lentas o lanza el Agente de BD de solo lectura para auditar tablas, índices, salud del servidor y planes EXPLAIN con informes y scripts revisables. Usa tu propio proveedor o restringe todo a modelos locales con Ollama.
+            </p>
+            <ul class="feature-list">
+              <li data-i18n="wf3.b1">Agente de BD con herramientas de solo lectura para auditorías completas</li>
+              <li data-i18n="wf3.b2">Acciones en un clic: Explicar, Optimizar, Corregir y Documentar</li>
+              <li data-i18n="wf3.b3">Compatible con Gemini, OpenAI, Anthropic, OpenRouter y Ollama</li>
+              <li data-i18n="wf3.b4">Modo Privacidad: bloquea cualquier envío a la nube y opera 100 % en local</li>
+            </ul>
+          </div>
+          <div class="feature-media">
+            <button type="button" class="shot-button" data-lightbox-shot="ia-agente-bd.png" data-lightbox-caption="wf3.shot1">
+              <img
+                src="assets/screenshots/es/ia-agente-bd.png"
+                data-i18n-shot="ia-agente-bd.png"
+                alt="Database Agent auditing schema"
+                loading="lazy"
+                decoding="async"
+              />
+            </button>
+            <div class="media-thumbs">
+              <button type="button" class="thumb-btn" data-lightbox-shot="ia-generar-sql.png" data-lightbox-caption="wf3.shot2">
+                <img src="assets/screenshots/es/ia-generar-sql.png" data-i18n-shot="ia-generar-sql.png" alt="Natural Language to SQL" loading="lazy" decoding="async" />
+                <span data-i18n="wf3.thumb1">Lenguaje natural → SQL</span>
+              </button>
+              <button type="button" class="thumb-btn" data-lightbox-shot="diagrama-er.png" data-lightbox-caption="wf3.shot3">
+                <img src="assets/screenshots/es/diagrama-er.png" data-i18n-shot="diagrama-er.png" alt="ER Diagram" loading="lazy" decoding="async" />
+                <span data-i18n="wf3.thumb2">Diagrama ER automático</span>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Chapter 4: Cross-Engine Migration & Workspaces -->
+        <article class="feature-row feature-row-reverse">
+          <div class="feature-copy">
+            <span class="chapter-index mono">04</span>
+            <h3 data-i18n="wf4.title">Migraciones multimotor, Schema Diff y Workspaces</h3>
+            <p data-i18n="wf4.desc">
+              Transfiere tablas, vistas, rutinas, triggers y datos entre conexiones y motores distintos con traducción automática de tipos y DDL entre MariaDB/MySQL, PostgreSQL, Oracle y SQLite. Comparte perfiles y consultas favoritas por carpeta de proyecto sin exponer nunca credenciales.
+            </p>
+            <ul class="feature-list">
+              <li data-i18n="wf4.b1">Asistente de migración en 4 pasos con vista previa SQL y progreso en vivo</li>
+              <li data-i18n="wf4.b2">Schema Diff y Data Compare entre entornos de desarrollo, staging y producción</li>
+              <li data-i18n="wf4.b3">Workspaces de proyecto listos para Git (sin secretos en el repositorio)</li>
+              <li data-i18n="wf4.b4">Generador de especificaciones de dataset para Ragnos (CodeIgniter 4)</li>
+            </ul>
+          </div>
+          <div class="feature-media">
+            <button type="button" class="shot-button" data-lightbox-shot="migracion-transferencia.png" data-lightbox-caption="wf4.shot1">
+              <img
+                src="assets/screenshots/es/migracion-transferencia.png"
+                data-i18n-shot="migracion-transferencia.png"
+                alt="Cross-engine migration wizard"
+                loading="lazy"
+                decoding="async"
+              />
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ======================== SECURITY & ARCHITECTURE ======================== -->
+    <section class="section section-surface" id="security">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-eyebrow mono" data-i18n="security.eyebrow">Seguridad sin compromisos</p>
+          <h2 class="section-title" data-i18n="security.title">
+            Construido para proteger entornos de producción.
+          </h2>
+          <p class="section-lead" data-i18n="security.lead">
+            La seguridad no es un complemento en PyroStudio: las credenciales nunca tocan el frontend y cada sentencia de alto riesgo pasa por análisis sintáctico en Rust.
+          </p>
+        </div>
+
+        <div class="security-layout">
+          <div class="security-pillars">
+            <article class="pillar">
+              <div class="pillar-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+              </div>
+              <div>
+                <h3 data-i18n="sec1.title">Bóveda cifrada AES-256-GCM</h3>
+                <p data-i18n="sec1.desc">
+                  Las contraseñas jamás se guardan en localStorage ni viajan al WebView. La clave maestra reside en el llavero nativo del SO (Windows Credential Manager, macOS Keychain o Linux Secret Service).
+                </p>
+              </div>
+            </article>
+
+            <article class="pillar">
+              <div class="pillar-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  <path d="M12 8v4"></path>
+                  <path d="M12 16h.01"></path>
+                </svg>
+              </div>
+              <div>
+                <h3 data-i18n="sec2.title">Modo Seguro con defensa en profundidad</h3>
+                <p data-i18n="sec2.desc">
+                  Intercepta DROP, TRUNCATE y DELETE/UPDATE sin cláusula WHERE, estima el impacto mediante dry-run y exige confirmación explícita. Las conexiones marcadas como Producción refuerzan las alertas visuales.
+                </p>
+              </div>
+            </article>
+
+            <article class="pillar">
+              <div class="pillar-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path>
+                </svg>
+              </div>
+              <div>
+                <h3 data-i18n="sec3.title">Cancelación real out-of-band</h3>
+                <p data-i18n="sec3.desc">
+                  Detén consultas pesadas al instante con KILL QUERY, pg_cancel_backend o ALTER SYSTEM CANCEL SQL, incluso a través del túnel HTTP PHP, sin congelar la aplicación.
+                </p>
+              </div>
+            </article>
+
+            <article class="pillar">
+              <div class="pillar-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect>
+                  <rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect>
+                  <line x1="6" x2="6.01" y1="6" y2="6"></line>
+                  <line x1="6" x2="6.01" y1="18" y2="18"></line>
+                </svg>
+              </div>
+              <div>
+                <h3 data-i18n="sec4.title">Túnel HTTP PHP endurecido</h3>
+                <p data-i18n="sec4.desc">
+                  Acceso a servidores detrás de cortafuegos o WAF con token obligatorio, listas blancas de hosts y puertos, bloqueo de metadatos cloud (anti-SSRF), TLS opcional y limitación de tasa.
+                </p>
+              </div>
+            </article>
+          </div>
+
+          <div class="security-visual">
+            <button type="button" class="shot-button" data-lightbox-shot="modo-seguro.png" data-lightbox-caption="sec.shotCaption">
+              <img
+                src="assets/screenshots/es/modo-seguro.png"
+                data-i18n-shot="modo-seguro.png"
+                alt="Safe Mode intercepting a DELETE without WHERE"
+                loading="lazy"
+                decoding="async"
+              />
+            </button>
+            <p class="visual-note" data-i18n="sec.shotCaption">
+              Modo Seguro interceptando un DELETE sin WHERE antes de enviarlo al servidor.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== DOWNLOAD ======================== -->
+    <section class="section" id="download">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-eyebrow mono" id="download-version-eyebrow">Versión estable · v1.6.0</p>
+          <h2 class="section-title" data-i18n="download.title">
+            Descarga PyroStudio para tu sistema.
+          </h2>
+          <p class="section-lead" data-i18n="download.lead">
+            Gratuito y de código abierto bajo licencia MIT. Incluye una base de datos SQLite de demostración integrada para probarlo sin configurar ningún servidor.
+          </p>
+        </div>
+
+        <div class="download-box">
+          <div class="os-tabs" role="tablist" aria-label="Operating system">
+            <button type="button" class="os-tab is-active" role="tab" id="os-tab-win" data-os="windows" aria-selected="true">
+              Windows
+            </button>
+            <button type="button" class="os-tab" role="tab" id="os-tab-mac" data-os="macos" aria-selected="false">
+              macOS
+            </button>
+            <button type="button" class="os-tab" role="tab" id="os-tab-linux" data-os="linux" aria-selected="false">
+              Linux
+            </button>
+          </div>
+
+          <!-- Windows Panel -->
+          <div class="os-panel" id="os-panel-windows" data-os-panel="windows">
+            <div class="installer-grid">
+              <a
+                href="https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_x64-setup.exe"
+                class="installer-card is-primary"
+                id="dl-win-setup"
+                data-asset-match="setup.exe"
+              >
+                <div class="installer-top">
+                  <span class="installer-name" data-i18n="dl.winSetup">Instalador NSIS (.exe)</span>
+                  <span class="installer-badge mono" data-i18n="dl.recommended">Recomendado</span>
+                </div>
+                <p class="installer-desc" data-i18n="dl.winSetupDesc">Windows 10 / 11 (x64). Instalación estándar con actualizaciones automáticas.</p>
+                <span class="installer-file mono" data-asset-label="setup.exe">Pyro.Studio_1.6.0_x64-setup.exe</span>
+              </a>
+
+              <a
+                href="https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/PyroStudio_v1.6.0_x64_portable.exe"
+                class="installer-card"
+                id="dl-win-portable"
+                data-asset-match="portable.exe"
+              >
+                <div class="installer-top">
+                  <span class="installer-name" data-i18n="dl.winPortable">Ejecutable portátil (.exe)</span>
+                </div>
+                <p class="installer-desc" data-i18n="dl.winPortableDesc">Sin instalación ni permisos de administrador. Requiere WebView2.</p>
+                <span class="installer-file mono" data-asset-label="portable.exe">PyroStudio_v1.6.0_x64_portable.exe</span>
+              </a>
+
+              <a
+                href="https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_x64_en-US.msi"
+                class="installer-card"
+                id="dl-win-msi"
+                data-asset-match=".msi"
+              >
+                <div class="installer-top">
+                  <span class="installer-name" data-i18n="dl.winMsi">Paquete empresarial (.msi)</span>
+                </div>
+                <p class="installer-desc" data-i18n="dl.winMsiDesc">Despliegue corporativo mediante Group Policy o MDM.</p>
+                <span class="installer-file mono" data-asset-label=".msi">Pyro.Studio_1.6.0_x64_en-US.msi</span>
+              </a>
+            </div>
+
+            <div class="first-launch-note">
+              <strong data-i18n="dl.unsignedTitle">Primer arranque (binarios sin firma comercial):</strong>
+              <span data-i18n="dl.winNote">
+                Si aparece Windows SmartScreen, selecciona «Más información → Ejecutar de todas formas» o desbloquea el archivo desde Propiedades.
+              </span>
+            </div>
+          </div>
+
+          <!-- macOS Panel -->
+          <div class="os-panel" id="os-panel-macos" data-os-panel="macos" hidden>
+            <div class="installer-grid installer-grid-single">
+              <a
+                href="https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_universal.dmg"
+                class="installer-card is-primary"
+                id="dl-mac-dmg"
+                data-asset-match=".dmg"
+              >
+                <div class="installer-top">
+                  <span class="installer-name" data-i18n="dl.macDmg">Imagen Universal (.dmg)</span>
+                  <span class="installer-badge mono">Apple Silicon + Intel</span>
+                </div>
+                <p class="installer-desc" data-i18n="dl.macDmgDesc">macOS 11 Big Sur o superior (M1/M2/M3/M4 e Intel x64). Arrastra a Aplicaciones.</p>
+                <span class="installer-file mono" data-asset-label=".dmg">Pyro.Studio_1.6.0_universal.dmg</span>
+              </a>
+            </div>
+
+            <div class="first-launch-note">
+              <strong data-i18n="dl.unsignedTitle">Primer arranque (binarios sin firma comercial):</strong>
+              <span data-i18n="dl.macNote">
+                Al no estar notarizada por Apple, ejecuta en Terminal después de arrastrarla a Aplicaciones:
+              </span>
+              <div class="code-copy-row">
+                <code class="mono" id="mac-xattr-cmd">xattr -cr "/Applications/Pyro Studio.app"</code>
+                <button type="button" class="copy-btn" data-copy-target="mac-xattr-cmd" data-i18n="dl.copy">Copiar</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Linux Panel -->
+          <div class="os-panel" id="os-panel-linux" data-os-panel="linux" hidden>
+            <div class="installer-grid">
+              <a
+                href="https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_amd64.deb"
+                class="installer-card is-primary"
+                id="dl-linux-deb"
+                data-asset-match=".deb"
+              >
+                <div class="installer-top">
+                  <span class="installer-name">Debian / Ubuntu (.deb)</span>
+                  <span class="installer-badge mono">amd64</span>
+                </div>
+                <p class="installer-desc" data-i18n="dl.linuxDebDesc">Ubuntu 22.04+, Debian 11+. Requiere WebKitGTK 4.1.</p>
+                <span class="installer-file mono" data-asset-label=".deb">Pyro.Studio_1.6.0_amd64.deb</span>
+              </a>
+
+              <a
+                href="https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio_1.6.0_amd64.AppImage"
+                class="installer-card"
+                id="dl-linux-appimage"
+                data-asset-match=".AppImage"
+              >
+                <div class="installer-top">
+                  <span class="installer-name">AppImage (Portable)</span>
+                </div>
+                <p class="installer-desc" data-i18n="dl.linuxAppImageDesc">Ejecutable autocontenido para cualquier distribución Linux x64.</p>
+                <span class="installer-file mono" data-asset-label=".AppImage">Pyro.Studio_1.6.0_amd64.AppImage</span>
+              </a>
+
+              <a
+                href="https://github.com/cgarciagl/PyroStudio/releases/download/v1.6.0/Pyro.Studio-1.6.0-1.x86_64.rpm"
+                class="installer-card"
+                id="dl-linux-rpm"
+                data-asset-match=".rpm"
+              >
+                <div class="installer-top">
+                  <span class="installer-name">Fedora / RHEL (.rpm)</span>
+                </div>
+                <p class="installer-desc" data-i18n="dl.linuxRpmDesc">Fedora 38+ y distribuciones basadas en RPM (x86_64).</p>
+                <span class="installer-file mono" data-asset-label=".rpm">Pyro.Studio-1.6.0-1.x86_64.rpm</span>
+              </a>
+            </div>
+
+            <div class="first-launch-note">
+              <strong data-i18n="dl.linuxTipTitle">Para AppImage:</strong>
+              <span data-i18n="dl.linuxNote">Marca el archivo como ejecutable antes de abrirlo:</span>
+              <div class="code-copy-row">
+                <code class="mono" id="linux-chmod-cmd">chmod +x Pyro.Studio_*.AppImage &amp;&amp; ./Pyro.Studio_*.AppImage</code>
+                <button type="button" class="copy-btn" data-copy-target="linux-chmod-cmd" data-i18n="dl.copy">Copiar</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="download-footer">
+            <a
+              href="https://github.com/cgarciagl/PyroStudio/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-link"
+              id="all-releases-link"
+              data-i18n="dl.allReleases"
+            >
+              Ver todas las versiones, checksums SHA-256 y notas de lanzamiento en GitHub →
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================== FOOTER ======================== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <a href="#top" class="brand">
+          <img src="assets/logo.png" alt="PyroStudio" class="brand-logo" width="26" height="26" />
+          <span class="brand-name">Pyro<span class="brand-accent">Studio</span></span>
+        </a>
+        <p class="footer-tagline" data-i18n="footer.tagline">
+          Cliente SQL nativo y ligero en Tauri v2 (Rust) + React 19. Código abierto bajo licencia MIT.
+        </p>
+      </div>
+
+      <div class="footer-cols">
+        <div class="footer-col">
+          <h4 data-i18n="footer.colProduct">Proyecto</h4>
+          <a href="https://github.com/cgarciagl/PyroStudio" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/cgarciagl/PyroStudio/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer.releases">Lanzamientos</a>
+          <a href="https://github.com/cgarciagl/PyroStudio/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.issues">Reportar un problema</a>
+        </div>
+
+        <div class="footer-col">
+          <h4 data-i18n="footer.colDocs">Documentación</h4>
+          <a href="https://github.com/cgarciagl/PyroStudio/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
+          <a href="https://github.com/cgarciagl/PyroStudio/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.security">Política de seguridad</a>
+          <a href="https://github.com/cgarciagl/PyroStudio/blob/main/docs/WORKSPACES.md" target="_blank" rel="noopener noreferrer">Workspaces</a>
+          <a href="https://github.com/cgarciagl/PyroStudio/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.contributing">Contribuir</a>
+        </div>
+
+        <div class="footer-col">
+          <h4 data-i18n="footer.colEcosystem">Ecosistema</h4>
+          <a href="https://github.com/cgarciagl/Ragnos" target="_blank" rel="noopener noreferrer">Ragnos Framework</a>
+          <a href="https://github.com/cgarciagl/PyroStudio/blob/main/docs/RAGNOS.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.ragnosGuide">Integración con Ragnos</a>
+          <a href="https://github.com/cgarciagl/PyroStudio/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-i18n="footer.license">Licencia MIT</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="container footer-bottom">
+      <span class="mono">© <span id="footer-year">2026</span> PyroStudio · MIT License</span>
+      <span data-i18n="footer.builtWith">Hecho con Rust, Tauri v2 y obsesión por la velocidad.</span>
+    </div>
+  </footer>
+
+  <!-- ======================== LIGHTBOX MODAL ======================== -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-caption" hidden>
+    <div class="lightbox-backdrop" data-lightbox-close></div>
+    <div class="lightbox-content">
+      <div class="lightbox-header">
+        <p id="lightbox-caption" class="lightbox-caption"></p>
+        <button type="button" class="icon-btn" id="lightbox-close-btn" data-lightbox-close aria-label="Cerrar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <img src="" alt="" id="lightbox-img" class="lightbox-img" />
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
