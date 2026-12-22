@@ -2,7 +2,9 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
+use crate::db::engine::DbEngine;
 use crate::db::error::PyroError;
+use crate::db::models::ConnectionConfig;
 
 /// Storage directory for backup automation and profiles.
 pub fn backup_meta_dir() -> PathBuf {
@@ -27,6 +29,12 @@ pub struct BackupProfile {
     pub id: String,
     pub name: String,
     pub connection_id: String,
+    /// Engine the profile was created on (older profiles: MariaDB/MySQL).
+    #[serde(default)]
+    pub engine: DbEngine,
+    /// PostgreSQL: server database that holds the schema named in `database`.
+    #[serde(default)]
+    pub server_database: Option<String>,
     pub database: String,
     pub target_dir: String,
     pub backup_format: String,           // "directory" | "sql"
@@ -55,6 +63,8 @@ impl BackupProfile {
             id: format!("bp-{}", chrono::Utc::now().timestamp_millis()),
             name: name.to_string(),
             connection_id: connection_id.to_string(),
+            engine: DbEngine::MySql,
+            server_database: None,
             database: database.to_string(),
             target_dir: target_dir.to_string(),
             backup_format: "directory".to_string(),
@@ -76,6 +86,75 @@ impl BackupProfile {
             created_at: now,
         }
     }
+
+    /// Ties the profile to the open connection. Every PostgreSQL database has a
+    /// `public` schema, so the schema name alone does not say what to back up.
+    pub fn bind_to(&mut self, config: &ConnectionConfig) {
+        self.engine = config.engine;
+        if config.engine == DbEngine::Postgres {
+            self.connection_id = connection_key(config);
+            self.server_database = server_database(config);
+            self.backup_format = "sql".to_string();
+        }
+    }
+
+    /// Keeps the connection of the stored version when a profile is edited.
+    pub fn keep_binding(&mut self, stored: &BackupProfile) {
+        self.engine = stored.engine;
+        self.connection_id = stored.connection_id.clone();
+        self.server_database = stored.server_database.clone();
+    }
+
+    /// Whether running the profile on this connection backs up the right server.
+    pub fn belongs_to(&self, config: &ConnectionConfig) -> bool {
+        self.engine == config.engine
+            && (self.engine != DbEngine::Postgres
+                || (self.connection_id == connection_key(config)
+                    && self.server_database == server_database(config)))
+    }
+
+    /// Whether the scheduler may run the profile on this connection.
+    pub fn is_scheduled_for(&self, config: &ConnectionConfig) -> bool {
+        self.belongs_to(config)
+            && (self.engine == DbEngine::Postgres
+                || config.database.as_deref() == Some(self.database.as_str()))
+    }
+
+    /// One `.sql` file per copy instead of a structured directory.
+    pub fn writes_sql_file(&self) -> bool {
+        self.backup_format == "sql"
+    }
+
+    /// What the profile backs up, as shown to the user (`shop.public`).
+    pub fn source_label(&self) -> String {
+        match &self.server_database {
+            Some(database) => format!("{database}.{}", self.database),
+            None => self.database.clone(),
+        }
+    }
+}
+
+/// The saved connection, or its address when it was never saved.
+fn connection_key(config: &ConnectionConfig) -> String {
+    if let Some(id) = config
+        .saved_connection_id
+        .as_deref()
+        .filter(|id| !id.is_empty())
+    {
+        return id.to_string();
+    }
+    let mut key = format!("{}:{}", config.host, config.port);
+    if let Some(ssh) = config.ssh_tunnel.as_ref().filter(|t| t.enabled) {
+        key.push_str(&format!(" ssh {}:{}", ssh.ssh_host, ssh.ssh_port));
+    }
+    if let Some(tunnel) = config.tunnel.as_ref().filter(|t| t.enabled) {
+        key.push_str(&format!(" http {}", tunnel.url));
+    }
+    key
+}
+
+fn server_database(config: &ConnectionConfig) -> Option<String> {
+    config.database.clone().filter(|name| !name.is_empty())
 }
 
 pub fn load_profiles() -> Result<Vec<BackupProfile>, PyroError> {
@@ -174,4 +253,45 @@ pub fn update_profile_status(id: &str, status: &str) -> Result<(), PyroError> {
             .map_err(|e| PyroError::Io(crate::tr!("db.backup.profilesSaveError", e = e)))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(json: serde_json::Value) -> ConnectionConfig {
+        serde_json::from_value(json).unwrap()
+    }
+
+    fn postgres(database: &str, saved_id: Option<&str>) -> ConnectionConfig {
+        config(serde_json::json!({
+            "engine": "postgres", "host": "db", "port": 5432, "user": "u",
+            "database": database, "saved_connection_id": saved_id,
+        }))
+    }
+
+    #[test]
+    fn postgres_profile_only_runs_on_its_own_connection_and_database() {
+        let mut profile = BackupProfile::new("p", "default", "public", "/tmp");
+        profile.bind_to(&postgres("shop", Some("c1")));
+        assert!(profile.writes_sql_file());
+        assert_eq!(profile.source_label(), "shop.public");
+        assert!(profile.is_scheduled_for(&postgres("shop", Some("c1"))));
+        assert!(!profile.is_scheduled_for(&postgres("other", Some("c1"))));
+        assert!(!profile.is_scheduled_for(&postgres("shop", Some("c2"))));
+        assert!(!profile.is_scheduled_for(&postgres("shop", None)));
+    }
+
+    #[test]
+    fn profiles_saved_before_postgres_stay_on_mysql() {
+        let mut json =
+            serde_json::to_value(BackupProfile::new("p", "default", "shop", "/tmp")).unwrap();
+        let fields = json.as_object_mut().unwrap();
+        fields.remove("engine");
+        fields.remove("server_database");
+        let profile: BackupProfile = serde_json::from_value(json).unwrap();
+        let mysql = config(serde_json::json!({ "host": "db", "database": "shop" }));
+        assert!(profile.is_scheduled_for(&mysql));
+        assert!(!profile.belongs_to(&postgres("shop", None)));
+    }
 }

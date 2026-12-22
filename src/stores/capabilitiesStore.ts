@@ -12,6 +12,7 @@ const SQLITE_FEATURES: EngineFeature[] = ["fileBackup", "locksInspector"];
 const POSTGRES_FEATURES: EngineFeature[] = [
   "comments",
   "sqlDump",
+  "scheduledBackups",
   "slowQueryAnalyzer",
   "processList",
   "tableMaintenance",

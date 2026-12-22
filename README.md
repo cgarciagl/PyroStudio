@@ -220,7 +220,7 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 ### PostgreSQL Support & Features
 - **Schemas as databases:** the connection profile picks the PostgreSQL database and the explorer lists its schemas; `search_path` follows the selected schema. Schemas are created and dropped from the explorer.
 - **Editing and design:** grid edits (tables without a primary key are narrowed to one row with `ctid`; enum columns are edited from a list of their values), schema designer with transactional migrations (`ALTER COLUMN ... TYPE ... USING`, identity columns, `COMMENT ON`).
-- **Dump, restore and transfer:** schema-independent `.sql` dumps that restore without superuser rights, plus transfers between PostgreSQL, MariaDB/MySQL, Oracle and SQLite.
+- **Dump, restore and transfer:** schema-independent `.sql` dumps that restore without superuser rights, also as scheduled profiles with retention (while the app is open and connected), plus transfers between PostgreSQL, MariaDB/MySQL, Oracle and SQLite.
 - **Server tools:** dashboard and health monitor (`pg_stat_database`), process list with cancel/terminate, slow queries (`pg_stat_statements`), visual EXPLAIN and `EXPLAIN ANALYZE` (always rolled back, so it never leaves changes), lock inspector (`pg_blocking_pids`), VACUUM/ANALYZE/REINDEX, functions, procedures, triggers, sequences, roles and privileges.
 - **Index advisor, schema diff, test data and ER diagram:** with PostgreSQL syntax; foreign keys that point into another schema are drawn too.
 - **AI assistant:** prompts and safety rules for the PostgreSQL dialect, including EXPLAIN plans in the context.
@@ -250,7 +250,7 @@ docker compose up -d   # or PYRO_DEMO_PORT=55432 docker compose up -d if 5432 is
 Then connect with host `localhost`, port `5432`, user `pyro`, password `pyro` and database `pyrodemo`, and open the `shop` schema.
 
 ### PostgreSQL Limitations
-- Not yet available: partitions, events (pg_cron), directory/binlog/scheduled backups.
+- Not yet available: partitions, events (pg_cron), directory/binlog backups.
 - Over the HTTP tunnel each request opens its own connection, so session state (temporary tables, `SET`) does not persist between requests.
 
 ### Oracle Support & Features

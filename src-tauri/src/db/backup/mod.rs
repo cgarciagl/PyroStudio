@@ -6,6 +6,7 @@ pub mod profile;
 pub mod restore;
 pub mod retention;
 pub mod scheduler;
+pub mod sql_file;
 pub mod verify;
 
 pub use binlog::{
@@ -25,8 +26,13 @@ pub use restore::{
     execute_directory_restore, read_decompressed_chunk, DirectoryRestoreProgressEvent,
     DirectoryRestoreRequest, DirectoryRestoreSummary,
 };
-pub use retention::{enforce_retention, RetentionPolicy, RetentionResult};
-pub use scheduler::{execute_profile_with_backend, should_run_now, start_scheduler_task};
+pub use retention::{
+    enforce_retention, enforce_retention_for_database, RetentionPolicy, RetentionResult,
+};
+pub use scheduler::{
+    enforce_profile_retention, execute_profile_with_backend, should_run_now, start_scheduler_task,
+};
+pub use sql_file::enforce_sql_retention;
 pub use verify::{calculate_file_sha256, verify_backup, BackupVerificationResult};
 
 #[cfg(test)]

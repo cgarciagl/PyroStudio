@@ -1515,6 +1515,10 @@ export interface BackupProfile {
   id: string;
   name: string;
   connection_id: string;
+  /** Set by the backend when the profile is created; missing means MariaDB/MySQL. */
+  engine?: DbEngine;
+  /** PostgreSQL: server database that holds the schema in `database`. */
+  server_database?: string | null;
   database: string;
   target_dir: string;
   backup_format: "directory" | "sql";
@@ -1805,6 +1809,7 @@ export type EngineFeature =
   | "tableMaintenance"
   | "sqlDump"
   | "fileBackup"
+  | "scheduledBackups"
   | "routines"
   | "events"
   | "sequences"

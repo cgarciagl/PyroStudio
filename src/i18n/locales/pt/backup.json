@@ -258,6 +258,10 @@
     "description": "O PyroStudio lerá o manifest.json, recalculará os hashes criptográficos SHA-256 de cada bloco particionado e verificará a integridade da descompactação Zstandard ou Gzip sem carregar os dados no motor."
   },
   "profilesTab": {
+    "schema": "Esquema",
+    "sqlRetention": "A retenção só afeta as cópias feitas por este perfil. A mais recente nunca é excluída.",
+    "scheduleScope": "Eles são executados enquanto o PyroStudio está aberto e conectado ao banco de dados do perfil.",
+    "scheduleScopePg": "Eles são executados enquanto o PyroStudio está aberto e conectado ao banco de dados PostgreSQL em que você criou o perfil.",
     "errorHeader": "Erro nos perfis",
     "successHeader": "Operação concluída",
     "editTitle": "Editar perfil de backup",

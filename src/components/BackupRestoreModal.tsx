@@ -35,6 +35,7 @@ export const BackupRestoreModal: React.FC = () => {
     isOracle,
     isSqlServer,
     hasServerBackups,
+    hasScheduledBackups,
     loadHistory,
     loadProfiles,
     setActiveTab,
@@ -95,7 +96,7 @@ export const BackupRestoreModal: React.FC = () => {
           <span>{t("modal.tabs.restore")}</span>
         </button>
 
-        {hasServerBackups && !isFirebird && (
+        {hasScheduledBackups && !isFirebird && (
           <>
             <button
               type="button"
@@ -132,24 +133,26 @@ export const BackupRestoreModal: React.FC = () => {
               <HistoryIcon className="w-4 h-4" />
               <span>{t("modal.tabs.history")}</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("verify");
-                setEditingProfile(null);
-              }}
-              disabled={isBusy}
-              className={`flex items-center space-x-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all shrink-0 ${
-                activeTab === "verify"
-                  ? "border-accent text-accent-text bg-accent-soft"
-                  : "border-transparent text-fg-muted hover:text-fg hover:bg-hover"
-              }`}
-            >
-              <FileCheck className="w-4 h-4" />
-              <span>{t("modal.tabs.verify")}</span>
-            </button>
           </>
+        )}
+
+        {hasServerBackups && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("verify");
+              setEditingProfile(null);
+            }}
+            disabled={isBusy}
+            className={`flex items-center space-x-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all shrink-0 ${
+              activeTab === "verify"
+                ? "border-accent text-accent-text bg-accent-soft"
+                : "border-transparent text-fg-muted hover:text-fg hover:bg-hover"
+            }`}
+          >
+            <FileCheck className="w-4 h-4" />
+            <span>{t("modal.tabs.verify")}</span>
+          </button>
         )}
       </div>
 <div className="p-6 space-y-5 max-h-[calc(85vh-160px)] overflow-y-auto">

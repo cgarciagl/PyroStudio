@@ -1268,6 +1268,7 @@
  "db.backup.manifestSerializeError": "Error serializando manifiesto: {e}",
  "db.backup.routinesSaveError": "Error guardando rutinas: {e}",
  "db.backup.triggersSaveError": "Error guardando disparadores: {e}",
+ "db.backup.profileOtherConnection": "Este perfil respalda {source} en otra conexión. Conéctate a esa base de datos para ejecutarlo.",
  "db.backup.profilesSerializeError": "Error serializando perfiles: {e}",
  "db.backup.tempWriteError": "Error escribiendo temporal: {e}",
  "db.backup.profilesSaveError": "Error guardando perfiles: {e}",

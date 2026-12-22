@@ -1,6 +1,6 @@
 # Plan: soporte de PostgreSQL en PyroStudio
 
-> **Documento histórico de planificación.** El soporte de PostgreSQL descrito en este plan (fases 0 a 7, incluyendo túnel `pyro_tunnel_pgsql.php`, `EXPLAIN ANALYZE` con rollback, gestión de esquemas, editor de enums y demo Docker en `docs/demo/postgres/`) **ya está implementado en `main`**. Las secciones y diagramas siguientes conservan la redacción original de diseño como referencia; cada fase incluye su nota «Hecho» con lo construido. Pendientes para después de 2.0: particiones y respaldos por directorio, binlog o programados.
+> **Documento histórico de planificación.** El soporte de PostgreSQL descrito en este plan (fases 0 a 7, incluyendo túnel `pyro_tunnel_pgsql.php`, `EXPLAIN ANALYZE` con rollback, gestión de esquemas, editor de enums y demo Docker en `docs/demo/postgres/`) **ya está implementado en `main`**. Las secciones y diagramas siguientes conservan la redacción original de diseño como referencia; cada fase incluye su nota «Hecho» con lo construido. Los respaldos programados (perfiles con copias `.sql` y retención, `backup/sql_file.rs`) se agregaron el 2026-12-22. Pendientes para después de 2.0: particiones y respaldos por directorio o binlog.
 
 *Plan de análisis original (diciembre 2026), basado en el código de `main` al commit `af578e5`.*
 

@@ -1268,6 +1268,7 @@
   "db.backup.manifestSerializeError": "Erro ao serializar o manifesto: {e}",
   "db.backup.routinesSaveError": "Erro ao salvar rotinas: {e}",
   "db.backup.triggersSaveError": "Erro ao salvar gatilhos: {e}",
+  "db.backup.profileOtherConnection": "Este perfil faz backup de {source} em outra conexão. Conecte-se a esse banco de dados para executá-lo.",
   "db.backup.profilesSerializeError": "Erro ao serializar perfis: {e}",
   "db.backup.tempWriteError": "Erro ao gravar arquivo temporário: {e}",
   "db.backup.profilesSaveError": "Erro ao salvar perfis: {e}",

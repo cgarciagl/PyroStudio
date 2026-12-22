@@ -89,7 +89,7 @@ export const HistoryTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =
               <tbody className="divide-y divide-line font-mono text-[11px]">
                 {historyRecords.map((record) => (
                   <tr key={record.id} className="hover:bg-hover transition-colors">
-                    <td className="py-2 px-3">
+                    <td className="py-2 px-3" title={record.error_message || undefined}>
                       {record.status === "success" ? (
                         <CheckCircle2 className="w-4 h-4 text-success" />
                       ) : (

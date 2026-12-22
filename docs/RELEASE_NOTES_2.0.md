@@ -16,7 +16,8 @@ MariaDB/MySQL and SQLite. [Oracle](#oracle), [SQL Server](#sql-server) and
 - **Schema:** designer with migrations in a single transaction, comments,
   indexes, foreign keys, views, functions, procedures, triggers and sequences.
 - **Backup and migration:** `.sql` dump that restores without superuser into
-  any schema, transfer between PostgreSQL, MariaDB/MySQL and SQLite, schema
+  any schema, on demand or on a schedule (hourly to weekly, with retention,
+  while the app is open and connected to that database), transfer between PostgreSQL, MariaDB/MySQL and SQLite, schema
   comparison with scripts in PostgreSQL syntax.
 - **Diagnostics:** dashboard, health monitor, process list, slow queries
   (`pg_stat_statements`), visual EXPLAIN and `EXPLAIN ANALYZE` (runs inside a
@@ -164,5 +165,5 @@ on CodeIgniter 4 by the same author.
 
 - PostgreSQL partitions.
 - Direct TLS (TCPS) connections for Oracle.
-- Directory, binlog and scheduled backups for PostgreSQL.
+- Directory and binlog backups for PostgreSQL.
 - `.sql` dumps and schema diff for Firebird.

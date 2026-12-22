@@ -2914,3 +2914,82 @@ async fn excel_import_new_table_upsert_ignore_and_identity_values() {
         .unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A profile run writes a `.sql` copy that restores, and prunes its older ones.
+#[tokio::test]
+async fn backup_profile_writes_a_restorable_sql_copy() {
+    use crate::db::backup::{execute_profile_with_backend, BackupProfile};
+    use crate::db::models::SqlRestoreRequest;
+    let Some(config) = config_from_env(false) else {
+        return;
+    };
+    let (backend, _) = super::connect::open_backend(&config).await.unwrap();
+    let setup = split_sql_statements_for_engine(
+        "DROP SCHEMA IF EXISTS pyro_sched CASCADE; DROP SCHEMA IF EXISTS pyro_sched_copy CASCADE; \
+         CREATE SCHEMA pyro_sched; \
+         CREATE TABLE pyro_sched.items (id serial PRIMARY KEY, name text); \
+         INSERT INTO pyro_sched.items (name) VALUES ('uno'), ('d''os');",
+        DbEngine::Postgres,
+    );
+    let script = backend
+        .execute_script(&setup, None, None, true)
+        .await
+        .unwrap();
+    assert!(script.success, "{:?}", script.error);
+
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("copies");
+    let mut profile = BackupProfile::new(
+        "nightly",
+        "default",
+        "pyro_sched",
+        &target.to_string_lossy(),
+    );
+    profile.bind_to(&config);
+    profile.retention_max_backups = Some(1);
+
+    let first = execute_profile_with_backend(&profile, &backend)
+        .await
+        .unwrap();
+    assert_eq!((first.total_tables, first.total_rows), (1, 2));
+    // The timestamp in the name has one-second resolution.
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let second = execute_profile_with_backend(&profile, &backend)
+        .await
+        .unwrap();
+    let files: Vec<_> = std::fs::read_dir(&target)
+        .unwrap()
+        .map(|entry| entry.unwrap().path().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(files, [second.target_path.clone()]);
+
+    let restore = crate::db::restore::execute_sql_restore(
+        &backend,
+        None,
+        SqlRestoreRequest {
+            file_path: second.target_path,
+            target_database: "pyro_sched_copy".into(),
+            create_database_if_not_exists: true,
+            disable_foreign_keys: true,
+            stop_on_error: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(restore.failed_statements, 0, "{:?}", restore.errors);
+    let rows = backend
+        .execute_query(
+            "SELECT string_agg(name, ',' ORDER BY id) FROM pyro_sched_copy.items",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(rows.rows[0][0], json!("uno,d'os"));
+
+    profile.database = "pyro_sched".into();
+    profile.tables = None;
+    profile.target_dir = "/proc/no-such-dir".into();
+    assert!(execute_profile_with_backend(&profile, &backend)
+        .await
+        .is_err());
+}

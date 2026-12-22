@@ -20,6 +20,8 @@ pub enum EngineFeature {
     SqlDump,
     /// Copy of the database file (`VACUUM INTO`).
     FileBackup,
+    /// Backup profiles that the background scheduler runs.
+    ScheduledBackups,
     Routines,
     Events,
     Sequences,
@@ -60,6 +62,7 @@ impl EngineFeature {
                 SchemaDiff,
                 TableMaintenance,
                 SqlDump,
+                ScheduledBackups,
                 Routines,
                 Events,
                 Sequences,
@@ -83,6 +86,7 @@ impl EngineFeature {
             DbEngine::Postgres => vec![
                 Comments,
                 SqlDump,
+                ScheduledBackups,
                 SlowQueryAnalyzer,
                 ProcessList,
                 TableMaintenance,

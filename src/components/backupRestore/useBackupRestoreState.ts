@@ -37,7 +37,7 @@ export function useBackupRestoreState() {
 
   const { capabilities } = useCapabilitiesStore();
   const isSqlite = capabilities?.engine === "sqlite";
-  /** PostgreSQL: single-file SQL dumps only (directory, binlog and scheduled backups are MariaDB/MySQL). */
+  /** PostgreSQL: single-file SQL dumps, also on a schedule (directory and binlog backups are MariaDB/MySQL). */
   const isPostgres = capabilities?.engine === "postgres";
   /** Oracle: single-file SQL dumps; schemas are users, so a restore never creates one. */
   const isOracle = capabilities?.engine === "oracle";
@@ -48,6 +48,10 @@ export function useBackupRestoreState() {
   /** Firebird: native gbak backups (FirebirdGbakPanel), none of the shared flows. */
   const isFirebird = capabilities?.engine === "firebird";
   const hasServerBackups = !isSqlite && !sqlDumpOnly && !isFirebird;
+
+  /** Profiles and history tabs. */
+  const hasScheduledBackups =
+    capabilities?.features.includes("scheduledBackups") ?? hasServerBackups;
 
   const { databases, selectedDatabase, tables, loadDatabases, loadSchemaObjects } =
     useSchemaStore();
@@ -135,7 +139,8 @@ export function useBackupRestoreState() {
     setIsLoadingProfiles(true);
     try {
       const list = await dbService.getBackupProfiles();
-      setProfiles(list);
+      const engine = useCapabilitiesStore.getState().capabilities?.engine ?? "mysql";
+      setProfiles(list.filter((profile) => (profile.engine ?? "mysql") === engine));
     } catch (err) {
       reportError(i18n.t("errors:load.backupProfiles"), err);
     } finally {
@@ -192,7 +197,7 @@ export function useBackupRestoreState() {
         void loadSchemaObjects(defaultDb);
       }
 
-      if (hasServerBackups) {
+      if (hasScheduledBackups) {
         void loadProfiles();
         void loadHistory();
       }
@@ -204,7 +209,7 @@ export function useBackupRestoreState() {
     // `databases` / `selectedDatabase` intentionally excluded: refreshing the
     // list after a restore must not reset the modal and wipe the summary.
     isSqlite,
-    hasServerBackups,
+    hasScheduledBackups,
   ]);
 
   // If the database list arrives after opening, fill in the missing default only.
@@ -286,6 +291,7 @@ export function useBackupRestoreState() {
     isSqlServer,
     sqlDumpOnly,
     hasServerBackups,
+    hasScheduledBackups,
     databases,
     selectedDatabase,
     tables,

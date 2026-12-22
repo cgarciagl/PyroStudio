@@ -22,7 +22,8 @@ MariaDB/MySQL y SQLite. También llegan en esta versión [Oracle](#oracle),
   índices, llaves foráneas, vistas, funciones, procedimientos, triggers y
   secuencias.
 - **Respaldo y migración:** volcado `.sql` que se restaura sin superusuario en
-  cualquier esquema, transferencia entre PostgreSQL, MariaDB/MySQL y SQLite, y
+  cualquier esquema, a pedido o programado (de cada hora a cada semana, con
+  retención, mientras la app esté abierta y conectada a esa base), transferencia entre PostgreSQL, MariaDB/MySQL y SQLite, y
   comparación de esquemas con scripts en sintaxis de PostgreSQL.
 - **Diagnóstico:** panel, monitor de salud, lista de procesos, consultas lentas
   (`pg_stat_statements`), EXPLAIN visual y `EXPLAIN ANALYZE` (corre dentro de una
@@ -178,5 +179,5 @@ declarativo sobre CodeIgniter 4 del mismo autor.
 
 - Particiones de PostgreSQL.
 - Conexiones directas TLS (TCPS) para Oracle.
-- Respaldos por directorio, binlog y programados para PostgreSQL.
+- Respaldos por directorio y binlog para PostgreSQL.
 - Volcados `.sql` y comparación de esquemas para Firebird.

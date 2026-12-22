@@ -258,6 +258,10 @@
     "description": "PyroStudio will read manifest.json, recompute the cryptographic SHA-256 hashes of each partitioned chunk, and verify Zstandard or Gzip decompression integrity without loading data into the engine."
   },
   "profilesTab": {
+    "schema": "Schema",
+    "sqlRetention": "Retention only affects the copies made by this profile. The newest one is never deleted.",
+    "scheduleScope": "They run while PyroStudio is open and connected to the database of the profile.",
+    "scheduleScopePg": "They run while PyroStudio is open and connected to the PostgreSQL database where you created the profile.",
     "errorHeader": "Profile error",
     "successHeader": "Operation completed",
     "editTitle": "Edit Backup Profile",

@@ -906,6 +906,7 @@ pub async fn get_backup_profiles() -> Result<Vec<crate::db::backup::BackupProfil
 #[tauri::command]
 pub async fn save_backup_profile(
     profile: crate::db::backup::BackupProfile,
+    state: State<'_, DbState>,
 ) -> Result<(), PyroError> {
     let granted = crate::file_grants::require(&profile.target_dir).is_ok();
     if !granted {
@@ -918,7 +919,7 @@ pub async fn save_backup_profile(
             return Err(PyroError::InvalidOperation(crate::tr!("db.__1").into()));
         }
     }
-    service::save_backup_profile(profile)
+    service::save_backup_profile(profile, &state).await
 }
 
 #[tauri::command]

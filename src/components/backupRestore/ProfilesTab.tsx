@@ -46,6 +46,7 @@ export const ProfilesTab: React.FC<{ state: BackupRestoreState }> = ({ state }) 
     handleSaveProfile,
     isBusy,
     isLoadingProfiles,
+    isPostgres,
     loadProfiles,
     profileActionError,
     profileActionSuccess,
@@ -114,7 +115,7 @@ export const ProfilesTab: React.FC<{ state: BackupRestoreState }> = ({ state }) 
               </div>
 
               <div>
-                <label className={fieldLabel}>{t("profilesTab.database")}</label>
+                <label className={fieldLabel}>{isPostgres ? t("profilesTab.schema") : t("profilesTab.database")}</label>
                 <select
                   value={editingProfile.database}
                   onChange={(e) =>
@@ -204,28 +205,30 @@ export const ProfilesTab: React.FC<{ state: BackupRestoreState }> = ({ state }) 
                   }
                   className={selectClass}
                 >
-                  <option value="directory">{t("profilesTab.formatDir")}</option>
+                  {!isPostgres && <option value="directory">{t("profilesTab.formatDir")}</option>}
                   <option value="sql">{t("profilesTab.formatSql")}</option>
                 </select>
               </div>
 
-              <div>
-                <label className={fieldLabel}>{t("profilesTab.compression")}</label>
-                <select
-                  value={editingProfile.compression || "zstd"}
-                  onChange={(e) =>
-                    setEditingProfile({
-                      ...editingProfile,
-                      compression: e.target.value as BackupCompressionFormat,
-                    })
-                  }
-                  className={selectClass}
-                >
-                  <option value="zstd">Zstandard (.zst)</option>
-                  <option value="gzip">Gzip (.gz)</option>
-                  <option value="none">{t("profilesTab.compNone")}</option>
-                </select>
-              </div>
+              {editingProfile.backup_format === "directory" && (
+                <div>
+                  <label className={fieldLabel}>{t("profilesTab.compression")}</label>
+                  <select
+                    value={editingProfile.compression || "zstd"}
+                    onChange={(e) =>
+                      setEditingProfile({
+                        ...editingProfile,
+                        compression: e.target.value as BackupCompressionFormat,
+                      })
+                    }
+                    className={selectClass}
+                  >
+                    <option value="zstd">Zstandard (.zst)</option>
+                    <option value="gzip">Gzip (.gz)</option>
+                    <option value="none">{t("profilesTab.compNone")}</option>
+                  </select>
+                </div>
+              )}
 
               {editingProfile.backup_format === "directory" && (
                 <div>
@@ -293,7 +296,7 @@ export const ProfilesTab: React.FC<{ state: BackupRestoreState }> = ({ state }) 
               </div>
 
               <p className="text-[11px] text-fg-muted">
-                {t("profilesTab.chainProtection")}
+                {editingProfile.backup_format === "sql" ? t("profilesTab.sqlRetention") : t("profilesTab.chainProtection")}
               </p>
             </div>
 
@@ -323,7 +326,7 @@ export const ProfilesTab: React.FC<{ state: BackupRestoreState }> = ({ state }) 
                   {t("profilesTab.listTitle", { count: profiles.length })}
                 </h3>
                 <p className="text-[11px] text-fg-muted">
-                  {t("profilesTab.listSubtitle")}
+                  {t("profilesTab.listSubtitle")} {isPostgres ? t("profilesTab.scheduleScopePg") : t("profilesTab.scheduleScope")}
                 </p>
               </div>
 
@@ -397,13 +400,13 @@ export const ProfilesTab: React.FC<{ state: BackupRestoreState }> = ({ state }) 
                               : t("profilesTab.badgeEveryNh", { hours: profile.schedule_interval_hours })
                             : t("profilesTab.badgeManual")}
                         </span>
-                        {profile.structured_type === "differential" && (
+                        {profile.backup_format === "directory" && profile.structured_type === "differential" && (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-accent-soft text-accent-text border border-accent/20 shrink-0">
                             {t("profilesTab.badgeDifferential")}
                           </span>
                         )}
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-canvas border border-line text-fg-muted shrink-0">
-                          {profile.backup_format === "directory" ? t("profilesTab.formatStructuredShort") : "SQL"} ({(profile.compression || "zstd").toUpperCase()})
+                          {profile.backup_format === "directory" ? `${t("profilesTab.formatStructuredShort")} (${(profile.compression || "zstd").toUpperCase()})` : "SQL"}
                         </span>
                       </div>
 
@@ -463,7 +466,7 @@ export const ProfilesTab: React.FC<{ state: BackupRestoreState }> = ({ state }) 
                     <div className="grid grid-cols-3 gap-2 text-[11px] pt-1 border-t border-line font-mono">
                       <div>
                         <span className="text-fg-muted font-sans mr-1">{t("profilesTab.dbLabel")}</span>
-                        <span className="text-fg font-medium">{profile.database}</span>
+                        <span className="text-fg font-medium">{profile.server_database ? `${profile.server_database}.${profile.database}` : profile.database}</span>
                       </div>
 
                       <div className="truncate">

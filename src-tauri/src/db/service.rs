@@ -1567,7 +1567,16 @@ pub fn get_backup_profiles() -> Result<Vec<crate::db::backup::BackupProfile>, Py
     crate::db::backup::load_profiles()
 }
 
-pub fn save_backup_profile(profile: crate::db::backup::BackupProfile) -> Result<(), PyroError> {
+/// Saves a profile. A new one is tied to the open connection; editing never
+/// moves it to another server.
+pub async fn save_backup_profile(
+    mut profile: crate::db::backup::BackupProfile,
+    state: &DbState,
+) -> Result<(), PyroError> {
+    match crate::db::backup::find_profile(&profile.id) {
+        Ok(stored) => profile.keep_binding(&stored),
+        Err(_) => profile.bind_to(&get_session(state).await?.config),
+    }
     crate::db::backup::save_profile(profile)
 }
 
@@ -1591,6 +1600,12 @@ pub async fn run_backup_profile(
 ) -> Result<crate::db::backup::BackupExecutionRecord, PyroError> {
     let profile = crate::db::backup::find_profile(&id)?;
     let session = get_session(state).await?;
+    if !profile.belongs_to(&session.config) {
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.backup.profileOtherConnection",
+            source = profile.source_label()
+        )));
+    }
     crate::db::backup::execute_profile_with_backend(&profile, &session.backend).await
 }
 
@@ -1598,12 +1613,7 @@ pub fn enforce_profile_retention(
     id: String,
 ) -> Result<crate::db::backup::RetentionResult, PyroError> {
     let profile = crate::db::backup::find_profile(&id)?;
-    let policy = crate::db::backup::RetentionPolicy {
-        max_backups: profile.retention_max_backups,
-        max_days: profile.retention_max_days,
-    };
-    let target_dir = std::path::PathBuf::from(&profile.target_dir);
-    crate::db::backup::enforce_retention(&target_dir, &policy)
+    crate::db::backup::enforce_profile_retention(&profile)
 }
 
 pub async fn check_binlog_requirements(

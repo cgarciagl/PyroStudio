@@ -1268,6 +1268,7 @@
   "db.backup.manifestSerializeError": "Error serializing manifest: {e}",
   "db.backup.routinesSaveError": "Error saving routines: {e}",
   "db.backup.triggersSaveError": "Error saving triggers: {e}",
+  "db.backup.profileOtherConnection": "This profile backs up {source} on another connection. Connect to that database to run it.",
   "db.backup.profilesSerializeError": "Error serializing profiles: {e}",
   "db.backup.tempWriteError": "Error writing temporary file: {e}",
   "db.backup.profilesSaveError": "Error saving profiles: {e}",

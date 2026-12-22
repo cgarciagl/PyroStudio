@@ -10,7 +10,18 @@ use crate::db::error::PyroError;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RetentionPolicy {
     pub max_backups: Option<usize>,
+    /// `None` or 0: no age limit.
     pub max_days: Option<u32>,
+}
+
+impl RetentionPolicy {
+    /// Whether the copy at `index` (newest first) with this age must go.
+    pub(super) fn expires(&self, index: usize, age_days: i64) -> bool {
+        self.max_backups.is_some_and(|max| index >= max)
+            || self
+                .max_days
+                .is_some_and(|days| days > 0 && age_days > i64::from(days))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -139,14 +150,7 @@ pub fn enforce_retention_for_database(
     for (index, backup) in discovered.into_iter().enumerate() {
         let age_days = (now - backup.created_at).num_days();
 
-        let exceeds_count = policy.max_backups.is_some_and(|m| index >= m);
-        let exceeds_age = policy
-            .max_days
-            .is_some_and(|days| age_days > i64::from(days));
-
-        let candidate_for_deletion = exceeds_count || exceeds_age;
-
-        if candidate_for_deletion {
+        if policy.expires(index, age_days) {
             // Check if protected as a base backup for a differential backup
             if referenced_bases.contains(&backup.backup_id) {
                 protected_count += 1;
