@@ -119,7 +119,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   switchPostgresDatabase: async (database) => {
     const { connectionStatus } = get();
     const cfg = connectionStatus.config;
-    if (!connectionStatus.is_connected || !cfg || connectionEngine(cfg) !== "postgres") {
+    const engine = connectionEngine(cfg);
+    if (!connectionStatus.is_connected || !cfg || (engine !== "postgres" && engine !== "sqlserver")) {
       throw new Error(i18n.t("errors:connection.postgresOnlySwitch"));
     }
     set({ isSwitchingDatabase: true });

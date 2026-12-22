@@ -9,6 +9,11 @@ export function connectionEngine(connection?: { engine?: DbEngine }): DbEngine {
   return connection?.engine ?? DEFAULT_ENGINE;
 }
 
+/** Database a server opens when the profile names none. */
+export function defaultServerDatabase(engine: DbEngine): string {
+  return engine === "sqlserver" ? "master" : "postgres";
+}
+
 /**
  * Tree node selected after connecting. In PostgreSQL the profile names the
  * database and the tree lists its schemas, so the server's current schema is

@@ -2,7 +2,7 @@
   "unknown": "Erro desconhecido.",
   "connection": {
     "noHttpTunnel": "Esta conexão não tem um túnel HTTP configurado para alternar.",
-    "postgresOnlySwitch": "Trocar o banco de dados da sessão só está disponível para conexões PostgreSQL.",
+    "postgresOnlySwitch": "Trocar o banco de dados da sessão só está disponível para conexões PostgreSQL e SQL Server.",
     "saveFailed": "Não foi possível salvar a conexão",
     "deleteFailed": "Não foi possível excluir a conexão",
     "workspaceUnavailable": "O workspace não está disponível; as alterações não foram salvas em nenhum outro lugar."

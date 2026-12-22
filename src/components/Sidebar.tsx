@@ -48,7 +48,7 @@ import { getFolders, type GroupKind } from "../utils/objectGroups";
 import { ObjectIcon, type DbObjectKind } from "./objectIcons";
 import { openObjectBrowser, type BrowsableKind } from "./objectBrowser";
 import { useConnectionStore } from "../stores/connectionStore";
-import { activeSavedConnectionId, isViewTableType } from "../types/database";
+import { activeSavedConnectionId, connectionEngine, defaultServerDatabase, isViewTableType } from "../types/database";
 import { useSchemaStore } from "../stores/schemaStore";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { uiLocale } from "../i18n/format";
@@ -494,7 +494,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const activeConnectionId = activeSavedConnectionId(connectionConfig);
   const databaseFile = connectionConfig?.file_path;
   const isPostgres = engine === "postgres";
-  const currentPostgresDatabase = connectionConfig?.database?.trim() || "postgres";
+  const currentPostgresDatabase = connectionConfig?.database?.trim() || defaultServerDatabase(connectionEngine(connectionConfig ?? undefined));
   const postgresConnectionKey = `${activeConnectionId ?? ""}|${connectionConfig?.host ?? ""}|${connectionConfig?.port ?? ""}|${connectionConfig?.user ?? ""}`;
   const objectGroups = useObjectGroups(activeConnectionId);
 

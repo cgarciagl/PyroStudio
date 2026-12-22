@@ -68,7 +68,7 @@ import { useSchemaStore } from "./stores/schemaStore";
 import { useUIStore } from "./stores/uiStore";
 import { useWorkspaceStore } from "./stores/workspaceStore";
 import { useEnvVariablesStore } from "./stores/envVariablesStore";
-import { activeSavedConnectionId, initialTreeDatabase } from "./types/database";
+import { activeSavedConnectionId, connectionEngine, defaultServerDatabase, initialTreeDatabase } from "./types/database";
 import { useAiStore } from "./stores/aiStore";
 import { useFeatureGate } from "./stores/capabilitiesStore";
 import { activeSqlDialect, previewSelectSql } from "./services/sqlDialect";
@@ -560,7 +560,7 @@ export const App: React.FC = () => {
       return;
     }
 
-    const currentPgDb = connectionStatus.config?.database?.trim() || "postgres";
+    const currentPgDb = connectionStatus.config?.database?.trim() || defaultServerDatabase(connectionEngine(connectionStatus.config));
     if (targetDb === currentPgDb) return;
 
     const performSwitch = async () => {
