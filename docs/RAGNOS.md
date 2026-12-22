@@ -13,7 +13,7 @@ of the Ragnos version installed in your project.
 
 ```mermaid
 flowchart LR
-    T[(Table<br/>MariaDB · MySQL · PostgreSQL · SQL Server · Oracle)] -->|right click| D[Generate Ragnos dataset<br/>edit fields, grid, permissions, menu]
+    T[(Table<br/>MariaDB · MySQL · PostgreSQL · SQL Server · Oracle · Firebird)] -->|right click| D[Generate Ragnos dataset<br/>edit fields, grid, permissions, menu]
     D -->|validated against<br/>Ragnos' JSON Schema| J[productos.json]
     J -->|php spark ragnos:make --from-spec| C[app/Controllers/Tienda/Productos.php]
     J -.->|optional: menu| M[app/Config/RagnosMenu.php]
@@ -22,7 +22,7 @@ flowchart LR
 
 | | |
 |---|---|
-| **Engines** | MariaDB/MySQL, PostgreSQL, SQL Server and Oracle; SQLite works too. Not available for Firebird yet. Oracle names and types are read as Ragnos reads them: `NUMBER(1)` is a switch, `NUMBER(p)` an integer, `CLOB` a textarea, and unquoted uppercase names become lowercase. SQL Server: see [below](#sql-server). Direct, SSH and HTTP tunnel connections. |
+| **Engines** | MariaDB/MySQL, PostgreSQL, SQL Server, Oracle and Firebird; SQLite works too. Oracle names and types are read as Ragnos reads them: `NUMBER(1)` is a switch, `NUMBER(p)` an integer, `CLOB` a textarea, and unquoted uppercase names become lowercase. See also [SQL Server](#sql-server) and [Firebird](#firebird). Direct, SSH and HTTP tunnel connections. |
 | **Format** | [Ragnos dataset spec v1](https://github.com/cgarciagl/Ragnos/blob/main/docs/spec/dataset-spec.md) ([JSON Schema](https://github.com/cgarciagl/Ragnos/blob/main/docs/spec/ragnos-dataset-spec-1.schema.json)) |
 | **Needs** | Ragnos 2.0 or later for `ragnos:make --from-spec` |
 | **Privacy** | The spec never contains connection data (host, user, password, tunnel) |
@@ -35,8 +35,8 @@ flowchart LR
    <img src="screenshots/en/ragnos-menu.png" alt="Table context menu with Generate Ragnos dataset" width="720" />
 
 2. The dialog opens prefilled from the table's schema. Adjust what you need:
-   - **Dataset:** controller path (suggested: the table name in PascalCase, e.g.
-     `product_lines` → `ProductLines`; use `/` for folders such as
+   - **Dataset:** controller path (suggested: the table name with a single capital, e.g.
+     `product_lines` → `Productlines`, because the URL is lowercase; use `/` for folders such as
      `Tienda/Productos`), title, primary key and whether it is auto-increment.
    - **Form fields:** which columns go in, and each one's label, type and
      CodeIgniter 4 rules. Foreign keys become a *search*: you can name the
@@ -120,6 +120,14 @@ the table:
 
 - A table outside `dbo` is written with its schema (`"table": "sales.invoices"`),
   and so is a foreign key that points to one.
+
+### Firebird
+
+- Unquoted uppercase names become lowercase, as in Oracle.
+- `BOOLEAN` and `SMALLINT CHECK (col IN (0, 1))` are a `switch`; text and binary
+  `BLOB`s a `textarea`; `DECFLOAT` is `money` and `INT128` a `number`.
+- A key filled by `IDENTITY`, or by a `BEFORE INSERT` trigger with a generator, is
+  auto-increment. `COMPUTED BY` columns are left out of `fields`.
 
 ## Example
 

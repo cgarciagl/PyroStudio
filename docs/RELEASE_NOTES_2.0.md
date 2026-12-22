@@ -38,7 +38,7 @@ PyroStudio 2.0 ships together with **Ragnos 2.0**
 on CodeIgniter 4 by the same author.
 
 - Right-click a table → **Generate Ragnos dataset**: PyroStudio reads the table
-  (MariaDB/MySQL, PostgreSQL, SQL Server, Oracle, or SQLite) and writes a Ragnos
+  (MariaDB/MySQL, PostgreSQL, SQL Server, Oracle, Firebird, or SQLite) and writes a Ragnos
   **dataset spec** (JSON, format v1). Ragnos turns it into the controller with
   `php spark ragnos:make --from-spec=file.json`. PyroStudio never writes PHP, so
   the code always follows the installed Ragnos version.

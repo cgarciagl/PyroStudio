@@ -144,7 +144,7 @@ fn auto_increment_key_stays_out_of_fields() {
         json!({"name": "id", "autoIncrement": true})
     );
     assert_eq!(draft.spec["fields"].as_array().unwrap().len(), 1);
-    assert_eq!(draft.spec["controller"], "CustomerNotes");
+    assert_eq!(draft.spec["controller"], "Customernotes");
     assert_eq!(draft.spec["title"], "Customer notes");
     assert!(!draft.columns[0].included);
     assert_eq!(validate_spec(&draft.spec), vec![]);
@@ -482,9 +482,9 @@ fn paths_from_pointers() {
 
 #[test]
 fn controller_suggestions_match_the_schema_pattern() {
-    assert_eq!(suggest_controller("product_lines"), "ProductLines");
+    assert_eq!(suggest_controller("product_lines"), "Productlines");
     assert_eq!(suggest_controller("products"), "Products");
-    assert_eq!(suggest_controller("2024_sales"), "T2024Sales");
+    assert_eq!(suggest_controller("2024_sales"), "T2024sales");
     assert_eq!(suggest_controller("órdenes"), "Rdenes");
     assert_eq!(suggest_controller("___"), "Catalogo");
 }
@@ -548,12 +548,15 @@ pub(crate) async fn check_fixture_specs(
     assert_eq!(products["table"], expected["table"]);
     assert_eq!(products["primaryKey"], expected["primaryKey"]);
     let ours = comparable_fields(&products);
-    let oracle = backend.engine() == crate::db::engine::DbEngine::Oracle;
-    // Neither has an enum type.
-    let no_enum = oracle || backend.engine() == crate::db::engine::DbEngine::SqlServer;
+    let uppercase_names = matches!(
+        backend.engine(),
+        crate::db::engine::DbEngine::Oracle | crate::db::engine::DbEngine::Firebird
+    );
+    // None of them has an enum type.
+    let no_enum = uppercase_names || backend.engine() == crate::db::engine::DbEngine::SqlServer;
     let mut theirs = comparable_fields(&expected);
-    if oracle {
-        // Ragnos reads Oracle's unquoted MSRP in lowercase (OracleNames::ragnos).
+    if uppercase_names {
+        // Ragnos reads an unquoted MSRP in lowercase (OracleNames::ragnos).
         for field in &mut theirs {
             if field["name"] == "MSRP" {
                 field["name"] = json!("msrp");
@@ -704,8 +707,8 @@ fn maps_oracle_types_like_ragnos() {
     assert_eq!(field("TIMESTAMP(6)", "TIMESTAMP")["type"], "datetime");
     assert_eq!(ragnos_name("CUSTOMER_ID"), "customer_id");
     assert_eq!(ragnos_name("productLine"), "productLine");
-    assert_eq!(oracle_stored_name("gen_usuarios"), "GEN_USUARIOS");
-    assert_eq!(oracle_stored_name("productLine"), "productLine");
+    assert_eq!(uppercase_stored_name("gen_usuarios"), "GEN_USUARIOS");
+    assert_eq!(uppercase_stored_name("productLine"), "productLine");
 }
 
 #[test]
@@ -747,4 +750,50 @@ fn sqlserver_defaults_lose_parentheses_and_prefix() {
     ] {
         assert_eq!(sqlserver_default_literal(stored), literal);
     }
+}
+
+#[test]
+fn maps_firebird_types_like_ragnos() {
+    let field = |data_type: &str, column_type: &str| {
+        map_column(&col("c", data_type, column_type, true), None, None)
+    };
+    assert_eq!(field("BOOLEAN", "BOOLEAN")["type"], "switch");
+    assert_eq!(field("SMALLINT", "SMALLINT")["type"], "number");
+    assert_eq!(field("INT128", "INT128")["type"], "number");
+    for decimal in ["DECFLOAT", "DOUBLE PRECISION", "FLOAT", "NUMERIC"] {
+        assert_eq!(field(decimal, decimal)["type"], "money", "{decimal}");
+    }
+    assert_eq!(
+        field("VARCHAR", "VARCHAR(80)")["rules"],
+        "permit_empty|max_length[80]"
+    );
+    assert_eq!(
+        field("BLOB SUB_TYPE TEXT", "BLOB SUB_TYPE TEXT")["type"],
+        "textarea"
+    );
+    let zoned = "TIMESTAMP WITH TIME ZONE";
+    assert_eq!(field(zoned, zoned)["type"], "datetime");
+}
+
+#[test]
+fn firebird_smallint_checked_as_0_or_1_is_a_switch() {
+    let source = |checks: &[&str]| {
+        let checks: Vec<String> = checks.iter().map(|c| c.to_string()).collect();
+        let source = TableSource {
+            columns: vec![
+                col("ACTIVE", "SMALLINT", "SMALLINT", false),
+                col("INACTIVE", "SMALLINT", "SMALLINT", false),
+            ],
+            ..Default::default()
+        };
+        with_firebird_booleans(source, &checks)
+            .columns
+            .iter()
+            .map(|c| c.column_type == "BOOLEAN")
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(source(&["CHECK (ACTIVE IN (0, 1))"]), [true, false]);
+    assert_eq!(source(&["check (inactive in (1,0))"]), [false, true]);
+    assert_eq!(source(&["CHECK (\"ACTIVE\" IN (0,1))"]), [true, false]);
+    assert_eq!(source(&["CHECK (ACTIVE IN (0, 1, 2))"]), [false, false]);
 }

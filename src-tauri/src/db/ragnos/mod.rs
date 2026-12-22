@@ -13,7 +13,7 @@
 //! The schema fixture `ragnos-dataset-spec-1.schema.json` and the example
 //! `productos.example.json` are copied verbatim from Ragnos commit
 //! 154bd5ae1149b80f14595c47d6181709f98e74a5 (docs/spec/); the schema is unchanged as
-//! of Ragnos a9f6b18 (2026-12-22). `ragnos:make --from-spec` and `--dry-run` landed in a59a6ec.
+//! of Ragnos 24a4c0b (2026-12-22). `ragnos:make --from-spec` and `--dry-run` landed in a59a6ec.
 
 pub mod make;
 pub mod validate;
@@ -101,12 +101,14 @@ pub async fn draft_from_database(
     table: &str,
 ) -> Result<DatasetDraft, PyroError> {
     let intro = introspector(backend);
-    let oracle = backend.engine() == crate::db::engine::DbEngine::Oracle;
+    let firebird = backend.engine() == crate::db::engine::DbEngine::Firebird;
+    // Both store unquoted names in uppercase.
+    let uppercase_names = firebird || backend.engine() == crate::db::engine::DbEngine::Oracle;
     let sqlserver = backend.engine() == crate::db::engine::DbEngine::SqlServer;
-    // Oracle: a lowercase name is the unquoted (uppercase) table, as in Ragnos.
+    // A lowercase name is the unquoted (uppercase) table, as in Ragnos.
     let stored;
-    let table = if oracle {
-        stored = oracle_stored_name(table);
+    let table = if uppercase_names {
+        stored = uppercase_stored_name(table);
         stored.as_str()
     } else {
         table
@@ -138,7 +140,13 @@ pub async fn draft_from_database(
         enum_values,
         indexes,
     };
-    if oracle {
+    if firebird {
+        let checks = super::firebird::introspector::check_sources(backend, table)
+            .await
+            .unwrap_or_default();
+        source = with_firebird_booleans(source, &checks);
+    }
+    if uppercase_names {
         source = with_ragnos_names(source);
     }
     if sqlserver {
@@ -197,13 +205,15 @@ fn sqlserver_default_literal(definition: &str) -> String {
         .to_string()
 }
 
-/// Columns the database writes by itself on SQL Server: a computed column or a
-/// `rowversion` rejects any value, so they stay out of the form.
+/// Columns the database writes by itself on SQL Server and Firebird: a computed
+/// column or a `rowversion` rejects any value, so they stay out of the form.
 fn is_database_written(column: &ColumnMetadata) -> bool {
-    column.extra == "COMPUTED" || column.data_type == "rowversion"
+    column.extra == "COMPUTED"
+        || column.extra.contains("COMPUTED BY ")
+        || column.data_type == "rowversion"
 }
 
-/// Name as Ragnos sees an Oracle identifier (`OracleNames::ragnos`): all in
+/// Name as Ragnos sees an Oracle or Firebird identifier (`OracleNames::ragnos`): all in
 /// uppercase (stored without quotes) → lowercase; mixed case stays.
 pub fn ragnos_name(name: &str) -> String {
     let unquoted = name.starts_with(|c: char| c.is_ascii_uppercase() || c == '_')
@@ -217,9 +227,9 @@ pub fn ragnos_name(name: &str) -> String {
     }
 }
 
-/// Name as Oracle stores it (`OracleNames::stored`): all lowercase →
+/// Name as Oracle and Firebird store it (`OracleNames::stored`): all lowercase →
 /// uppercase; anything else as written.
-pub fn oracle_stored_name(name: &str) -> String {
+pub fn uppercase_stored_name(name: &str) -> String {
     let plain = name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
         && name
             .chars()
@@ -231,7 +241,26 @@ pub fn oracle_stored_name(name: &str) -> String {
     }
 }
 
-/// An Oracle table with the names Ragnos uses for it.
+/// Firebird's old way to declare a boolean, which Ragnos reads as a switch:
+/// `SMALLINT CHECK (col IN (0, 1))`. `checks` are the table's CHECK clauses.
+fn with_firebird_booleans(mut source: TableSource, checks: &[String]) -> TableSource {
+    for column in &mut source.columns {
+        if !column.data_type.eq_ignore_ascii_case("SMALLINT") {
+            continue;
+        }
+        let name = regex::escape(&column.name);
+        let pattern =
+            format!(r#"(?i)(?:"{name}"|\b{name})\s+IN\s*\(\s*(?:0\s*,\s*1|1\s*,\s*0)\s*\)"#);
+        let is_boolean = regex::Regex::new(&pattern)
+            .is_ok_and(|re| checks.iter().any(|check| re.is_match(check)));
+        if is_boolean {
+            column.column_type = "BOOLEAN".into();
+        }
+    }
+    source
+}
+
+/// An Oracle or Firebird table with the names Ragnos uses for it.
 fn with_ragnos_names(mut source: TableSource) -> TableSource {
     source.table = ragnos_name(&source.table);
     for column in &mut source.columns {
@@ -441,6 +470,10 @@ pub fn normalize_type(data_type: &str) -> String {
         "ntext" => "text".into(),
         "datetime2" | "smalldatetime" | "datetimeoffset" => "datetime".into(),
         "money" | "smallmoney" => "decimal".into(),
+        // Firebird.
+        "decfloat" => "decimal".into(),
+        "int128" => "bigint".into(),
+        other if other.starts_with("blob sub_type") => "text".into(),
         other if other.starts_with("timestamp") => "timestamp".into(),
         other => other.into(),
     }
@@ -473,6 +506,8 @@ fn column_type_name(column: &ColumnMetadata) -> String {
         let name = normalize_type(&column.data_type);
         let declared = column.column_type.trim().to_ascii_lowercase();
         return match name.as_str() {
+            // Firebird: see `with_firebird_booleans`.
+            "smallint" if declared == "boolean" => "boolean".into(),
             // SQL Server: nvarchar(max) / varchar(max).
             "varchar" if declared.ends_with("(max)") => "text".into(),
             // SQL Server's boolean. MySQL's bit(n) and PostgreSQL's bit strings
@@ -529,19 +564,19 @@ fn ucfirst(value: &str) -> String {
     }
 }
 
-/// Controller path suggested for a table: `product_lines` → `ProductLines`
+/// Controller path suggested for a table: `product_lines` → `Productlines`, with
+/// one capital because a second one gives a 404 on Linux: the URL is lowercase
 /// (Ragnos' `suggestDatasetName`). Always matches the schema's pattern.
 pub fn suggest_controller(table: &str) -> String {
-    let words = table.split(['_', '-', ' ', '.']).filter(|w| !w.is_empty());
-    let class: String = words
-        .map(ucfirst)
-        .collect::<String>()
+    let class: String = table
         .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
         .collect();
     match class.chars().next() {
         None => "Catalogo".into(),
-        Some(c) if c.is_ascii_digit() || c == '_' => format!("T{class}"),
+        // A PHP class cannot start with a digit.
+        Some(c) if c.is_ascii_digit() => format!("T{class}"),
         Some(_) => ucfirst(&class),
     }
 }

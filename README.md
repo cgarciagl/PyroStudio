@@ -144,7 +144,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 
 ## 🧩 With Ragnos
 
-[Ragnos](https://github.com/cgarciagl/Ragnos) is a declarative CRUD framework on CodeIgniter 4, by the same author, and PyroStudio is its database tool. Right-click any table → **Generate Ragnos dataset...**: PyroStudio reads the table (MariaDB/MySQL, PostgreSQL, SQL Server, Oracle or SQLite) and writes a **dataset spec** (JSON, validated against Ragnos' schema). Ragnos turns it into the controller:
+[Ragnos](https://github.com/cgarciagl/Ragnos) is a declarative CRUD framework on CodeIgniter 4, by the same author, and PyroStudio is its database tool. Right-click any table → **Generate Ragnos dataset...**: PyroStudio reads the table (MariaDB/MySQL, PostgreSQL, SQL Server, Oracle, Firebird or SQLite) and writes a **dataset spec** (JSON, validated against Ragnos' schema). Ragnos turns it into the controller:
 
 ```bash
 php spark ragnos:make --from-spec=productos.json             # creates the controller
@@ -215,7 +215,7 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 | Schema diff | ✅ | ✅ | ✅ | ✅ | — | — |
 | Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(by permission)* | ✅ *(V$ privileges)* | — | ✅ *(MON$)* |
-| ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ | ✅ | ER & AI; no Ragnos |
+| ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ### PostgreSQL Support & Features
 - **Schemas as databases:** the connection profile picks the PostgreSQL database and the explorer lists its schemas; `search_path` follows the selected schema. Schemas are created and dropped from the explorer.
@@ -318,6 +318,7 @@ Connect with host `localhost`, port `1521`, user `pyro`, password `pyro` and ser
 ### Firebird Support & Features
 - **One database per connection:** the profile takes the path or alias of the database on the server (Firebird 4.0 and 5.0, dialect 3).
 - **Editing and design:** SQL and PSQL editor, grid edits, schema designer, indexes and comments. Keys filled by a generator and a trigger are recognized as auto-increment.
+- **Ragnos datasets:** uppercase names, generator + trigger keys and `SMALLINT CHECK (x IN (0, 1))` switches are read as Ragnos reads them.
 - **Execution plan:** the native plan, which never runs the statement.
 - **Backup, restore and transfer:** `gbak` backup and restore, transfers with the other engines, and Excel/CSV import and export.
 - **Server tools:** dashboard, health monitor, processes, lock inspector and slow queries (`MON$` tables), routines, triggers, generators, maintenance, and users and roles.

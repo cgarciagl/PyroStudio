@@ -144,7 +144,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 
 ## 🧩 Con Ragnos
 
-[Ragnos](https://github.com/cgarciagl/Ragnos) es un framework CRUD declarativo sobre CodeIgniter 4, del mismo autor, y PyroStudio es su herramienta de base de datos. Clic derecho sobre cualquier tabla → **Generar dataset Ragnos...**: PyroStudio lee la tabla (MariaDB/MySQL, PostgreSQL, SQL Server, Oracle o SQLite) y escribe una **spec de dataset** (JSON, validada contra el schema de Ragnos). Ragnos la convierte en el controlador:
+[Ragnos](https://github.com/cgarciagl/Ragnos) es un framework CRUD declarativo sobre CodeIgniter 4, del mismo autor, y PyroStudio es su herramienta de base de datos. Clic derecho sobre cualquier tabla → **Generar dataset Ragnos...**: PyroStudio lee la tabla (MariaDB/MySQL, PostgreSQL, SQL Server, Oracle, Firebird o SQLite) y escribe una **spec de dataset** (JSON, validada contra el schema de Ragnos). Ragnos la convierte en el controlador:
 
 ```bash
 php spark ragnos:make --from-spec=productos.json             # crea el controlador
@@ -215,7 +215,7 @@ Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o po
 | Comparación de esquemas | ✅ | ✅ | ✅ | ✅ | — | — |
 | Importación y exportación Excel (`.xlsx`) / CSV | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Herramientas de servidor *(panel, bloqueos, procesos, lentas)* | ✅ | ✅ | ✅ *(según permisos)* | ✅ *(permisos V$)* | — | ✅ *(MON$)* |
-| Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ✅ | ✅ | ✅ | ER e IA; sin Ragnos |
+| Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ### Soporte y Características de PostgreSQL
 - **Esquemas como bases de datos:** el perfil de conexión elige la base de PostgreSQL y el explorador muestra sus esquemas; el `search_path` sigue al esquema seleccionado. Los esquemas se crean y se borran desde el explorador.
@@ -318,6 +318,7 @@ Conéctate con host `localhost`, puerto `1521`, usuario `pyro`, contraseña `pyr
 ### Soporte y Características de Firebird
 - **Una base por conexión:** el perfil lleva la ruta o el alias de la base en el servidor (Firebird 4.0 y 5.0, dialecto 3).
 - **Edición y diseño:** editor de SQL y PSQL, edición en la rejilla, diseñador de esquemas, índices y comentarios. Las claves que llenan un generador y un trigger se reconocen como autoincrementales.
+- **Datasets de Ragnos:** los nombres en mayúsculas, las claves con generador y trigger y los interruptores `SMALLINT CHECK (x IN (0, 1))` se leen como los lee Ragnos.
 - **Plan de ejecución:** el plan nativo, que nunca ejecuta la sentencia.
 - **Respaldo, restauración y transferencia:** respaldo y restauración con `gbak`, transferencias con los demás motores, e importación y exportación de Excel/CSV.
 - **Herramientas de servidor:** panel, monitor de salud, procesos, inspector de bloqueos y consultas lentas (tablas `MON$`), rutinas, triggers, generadores, mantenimiento, y usuarios y roles.

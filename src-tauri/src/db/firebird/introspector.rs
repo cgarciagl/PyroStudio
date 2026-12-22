@@ -777,6 +777,28 @@ pub(crate) async fn foreign_keys(
     Ok(keys)
 }
 
+/// Text of the table's CHECK constraints (`CHECK (ACTIVE IN (0, 1))`).
+pub(crate) async fn check_sources(
+    backend: &dyn DatabaseBackend,
+    table: &str,
+) -> Result<Vec<String>, PyroError> {
+    let sql = format!(
+        "SELECT t.RDB$TRIGGER_SOURCE \
+         FROM RDB$RELATION_CONSTRAINTS rc \
+         JOIN RDB$CHECK_CONSTRAINTS cc ON cc.RDB$CONSTRAINT_NAME = rc.RDB$CONSTRAINT_NAME \
+         JOIN RDB$TRIGGERS t ON t.RDB$TRIGGER_NAME = cc.RDB$TRIGGER_NAME \
+         WHERE TRIM(rc.RDB$RELATION_NAME) = {} \
+           AND TRIM(rc.RDB$CONSTRAINT_TYPE) = 'CHECK' \
+           AND t.RDB$TRIGGER_TYPE = 1",
+        literal(table)
+    );
+    Ok(fetch_rows(backend, &sql)
+        .await?
+        .iter()
+        .map(|r| text(r, 0))
+        .collect())
+}
+
 /// Generates a clean `CREATE TABLE` DDL statement from `RDB$` catalog tables.
 /// Reused by `table_storage`, `duplicate_table`, and Phase 5 logical dump.
 pub async fn build_table_ddl(

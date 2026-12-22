@@ -112,6 +112,8 @@ Igual que Oracle (D4 de `ORACLE_PLAN.md`): los nombres sin comillas se guardan e
 
 ### D7. Sin dataset Ragnos
 
+> **Actualización (2026-12-22):** Ragnos ya soporta Firebird, así que «Generar dataset Ragnos» se habilitó también en este motor. Lo que sigue es la decisión original.
+
 Ragnos (MariaDB/MySQL, PostgreSQL, SQLite y Oracle) no soporta Firebird, y CodeIgniter 4 no tiene driver oficial. «Generar dataset Ragnos» se **oculta** para Firebird. Si Ragnos agrega Firebird después, se suma un mapeo como el de Oracle (fase 4 de `ORACLE_PLAN.md`); el formato de la spec lo decide Carlos.
 
 ### D8. Túnel PHP con `pdo_firebird`
@@ -250,7 +252,7 @@ Un ejemplo aislado en `spikes/firebird-driver/` contra `firebirdsql/firebird:4` 
 - [x] Diagrama ER: usa el introspector común; Firebird no tiene esquemas, por lo que el diagrama corresponde a la única base de la conexión.
 - [x] IA: prompt específico de Firebird con `FIRST`/`SKIP` u `OFFSET … FETCH`, `RDB$DATABASE`, nombres en mayúsculas y reglas PSQL de solo lectura.
 - [x] `EXPLAIN`: obtiene el plan clásico (`StmtPlan.plan`) y el detallado (`StmtPlan.explained`) con una sola llamada a `statement_plan` al preparar la sentencia; no ejecuta la consulta ni ofrece `ANALYZE`.
-- [x] «Generar dataset Ragnos» oculto para Firebird.
+- [x] «Generar dataset Ragnos» oculto para Firebird; habilitado el 2026-12-22 (ver D7).
 - [x] README en español e inglés actualizado con «Firebird (beta)» y sus límites.
 
 **Con las fases 0 a 4 hay una «Firebird beta».** La versión, el tag y la release los hace Carlos.
