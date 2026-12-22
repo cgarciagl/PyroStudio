@@ -173,9 +173,9 @@ function parse_batch(string $body): array
     return [$headerErrno, $results];
 }
 
-function query(string $url, string $file, array $queries): array
+function query(string $url, string $file, array $queries, array $extra = []): array
 {
-    $fields = ['actn' => 'Q', 'dbfile' => $file, 'encodeBase64' => '1'];
+    $fields = $extra + ['actn' => 'Q', 'dbfile' => $file, 'encodeBase64' => '1'];
     $fields['q'] = array_map('base64_encode', $queries);
     return parse_batch(post($url, $fields));
 }
@@ -220,6 +220,16 @@ check($results[0]['errno'] > 0, 'rechaza filas que violan una clave foránea');
 check(count($results) === 2 && $results[1]['errno'] > 0, 'se detiene en la primera sentencia fallida');
 [, $results] = query($url, $file, ['SELECT count(*) FROM mixed WHERE a IN (100, 200)']);
 check($results[0]['rows'][0][0] === '1', 'no ejecuta las sentencias posteriores al error');
+
+$otherDb = $dir . DIRECTORY_SEPARATOR . 'otra.db';
+(new SQLite3($otherDb))->exec('CREATE TABLE t (a)');
+[, $results] = query($url, $file, ['DELETE FROM mixed'], ['readOnly' => '1']);
+check($results[0]['errno'] > 0, 'readOnly=1 rechaza escrituras en el servidor');
+[, $results] = query($url, $file, ["ATTACH '$otherDb' AS otra", 'INSERT INTO otra.t VALUES (1)'], ['readOnly' => '1']);
+check(($results[1]['errno'] ?? 0) > 0, 'readOnly=1 también protege las bases adjuntas');
+[, $results] = query($url, $file, ['SELECT count(*) FROM mixed'], ['readOnly' => '1']);
+check((int) $results[0]['rows'][0][0] > 0, 'readOnly=1 permite leer');
+@unlink($otherDb);
 
 $missing = $dir . DIRECTORY_SEPARATOR . 'no-existe.db';
 [$errno] = query($url, $missing, ['SELECT 1']);

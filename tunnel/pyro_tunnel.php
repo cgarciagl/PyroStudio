@@ -1231,6 +1231,8 @@ if (!$isPostRequest || !$hasTunnelParams) {
     $encodeBase64 = ($_POST['encodeBase64'] ?? '0') === '1';
     // `continueOnError=1`: keep running after a failing statement (stop_on_error = false).
     $continueOnError = ($_POST['continueOnError'] ?? '0') === '1';
+    // `readOnly=1`: the server itself rejects writes (SET SESSION TRANSACTION READ ONLY).
+    $readOnly = ($_POST['readOnly'] ?? '0') === '1';
 
     // If host was passed with port syntax (e.g. "127.0.0.1:3306"), separate them cleanly.
     // Bare IPv6 addresses (several ':') and "[::1]" are left untouched.
@@ -1394,6 +1396,14 @@ if (!$isPostRequest || !$hasTunnelParams) {
             echo pyro_pack_block($errMsg);
             pyro_finish_response($conn);
         }
+    }
+
+    // Same second barrier as PyroStudio's direct read-only connections.
+    if ($readOnly && $action === 'Q' && !@$conn->query('SET SESSION TRANSACTION READ ONLY')) {
+        $errMsg = $conn->error;
+        pyro_send_header($conn->errno ?: 1);
+        echo pyro_pack_block('Could not enable the read-only session: ' . $errMsg);
+        pyro_finish_response($conn);
     }
 
     // Connection succeeded

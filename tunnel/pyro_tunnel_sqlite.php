@@ -594,8 +594,11 @@ if ($resolvedPath === null) {
     pyro_finish_response();
 }
 
+// `readOnly=1`: SQLite itself rejects writes, also in attached files.
+$readOnly = ($_POST['readOnly'] ?? '0') === '1';
+
 try {
-    $db = new SQLite3($resolvedPath, SQLITE3_OPEN_READWRITE);
+    $db = new SQLite3($resolvedPath, $readOnly ? SQLITE3_OPEN_READONLY : SQLITE3_OPEN_READWRITE);
     $db->busyTimeout(5000);
     // Same default as PyroStudio's local connections.
     $db->exec('PRAGMA foreign_keys = ON');

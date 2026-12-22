@@ -268,8 +268,8 @@ impl TunnelClient {
     /// Fields that select the database: the schema (`db`) and, for SQLite,
     /// the file on the server (`dbfile`, which the SQLite tunnel reads first).
     /// PostgreSQL and Oracle connect to the profile's database/service (`db`)
-    /// and pass the active schema in `schema`; read-only sessions also send
-    /// `readOnly=1`.
+    /// and pass the active schema in `schema`. On every engine, read-only
+    /// sessions also send `readOnly=1` so the server rejects writes.
     fn database_fields(&self, database: Option<&str>) -> Vec<(String, String)> {
         if self.config.engine == DbEngine::Postgres {
             let mut fields = vec![
@@ -349,6 +349,9 @@ impl TunnelClient {
         let mut fields = vec![("db".to_string(), schema)];
         if let Some(file) = self.sqlite_file() {
             fields.push(("dbfile".to_string(), file));
+        }
+        if self.config.read_only {
+            fields.push(("readOnly".to_string(), "1".to_string()));
         }
         fields
     }
@@ -1997,6 +2000,25 @@ mod tests {
         let error = client.send_form(&[("actn", "C")]).await.unwrap_err();
         assert!(error.to_string().contains("HTTP 401"));
         assert!(server.await.unwrap().contains("x-request-id: pyro-"));
+    }
+
+    #[test]
+    fn read_only_sessions_ask_every_engine_for_it() {
+        for engine in [
+            DbEngine::MySql,
+            DbEngine::Sqlite,
+            DbEngine::Postgres,
+            DbEngine::Oracle,
+            DbEngine::Firebird,
+            DbEngine::SqlServer,
+        ] {
+            let mut client = tunnel_config("https://example.invalid/t.php".into(), None);
+            client.config.engine = engine;
+            let flag = ("readOnly".to_string(), "1".to_string());
+            assert!(!client.database_fields(None).contains(&flag), "{engine:?}");
+            client.config.read_only = true;
+            assert!(client.database_fields(None).contains(&flag), "{engine:?}");
+        }
     }
 
     #[tokio::test]
