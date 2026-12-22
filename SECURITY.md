@@ -20,13 +20,12 @@ Las correcciones de seguridad se aplican sobre la rama principal (`main`) y la *
 Si descubres una vulnerabilidad de seguridad en PyroStudio (incluyendo la bóveda de credenciales, análisis de Safe Mode, comunicaciones TLS/SSH, Workspaces o los scripts PHP de túnel HTTP):
 
 1. **NO** abras un Issue público en GitHub describiendo la vulnerabilidad o proporcionando código de explotación (PoC).
-2. Envía un reporte detallado a través de **GitHub Security Advisories** (en la pestaña *Security* > *Advisories* > *Report a vulnerability* del repositorio) o por correo electrónico a:
-   - **Email de Seguridad:** `security@pyrostudio.dev` (canal privado de los mantenedores).
+2. Envía un reporte detallado y privado con **[Report a vulnerability](https://github.com/cgarciagl/PyroStudio/security/advisories/new)** (pestaña *Security* > *Advisories* del repositorio). Solo lo ven los mantenedores.
 3. **Incluye en tu reporte:**
    - Descripción clara de la vulnerabilidad y vector de ataque.
    - Pasos detallados para reproducir el fallo.
    - Versión de PyroStudio y sistema operativo (Windows, macOS o Linux).
-   - Motor de base de datos afectado (MariaDB, MySQL, PostgreSQL, Oracle o SQLite) y tipo de conexión (TCP directo, TLS, SSH, archivo local o túnel HTTP).
+   - Motor de base de datos afectado (MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird o SQLite) y tipo de conexión (TCP directo, TLS, SSH, archivo local o túnel HTTP).
    - Impacto estimado sobre la confidencialidad, integridad o disponibilidad de los datos.
 
 ---
