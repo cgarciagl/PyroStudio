@@ -53,7 +53,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 - **Herramientas de diagnóstico de rendimiento:** EXPLAIN visual, Asesor de Índices heurístico, visor de `slow_log` / `pg_stat_statements` y terminación interactiva de sesiones.
 - **Workspaces por proyecto:** organiza y comparte conexiones y favoritos SQL por carpeta/equipo sin exponer contraseñas (ver [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Generador de datasets de Ragnos:** clic derecho sobre una tabla para producir la spec de un dataset de [Ragnos](https://github.com/cgarciagl/Ragnos) (ver [Con Ragnos](#-con-ragnos)).
-- **Interfaz y respuestas de IA bilingües (Español / English):** cambia de idioma en cualquier momento desde el recorrido inicial o en Preferencias → Apariencia.
+- **Interfaz y respuestas de IA en tres idiomas (Español / English / Português):** cambia de idioma en cualquier momento desde el recorrido inicial o en Preferencias → Apariencia.
 
 ---
 
@@ -138,7 +138,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
   <img src="docs/screenshots/migracion-transferencia.png" alt="Asistente de migración y transferencia entre conexiones y motores" width="900" />
 </p>
 
-> **Asistente de migración (4 pasos)** — transfiere tablas (estructura, datos o ambos), vistas, rutinas, triggers y eventos entre diferentes bases de datos y conexiones registradas, con traducción automática de tipos y DDL entre **MariaDB/MySQL, PostgreSQL, Oracle y SQLite**, vista previa SQL y progreso en tiempo real.
+> **Asistente de migración (4 pasos)** — transfiere tablas (estructura, datos o ambos), vistas, rutinas, triggers y eventos entre diferentes bases de datos y conexiones registradas, con traducción automática de tipos y DDL entre **MariaDB/MySQL, PostgreSQL, SQL Server, Oracle, Firebird y SQLite**, vista previa SQL y progreso en tiempo real.
 
 ---
 
@@ -196,25 +196,26 @@ Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o po
 - **SQLite:** archivos `.db`, `.sqlite`, `.sqlite3` y `.db3` (SQLite 3 empaquetado, sin dependencias del sistema), en local o mediante el túnel `tunnel/pyro_tunnel_sqlite.php`.
 - **PostgreSQL:** 13 o superior (probado con 16 y 17), en conexión directa, por SSH o mediante el túnel HTTP `tunnel/pyro_tunnel_pgsql.php`.
 - **Oracle:** 12.2 o superior (probado con 21c XE y 23ai Free), en conexión directa, por SSH o mediante el túnel HTTP `tunnel/pyro_tunnel_oci.php`. No necesita Oracle Instant Client en conexiones directas o SSH.
+- **SQL Server:** 2017 a 2025 (probado con 2022), en conexión directa, por SSH o mediante el túnel HTTP `tunnel/pyro_tunnel_mssql.php` (`pdo_sqlsrv`). No necesita driver ODBC en conexiones directas o SSH.
 - **Firebird:** 4.0 y 5.0, dialecto SQL 3, en conexión directa, por SSH o mediante el túnel HTTP `tunnel/pyro_tunnel_fb.php` (`pdo_firebird`). Protocolo en Rust puro para conexiones directas o SSH (sin `fbclient`).
 
 #### Matriz comparativa de motores
 
-| Característica | MariaDB / MySQL | PostgreSQL | Oracle | SQLite | Firebird |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Conexión TCP directa / archivo local | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Reenvío SSH | ✅ | ✅ | ✅ | — | ✅ |
-| Túnel HTTP (PHP) | ✅ | ✅ | ✅ *(`oci8`)* | ✅ | ✅ *(`pdo_firebird`)* |
-| TLS / SSL | ✅ | ✅ | — *(SSH / TCPS vía túnel)* | — | ✅ *(WireCrypt)* |
-| Cuadrícula y edición inline | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Diseñador de esquemas e índices | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Plan EXPLAIN | ✅ | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ | ✅ *(nativo, sin ejecutar)* |
-| Respaldo y restauración | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* | ✅ *(`gbak`)* |
-| Transferencia entre motores y comparación de datos | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Comparación de esquemas | ✅ | ✅ | ✅ | — | ✅ |
-| Importación y exportación Excel (`.xlsx`) / CSV | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Herramientas de servidor *(panel, bloqueos, procesos, lentas)* | ✅ | ✅ | ✅ *(permisos V$)* | — | ✅ *(MON$)* |
-| Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ✅ | ✅ | ER e IA; sin Ragnos |
+| Característica | MariaDB / MySQL | PostgreSQL | SQL Server | Oracle | SQLite | Firebird |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Conexión TCP directa / archivo local | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Reenvío SSH | ✅ | ✅ | ✅ | ✅ | — | ✅ |
+| Túnel HTTP (PHP) | ✅ | ✅ | ✅ *(`pdo_sqlsrv`)* | ✅ *(`oci8`)* | ✅ | ✅ *(`pdo_firebird`)* |
+| TLS / SSL | ✅ | ✅ | ✅ | — *(SSH / TCPS vía túnel)* | — | ✅ *(WireCrypt)* |
+| Cuadrícula y edición inline | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Diseñador de esquemas e índices | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Plan EXPLAIN | ✅ | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ | ✅ *(nativo, sin ejecutar)* |
+| Respaldo y restauración | ✅ | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* | ✅ *(`gbak`)* |
+| Transferencia entre motores y comparación de datos | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Comparación de esquemas | ✅ | ✅ | ✅ | ✅ | — | — |
+| Importación y exportación Excel (`.xlsx`) / CSV | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Herramientas de servidor *(panel, bloqueos, procesos, lentas)* | ✅ | ✅ | ✅ *(según permisos)* | ✅ *(permisos V$)* | — | ✅ *(MON$)* |
+| Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ER e IA *(Ragnos sin probar)* | ✅ | ✅ | ER e IA; sin Ragnos |
 
 ### Soporte y Características de PostgreSQL
 - **Esquemas como bases de datos:** el perfil de conexión elige la base de PostgreSQL y el explorador muestra sus esquemas; el `search_path` sigue al esquema seleccionado. Los esquemas se crean y se borran desde el explorador.
@@ -347,7 +348,7 @@ Al iniciar PyroStudio, se presentará el gestor de perfiles de conexión:
    > [!IMPORTANT]
    > Las conexiones marcadas como **Production** activan automáticamente alertas visuales reforzadas en la cabecera y exigen confirmación en cualquier operación clasificada como potencialmente destructiva por Safe Mode.
 3. **Tipo de Conexión:**
-   - **TCP Directo:** Especifica Host, Puerto (por defecto `3306` en MariaDB/MySQL, `5432` en PostgreSQL, `1521` en Oracle), Usuario, Contraseña y Base de Datos o nombre de servicio predeterminado.
+   - **TCP Directo:** Especifica Host, Puerto (por defecto `3306` en MariaDB/MySQL, `5432` en PostgreSQL, `1521` en Oracle, `1433` en SQL Server, `3050` en Firebird), Usuario, Contraseña y Base de Datos o nombre de servicio predeterminado.
    - **Reenvío SSH:** Conéctate a bases de datos aisladas en redes privadas a través de un host bastión SSH.
    - **Túnel HTTP (PHP):** Para servidores compartidos o accesibles solo vía web. Sube `tunnel/pyro_tunnel.php` a tu servidor HTTP y proporciona la URL del túnel.
      El script es seguro por defecto: **exige un token** (`PYRO_TUNNEL_TOKEN`, mínimo 16 caracteres; sin él rechaza toda petición) y solo conecta a bases de datos en `localhost`.
@@ -362,7 +363,8 @@ Al iniciar PyroStudio, se presentará el gestor de perfiles de conexión:
    - Por defecto, PyroStudio valida certificados mediante la autoridad de certificación pública del sistema.
    - Puedes adjuntar una Autoridad Certificadora personalizada (`Custom CA Path`).
    - Deshabilitar la verificación TLS requiere una confirmación consciente para evitar ataques de Hombre en el Medio (MitM).
-5. **Probar y Conectar:** Haz clic en **Probar Conexión** para validar latencia y credenciales. La contraseña se guardará automáticamente en el almacén local cifrado con AES-256-GCM.
+5. **SSH:** la primera vez que te conectas a un servidor, PyroStudio muestra la huella de su clave. Compárala con la que te dé el administrador y pulsa **Confiar y conectar** para guardarla.
+6. **Probar y Conectar:** Haz clic en **Probar Conexión** para validar latencia y credenciales. La contraseña se guardará automáticamente en el almacén local cifrado con AES-256-GCM.
 
 ---
 

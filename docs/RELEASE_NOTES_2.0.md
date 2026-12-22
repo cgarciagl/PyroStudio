@@ -2,8 +2,9 @@
 
 ## Headline feature: PostgreSQL
 
-PyroStudio 2.0 adds PostgreSQL (13 or later; tested with 16 and 17) as a
-third engine, alongside MariaDB/MySQL and SQLite.
+PyroStudio 2.0 adds PostgreSQL (13 or later; tested with 16 and 17), alongside
+MariaDB/MySQL and SQLite. [Oracle](#oracle), [SQL Server](#sql-server) and
+[Firebird](#firebird) also arrive in this version.
 
 - **Connection:** direct, over SSH, or through the new HTTP tunnel
   `tunnel/pyro_tunnel_pgsql.php` (PHP `pgsql` extension, same security as the
@@ -99,7 +100,13 @@ on CodeIgniter 4 by the same author.
   altering the table.
 - Test data: correct boolean and uuid values, and foreign keys to another
   schema.
-- The three tunnel scripts are now identical in `cgarciagl/Tunel-For-Python`.
+- SSH tunnels: the first connection to an unknown server shows its key
+  fingerprint, and **Trust and connect** saves it in `known_hosts`. There is no
+  need to run `ssh` in a terminal first. A key that changed is still rejected.
+- Read-only connections through the HTTP tunnel are now also enforced by the
+  MySQL and SQLite scripts. Upload the new `pyro_tunnel.php` and
+  `pyro_tunnel_sqlite.php` to your server to get it.
+- The six tunnel scripts are identical in `cgarciagl/Tunel-For-Python`.
 
 ## Oracle
 
@@ -123,8 +130,39 @@ on CodeIgniter 4 by the same author.
   import into new Oracle tables.
 - Docker demo in `docs/demo/oracle/`.
 
+## SQL Server
+
+- Connect to SQL Server 2017 to 2025 (tested on 2022), directly with TLS,
+  through SSH, or via the `pyro_tunnel_mssql.php` HTTP tunnel (`pdo_sqlsrv` with
+  Microsoft ODBC Driver 18). Direct and SSH connections need no ODBC driver.
+- Explorer with a database selector, T-SQL editor (`GO` batches, `PRINT`
+  messages, cancel), grid editing (one row at a time in tables without a key),
+  schema designer with `IDENTITY` columns and comments, indexes, estimated plan
+  and "Run with ANALYZE" (rolled back), schema diff and index advisor.
+- `.sql` dump and restore, transfers with the other engines, and Excel/CSV
+  import and export.
+- Server tools, according to the permissions of the login: dashboard, health
+  monitor, process list, lock inspector, slow queries, routines, sequences,
+  table maintenance, and users and roles.
+- Docker demo in `docs/demo/sqlserver/`.
+
+## Firebird
+
+- Connect to Firebird 4.0 and 5.0 (SQL dialect 3), directly with WireCrypt,
+  through SSH, or via the `pyro_tunnel_fb.php` HTTP tunnel (`pdo_firebird`).
+  Direct and SSH connections need no `fbclient`.
+- Explorer, SQL and PSQL editor, grid editing, schema designer, indexes,
+  comments, and the native execution plan, which never runs the statement.
+- Backup and restore with `gbak`, transfers with the other engines, and
+  Excel/CSV import and export.
+- Routines, triggers, generators, dashboard, health monitor, process list, lock
+  inspector and slow queries (`MON$` tables), table maintenance, and users and
+  roles.
+- Docker demo in `docs/demo/firebird/`.
+
 ## Planned after 2.0
 
 - PostgreSQL partitions.
 - Direct TLS (TCPS) connections for Oracle.
 - Directory, binlog and scheduled backups for PostgreSQL.
+- `.sql` dumps and schema diff for Firebird.

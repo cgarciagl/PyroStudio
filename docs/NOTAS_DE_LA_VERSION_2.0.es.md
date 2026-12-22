@@ -7,8 +7,9 @@
 
 ## Novedad principal: PostgreSQL
 
-PyroStudio 2.0 agrega PostgreSQL (13 o posterior; probado con 16 y 17) como
-tercer motor, junto a MariaDB/MySQL y SQLite.
+PyroStudio 2.0 agrega PostgreSQL (13 o posterior; probado con 16 y 17), junto a
+MariaDB/MySQL y SQLite. También llegan en esta versión [Oracle](#oracle),
+[SQL Server](#sql-server) y [Firebird](#firebird).
 
 - **Conexión:** directa, por SSH o con el nuevo túnel HTTP
   `tunnel/pyro_tunnel_pgsql.php` (extensión `pgsql` de PHP, misma seguridad que
@@ -109,7 +110,14 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   al modificar la tabla.
 - Datos de prueba: valores booleanos y uuid correctos, y llaves foráneas a otro
   esquema.
-- Los tres scripts del túnel ahora son idénticos en `cgarciagl/Tunel-For-Python`.
+- Túneles SSH: la primera conexión a un servidor desconocido muestra la huella
+  de su clave, y **Confiar y conectar** la guarda en `known_hosts`. Ya no hace
+  falta ejecutar antes `ssh` en una terminal. Una clave que cambió se sigue
+  rechazando.
+- Las conexiones de solo lectura por túnel HTTP ahora también las hacen cumplir
+  los scripts de MySQL y SQLite. Sube a tu servidor los nuevos
+  `pyro_tunnel.php` y `pyro_tunnel_sqlite.php` para tenerlo.
+- Los seis scripts del túnel son idénticos en `cgarciagl/Tunel-For-Python`.
 
 ## Oracle
 
@@ -134,8 +142,41 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   Excel/CSV a tablas nuevas de Oracle.
 - Demo con Docker en `docs/demo/oracle/`.
 
+## SQL Server
+
+- Conexión a SQL Server 2017 a 2025 (probado con 2022), directa con TLS, por SSH
+  o mediante el túnel HTTP `pyro_tunnel_mssql.php` (`pdo_sqlsrv` con Microsoft
+  ODBC Driver 18). Las conexiones directas y por SSH no necesitan driver ODBC.
+- Explorador con selector de base de datos, editor de T-SQL (lotes `GO`,
+  mensajes de `PRINT`, cancelación), edición en la rejilla (una fila a la vez en
+  tablas sin clave), diseñador de esquemas con columnas `IDENTITY` y
+  comentarios, índices, plan estimado y "Ejecutar con ANALYZE" (se revierte),
+  comparación de esquemas y asesor de índices.
+- Volcado `.sql` y restauración, transferencias con los demás motores, e
+  importación y exportación de Excel/CSV.
+- Herramientas de servidor, según los permisos del login: panel, monitor de
+  salud, lista de procesos, inspector de bloqueos, consultas lentas, rutinas,
+  secuencias, mantenimiento de tablas, y usuarios y roles.
+- Demo con Docker en `docs/demo/sqlserver/`.
+
+## Firebird
+
+- Conexión a Firebird 4.0 y 5.0 (dialecto SQL 3), directa con WireCrypt, por SSH
+  o mediante el túnel HTTP `pyro_tunnel_fb.php` (`pdo_firebird`). Las conexiones
+  directas y por SSH no necesitan `fbclient`.
+- Explorador, editor de SQL y PSQL, edición en la rejilla, diseñador de
+  esquemas, índices, comentarios y el plan de ejecución nativo, que nunca
+  ejecuta la sentencia.
+- Respaldo y restauración con `gbak`, transferencias con los demás motores, e
+  importación y exportación de Excel/CSV.
+- Rutinas, triggers, generadores, panel, monitor de salud, lista de procesos,
+  inspector de bloqueos y consultas lentas (tablas `MON$`), mantenimiento de
+  tablas, y usuarios y roles.
+- Demo con Docker en `docs/demo/firebird/`.
+
 ## Planeado después de la 2.0
 
 - Particiones de PostgreSQL.
 - Conexiones directas TLS (TCPS) para Oracle.
 - Respaldos por directorio, binlog y programados para PostgreSQL.
+- Volcados `.sql` y comparación de esquemas para Firebird.

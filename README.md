@@ -53,7 +53,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 - **Performance diagnostics suite:** visual EXPLAIN, heuristic Index Advisor, `slow_log` / `pg_stat_statements` viewer, and interactive session termination.
 - **Project Workspaces:** share connections and SQL favorites per folder/team without ever exposing secrets (see [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Ragnos dataset generator:** right-click a table to produce a [Ragnos](https://github.com/cgarciagl/Ragnos) dataset spec (see [With Ragnos](#-with-ragnos)).
-- **Full bilingual UI & AI responses (English / Español):** switch languages anytime from the initial tour or Preferences → Appearance.
+- **Full UI & AI responses in three languages (English / Español / Português):** switch languages anytime from the initial tour or Preferences → Appearance.
 
 ---
 
@@ -138,7 +138,7 @@ Unlike generic database clients, PyroStudio natively integrates:
   <img src="docs/screenshots/en/migracion-transferencia.png" alt="Cross-connection and cross-engine data transfer wizard" width="900" />
 </p>
 
-> **4-Step Migration Wizard** — transfers tables (structure, data, or both), views, routines, triggers, and events across databases and saved connections, with automatic type and DDL translation between **MariaDB/MySQL, PostgreSQL, Oracle and SQLite**, SQL preview, and real-time progress.
+> **4-Step Migration Wizard** — transfers tables (structure, data, or both), views, routines, triggers, and events across databases and saved connections, with automatic type and DDL translation between **MariaDB/MySQL, PostgreSQL, SQL Server, Oracle, Firebird and SQLite**, SQL preview, and real-time progress.
 
 ---
 
@@ -196,25 +196,26 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 - **SQLite:** `.db`, `.sqlite`, `.sqlite3`, and `.db3` files (bundled SQLite 3, zero system dependencies), local or via the `tunnel/pyro_tunnel_sqlite.php` HTTP tunnel.
 - **PostgreSQL:** 13 or newer (tested on 16 and 17), directly, through SSH or via the `tunnel/pyro_tunnel_pgsql.php` HTTP tunnel.
 - **Oracle:** 12.2 or newer (tested on 21c XE and 23ai Free), directly, through SSH or via the `tunnel/pyro_tunnel_oci.php` HTTP tunnel. No Oracle Instant Client needed for direct/SSH connections.
+- **SQL Server:** 2017 to 2025 (tested on 2022), directly, through SSH or via the `tunnel/pyro_tunnel_mssql.php` HTTP tunnel (`pdo_sqlsrv`). No ODBC driver needed for direct/SSH connections.
 - **Firebird:** 4.0 and 5.0, SQL dialect 3, directly, through SSH or via the `tunnel/pyro_tunnel_fb.php` HTTP tunnel (`pdo_firebird`). Pure-Rust wire protocol for direct/SSH connections (no `fbclient` required).
 
 #### Engine Feature Matrix
 
-| Feature | MariaDB / MySQL | PostgreSQL | Oracle | SQLite | Firebird |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Direct TCP / local file | ✅ | ✅ | ✅ | ✅ | ✅ |
-| SSH tunnel | ✅ | ✅ | ✅ | — | ✅ |
-| HTTP tunnel (PHP) | ✅ | ✅ | ✅ *(`oci8`)* | ✅ | ✅ *(`pdo_firebird`)* |
-| TLS / SSL | ✅ | ✅ | — *(SSH / TCPS via tunnel)* | — | ✅ *(WireCrypt)* |
-| Data grid & inline editing | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Schema designer & indexes | ✅ | ✅ | ✅ | ✅ | ✅ |
-| EXPLAIN plan | ✅ | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ | ✅ *(native, non-executing)* |
-| Backup & restore | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* | ✅ *(`gbak`)* |
-| Cross-engine transfer & data compare | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Schema diff | ✅ | ✅ | ✅ | — | ✅ |
-| Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(V$ privileges)* | — | ✅ *(MON$)* |
-| ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ | ER & AI; no Ragnos |
+| Feature | MariaDB / MySQL | PostgreSQL | SQL Server | Oracle | SQLite | Firebird |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Direct TCP / local file | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| SSH tunnel | ✅ | ✅ | ✅ | ✅ | — | ✅ |
+| HTTP tunnel (PHP) | ✅ | ✅ | ✅ *(`pdo_sqlsrv`)* | ✅ *(`oci8`)* | ✅ | ✅ *(`pdo_firebird`)* |
+| TLS / SSL | ✅ | ✅ | ✅ | — *(SSH / TCPS via tunnel)* | — | ✅ *(WireCrypt)* |
+| Data grid & inline editing | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Schema designer & indexes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| EXPLAIN plan | ✅ | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ | ✅ *(native, non-executing)* |
+| Backup & restore | ✅ | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* | ✅ *(`gbak`)* |
+| Cross-engine transfer & data compare | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Schema diff | ✅ | ✅ | ✅ | ✅ | — | — |
+| Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(by permission)* | ✅ *(V$ privileges)* | — | ✅ *(MON$)* |
+| ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ER & AI *(Ragnos untested)* | ✅ | ✅ | ER & AI; no Ragnos |
 
 ### PostgreSQL Support & Features
 - **Schemas as databases:** the connection profile picks the PostgreSQL database and the explorer lists its schemas; `search_path` follows the selected schema. Schemas are created and dropped from the explorer.
@@ -347,7 +348,7 @@ When launching PyroStudio, the connection profile manager appears:
    > [!IMPORTANT]
    > Connections marked as **Production** automatically enable reinforced visual alerts in the header and enforce Safe Mode confirmation on any potentially destructive operation.
 3. **Connection Type:**
-   - **Direct TCP:** Provide Host, Port (default `3306` for MariaDB/MySQL, `5432` for PostgreSQL, `1521` for Oracle), Username, Password, and optional default Database or Service name.
+   - **Direct TCP:** Provide Host, Port (default `3306` for MariaDB/MySQL, `5432` for PostgreSQL, `1521` for Oracle, `1433` for SQL Server, `3050` for Firebird), Username, Password, and optional default Database or Service name.
    - **SSH Tunneling:** Reach databases isolated in private networks through an SSH bastion host.
    - **HTTP Tunnel (PHP):** For shared hosting or web-only access. Upload `tunnel/pyro_tunnel.php` to your HTTP server and enter the tunnel URL.
      The script is secure by default: it **requires an auth token** (`PYRO_TUNNEL_TOKEN`, minimum 16 characters; without it every request is rejected) and only connects to `localhost` databases.
@@ -362,7 +363,8 @@ When launching PyroStudio, the connection profile manager appears:
    - By default, PyroStudio validates certificates against your system CA store.
    - You can attach a custom Certificate Authority (`Custom CA Path`).
    - Disabling TLS verification requires explicit confirmation to prevent MitM attacks.
-5. **Test & Connect:** Click **Test Connection** to verify latency and credentials. Passwords are stored automatically in the local AES-256-GCM encrypted vault.
+5. **SSH:** the first time you connect to a server, PyroStudio shows its key fingerprint. Compare it with the one your administrator gives you and click **Trust and connect** to save it.
+6. **Test & Connect:** Click **Test Connection** to verify latency and credentials. Passwords are stored automatically in the local AES-256-GCM encrypted vault.
 
 ---
 
