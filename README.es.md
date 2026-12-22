@@ -144,7 +144,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 
 ## 🧩 Con Ragnos
 
-[Ragnos](https://github.com/cgarciagl/Ragnos) es un framework CRUD declarativo sobre CodeIgniter 4, del mismo autor, y PyroStudio es su herramienta de base de datos. Clic derecho sobre cualquier tabla → **Generar dataset Ragnos...**: PyroStudio lee la tabla (MariaDB/MySQL, PostgreSQL u Oracle) y escribe una **spec de dataset** (JSON, validada contra el schema de Ragnos). Ragnos la convierte en el controlador:
+[Ragnos](https://github.com/cgarciagl/Ragnos) es un framework CRUD declarativo sobre CodeIgniter 4, del mismo autor, y PyroStudio es su herramienta de base de datos. Clic derecho sobre cualquier tabla → **Generar dataset Ragnos...**: PyroStudio lee la tabla (MariaDB/MySQL, PostgreSQL, SQL Server, Oracle o SQLite) y escribe una **spec de dataset** (JSON, validada contra el schema de Ragnos). Ragnos la convierte en el controlador:
 
 ```bash
 php spark ragnos:make --from-spec=productos.json             # crea el controlador
@@ -215,7 +215,7 @@ Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o po
 | Comparación de esquemas | ✅ | ✅ | ✅ | ✅ | — | — |
 | Importación y exportación Excel (`.xlsx`) / CSV | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Herramientas de servidor *(panel, bloqueos, procesos, lentas)* | ✅ | ✅ | ✅ *(según permisos)* | ✅ *(permisos V$)* | — | ✅ *(MON$)* |
-| Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ER e IA *(Ragnos sin probar)* | ✅ | ✅ | ER e IA; sin Ragnos |
+| Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ✅ | ✅ | ✅ | ER e IA; sin Ragnos |
 
 ### Soporte y Características de PostgreSQL
 - **Esquemas como bases de datos:** el perfil de conexión elige la base de PostgreSQL y el explorador muestra sus esquemas; el `search_path` sigue al esquema seleccionado. Los esquemas se crean y se borran desde el explorador.
@@ -290,6 +290,53 @@ Conéctate con host `localhost`, puerto `1521`, usuario `pyro`, contraseña `pyr
 - Conexiones directas TLS (TCPS) aún no disponibles (usa túnel SSH o TCPS vía `pyro_tunnel_oci.php`).
 - Los volcados omiten columnas `LONG`, `BFILE` y de tipos objeto (con un aviso), y la restauración nunca crea el esquema: en Oracle los esquemas son usuarios.
 - Una columna existente no se puede convertir en identity (Oracle no lo permite): agrega una nueva.
+
+### Soporte y Características de SQL Server
+- **Esquemas como bases de datos:** el perfil de conexión elige la base y el explorador muestra sus esquemas; el selector sobre el árbol cambia a otra base del servidor.
+- **Editor y planes:** T-SQL con lotes `GO` y mensajes de `PRINT`, cancelación, plan estimado y "Ejecutar con ANALYZE" (se revierte).
+- **Edición y diseño:** edición en la rejilla (una fila a la vez en tablas sin clave), diseñador de esquemas con columnas `IDENTITY` y comentarios, índices, comparación de esquemas y asesor de índices.
+- **Datasets de Ragnos:** `bit`, `nvarchar(max)`, `datetime2`, `money` y las tablas fuera de `dbo` se leen como los lee Ragnos.
+- **Volcado, restauración y transferencia:** volcado `.sql` y restauración, transferencias con los demás motores, e importación y exportación de Excel/CSV.
+- **Herramientas de servidor (según permisos):** panel, monitor de salud, procesos, inspector de bloqueos, consultas lentas, rutinas, secuencias, mantenimiento, y usuarios y roles.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/sqlserver-rejilla.png" alt="Rejilla de SQL Server con el selector de base sobre el explorador" /></td>
+    <td width="33%"><img src="docs/screenshots/sqlserver-panel-control.png" alt="Panel de control de SQL Server con el espacio por tabla" /></td>
+    <td width="33%"><img src="docs/screenshots/sqlserver-ragnos.png" alt="Dataset de Ragnos generado desde una tabla de SQL Server" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Explorador con selector de base</sub></td>
+    <td align="center"><sub>Panel de control con espacio por tabla</sub></td>
+    <td align="center"><sub>Dataset de Ragnos desde una tabla</sub></td>
+  </tr>
+</table>
+
+#### Prueba SQL Server con Docker
+`docs/demo/sqlserver/` levanta SQL Server 2022 (Developer Edition, sin tablas de ejemplo): ejecuta ahí `docker compose up -d` y conéctate con host `localhost`, puerto `1433`, usuario `sa` y contraseña `PyroPass1!`.
+
+### Soporte y Características de Firebird
+- **Una base por conexión:** el perfil lleva la ruta o el alias de la base en el servidor (Firebird 4.0 y 5.0, dialecto 3).
+- **Edición y diseño:** editor de SQL y PSQL, edición en la rejilla, diseñador de esquemas, índices y comentarios. Las claves que llenan un generador y un trigger se reconocen como autoincrementales.
+- **Plan de ejecución:** el plan nativo, que nunca ejecuta la sentencia.
+- **Respaldo, restauración y transferencia:** respaldo y restauración con `gbak`, transferencias con los demás motores, e importación y exportación de Excel/CSV.
+- **Herramientas de servidor:** panel, monitor de salud, procesos, inspector de bloqueos y consultas lentas (tablas `MON$`), rutinas, triggers, generadores, mantenimiento, y usuarios y roles.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/firebird-rejilla.png" alt="Rejilla de Firebird con una columna BOOLEAN" /></td>
+    <td width="33%"><img src="docs/screenshots/firebird-panel-control.png" alt="Panel de control de Firebird con las tablas MON$" /></td>
+    <td width="33%"><img src="docs/screenshots/firebird-diagrama-er.png" alt="Diagrama ER de la tienda de demostración de Firebird" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Rejilla de datos</sub></td>
+    <td align="center"><sub>Panel de control con tablas MON$</sub></td>
+    <td align="center"><sub>Diagrama ER de la tienda de demostración</sub></td>
+  </tr>
+</table>
+
+#### Prueba Firebird con Docker
+`docs/demo/firebird/` levanta Firebird 5 con una tienda pequeña (claves identity y por generador, triggers, una vista, un procedimiento y 240 pedidos): ejecuta ahí `docker compose up -d` y conéctate con host `localhost`, puerto `3050`, usuario `pyro`, contraseña `pyro` y base `/var/lib/firebird/data/pyro.fdb`.
 
 ### Soporte y Características de SQLite
 - **Compatibilidad de motor:** Archivos SQLite 3 locales o remotos a través del túnel PHP `tunnel/pyro_tunnel_sqlite.php`.

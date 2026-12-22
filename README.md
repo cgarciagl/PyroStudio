@@ -144,7 +144,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 
 ## 🧩 With Ragnos
 
-[Ragnos](https://github.com/cgarciagl/Ragnos) is a declarative CRUD framework on CodeIgniter 4, by the same author, and PyroStudio is its database tool. Right-click any table → **Generate Ragnos dataset...**: PyroStudio reads the table (MariaDB/MySQL, PostgreSQL or Oracle) and writes a **dataset spec** (JSON, validated against Ragnos' schema). Ragnos turns it into the controller:
+[Ragnos](https://github.com/cgarciagl/Ragnos) is a declarative CRUD framework on CodeIgniter 4, by the same author, and PyroStudio is its database tool. Right-click any table → **Generate Ragnos dataset...**: PyroStudio reads the table (MariaDB/MySQL, PostgreSQL, SQL Server, Oracle or SQLite) and writes a **dataset spec** (JSON, validated against Ragnos' schema). Ragnos turns it into the controller:
 
 ```bash
 php spark ragnos:make --from-spec=productos.json             # creates the controller
@@ -215,7 +215,7 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 | Schema diff | ✅ | ✅ | ✅ | ✅ | — | — |
 | Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(by permission)* | ✅ *(V$ privileges)* | — | ✅ *(MON$)* |
-| ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ER & AI *(Ragnos untested)* | ✅ | ✅ | ER & AI; no Ragnos |
+| ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ | ✅ | ER & AI; no Ragnos |
 
 ### PostgreSQL Support & Features
 - **Schemas as databases:** the connection profile picks the PostgreSQL database and the explorer lists its schemas; `search_path` follows the selected schema. Schemas are created and dropped from the explorer.
@@ -290,6 +290,53 @@ Connect with host `localhost`, port `1521`, user `pyro`, password `pyro` and ser
 - Direct TLS (TCPS) connections are not yet available (use SSH tunnel or TCPS via `pyro_tunnel_oci.php`).
 - Dumps leave out `LONG`, `BFILE` and object-type columns (with a warning), and restoring never creates the schema: Oracle schemas are users.
 - An existing column cannot be turned into an identity column (Oracle does not allow it): add a new one.
+
+### SQL Server Support & Features
+- **Schemas as databases:** the connection profile picks the database and the explorer lists its schemas; the selector above the tree switches to another database on the server.
+- **Editor and plans:** T-SQL with `GO` batches and `PRINT` messages, cancel, estimated plan, and "Run with ANALYZE" (rolled back).
+- **Editing and design:** grid edits (one row at a time in tables without a key), schema designer with `IDENTITY` columns and comments, indexes, schema diff and index advisor.
+- **Ragnos datasets:** `bit`, `nvarchar(max)`, `datetime2`, `money` and tables outside `dbo` are read as Ragnos reads them.
+- **Dump, restore and transfer:** `.sql` dump and restore, transfers with the other engines, and Excel/CSV import and export.
+- **Server tools (by permission):** dashboard, health monitor, processes, lock inspector, slow queries, routines, sequences, maintenance, and users and roles.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/en/sqlserver-rejilla.png" alt="SQL Server grid with the database selector above the explorer" /></td>
+    <td width="33%"><img src="docs/screenshots/en/sqlserver-panel-control.png" alt="SQL Server dashboard with storage by table" /></td>
+    <td width="33%"><img src="docs/screenshots/en/sqlserver-ragnos.png" alt="Ragnos dataset generated from a SQL Server table" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Explorer with database selector</sub></td>
+    <td align="center"><sub>Dashboard with storage by table</sub></td>
+    <td align="center"><sub>Ragnos dataset from a table</sub></td>
+  </tr>
+</table>
+
+#### Try SQL Server with Docker
+`docs/demo/sqlserver/` starts SQL Server 2022 (Developer Edition, without sample tables): run `docker compose up -d` there and connect with host `localhost`, port `1433`, user `sa` and password `PyroPass1!`.
+
+### Firebird Support & Features
+- **One database per connection:** the profile takes the path or alias of the database on the server (Firebird 4.0 and 5.0, dialect 3).
+- **Editing and design:** SQL and PSQL editor, grid edits, schema designer, indexes and comments. Keys filled by a generator and a trigger are recognized as auto-increment.
+- **Execution plan:** the native plan, which never runs the statement.
+- **Backup, restore and transfer:** `gbak` backup and restore, transfers with the other engines, and Excel/CSV import and export.
+- **Server tools:** dashboard, health monitor, processes, lock inspector and slow queries (`MON$` tables), routines, triggers, generators, maintenance, and users and roles.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/en/firebird-rejilla.png" alt="Firebird grid with a BOOLEAN column" /></td>
+    <td width="33%"><img src="docs/screenshots/en/firebird-panel-control.png" alt="Firebird dashboard from the MON$ tables" /></td>
+    <td width="33%"><img src="docs/screenshots/en/firebird-diagrama-er.png" alt="ER diagram of the Firebird demo store" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Data grid</sub></td>
+    <td align="center"><sub>Dashboard from MON$ tables</sub></td>
+    <td align="center"><sub>ER diagram of the demo store</sub></td>
+  </tr>
+</table>
+
+#### Try Firebird with Docker
+`docs/demo/firebird/` starts Firebird 5 with a small store (identity and generator keys, triggers, a view, a procedure and 240 orders): run `docker compose up -d` there and connect with host `localhost`, port `3050`, user `pyro`, password `pyro` and database `/var/lib/firebird/data/pyro.fdb`.
 
 ### SQLite Support & Features
 - **Engine support:** Local or remote SQLite 3 files via `tunnel/pyro_tunnel_sqlite.php`.

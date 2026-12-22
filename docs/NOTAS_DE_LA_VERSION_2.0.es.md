@@ -44,7 +44,7 @@ PyroStudio 2.0 sale junto con **Ragnos 2.0**
 declarativo sobre CodeIgniter 4 del mismo autor.
 
 - Clic derecho sobre una tabla → **Generar dataset Ragnos**: PyroStudio lee la
-  tabla (MariaDB/MySQL, PostgreSQL, Oracle o SQLite) y escribe una
+  tabla (MariaDB/MySQL, PostgreSQL, SQL Server, Oracle o SQLite) y escribe una
   **spec de dataset** de Ragnos (JSON, formato v1). Ragnos la convierte en el
   controlador con `php spark ragnos:make --from-spec=archivo.json`. PyroStudio no
   escribe PHP, así que el código siempre sigue la versión de Ragnos instalada.
@@ -152,7 +152,7 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   mensajes de `PRINT`, cancelación), edición en la rejilla (una fila a la vez en
   tablas sin clave), diseñador de esquemas con columnas `IDENTITY` y
   comentarios, índices, plan estimado y "Ejecutar con ANALYZE" (se revierte),
-  comparación de esquemas y asesor de índices.
+  comparación de esquemas, asesor de índices y datasets de Ragnos.
 - Volcado `.sql` y restauración, transferencias con los demás motores, e
   importación y exportación de Excel/CSV.
 - Herramientas de servidor, según los permisos del login: panel, monitor de

@@ -13,7 +13,7 @@ of the Ragnos version installed in your project.
 
 ```mermaid
 flowchart LR
-    T[(Table<br/>MariaDB · MySQL · PostgreSQL · Oracle)] -->|right click| D[Generate Ragnos dataset<br/>edit fields, grid, permissions, menu]
+    T[(Table<br/>MariaDB · MySQL · PostgreSQL · SQL Server · Oracle)] -->|right click| D[Generate Ragnos dataset<br/>edit fields, grid, permissions, menu]
     D -->|validated against<br/>Ragnos' JSON Schema| J[productos.json]
     J -->|php spark ragnos:make --from-spec| C[app/Controllers/Tienda/Productos.php]
     J -.->|optional: menu| M[app/Config/RagnosMenu.php]
@@ -22,7 +22,7 @@ flowchart LR
 
 | | |
 |---|---|
-| **Engines** | MariaDB/MySQL, PostgreSQL and Oracle; SQLite works too. Oracle names and types are read as Ragnos reads them: `NUMBER(1)` is a switch, `NUMBER(p)` an integer, `CLOB` a textarea, and unquoted uppercase names become lowercase. Direct, SSH and HTTP tunnel connections. |
+| **Engines** | MariaDB/MySQL, PostgreSQL, SQL Server and Oracle; SQLite works too. Not available for Firebird yet. Oracle names and types are read as Ragnos reads them: `NUMBER(1)` is a switch, `NUMBER(p)` an integer, `CLOB` a textarea, and unquoted uppercase names become lowercase. SQL Server: see [below](#sql-server). Direct, SSH and HTTP tunnel connections. |
 | **Format** | [Ragnos dataset spec v1](https://github.com/cgarciagl/Ragnos/blob/main/docs/spec/dataset-spec.md) ([JSON Schema](https://github.com/cgarciagl/Ragnos/blob/main/docs/spec/ragnos-dataset-spec-1.schema.json)) |
 | **Needs** | Ragnos 2.0 or later for `ragnos:make --from-spec` |
 | **Privacy** | The spec never contains connection data (host, user, password, tunnel) |
@@ -107,6 +107,20 @@ the table:
   `productos.json` does exactly that.
 - `tinyint` other than `tinyint(1)` stays `text`, the same as `ragnos:make`.
 
+### SQL Server
+
+| Column | `type` |
+|---|---|
+| `bit` | `switch` |
+| `nvarchar(n)`, `varchar(n)`, `uniqueidentifier` | `text` |
+| `nvarchar(max)`, `varchar(max)`, `ntext` | `textarea` |
+| `datetime`, `datetime2`, `smalldatetime`, `datetimeoffset` | `datetime` |
+| `money`, `smallmoney` | `money` |
+| computed columns and `rowversion` | left out of `fields`: the server writes them |
+
+- A table outside `dbo` is written with its schema (`"table": "sales.invoices"`),
+  and so is a foreign key that points to one.
+
 ## Example
 
 `products` from classicmodels, after setting the controller, labels, grid,
@@ -148,6 +162,7 @@ sorting, import and menu in the dialog (equivalent to Ragnos'
 - Frontend: `src/components/RagnosDatasetModal.tsx` and `src/utils/ragnosSpec.ts`.
 - Tests: `cargo test db::ragnos` (unit), plus real databases with
   `PYRO_TEST_MYSQL_URL=mysql://root:pass@127.0.0.1:3306 cargo test db::mysql` and
-  `PYRO_TEST_PG_URL=postgres://postgres:pass@localhost/postgres cargo test db::postgres`.
+  `PYRO_TEST_PG_URL=postgres://postgres:pass@localhost/postgres cargo test db::postgres`; for SQL Server,
+  `PYRO_TEST_MSSQL_HOST=127.0.0.1 PYRO_TEST_MSSQL_PASS=... cargo test ragnos_specs_from_sqlserver -- --ignored`.
 - A change to the format belongs in Ragnos first. `x-` keys are only for data that
   Ragnos may ignore.
