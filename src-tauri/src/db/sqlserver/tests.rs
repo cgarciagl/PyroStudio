@@ -1377,3 +1377,86 @@ async fn cell_edits_and_deletes_touch_one_row() {
         b.execute_query(sql, None).await.expect(sql);
     }
 }
+
+/// The Ragnos dataset of the shared fixture, plus what only SQL Server has:
+/// schemas, computed columns and `rowversion`.
+#[tokio::test]
+#[ignore = "Requires live SQL Server (set PYRO_TEST_MSSQL_HOST)"]
+async fn ragnos_specs_from_sqlserver_tables() {
+    use serde_json::json;
+    let Some(cfg) = test_config() else {
+        return;
+    };
+    let (backend, _) = open_backend(&cfg).await.expect("connect to SQL Server");
+    let cleanup = [
+        "DROP TABLE IF EXISTS pyro_rg.invoices",
+        "DROP TABLE IF EXISTS pyro_rg.series",
+        "DROP TABLE IF EXISTS dbo.orders, dbo.customers, dbo.products, dbo.productlines",
+        "DROP SCHEMA IF EXISTS pyro_rg",
+    ];
+    for sql in cleanup {
+        backend.execute_query(sql, None).await.expect(sql);
+    }
+    for sql in [
+        "CREATE TABLE dbo.productlines (productLine nvarchar(50) NOT NULL PRIMARY KEY, \
+         textDescription nvarchar(4000))",
+        "CREATE TABLE dbo.products (\
+           productCode nvarchar(15) NOT NULL PRIMARY KEY, \
+           productName nvarchar(70) NOT NULL, \
+           productLine nvarchar(50) NOT NULL REFERENCES dbo.productlines (productLine), \
+           productScale nvarchar(10) NOT NULL, \
+           productVendor nvarchar(50) NOT NULL, \
+           productDescription nvarchar(max) NOT NULL, \
+           quantityInStock smallint NOT NULL, \
+           buyPrice decimal(10,2) NOT NULL, \
+           MSRP decimal(10,2) NOT NULL)",
+        "CREATE TABLE dbo.customers (\
+           id int IDENTITY(1,1) PRIMARY KEY, \
+           name nvarchar(80) NOT NULL, \
+           active bit NOT NULL DEFAULT 1, \
+           size nvarchar(6), \
+           created_at datetime2 NOT NULL DEFAULT SYSDATETIME(), \
+           credit money NOT NULL DEFAULT 0, \
+           visits int, \
+           birthday date, \
+           notes nvarchar(max))",
+        "EXEC sp_addextendedproperty N'MS_Description', N'Nombre del cliente', \
+           N'SCHEMA', N'dbo', N'TABLE', N'customers', N'COLUMN', N'name'",
+        "CREATE TABLE dbo.orders (\
+           id int IDENTITY(1,1) PRIMARY KEY, \
+           customer_id int NOT NULL REFERENCES dbo.customers (id))",
+        "CREATE SCHEMA pyro_rg",
+        "CREATE TABLE pyro_rg.series (code nchar(3) NOT NULL PRIMARY KEY)",
+        "CREATE TABLE pyro_rg.invoices (\
+           id int IDENTITY(1,1) PRIMARY KEY, \
+           serie nchar(3) NOT NULL REFERENCES pyro_rg.series (code), \
+           customer_id int NOT NULL REFERENCES dbo.customers (id), \
+           status nvarchar(10) NOT NULL DEFAULT N'nueva', \
+           price money NOT NULL, \
+           total AS price * 2, \
+           version rowversion)",
+    ] {
+        backend.execute_query(sql, None).await.expect(sql);
+    }
+
+    let password = cfg.password.clone().unwrap_or_default();
+    crate::db::ragnos::tests::check_fixture_specs(&backend, "dbo", &[&password]).await;
+
+    let draft = crate::db::ragnos::draft_from_database(&backend, "pyro_rg", "invoices")
+        .await
+        .expect("draft invoices");
+    let spec = &draft.spec;
+    assert_eq!(crate::db::ragnos::validate_spec(spec), vec![]);
+    assert_eq!(spec["table"], "pyro_rg.invoices");
+    assert_eq!(spec["controller"], "Invoices");
+    let fields = spec["fields"].as_array().unwrap();
+    let names: Vec<&str> = fields.iter().map(|f| f["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["serie", "customer_id", "status", "price"]);
+    assert_eq!(fields[0]["search"], json!({"table": "pyro_rg.series"}));
+    assert_eq!(fields[1]["search"], json!({"table": "customers"}));
+    assert_eq!(fields[2]["default"], "nueva");
+
+    for sql in cleanup {
+        backend.execute_query(sql, None).await.expect(sql);
+    }
+}

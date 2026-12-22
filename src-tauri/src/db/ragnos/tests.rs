@@ -549,6 +549,8 @@ pub(crate) async fn check_fixture_specs(
     assert_eq!(products["primaryKey"], expected["primaryKey"]);
     let ours = comparable_fields(&products);
     let oracle = backend.engine() == crate::db::engine::DbEngine::Oracle;
+    // Neither has an enum type.
+    let no_enum = oracle || backend.engine() == crate::db::engine::DbEngine::SqlServer;
     let mut theirs = comparable_fields(&expected);
     if oracle {
         // Ragnos reads Oracle's unquoted MSRP in lowercase (OracleNames::ragnos).
@@ -592,8 +594,8 @@ pub(crate) async fn check_fixture_specs(
     assert_eq!(active["rules"], "permit_empty");
     assert_eq!(active["default"], json!(1));
     let size = by_name("size");
-    if oracle {
-        // Oracle has no enum type: a text column, as Ragnos reads it.
+    if no_enum {
+        // A text column, as Ragnos reads it.
         assert_eq!(size.get("type"), None);
         assert_eq!(size["rules"], "permit_empty|max_length[6]");
     } else {
@@ -704,4 +706,45 @@ fn maps_oracle_types_like_ragnos() {
     assert_eq!(ragnos_name("productLine"), "productLine");
     assert_eq!(oracle_stored_name("gen_usuarios"), "GEN_USUARIOS");
     assert_eq!(oracle_stored_name("productLine"), "productLine");
+}
+
+#[test]
+fn maps_sqlserver_types_like_ragnos() {
+    let field = |data_type: &str, column_type: &str| {
+        map_column(&col("c", data_type, column_type, true), None, None)
+    };
+    assert_eq!(field("bit", "bit")["type"], "switch");
+    assert_eq!(field("bit", "bit(8)").get("type"), None);
+    assert_eq!(
+        field("nvarchar", "nvarchar(80)")["rules"],
+        "permit_empty|max_length[80]"
+    );
+    assert_eq!(field("nvarchar", "nvarchar(max)")["type"], "textarea");
+    assert_eq!(field("varchar", "varchar(max)")["type"], "textarea");
+    assert_eq!(field("ntext", "ntext")["type"], "textarea");
+    assert_eq!(
+        field("uniqueidentifier", "uniqueidentifier").get("type"),
+        None
+    );
+    for date in ["datetime", "datetime2", "smalldatetime", "datetimeoffset"] {
+        assert_eq!(field(date, date)["type"], "datetime", "{date}");
+    }
+    assert_eq!(field("date", "date")["type"], "date");
+    for money in ["money", "smallmoney", "decimal", "float", "real"] {
+        assert_eq!(field(money, money)["type"], "money", "{money}");
+    }
+}
+
+#[test]
+fn sqlserver_defaults_lose_parentheses_and_prefix() {
+    for (stored, literal) in [
+        ("((0))", "0"),
+        ("((-1.50))", "-1.50"),
+        ("(N'it''s')", "'it''s'"),
+        ("('abc')", "'abc'"),
+        ("(getdate())", "getdate()"),
+        ("(NULL)", "NULL"),
+    ] {
+        assert_eq!(sqlserver_default_literal(stored), literal);
+    }
 }

@@ -12,8 +12,8 @@
 //!
 //! The schema fixture `ragnos-dataset-spec-1.schema.json` and the example
 //! `productos.example.json` are copied verbatim from Ragnos commit
-//! 154bd5ae1149b80f14595c47d6181709f98e74a5 (docs/spec/); unchanged as of Ragnos
-//! b7c1c0a, where `ragnos:make --from-spec` and `--dry-run` landed (a59a6ec).
+//! 154bd5ae1149b80f14595c47d6181709f98e74a5 (docs/spec/); the schema is unchanged as
+//! of Ragnos a9f6b18 (2026-12-22). `ragnos:make --from-spec` and `--dry-run` landed in a59a6ec.
 
 pub mod make;
 pub mod validate;
@@ -102,6 +102,7 @@ pub async fn draft_from_database(
 ) -> Result<DatasetDraft, PyroError> {
     let intro = introspector(backend);
     let oracle = backend.engine() == crate::db::engine::DbEngine::Oracle;
+    let sqlserver = backend.engine() == crate::db::engine::DbEngine::SqlServer;
     // Oracle: a lowercase name is the unquoted (uppercase) table, as in Ragnos.
     let stored;
     let table = if oracle {
@@ -140,7 +141,66 @@ pub async fn draft_from_database(
     if oracle {
         source = with_ragnos_names(source);
     }
-    Ok(draft_spec(&source, env!("CARGO_PKG_VERSION")))
+    if sqlserver {
+        source = with_sqlserver_metadata(source, database);
+    }
+    let mut draft = draft_spec(&source, env!("CARGO_PKG_VERSION"));
+    if sqlserver {
+        // The controller and title keep the plain table name.
+        draft.spec["table"] = json!(sqlserver_table_name(database, table));
+    }
+    Ok(draft)
+}
+
+/// Table name for `setTableName()` on SQL Server: Ragnos connects with the
+/// `dbo` schema by default and takes `schema.table` for the others.
+fn sqlserver_table_name(schema: &str, table: &str) -> String {
+    if schema.is_empty() || schema.eq_ignore_ascii_case("dbo") {
+        table.to_string()
+    } else {
+        format!("{schema}.{table}")
+    }
+}
+
+/// A SQL Server table as the draft expects it: defaults without the
+/// parentheses and `N` prefix SQL Server stores (`((0))`, `(N'x')`), and
+/// foreign keys that name the schema of the referenced table when needed.
+fn with_sqlserver_metadata(mut source: TableSource, schema: &str) -> TableSource {
+    for column in &mut source.columns {
+        column.column_default = column
+            .column_default
+            .as_deref()
+            .map(sqlserver_default_literal);
+        // `timestamp` is the old name of `rowversion`: a counter, not a date.
+        if column.data_type.eq_ignore_ascii_case("timestamp") {
+            column.data_type = "rowversion".into();
+            column.column_type = "rowversion".into();
+        }
+    }
+    for fk in &mut source.foreign_keys {
+        // No referenced schema means the table's own.
+        let referenced = fk.referenced_schema.as_deref().unwrap_or(schema);
+        fk.referenced_table = sqlserver_table_name(referenced, &fk.referenced_table);
+    }
+    source
+}
+
+/// `((0))` → `0`, `(N'it''s')` → `'it''s'`, `(getdate())` → `getdate()`.
+fn sqlserver_default_literal(definition: &str) -> String {
+    let mut text = definition.trim();
+    while let Some(inner) = text.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
+        text = inner.trim();
+    }
+    text.strip_prefix('N')
+        .filter(|rest| rest.starts_with('\''))
+        .unwrap_or(text)
+        .to_string()
+}
+
+/// Columns the database writes by itself on SQL Server: a computed column or a
+/// `rowversion` rejects any value, so they stay out of the form.
+fn is_database_written(column: &ColumnMetadata) -> bool {
+    column.extra == "COMPUTED" || column.data_type == "rowversion"
 }
 
 /// Name as Ragnos sees an Oracle identifier (`OracleNames::ragnos`): all in
@@ -244,7 +304,7 @@ pub fn draft_spec(source: &TableSource, generator_version: &str) -> DatasetDraft
         let referenced = references.get(&column.name).cloned();
         let enum_values = source.enum_values.get(&column.name);
         let field = map_column(column, enum_values, referenced.as_deref());
-        let included = !(column.name == pk_name && auto_increment);
+        let included = !(column.name == pk_name && auto_increment) && !is_database_written(column);
         if included {
             fields.push(field.clone());
         }
@@ -376,6 +436,11 @@ pub fn normalize_type(data_type: &str) -> String {
         "nchar" => "char".into(),
         "clob" | "nclob" => "text".into(),
         "binary_double" | "binary_float" => "double".into(),
+        // SQL Server (`nvarchar(max)` is a long text: see `column_type_name`).
+        "nvarchar" | "uniqueidentifier" => "varchar".into(),
+        "ntext" => "text".into(),
+        "datetime2" | "smalldatetime" | "datetimeoffset" => "datetime".into(),
+        "money" | "smallmoney" => "decimal".into(),
         other if other.starts_with("timestamp") => "timestamp".into(),
         other => other.into(),
     }
@@ -405,7 +470,16 @@ fn declared_length(column_type: &str) -> u64 {
 /// bare `NUMBER` a decimal.
 fn column_type_name(column: &ColumnMetadata) -> String {
     if !column.data_type.eq_ignore_ascii_case("NUMBER") {
-        return normalize_type(&column.data_type);
+        let name = normalize_type(&column.data_type);
+        let declared = column.column_type.trim().to_ascii_lowercase();
+        return match name.as_str() {
+            // SQL Server: nvarchar(max) / varchar(max).
+            "varchar" if declared.ends_with("(max)") => "text".into(),
+            // SQL Server's boolean. MySQL's bit(n) and PostgreSQL's bit strings
+            // always report a width.
+            "bit" if declared == "bit" => "boolean".into(),
+            _ => name,
+        };
     }
     let declared = column.column_type.trim().to_ascii_uppercase();
     if declared == "INTEGER" {
