@@ -459,7 +459,7 @@ Tareas:
 
 Tareas:
 
-- [ ] Automatizar conexión, consulta, edición y desconexión *(flujos de lógica cubiertos en `desktopFlows.e2e.test.tsx` con jsdom/mocks y flujo inicial en `scripts/e2e/desktop-e2e.mjs` + `run-tauri-driver.sh`; falta ejecutar el recorrido completo sobre el binario Tauri real en CI)*.
+- [x] Automatizar conexión, consulta, edición y desconexión *(flujos de lógica en `desktopFlows.e2e.test.tsx`; sobre el binario Tauri real, `scripts/e2e/desktop-e2e.mjs` en el job `desktop-e2e` del CI, con la demo de SQLite y la escritura por SQL)*.
 - [x] Automatizar descarte y aplicación de cambios en el grid.
 - [ ] Automatizar un flujo de transferencia representativo *(cubierto a nivel backend en `transfer_integrity_tests.rs` y lógica frontend en `desktopFlows.e2e.test.tsx`; pendiente sobre binario Tauri real)*.
 - [x] Probar estados de error y recuperación.
