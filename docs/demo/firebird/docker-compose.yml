@@ -1,9 +1,9 @@
-# Firebird 5 demo for PyroStudio (uses the built-in `employee` sample database).
+# Firebird 5 demo for PyroStudio (a small store: see init.sql).
 #   docker compose up -d
 # Connect from PyroStudio:
 #   engine: Firebird, host: localhost, port: 3050,
-#   user: SYSDBA, password: masterkey, database: employee
-# (Or connect to the empty app database: user: pyro, password: pyro, database: pyro.fdb)
+#   user: pyro, password: pyro, database: /var/lib/firebird/data/pyro.fdb
+# (user SYSDBA, password masterkey, to try the users and server tools)
 # Port 3050 taken? PYRO_DEMO_PORT=3051 docker compose up -d
 services:
   firebird:
@@ -13,12 +13,14 @@ services:
       FIREBIRD_USER: pyro
       FIREBIRD_PASSWORD: pyro
       FIREBIRD_DATABASE: pyro.fdb
+      FIREBIRD_DATABASE_DEFAULT_CHARSET: UTF8
     ports:
       - "${PYRO_DEMO_PORT:-3050}:3050"
     volumes:
       - pyrodemo_fb:/var/lib/firebird/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "isql -user SYSDBA -password masterkey localhost:employee -q -i /dev/null"]
+      test: ["CMD-SHELL", "isql -user SYSDBA -password masterkey localhost:/var/lib/firebird/data/pyro.fdb -q -i /dev/null"]
       interval: 10s
       timeout: 5s
       retries: 15

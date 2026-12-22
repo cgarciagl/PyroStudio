@@ -43,7 +43,7 @@ const DEFAULTS = {
   postgres: ["postgres/pyro@127.0.0.1:5432/postgres", "PostgreSQL", /PostgreSQL \d+/],
   sqlserver: ["sa/PyroPass123!@127.0.0.1:1433/shop", "SQL Server", /SQL Server \d+/],
   oracle: ["pyro/PyroPass1@127.0.0.1:1521/FREEPDB1", "Oracle", /Oracle/],
-  firebird: ["SYSDBA/masterkey@127.0.0.1:3050/employee", "Firebird", /Firebird \d+/],
+  firebird: ["SYSDBA/masterkey@127.0.0.1:3050//var/lib/firebird/data/pyro.fdb", "Firebird", /Firebird \d+/],
   sqlite: ["-/-@-:0/-", "SQLite", /SQLite/],
 };
 if (!DEFAULTS[ENGINE]) throw new Error(`Unknown PYRO_E2E_ENGINE ${ENGINE}`);

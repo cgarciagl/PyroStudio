@@ -2,7 +2,7 @@
 /**
  * Firebird E2E journey against the compiled PyroStudio binary (tauri-driver).
  *
- * Needs the Firebird demo from docs/demo/firebird (built-in `employee` database)
+ * Needs the Firebird demo from docs/demo/firebird (the small store of init.sql)
  * and a running tauri-driver under Xvfb, as in run-tauri-driver.sh. Start
  * tauri-driver with empty XDG_DATA_HOME and XDG_CONFIG_HOME folders so the app
  * starts cleanly. It connects through the real connection form, opens a table,
@@ -12,7 +12,7 @@
  *   TAURI_DRIVER_URL    default http://127.0.0.1:4444
  *   PYRO_E2E_BINARY     default src-tauri/target/debug/pyro-studio
  *   PYRO_E2E_FIREBIRD   user/password@host:port/database
- *                       default SYSDBA/masterkey@127.0.0.1:3050/employee
+ *                       default SYSDBA/masterkey@127.0.0.1:3050//var/lib/firebird/data/pyro.fdb
  *   PYRO_E2E_SHOTS      folder for the screenshots, default e2e-shots
  *   PYRO_E2E_LANG       es (default) or en: the language picked on the first start
  */
@@ -24,10 +24,12 @@ const DRIVER = process.env.TAURI_DRIVER_URL || "http://127.0.0.1:4444";
 const BIN = path.resolve(process.env.PYRO_E2E_BINARY || "src-tauri/target/debug/pyro-studio");
 const SHOTS = path.resolve(process.env.PYRO_E2E_SHOTS || "e2e-shots");
 const LANG = process.env.PYRO_E2E_LANG === "en" ? "en" : "es";
-const FIREBIRD = process.env.PYRO_E2E_FIREBIRD || "SYSDBA/masterkey@127.0.0.1:3050/employee";
+const FIREBIRD = process.env.PYRO_E2E_FIREBIRD || "SYSDBA/masterkey@127.0.0.1:3050//var/lib/firebird/data/pyro.fdb";
 const match = /^([^/]+)\/([^@]*)@([^:/]+):(\d+)\/(.+)$/.exec(FIREBIRD);
 if (!match) throw new Error("PYRO_E2E_FIREBIRD must be user/password@host:port/database");
 const [, USER, PASSWORD, HOST, PORT, DATABASE] = match;
+// The explorer names the database after its file.
+const NODE = DATABASE.split(/[\\/]/).pop();
 fs.mkdirSync(SHOTS, { recursive: true });
 
 async function wd(method, endpoint, body) {
@@ -170,20 +172,22 @@ try {
     await shot("01-connection-form");
     await clickButton("^(Conectar|Connect)$", true);
     await waitText("Firebird \\d+\\.\\d+", "Firebird version in the status bar", "body", 30_000);
-    await waitText(DATABASE, "database node in the explorer", "aside");
+    await waitText(NODE, "database node in the explorer", "aside");
   });
 
   await step("explore the database", async () => {
-    await clickText(DATABASE, "aside");
-    await waitText("CUSTOMER", "tables in the explorer", "aside");
-    for (const name of ["EMPLOYEE", "DEPARTMENT", "SALES", "COUNTRY"]) {
+    // The tree opens the database by itself; a click would close it again.
+    await sleep(1500);
+    if (!/CUSTOMERS/.test(await pageText("aside"))) await clickText(NODE, "aside");
+    await waitText("CUSTOMERS", "tables in the explorer", "aside");
+    for (const name of ["CATEGORIES", "COUNTRIES", "ORDERS", "ORDER_ITEMS", "PRODUCTS"]) {
       if (!new RegExp(name).test(await pageText("aside"))) throw new Error(`Missing table ${name}`);
     }
   });
 
   await step("open a table in the grid", async () => {
-    await clickText("CUSTOMER", "aside");
-    await waitText("15 (de|of) 15", "fifteen customer rows", "main");
+    await clickText("CUSTOMERS", "aside");
+    await waitText("8 (de|of) 8", "eight customer rows", "main");
     await shot("02-table-grid");
   });
 
@@ -191,11 +195,11 @@ try {
     await clickButton("^(Nueva consulta|New query)$");
     await waitFor(() => js("return Boolean(document.querySelector('.cm-content'))"), "SQL editor");
     const sql = [
-      "SELECT d.DEPARTMENT, COUNT(e.EMP_NO) AS EMPLOYEES, SUM(e.SALARY) AS PAYROLL",
-      "FROM DEPARTMENT d",
-      "LEFT JOIN EMPLOYEE e ON e.DEPT_NO = d.DEPT_NO",
-      "GROUP BY d.DEPARTMENT",
-      "ORDER BY PAYROLL DESC NULLS LAST",
+      "SELECT c.COUNTRY_CODE, COUNT(o.ID) AS ORDERS, SUM(o.TOTAL) AS SALES",
+      "FROM CUSTOMERS c",
+      "LEFT JOIN ORDERS o ON o.CUSTOMER_ID = c.ID",
+      "GROUP BY c.COUNTRY_CODE",
+      "ORDER BY SALES DESC NULLS LAST",
     ].join("\n");
     await js(
       `const ed = [...document.querySelectorAll('.cm-content')].find((e) => e.getClientRects().length > 0);
@@ -238,7 +242,7 @@ try {
   await step("ER diagram", async () => {
     await openTool("(Diagrama ER|ER diagram)");
     await waitFor(
-      () => js("return /EMPLOYEE/.test(document.querySelector('main')?.innerText || '') || /EMPLOYEE/.test(document.querySelector('main svg')?.textContent || '')"),
+      () => js("return /ORDER_ITEMS/.test(document.querySelector('main')?.innerText || '') || /ORDER_ITEMS/.test(document.querySelector('main svg')?.textContent || '')"),
       "ER diagram tables",
       30_000,
     );
