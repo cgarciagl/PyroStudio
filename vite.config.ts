@@ -17,6 +17,9 @@ export default defineConfig(() => ({
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   build: {
+    // The app runs in the system webview, which may be older than the browsers
+    // Vite targets by default (macOS 11, WebKitGTK).
+    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
     chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
