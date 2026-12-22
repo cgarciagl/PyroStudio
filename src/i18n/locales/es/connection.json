@@ -221,6 +221,12 @@
     "switchKeepAlive": "{{error}}\n\nLa conexión actual sigue activa.",
     "missingPasswordHint": "Sin contraseña guardada en este equipo. Edite la conexión para registrarla."
   },
+  "sshHostTrust": {
+    "title": "Servidor SSH desconocido",
+    "message": "Es la primera vez que te conectas a {{host}}. Compara esta huella con la que te dé quien administra el servidor. Si coincide, confía en él para guardarla y conectar.",
+    "confirm": "Confiar y conectar",
+    "declined": "No se confió en el servidor SSH, así que no se abrió la conexión."
+  },
   "tunnelScriptModal": {
     "title": "Guardar {{script}}",
     "subtitleMysql": "Script PHP del túnel HTTP para MariaDB y MySQL",

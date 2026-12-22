@@ -20,6 +20,7 @@ import { fileName } from "../connectionTransport";
 import { getMissingPasswordHint, useMissingCredentials } from "../missingCredential";
 import { uid } from "../../utils/uid";
 import { errorText, reportError } from "../../utils/errors";
+import { withSshHostTrust } from "../../utils/sshHostTrust";
 import {
   buildConnectConfig,
   buildProfile,
@@ -499,7 +500,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     try {
       const draft = makeDraft();
       const testConfig = buildConnectConfig(draft, "test");
-      const dbs = await dbService.listPostgresDatabasesForConfig(testConfig);
+      const dbs = await withSshHostTrust(testConfig, () => dbService.listPostgresDatabasesForConfig(testConfig));
       setPgDatabases(dbs);
       return dbs;
     } catch (err: unknown) {

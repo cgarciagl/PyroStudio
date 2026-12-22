@@ -117,6 +117,23 @@ pub async fn test_connection(config: ConnectionConfig) -> Result<ServerInfo, Pyr
     connection::test_connection(config).await
 }
 
+/// Key of an SSH server that is not trusted yet, to show it to the user.
+#[tauri::command]
+pub async fn probe_ssh_host_key(
+    config: models::SshTunnelConfig,
+) -> Result<ssh::SshHostKey, PyroError> {
+    ssh::probe_host_key(&config).await
+}
+
+/// Trusts the SSH server if it still has the fingerprint the user accepted.
+#[tauri::command]
+pub async fn trust_ssh_host_key(
+    config: models::SshTunnelConfig,
+    fingerprint: String,
+) -> Result<(), PyroError> {
+    ssh::trust_host_key(&config, &fingerprint).await
+}
+
 #[tauri::command]
 pub async fn list_postgres_databases_for_config(
     config: ConnectionConfig,

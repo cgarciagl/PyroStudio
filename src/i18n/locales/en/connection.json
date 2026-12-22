@@ -221,6 +221,12 @@
     "switchKeepAlive": "{{error}}\n\nThe current connection remains active.",
     "missingPasswordHint": "No password saved on this machine. Edit the connection to store it."
   },
+  "sshHostTrust": {
+    "title": "Unknown SSH server",
+    "message": "This is your first connection to {{host}}. Compare this fingerprint with the one the server's administrator gives you. If it matches, trust the server to save it and connect.",
+    "confirm": "Trust and connect",
+    "declined": "The SSH server was not trusted, so the connection was not opened."
+  },
   "tunnelScriptModal": {
     "title": "Save {{script}}",
     "subtitleMysql": "PHP HTTP tunnel script for MariaDB & MySQL",

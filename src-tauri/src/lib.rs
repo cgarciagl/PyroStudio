@@ -94,6 +94,8 @@ pub fn run() {
             db::get_vault_status,
             db::delete_credential,
             db::test_connection,
+            db::probe_ssh_host_key,
+            db::trust_ssh_host_key,
             db::list_postgres_databases_for_config,
             db::list_postgres_databases,
             db::switch_postgres_database,

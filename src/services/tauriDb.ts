@@ -58,6 +58,8 @@ import type {
   SlowQueryAnalysis,
   SqlAssistantDiagnosis,
   SqlDumpRequest,
+  SshHostKey,
+  SshTunnelConfig,
   SqlDumpSummary,
   SqlRestoreRequest,
   SqlRestoreSummary,
@@ -148,6 +150,16 @@ export const dbService = {
 
   async testConnection(config: ConnectionConfig): Promise<ServerInfo> {
     return await safeInvoke<ServerInfo>("test_connection", { config });
+  },
+
+  /** Key of an SSH server that is not in known_hosts yet. */
+  async probeSshHostKey(config: SshTunnelConfig): Promise<SshHostKey> {
+    return await safeInvoke<SshHostKey>("probe_ssh_host_key", { config });
+  },
+
+  /** Saves the server in known_hosts if it still has that fingerprint. */
+  async trustSshHostKey(config: SshTunnelConfig, fingerprint: string): Promise<void> {
+    await safeInvoke("trust_ssh_host_key", { config, fingerprint });
   },
 
   async listPostgresDatabasesForConfig(config: ConnectionConfig): Promise<string[]> {

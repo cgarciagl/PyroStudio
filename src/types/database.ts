@@ -57,6 +57,13 @@ export interface TlsConfig {
 
 export type SshAuthentication = "agent" | "private_key";
 
+/** Key presented by an SSH server that is not trusted yet. */
+export interface SshHostKey {
+  host: string;
+  key_type: string;
+  fingerprint: string;
+}
+
 export interface SshTunnelConfig {
   enabled: boolean;
   ssh_host: string;

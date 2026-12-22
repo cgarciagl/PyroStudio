@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import i18n from "../i18n";
+import { withSshHostTrust } from "../utils/sshHostTrust";
 import { dbService } from "../services/tauriDb";
 import { usePreferenceStore } from "./preferenceStore";
 import { useCapabilitiesStore } from "./capabilitiesStore";
@@ -62,13 +63,13 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   },
 
   testConnection: async (config) => {
-    return await dbService.testConnection(config);
+    return await withSshHostTrust(config, () => dbService.testConnection(config));
   },
 
   connect: async (config) => {
     set({ isConnecting: true });
     try {
-      const serverInfo = await dbService.connect(config);
+      const serverInfo = await withSshHostTrust(config, () => dbService.connect(config));
       useStagedChangesStore.getState().clearAll();
       // New server: plans and in-flight schema loads of the previous one are stale.
       explainCache.clear();
