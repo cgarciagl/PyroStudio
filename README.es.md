@@ -59,7 +59,12 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 
 ## 📸 Capturas de pantalla
 
-> Capturas tomadas sobre la **base de demostración SQLite** incluida (botón *Probar la demo* en la pantalla de inicio), ampliada con datos de ejemplo adicionales. Puedes explorarla sin configurar ningún servidor.
+> Capturas de la aplicación real con datos de ejemplo. Para explorarla sin configurar ningún servidor, abre la **base de demostración SQLite** incluida (botón *Probar la demo* en la pantalla de conexiones).
+
+<p align="center">
+  <img src="docs/screenshots/conexiones.png" alt="Conexiones guardadas en tarjetas" width="900" /><br />
+  <b>Conexiones</b> — motor, dirección, ambiente y último uso en cada tarjeta; las más recientes van primero.
+</p>
 
 <table>
   <tr>
@@ -84,7 +89,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
   </tr>
   <tr>
     <td><b>Diseño de estructura</b> — columnas, llaves y valores por defecto editables con vista previa del DDL.</td>
-    <td><b>Paleta de comandos</b> (<code>Ctrl+K</code>) — cualquier acción, tabla o consulta a un teclazo.</td>
+    <td><b>Paleta de comandos</b> (<code>Ctrl+P</code>) — cualquier acción, tabla o consulta a un teclazo.</td>
   </tr>
 </table>
 
@@ -109,7 +114,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
   </tr>
 </table>
 
-> Las respuestas de IA de estas capturas son ilustrativas: se generaron con un endpoint local simulado compatible con Ollama.
+> Las respuestas de IA de estas capturas son reales y vienen de modelos locales pequeños (Qwen 2.5 7B en Ollama, solo con CPU).
 
 ### 🩺 Diagnóstico y seguridad
 

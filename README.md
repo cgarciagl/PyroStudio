@@ -59,7 +59,12 @@ Unlike generic database clients, PyroStudio natively integrates:
 
 ## 📸 Screenshots
 
-> Screenshots were captured using the built-in **SQLite demo database** (*Try the demo* button on the welcome screen), expanded with sample data. You can explore it without setting up any server.
+> Screenshots come from the real application with sample data. To explore it without setting up any server, open the built-in **SQLite demo database** (*Try demo* button on the connections screen).
+
+<p align="center">
+  <img src="docs/screenshots/en/conexiones.png" alt="Saved connections as cards" width="900" /><br />
+  <b>Connections</b> — engine, address, environment, and last use on every card; the most recent ones come first.
+</p>
 
 <table>
   <tr>
@@ -84,7 +89,7 @@ Unlike generic database clients, PyroStudio natively integrates:
   </tr>
   <tr>
     <td><b>Schema Designer</b> — editable columns, keys, and default values with live DDL preview.</td>
-    <td><b>Command Palette</b> (<code>Ctrl+K</code>) — any action, table, or query a keystroke away.</td>
+    <td><b>Command Palette</b> (<code>Ctrl+P</code>) — any action, table, or query a keystroke away.</td>
   </tr>
 </table>
 
@@ -109,7 +114,7 @@ Unlike generic database clients, PyroStudio natively integrates:
   </tr>
 </table>
 
-> The AI outputs shown in these screenshots are illustrative and were generated against a local Ollama-compatible mock endpoint.
+> The AI answers in these screenshots are real output from small local models (Qwen 2.5 7B on Ollama, CPU only).
 
 ### 🩺 Diagnostics & Safety
 
