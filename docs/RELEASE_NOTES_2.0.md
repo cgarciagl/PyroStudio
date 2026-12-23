@@ -84,8 +84,9 @@ on CodeIgniter 4 by the same author.
 
 ## Connections and explorer
 
-- Every saved connection shows its engine, recent ones come first, and the search
-  also matches the engine.
+- Redesigned connection cards with the engine, address, environment and last use
+  always in the same place. Recent ones come first, and the search also matches the
+  engine.
 - The connection form starts with the engine and fits without scrolling: tunnel,
   TLS, folder and read-only stay folded until needed. Escape closes it.
 - The explorer has the connection and the database on top. Switching to another

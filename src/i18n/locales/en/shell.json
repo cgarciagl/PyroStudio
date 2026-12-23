@@ -144,7 +144,8 @@
     "prodConfirmDetails": "This is a PRODUCTION server: queries, edits, and deletions will affect real data.",
     "prodConfirmButton": "Connect to production",
     "duplicateConnectionTitle": "Duplicate connection",
-    "duplicateAria": "Duplicate {{name}}"
+    "duplicateAria": "Duplicate {{name}}",
+    "allConnections": "All"
   },
   "header": {
     "env": {

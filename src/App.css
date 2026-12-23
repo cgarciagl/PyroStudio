@@ -1458,25 +1458,16 @@ html, body {
 
 
 /* PyroStudio home — connection launcher and workspace overview.
-   Composición: barra de aplicación → última sesión → recientes → conexiones.
+   Composición: título y acciones → última sesión → recientes → conexiones.
    Sin gradientes ni decoración. */
 @layer components {
   .pyro-home { background: var(--pyro-canvas); }
 
   .pyro-home-shell { display: flex; min-width: 0; flex-direction: column; gap: 24px; }
 
-  /* Barra de aplicación */
-  .pyro-home-header {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: 12px;
-    padding-bottom: 18px;
-    border-bottom: 1px solid var(--pyro-line);
-  }
-  .pyro-home-header > img { width: 32px; height: 32px; flex: 0 0 auto; border-radius: 8px; object-fit: cover; }
-  .pyro-home-header h1 { margin: 0; color: var(--pyro-fg); font-size: 15px; font-weight: 650; letter-spacing: -.01em; line-height: 1.2; }
-  .pyro-home-header p { margin: 2px 0 0; color: var(--pyro-fg-subtle); font-size: 11px; font-variant-numeric: tabular-nums; }
+  /* La marca y la versión ya están en la ventana: aquí solo el título y las acciones */
+  .pyro-home-header { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pyro-home-header h1 { margin: 0; color: var(--pyro-fg); font-size: 18px; font-weight: 600; letter-spacing: -.015em; line-height: 1.3; }
   .pyro-home-header-actions > button { flex-shrink: 0; white-space: nowrap; }
   .pyro-home-header-actions { display: flex; min-width: 0; align-items: center; gap: 6px; margin-left: auto; }
 
@@ -1501,40 +1492,43 @@ html, body {
    the row utilities when the card view is active. */
 ul[data-home-connections="cards"] {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
 }
+/* Marca, nombre y flecha · dirección · ambiente y último uso (o acciones). */
 li[data-home-connection="card"] {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
-  align-items: start;
-  column-gap: 10px;
-  row-gap: 8px;
-  padding: 10px 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 14px 14px 8px;
   border: 1px solid var(--pyro-line);
   border-radius: 8px;
   background: var(--pyro-surface);
   transition: border-color 120ms ease, background 120ms ease;
 }
-[data-home-folder-group="true"] li[data-home-connection="card"] {
-  background: var(--pyro-raised);
-}
 li[data-home-connection="card"]:hover,
-li[data-home-connection="card"]:focus-within { border-color: var(--pyro-line-strong); background: var(--pyro-hover); }
-li[data-home-connection="card"][data-env="production"] { border-left: 2px solid var(--pyro-danger); }
-li[data-home-connection="card"] > span:first-child { margin-top: 4px; }
-li[data-home-connection="card"] > [data-connection-row]::after { border-radius: 8px; }
-li[data-home-connection="card"] > [data-row-time] {
-  grid-column: 2;
-  width: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--pyro-line);
-  text-align: left;
+li[data-home-connection="card"]:focus-within,
+li[data-home-connection="card"][data-connecting] { border-color: var(--pyro-line-strong); background: var(--pyro-raised); }
+li[data-home-connection="card"]:active { background: var(--pyro-hover); }
+li[data-home-connection="card"] > [data-connection-row]::after { border-radius: 7px; }
+li[data-home-connection="card"] > [data-connection-address] { grid-column: 1 / -1; margin-top: 12px; }
+li[data-home-connection="card"] > [data-connection-foot] { grid-column: 1 / -1; min-height: 28px; margin-top: 4px; }
+li[data-home-connection="card"] > [data-connect-cue] {
+  opacity: 0;
+  translate: -4px 0;
+  transition: opacity 120ms ease, translate 120ms ease;
 }
-li[data-home-connection="card"] > [data-row-actions] { top: auto; bottom: 3px; right: 6px; translate: none; }
-/* In a card the actions share the last line with the time, which has room for both. */
-li[data-home-connection="card"] > [data-row-time] { visibility: visible; }
+li[data-home-connection="card"]:hover > [data-connect-cue],
+li[data-home-connection="card"]:focus-within > [data-connect-cue] { opacity: 1; translate: 0 0; }
+li[data-home-connection="card"][data-connecting] > [data-connect-cue] { opacity: 0; }
+li[data-home-connection] [data-row-end] { min-width: 88px; }
+li[data-home-connection] [data-row-actions] { position: absolute; right: -6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  li[data-home-connection="card"],
+  li[data-home-connection="card"] > [data-connect-cue] { transition: none; }
+}
 
 /* =========================================================================
    PYRO WORKSPACES · Dashboard, Schema Diff y Data Compare

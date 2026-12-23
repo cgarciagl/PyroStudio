@@ -93,8 +93,9 @@ declarativo sobre CodeIgniter 4 del mismo autor.
 
 ## Conexiones y explorador
 
-- Cada conexión guardada muestra su motor, las recientes van primero y la búsqueda
-  también encuentra por motor.
+- Tarjetas de conexión rediseñadas, con motor, dirección, ambiente y último uso
+  siempre en el mismo lugar. Las recientes van primero y la búsqueda también
+  encuentra por motor.
 - El formulario de conexión empieza por el motor y cabe sin desplazarse: túnel, TLS,
   carpeta y solo lectura quedan plegados hasta que hagan falta. Escape lo cierra.
 - El explorador lleva arriba la conexión y la base de datos. Cambiar a otra conexión

@@ -144,7 +144,8 @@
     "prodConfirmDetails": "Es un servidor de PRODUCCIÓN: las consultas, modificaciones y eliminaciones afectarán a datos reales.",
     "prodConfirmButton": "Conectar a producción",
     "duplicateConnectionTitle": "Duplicar conexión",
-    "duplicateAria": "Duplicar {{name}}"
+    "duplicateAria": "Duplicar {{name}}",
+    "allConnections": "Todas"
   },
   "header": {
     "env": {

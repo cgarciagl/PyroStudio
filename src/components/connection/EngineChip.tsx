@@ -15,3 +15,26 @@ export function EngineChip({ connection }: { connection: { engine?: DbEngine } }
     </span>
   );
 }
+
+/** Two letters per engine: recognizable at a glance, without borrowing anyone's logo. */
+const ENGINE_MARKS: Record<DbEngine, string> = {
+  mysql: "My",
+  postgres: "Pg",
+  sqlserver: "Ms",
+  oracle: "Or",
+  firebird: "Fb",
+  sqlite: "Sl",
+};
+
+/** Neutral tile that opens a connection card; the engine's full name goes next to it. */
+export function EngineMark({ connection, className = "w-9 h-9 text-xs" }: { connection: { engine?: DbEngine }; className?: string }) {
+  return (
+    <span
+      data-engine-mark
+      aria-hidden
+      className={`inline-flex items-center justify-center shrink-0 rounded-md border border-line bg-canvas font-semibold text-fg-muted transition-colors group-hover:text-fg group-focus-within:text-fg ${className}`}
+    >
+      {ENGINE_MARKS[connectionEngine(connection)]}
+    </span>
+  );
+}

@@ -18,6 +18,7 @@ import {
   X,
   Database,
   FileCode2,
+  ArrowRight,
   Command,
   FlaskConical,
   LayoutGrid,
@@ -33,7 +34,7 @@ import { useUIStore } from "../stores/uiStore";
 import { recentWorkStorage, type RecentWorkData } from "../services/recentWorkStorage";
 import { usePreferenceStore } from "../stores/preferenceStore";
 import { ConfirmModal } from "./ConfirmModal";
-import { EngineChip, engineLabel } from "./connection/EngineChip";
+import { EngineChip, EngineMark, engineLabel } from "./connection/EngineChip";
 import {
   TransportBadge,
   TransportIcon,
@@ -378,6 +379,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           .sort((a, b) => (b.lastConnectedAt || 0) - (a.lastConnectedAt || 0))
           .slice(0, MAX_RECENTS);
 
+  // Among the recents that connection is already one click away.
+  const showResume = !isSearching && !recentProfiles.some((profile) => profile.id === resumeProfile?.id);
+
   const resumeLastConnection = () => {
     if (!lastConnection) return;
     const profileToConnect: SavedConnection =
@@ -395,11 +399,91 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
     handleInitiateConnect(profileToConnect);
   };
 
-  const renderRow = (profile: SavedConnection) => {
+  /** Actions of a connection: out of sight until the pointer or the focus is on it. */
+  const renderActions = (profile: SavedConnection) => (
+    <div data-row-actions className="z-10 flex items-center invisible group-hover:visible group-focus-within:visible">
+      {canToggleHttpTunnel(profile) && (
+        <button
+          type="button"
+          tabIndex={-1}
+          title={profile.tunnel?.enabled ? t("welcome.switchToDirect") : t("welcome.switchToHttp")}
+          aria-label={
+            profile.tunnel?.enabled
+              ? t("welcome.useDirectAria", { name: profile.name })
+              : t("welcome.useHttpAria", { name: profile.name })
+          }
+          onClick={() => void toggleTunnel(profile)}
+          className={iconBtn}
+        >
+          <ArrowLeftRight className="w-3.5 h-3.5" />
+        </button>
+      )}
+      <button
+        type="button"
+        tabIndex={-1}
+        title={t("welcome.duplicateConnectionTitle")}
+        aria-label={t("welcome.duplicateAria", { name: profile.name })}
+        onClick={() => void duplicateProfile(profile)}
+        className={iconBtn}
+      >
+        <Copy className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        tabIndex={-1}
+        title={t("welcome.editConnectionTitle")}
+        aria-label={t("welcome.editAria", { name: profile.name })}
+        onClick={() => onOpenConnectModal(profile)}
+        className={iconBtn}
+      >
+        <Edit2 className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        tabIndex={-1}
+        title={t("welcome.deleteConnectionTitle")}
+        aria-label={t("welcome.deleteAria", { name: profile.name })}
+        onClick={() => setProfileToDelete({ id: profile.id, name: profile.name })}
+        className={dangerGhostBtn}
+      >
+        <Trash2 className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+
+  const renderConnection = (profile: SavedConnection) => {
     const isConnecting = connectingProfileId === profile.id;
     const env = envMeta(profile.environment);
     const isProd = profile.environment === "production";
+    const isCard = viewMode === "cards";
     const lastUsed = formatLastUsed(profile.lastConnectedAt, i18n.language, t("welcome.now"));
+
+    const address = (
+      <span className="flex items-center gap-1.5 min-w-0 text-[11px] font-mono text-fg-muted">
+        <TransportIcon connection={profile} className="w-3 h-3 shrink-0" />
+        <span className="truncate" title={connectionAddress(profile)}>
+          {connectionAddress(profile)}
+          {profile.database && <span className="text-fg-subtle"> · {profile.database}</span>}
+        </span>
+      </span>
+    );
+    const environment = (
+      <span data-connection-env className={`flex items-center gap-1.5 text-[11px] ${isProd ? "font-medium text-danger" : "text-fg-muted"}`}>
+        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${env.dot}`} aria-hidden />
+        {env.label}
+      </span>
+    );
+    const status = isConnecting ? (
+      <span className="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
+        <Loader2 className="w-3 h-3 animate-spin text-accent" />
+        {t("welcome.connecting")}
+      </span>
+    ) : (
+      <span data-row-end className="relative flex items-center justify-end text-[11px] text-fg-subtle tabular-nums whitespace-nowrap">
+        <span className="group-hover:invisible group-focus-within:invisible">{lastUsed}</span>
+        {renderActions(profile)}
+      </span>
+    );
 
     return (
       <li
@@ -409,13 +493,13 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           e.dataTransfer.setData("application/x-pyro-connection", profile.id);
           e.dataTransfer.effectAllowed = "move";
         }}
-        data-home-connection={viewMode === "cards" ? "card" : "row"}
+        data-home-connection={isCard ? "card" : "row"}
         data-env={profile.environment || "local"}
-        className={`group relative flex items-center gap-3 pl-3 pr-1.5 py-2 transition-colors focus-within:bg-hover hover:bg-hover ${
-          isConnecting ? "bg-hover" : ""
-        }`}
+        data-connecting={isConnecting || undefined}
+        className={`group relative ${isCard ? "" : "flex items-center gap-3 px-3 py-2 transition-colors hover:bg-hover focus-within:bg-hover"}`}
       >
-        <span className={`w-2 h-2 rounded-full shrink-0 ${env.dot}`} title={env.label} aria-hidden />
+        <EngineMark connection={profile} className={isCard ? undefined : "w-7 h-7 text-[11px]"} />
+        {/* The button covers the whole card, so any point of it connects. */}
         <button
           type="button"
           data-connection-row
@@ -423,90 +507,31 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           onKeyDown={(e) => handleRowKeyDown(e, profile)}
           aria-busy={isConnecting}
           aria-label={t("welcome.connectAria", { name: profile.name, env: env.label })}
-          className="flex-1 min-w-0 text-left focus-visible:outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-1 focus-visible:after:ring-inset focus-visible:after:ring-accent"
+          className="flex-1 min-w-0 text-left focus-visible:outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent"
         >
-          <span className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-medium text-fg truncate">{profile.name}</span>
-            <EngineChip connection={profile} />
-            {/* In a card the name needs the room; the address already shows the route. */}
-            {viewMode === "list" && <TransportBadge connection={profile} />}
+          <span className="flex items-center gap-1.5 min-w-0">
+            <span className={`truncate font-semibold text-fg ${isCard ? "text-sm" : "text-xs"}`} title={profile.name}>{profile.name}</span>
+            {!isCard && <TransportBadge connection={profile} />}
             {missingCredentials.has(profile.id) && <MissingPasswordIcon />}
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 min-w-0 text-[11px] font-mono text-fg-muted">
-            <TransportIcon connection={profile} className="w-3 h-3" />
-            <span className="truncate" title={profile.tunnel?.enabled ? profile.tunnel.url : undefined}>
-              {connectionAddress(profile)}
-              {profile.database && <span className="text-fg-subtle"> · {profile.database}</span>}
-            </span>
-          </span>
+          {isCard ? <span className="block truncate text-[11px] text-fg-muted">{engineLabel(connectionEngine(profile))}</span> : address}
         </button>
-
-        <span data-row-time className="shrink-0 whitespace-nowrap text-right text-[11px] text-fg-subtle tabular-nums group-hover:invisible group-focus-within:invisible">
-          {isConnecting ? (
-            <span className="inline-flex items-center gap-1 text-fg-muted">
-              <Loader2 className="w-3 h-3 animate-spin text-accent" />
-              {t("welcome.connecting")}
-            </span>
-          ) : (
-            <>
-              <span className={isProd ? "font-semibold text-danger" : undefined}>{env.label}</span>
-              {lastUsed && <span> · {lastUsed}</span>}
-            </>
-          )}
-        </span>
-        <div
-          data-row-actions
-          className={`absolute right-1.5 top-1/2 -translate-y-1/2 z-10 flex items-center ${
-            isConnecting ? "hidden" : "invisible group-hover:visible group-focus-within:visible"
-          }`}
-        >
-          {canToggleHttpTunnel(profile) && (
-            <button
-              type="button"
-              tabIndex={-1}
-              title={profile.tunnel?.enabled ? t("welcome.switchToDirect") : t("welcome.switchToHttp")}
-              aria-label={
-                profile.tunnel?.enabled
-                  ? t("welcome.useDirectAria", { name: profile.name })
-                  : t("welcome.useHttpAria", { name: profile.name })
-              }
-              onClick={() => void toggleTunnel(profile)}
-              className={iconBtn}
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-          <button
-            type="button"
-            tabIndex={-1}
-            title={t("welcome.duplicateConnectionTitle")}
-            aria-label={t("welcome.duplicateAria", { name: profile.name })}
-            onClick={() => void duplicateProfile(profile)}
-            className={iconBtn}
-          >
-            <Copy className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            tabIndex={-1}
-            title={t("welcome.editConnectionTitle")}
-            aria-label={t("welcome.editAria", { name: profile.name })}
-            onClick={() => onOpenConnectModal(profile)}
-            className={iconBtn}
-          >
-            <Edit2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            tabIndex={-1}
-            title={t("welcome.deleteConnectionTitle")}
-            aria-label={t("welcome.deleteAria", { name: profile.name })}
-            onClick={() => setProfileToDelete({ id: profile.id, name: profile.name })}
-            className={dangerGhostBtn}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        {isCard ? (
+          <>
+            <ArrowRight data-connect-cue className="w-4 h-4 text-accent-text" aria-hidden />
+            <div data-connection-address className="min-w-0">{address}</div>
+            <div data-connection-foot className="flex items-center justify-between gap-2">
+              {environment}
+              {status}
+            </div>
+          </>
+        ) : (
+          <>
+            <span className="hidden md:block w-32 truncate text-[11px] text-fg-muted">{engineLabel(connectionEngine(profile))}</span>
+            <span className="hidden sm:block w-24">{environment}</span>
+            {status}
+          </>
+        )}
       </li>
     );
   };
@@ -521,9 +546,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         onClick={() => {
           if (!isEditing && !isSearching) toggleFolder(key);
         }}
-        className={`flex items-center gap-2 px-3.5 py-2 bg-raised select-none transition-colors ${
-          isCollapsed ? "" : "border-b border-line"
-        } ${!isEditing && !isSearching ? "cursor-pointer hover:bg-hover" : ""}`}
+        className={`group/folder flex items-center gap-2 px-1 py-1 select-none ${
+          !isEditing && !isSearching ? "cursor-pointer" : ""
+        }`}
       >
         <button
           type="button"
@@ -571,9 +596,8 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             {folder ?? t("welcome.noFolder")}
           </span>
         )}
-        <span className="ml-auto text-[11px] font-mono tabular-nums text-fg-muted px-1.5 py-0.5 rounded bg-surface border border-line leading-none">
-          {count}
-        </span>
+        <span className="text-[11px] tabular-nums text-fg-subtle">{count}</span>
+        <span className="flex-1 h-px bg-line transition-colors group-hover/folder:bg-line-strong" aria-hidden />
       </div>
     );
   };
@@ -684,13 +708,8 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         ) : (
           <div className="pyro-home-shell">
             <header data-home-header className="pyro-home-header">
-              <img src="/logo.png" alt="" onError={(e) => { (e.currentTarget as HTMLElement).style.display = "none"; }} />
-              <div className="min-w-0">
-                <h1>Pyro Studio</h1>
-                <p>
-                  MariaDB · MySQL · PostgreSQL · SQL Server · Oracle · Firebird · SQLite <span aria-hidden>·</span> v{__APP_VERSION__}
-                </p>
-              </div>
+              <h1>{t("welcome.connectionsHeading")}</h1>
+              {savedProfiles.length > 0 && <span className="text-xs text-fg-subtle tabular-nums">{savedProfiles.length}</span>}
               <div className="pyro-home-header-actions">
                 {workspaceAvailable && (
                   <button type="button" onClick={openWorkspaceSettings} className={`${ghostBtn} max-w-[220px]`} title={t("welcome.manageWorkspaceTitle")}>
@@ -715,7 +734,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </header>
 
             <div className="pyro-home-main">
-            {lastConnection && (
+            {showResume && lastConnection && (
               <section data-home-panel="resume" aria-label={t("welcome.resumeTitle")} className="pyro-home-resume">
                 <span className={`w-2 h-2 rounded-full shrink-0 ${envMeta(resumeEnv).dot}`} title={envMeta(resumeEnv).label} aria-hidden />
                 <div className="flex-1 min-w-0">
@@ -827,7 +846,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   </div>
                 </div>
 
-                <div ref={listRef} className="flex flex-col gap-4">
+                <div ref={listRef} className="flex flex-col gap-6">
                   {recentProfiles.length > 0 && (
                     <section data-home-panel="recent" aria-label={t("welcome.recentAria")}>
                       <h2 className={`${sectionLabel} px-1 mb-1.5`}>{t("welcome.recentTitle")}</h2>
@@ -835,7 +854,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                         data-home-connections={viewMode}
                         className={viewMode === "list" ? "rounded-lg border border-line bg-surface overflow-hidden divide-y divide-line" : undefined}
                       >
-                        {recentProfiles.map(renderRow)}
+                        {recentProfiles.map(renderConnection)}
                       </ul>
                     </section>
                   )}
@@ -854,13 +873,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                           data-home-folder-group={hasFolders ? "true" : undefined}
                           data-drop-target={dropTarget === key ? "true" : undefined}
                           className={
-                            hasFolders
-                              ? `rounded-xl border overflow-hidden transition-colors ${
-                                  dropTarget === key
-                                    ? "border-accent bg-accent-soft"
-                                    : "border-line bg-surface"
-                                }`
-                              : `rounded-lg transition-colors ${dropTarget === key ? "bg-accent-soft" : ""}`
+                            `rounded-lg transition-colors ${dropTarget === key ? "bg-accent-soft ring-1 ring-accent" : ""}`
                           }
                           onDragOver={(e) => {
                             if (!e.dataTransfer.types.includes("application/x-pyro-connection")) return;
@@ -880,29 +893,27 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                         >
                           {hasFolders ? (
                             renderFolderHeader(group.folder, key, group.connections.length, isCollapsed)
-                          ) : (
+                          ) : (isSearching || recentProfiles.length > 0) && (
                             <div className={`${sectionLabel} px-1 mb-1.5`}>
                               {isSearching
                                 ? t("welcome.searchCount", { matches: matchCount, total: savedProfiles.length })
-                                : t("welcome.connectionsHeading")}
+                                : t("welcome.allConnections")}
                             </div>
                           )}
                           {!isCollapsed && (
                             <div
                               data-home-folder-body={hasFolders ? "true" : undefined}
-                              className={hasFolders && viewMode === "cards" ? "p-3" : undefined}
+                              className={hasFolders ? "pt-1.5" : undefined}
                             >
                               <ul
                                 data-home-connections={viewMode}
                                 className={
                                   viewMode === "list"
-                                    ? hasFolders
-                                      ? "bg-surface divide-y divide-line"
-                                      : "rounded-lg border border-line bg-surface overflow-hidden divide-y divide-line"
+                                    ? "rounded-lg border border-line bg-surface overflow-hidden divide-y divide-line"
                                     : undefined
                                 }
                               >
-                                {group.connections.map(renderRow)}
+                                {group.connections.map(renderConnection)}
                               </ul>
                             </div>
                           )}
