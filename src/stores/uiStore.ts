@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import i18n from "../i18n";
 import type { OpenTab, SavedConnection } from "../types/database";
-import { useSchemaStore } from "./schemaStore";
 import { pendingStatements } from "./manualTxStore";
 import { applyStagedChanges, discardStagedChanges, stagedChanges } from "./pendingChangesStore";
 import { uid } from "../utils/uid";
@@ -61,7 +60,6 @@ interface UIState {
   closeOtherTabs: (id: string) => void;
   closeTabsToTheRight: (id: string) => void;
   closeTabsToTheLeft: (id: string) => void;
-  closeTabsNotInDatabase: (database: string) => void;
   reopenLastClosedTab: () => void;
   togglePinTab: (id: string) => void;
   setTabModified: (id: string, isModified: boolean) => void;
@@ -72,6 +70,8 @@ interface UIState {
   updateTabQuery: (id: string, queryContent: string) => void;
   updateTabCursor: (id: string, cursorPos: number) => void;
   clearTabs: () => void;
+  /** Drops every tab, pinned ones too, and the closed ones: they belong to the session being left. */
+  resetTabs: () => void;
 
   openCommandPalette: () => void;
   closeCommandPalette: () => void;
@@ -415,27 +415,10 @@ export const useUIStore = create<UIState>((set, get) => ({
     );
   },
 
-  closeTabsNotInDatabase: (database) => {
-    const { tabs, activeTabId, recentlyClosedTabs } = get();
-    const keptTabs = tabs.filter((t) => t.database === database);
-    if (keptTabs.length === tabs.length) return;
-    const removedTabs = tabs.filter((t) => t.database !== database);
-    const isCurrentActiveKept = keptTabs.some((t) => t.id === activeTabId);
-    set({
-      tabs: keptTabs,
-      activeTabId: isCurrentActiveKept ? activeTabId : keptTabs[0]?.id ?? null,
-      recentlyClosedTabs: [...removedTabs.reverse(), ...recentlyClosedTabs].slice(0, 20),
-    });
-  },
-
   reopenLastClosedTab: () => {
-    const { recentlyClosedTabs } = get();
-    // Only tabs of the active database can come back; the rest stay closed.
-    const activeDb = useSchemaStore.getState().selectedDatabase;
-    const idx = recentlyClosedTabs.findIndex((t) => !activeDb || t.database === activeDb);
-    if (idx === -1) return;
-    const tabToReopen = recentlyClosedTabs[idx];
-    set({ recentlyClosedTabs: recentlyClosedTabs.filter((_, i) => i !== idx) });
+    const [tabToReopen, ...rest] = get().recentlyClosedTabs;
+    if (!tabToReopen) return;
+    set({ recentlyClosedTabs: rest });
     get().openTab(tabToReopen);
   },
 
@@ -528,6 +511,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       tabs: state.tabs.map((t) => (t.id === id && t.cursorPos !== cursorPos ? { ...t, cursorPos } : t)),
     }));
   },
+
+  resetTabs: () => set({ tabs: [], activeTabId: null, recentlyClosedTabs: [] }),
 
   clearTabs: () => {
     const { tabs, recentlyClosedTabs } = get();

@@ -1,6 +1,5 @@
 {
   "title": "Conexões",
-  "subtitle": "{{count}} salvas · direta, túnel HTTP ou túnel SSH",
   "close": "Fechar",
   "vaultFallback": {
     "message": "Não há chaveiro do sistema disponível. A chave do cofre de senhas é salva em um arquivo junto a ele, com permissões restritas, o que protege menos. No Linux, instale e ative um serviço Secret Service (GNOME Keyring ou KWallet) e reinicie o PyroStudio.",
@@ -11,10 +10,6 @@
     "newTitle": "Nova conexão",
     "delete": "Excluir",
     "test": "Testar",
-    "saveChanges": "Salvar alterações",
-    "save": "Salvar",
-    "cancel": "Cancelar",
-    "connect": "Conectar",
     "defaultNewName": "Nova conexão",
     "defaultMariaName": "Servidor MariaDB",
     "defaultSqliteName": "Banco SQLite",
@@ -22,23 +17,15 @@
     "thisProfileFallback": "este perfil",
     "defaultOracleName": "Servidor Oracle",
     "defaultFirebirdName": "Servidor Firebird",
-    "defaultSqlServerName": "Servidor SQL Server"
+    "defaultSqlServerName": "Servidor SQL Server",
+    "saveOnly": "Somente salvar",
+    "saveAndConnect": "Salvar e conectar"
   },
   "deleteModal": {
     "title": "Excluir perfil de conexão",
     "message": "Tem certeza de que deseja excluir o perfil \"{{name}}\"?",
     "details": "Esta ação removerá o perfil da lista de conexões salvas.",
     "confirm": "Excluir perfil"
-  },
-  "profileList": {
-    "searchPlaceholder": "Buscar…",
-    "newConnection": "Nova conexão",
-    "noMatches": "Nenhum resultado.",
-    "empty": "Não há conexões salvas.",
-    "noFolder": "Sem pasta",
-    "prodBadge": "PROD",
-    "duplicate": "Duplicar",
-    "delete": "Excluir"
   },
   "env": {
     "local": "Local",
@@ -54,7 +41,8 @@
     "folderPlaceholder": "Sem pasta",
     "readOnly": "Somente leitura",
     "readOnlyHint": "Bloqueia qualquer gravação (INSERT, UPDATE, DELETE, DDL, edição no grid). Recomendado para produção.",
-    "productionWarning": "Produção: as consultas destrutivas e modificações em massa pedirão confirmação explícita."
+    "productionWarning": "Produção: as consultas destrutivas e modificações em massa pedirão confirmação explícita.",
+    "organizationTitle": "Pasta e somente leitura"
   },
   "engine": {
     "title": "Motor"

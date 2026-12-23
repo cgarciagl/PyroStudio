@@ -89,14 +89,9 @@ export function ServerSection({
         setIsPgListOpen(false);
       }
     };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsPgListOpen(false);
-    };
     document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isPgListOpen]);
 
@@ -210,7 +205,16 @@ export function ServerSection({
           {!isFirebird && <span className="font-normal">{t("server.optional")}</span>}
         </label>
         {isPostgres ? (
-          <div ref={pgPickerRef} className="space-y-1.5">
+          <div
+            ref={pgPickerRef}
+            className="space-y-1.5"
+            onKeyDown={(e) => {
+              // Escape closes the list, not the whole form.
+              if (e.key !== "Escape" || !isPgListOpen) return;
+              e.stopPropagation();
+              setIsPgListOpen(false);
+            }}
+          >
             <div className="flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
                 <input

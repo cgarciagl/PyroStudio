@@ -11,7 +11,8 @@ import {
 } from "lucide-react";
 import { SaveTunnelScriptModal, TUNNEL_SCRIPT_NAMES, type TunnelScriptKind } from "../SaveTunnelScriptModal";
 import { ghostBtn } from "../ui/styles";
-import { inputCls, monoInput, labelCls, sectionTitle } from "./formConstants";
+import { inputCls, monoInput, labelCls } from "./formConstants";
+import { Disclosure } from "./Disclosure";
 import type { ConnectionForm } from "./useConnectionForm";
 
 /** Tipo de conexión: directa, túnel HTTP o túnel SSH, con sus opciones. */
@@ -31,12 +32,19 @@ export function TransportSection({ tunnelUrl, setTunnelUrl, tunnelUser, setTunne
             : "mysql";
   const scriptName = TUNNEL_SCRIPT_NAMES[scriptKind];
   const { t } = useTranslation("connection");
+  // Null until the user folds or unfolds it: a tunnelled connection starts open.
+  const [toggled, setOpen] = useState<boolean | null>(null);
+  const open = toggled ?? transport !== "direct";
   const [showSaveScriptModal, setShowSaveScriptModal] = useState(false);
 
   return (
     <>
-    <section className="space-y-2.5">
-      <div className={sectionTitle}>{t("transport.title")}</div>
+    <Disclosure
+      title={t("transport.title")}
+      status={TRANSPORT_OPTIONS.find((o) => o.id === transport)?.label}
+      open={open}
+      onToggle={() => setOpen(!open)}
+    >
       <div
         className={`grid ${TRANSPORT_OPTIONS.length === 2 ? "grid-cols-2" : "grid-cols-3"} gap-1 p-0.5 rounded-lg bg-canvas border border-line`}
       >
@@ -312,7 +320,7 @@ export function TransportSection({ tunnelUrl, setTunnelUrl, tunnelUser, setTunne
           )}
         </div>
       )}
-    </section>
+    </Disclosure>
     <SaveTunnelScriptModal
       isOpen={showSaveScriptModal}
       onClose={() => setShowSaveScriptModal(false)}

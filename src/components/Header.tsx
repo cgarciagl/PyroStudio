@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Database,
   Unplug,
   RefreshCw,
   Terminal,
@@ -35,7 +34,6 @@ import {
 
 interface HeaderProps {
   connectionStatus: ConnectionStatus;
-  onOpenConnectModal: () => void;
   onDisconnect: () => void;
   onRefresh: () => void;
   onToggleSidebar?: () => void;
@@ -57,7 +55,6 @@ const ENV_DOTS: Record<EnvironmentTag, string> = {
 
 export const Header: React.FC<HeaderProps> = ({
   connectionStatus,
-  onOpenConnectModal,
   onDisconnect,
   onRefresh,
   onToggleSidebar,
@@ -352,10 +349,6 @@ export const Header: React.FC<HeaderProps> = ({
           <>
             {themeToggle}
             {settingsButton}
-            <button onClick={onOpenConnectModal} className={`${primaryBtn} ml-1`}>
-              <Database className="w-3.5 h-3.5" />
-              <span>{t("header.connect")}</span>
-            </button>
           </>
         )}
       </div>

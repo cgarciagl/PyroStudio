@@ -1,18 +1,14 @@
 import { useTranslation } from "react-i18next";
+import { AlertCircle } from "lucide-react";
 import type { EnvironmentTag } from "../../types/database";
-import {
-  AlertCircle,
-} from "lucide-react";
 import { inputCls, labelCls } from "./formConstants";
-import { folderNames } from "../../utils/connectionFolders";
 import type { ConnectionForm } from "./useConnectionForm";
 
-/** Nombre, entorno, carpeta y modo de solo lectura. */
-export function GeneralSection({ savedProfiles, profileName, setProfileName, environment, setEnvironment, readOnly, setReadOnly, folder, setFolder }: Pick<ConnectionForm, "savedProfiles" | "profileName" | "setProfileName" | "environment" | "setEnvironment" | "readOnly" | "setReadOnly" | "folder" | "setFolder">) {
+/** Name and environment. */
+export function IdentitySection({ profileName, setProfileName, environment, setEnvironment }: Pick<ConnectionForm, "profileName" | "setProfileName" | "environment" | "setEnvironment">) {
   const { t } = useTranslation("connection");
 
   return (
-    <>
     <section className="space-y-3">
       <div className="grid grid-cols-3 gap-3">
         <div className="col-span-2 space-y-1">
@@ -41,38 +37,6 @@ export function GeneralSection({ savedProfiles, profileName, setProfileName, env
         </div>
       </div>
 
-      <div className="space-y-1">
-        <label className={labelCls}>{t("general.folder")}</label>
-        <input
-          type="text"
-          list="connection-folders"
-          value={folder}
-          onChange={(e) => setFolder(e.target.value)}
-          placeholder={t("general.folderPlaceholder")}
-          className={inputCls}
-        />
-        <datalist id="connection-folders">
-          {folderNames(savedProfiles).map((f) => (
-            <option key={f} value={f} />
-          ))}
-        </datalist>
-      </div>
-
-      <label className="flex items-start gap-2 text-xs text-fg cursor-pointer">
-        <input
-          type="checkbox"
-          checked={readOnly}
-          onChange={(e) => setReadOnly(e.target.checked)}
-          className="mt-0.5 rounded border-line-strong text-accent-text focus:ring-0 bg-raised"
-        />
-        <span>
-          {t("general.readOnly")}
-          <span className="block text-[11px] text-fg-muted">
-            {t("general.readOnlyHint")}
-          </span>
-        </span>
-      </label>
-
       {environment === "production" && (
         <div className="flex items-start gap-2 text-[11px] text-fg-muted leading-relaxed">
           <AlertCircle className="w-3.5 h-3.5 mt-0.5 text-danger shrink-0" />
@@ -82,6 +46,5 @@ export function GeneralSection({ savedProfiles, profileName, setProfileName, env
         </div>
       )}
     </section>
-    </>
   );
 }

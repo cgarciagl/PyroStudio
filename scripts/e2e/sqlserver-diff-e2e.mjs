@@ -190,7 +190,7 @@ try {
     await fill("input[type=password]", PASSWORD);
     if (!(await fillByLabel(ENGINE === "ora" ? "Servicio" : "Base de datos", DATABASE))) throw new Error("db field"); }
     await shot("00-form");
-    await clickButton("^(Conectar|Connect)$", true);
+    await clickButton("^(Guardar y conectar|Save and connect)$", true);
     await waitText(ENGINE === "pg" ? "PostgreSQL \\d+" : ENGINE === "my" ? "MariaDB|MySQL" : ENGINE === "lite" ? "SQLite" : ENGINE === "ora" ? "Oracle" : "SQL Server \\d+", "version", "body", 30_000);
     await sleep(1500);
     if (!(await pageText(".cm-content"))) { await clickButton("^Nueva consulta$"); await sleep(1000); }

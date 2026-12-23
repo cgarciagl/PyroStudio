@@ -2,7 +2,6 @@ import { create } from "zustand";
 import { dbService } from "../services/tauriDb";
 import { explainCache } from "../services/explainCache";
 import { bumpSchemaSession, currentSchemaSession } from "./schemaSession";
-import { useUIStore } from "./uiStore";
 import { useCapabilitiesStore } from "./capabilitiesStore";
 import type {
   DatabaseSchema,
@@ -64,14 +63,7 @@ export const useSchemaStore = create<SchemaState>((set, get) => ({
   isDbListLoading: false,
   lastLoaded: {},
 
-  // Single active database: switching closes every tab bound to another one,
-  // so no tab can silently keep working against the previous database.
-  setSelectedDatabase: (db) => {
-    if (db && db !== get().selectedDatabase) {
-      useUIStore.getState().closeTabsNotInDatabase(db);
-    }
-    set({ selectedDatabase: db });
-  },
+  setSelectedDatabase: (db) => set({ selectedDatabase: db }),
 
   loadDatabases: async (targetDb?: string) => {
     set({ isDbListLoading: true });

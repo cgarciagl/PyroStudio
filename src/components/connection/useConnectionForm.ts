@@ -17,7 +17,7 @@ import { useUIStore } from "../../stores/uiStore";
 import { dbService } from "../../services/tauriDb";
 import { generateTunnelToken, tunnelTokenServerSnippet } from "../../utils/tunnelToken";
 import { fileName } from "../connectionTransport";
-import { getMissingPasswordHint, useMissingCredentials } from "../missingCredential";
+import { getMissingPasswordHint } from "../missingCredential";
 import { uid } from "../../utils/uid";
 import { errorText, reportError } from "../../utils/errors";
 import { withSshHostTrust } from "../../utils/sshHostTrust";
@@ -48,7 +48,6 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
   const [savedProfiles, setSavedProfiles] = useState<SavedConnection[]>([]);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
   const [isEditingExisting, setIsEditingExisting] = useState(false);
-  const [searchFilter, setSearchFilter] = useState("");
 
   // Form state
   const [profileName, setProfileName] = useState(() => i18n.t("connection:form.defaultNewName"));
@@ -398,6 +397,12 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     };
   };
 
+  /** Profile of the draft, keeping when the saved one was last used. */
+  const profileToSave = (draft: ConnectionDraft): SavedConnection => ({
+    ...buildProfile(draft, defaultProfileName()),
+    lastConnectedAt: savedProfiles.find((p) => p.id === draft.id)?.lastConnectedAt,
+  });
+
   /** Store typed secrets and reflect only the ones that really were stored. */
   const storeSecrets = async (draft: ConnectionDraft) => {
     const saved = await saveSecrets(draft, dbService.saveCredential, (title, err) =>
@@ -419,7 +424,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     await storeSecrets(draft);
     let updated: SavedConnection[];
     try {
-      updated = await connectionStorage.persistConnection(buildProfile(draft, defaultProfileName()));
+      updated = await connectionStorage.persistConnection(profileToSave(draft));
     } catch (e) {
       reportError(i18n.t("connection:messages.workspaceSaveError"), e);
       return;
@@ -465,27 +470,6 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
       }
     }
     setProfileToDelete(null);
-  };
-
-  const handleDuplicateProfile = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    let updated: SavedConnection[];
-    try {
-      updated = await connectionStorage.duplicateConnectionAsync(id);
-    } catch (err) {
-      useUIStore.getState().showAlert({
-        title: i18n.t("connection:messages.duplicateError"),
-        message: err instanceof Error ? err.message : String(err),
-        variant: "danger",
-        icon: "alert",
-      });
-      return;
-    }
-    setSavedProfiles(updated);
-    onProfilesUpdated?.();
-    if (updated.length > 0) {
-      selectProfile(updated[0]);
-    }
   };
 
   useEffect(() => {
@@ -554,11 +538,10 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
 
     // Connecting must not be blocked by an unreachable workspace folder.
     await connectionStorage
-      .persistConnection({ ...buildProfile(draft, defaultProfileName()), lastConnectedAt: Date.now() })
+      .persistConnection(profileToSave(draft))
       .catch((e) => {
         console.warn("Profile not persisted before connecting:", e);
       });
-    connectionStorage.markConnected(draft.id);
     onProfilesUpdated?.();
 
     const connConfig = buildConnectConfig(draft, "connect");
@@ -566,6 +549,9 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setTestResult(null);
     try {
       await onConnect(connConfig);
+      // Only a connection that worked counts as recent.
+      connectionStorage.markConnected(draft.id);
+      onProfilesUpdated?.();
     } catch (err: unknown) {
       const errorMsg =
         errorText(err, i18n.t("connection:messages.connectFailed"));
@@ -577,32 +563,6 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
             : errorMsg,
       });
     }
-  };
-
-  const missingCredentials = useMissingCredentials(savedProfiles);
-
-  const filteredProfiles = savedProfiles.filter((p) => {
-    if (!searchFilter.trim()) return true;
-    const q = searchFilter.toLowerCase();
-    return (
-      p.name.toLowerCase().includes(q) ||
-      p.host.toLowerCase().includes(q) ||
-      p.user.toLowerCase().includes(q) ||
-      (p.database && p.database.toLowerCase().includes(q)) ||
-      (p.filePath && p.filePath.toLowerCase().includes(q))
-    );
-  });
-
-  const formatLastConnected = (timestamp?: number) => {
-    if (!timestamp) return i18n.t("connection:messages.never");
-    const diff = Date.now() - timestamp;
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return i18n.t("connection:messages.recent");
-    if (mins < 60) return i18n.t("connection:messages.minsAgo", { count: mins });
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return i18n.t("connection:messages.hoursAgo", { count: hours });
-    const days = Math.floor(hours / 24);
-    return i18n.t("connection:messages.daysAgo", { count: days });
   };
 
   const transport: "direct" | "http" | "ssh" = useTunnel ? "http" : useSshTunnel ? "ssh" : "direct";
@@ -666,8 +626,6 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setSelectedProfileId,
     isEditingExisting,
     setIsEditingExisting,
-    searchFilter,
-    setSearchFilter,
     profileName,
     setProfileName,
     engine,
@@ -786,12 +744,8 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setProfileToDelete,
     handleDeleteProfile,
     executeDeleteProfile,
-    handleDuplicateProfile,
     handleTest,
     handleSubmit,
-    missingCredentials,
-    filteredProfiles,
-    formatLastConnected,
     transport,
     setTransport,
     selectEngine,

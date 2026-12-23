@@ -169,13 +169,13 @@ try {
     await fill("input[type=password]", PASSWORD);
     await fill("input[placeholder='FREEPDB1']", SERVICE);
     await shot("01-connection-form");
-    await clickButton("^(Conectar|Connect)$", true);
+    await clickButton("^(Guardar y conectar|Save and connect)$", true);
     await waitText("Oracle \\d+\\.\\d+", "Oracle version in the status bar", "body", 30_000);
     await waitText("PYRO", "PYRO schema in the explorer", "aside");
   });
 
   await step("explore the schema", async () => {
-    await clickText("PYRO", "aside");
+    // The connection starts on its own schema; the picker is only needed for another one.
     await waitText("CUSTOMERS", "tables in the explorer", "aside");
     for (const name of ["ORDERS", "PRODUCTS", "COUNTRIES"]) {
       if (!new RegExp(name).test(await pageText("aside"))) throw new Error(`Missing table ${name}`);

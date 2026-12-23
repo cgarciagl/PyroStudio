@@ -91,6 +91,24 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   aplicación en inglés o portugués con cualquier motor y reporta el texto que
   quede en otro idioma.
 
+## Conexiones y explorador
+
+- Cada conexión guardada muestra su motor, las recientes van primero y la búsqueda
+  también encuentra por motor.
+- El formulario de conexión empieza por el motor y cabe sin desplazarse: túnel, TLS,
+  carpeta y solo lectura quedan plegados hasta que hagan falta. Escape lo cierra.
+- El explorador lleva arriba la conexión y la base de datos. Cambiar a otra conexión
+  guardada ya no pasa por la pantalla de inicio y, si la nueva falla, la actual sigue
+  abierta.
+- Objetos y herramientas son pestañas separadas, un solo menú «Nuevo» lo crea todo y
+  el filtro muestra solo los grupos con coincidencias. El árbol se maneja con teclado.
+- Cambiar de base de datos conserva las pestañas abiertas; cada una indica su base
+  cuando hay varias en uso. En PostgreSQL y SQL Server cada base del servidor recuerda
+  las suyas.
+- Corregido: conectar desde una tarjeta ignoraba el túnel SSH, los ajustes de TLS y el
+  rol de Firebird; el menú de secuencias usaba sintaxis de MariaDB en otros motores;
+  una conexión fallida contaba como reciente.
+
 ## Otras mejoras
 
 - Explorador: crear y borrar esquemas en PostgreSQL; MariaDB/MySQL gana

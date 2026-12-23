@@ -308,22 +308,24 @@ try {
   });
 
   await step("connected", async () => {
-    await clickButton("^(Connect|Conectar)$", true);
+    await clickButton("^(Save and connect|Salvar e conectar|Guardar y conectar)$", true);
     await waitFor(async () => VERSION_RE.test(await pageText()), "server version", 40_000);
     await sleep(1500);
   });
 
   await step("table viewer", async () => {
     if (SCHEMA) {
+      // Already open in the picker unless the connection starts on another schema.
       await js(
-        `const el = [...document.querySelectorAll('aside *, nav *')].filter((e) => e.children.length === 0 && e.textContent.trim() === arguments[0] && e.getClientRects().length > 0)[0];
-         if (el) (el.closest('button,[role=treeitem],a,div') || el).click();
-         return Boolean(el);`,
+        `const picker = document.querySelector('[data-database-picker] > button');
+         if (picker && picker.textContent.trim() !== arguments[0]) picker.click();`,
         SCHEMA,
       );
+      await sleep(500);
+      await js(`document.querySelector('[data-database-option="' + arguments[0] + '"]')?.click();`, SCHEMA);
       await sleep(2000);
     }
-    await fill("aside input, nav input", TABLE);
+    await fill("[data-explorer-search] input", TABLE);
     await sleep(1200);
     const opened = await js(
       `const el = [...document.querySelectorAll('aside *, nav *')].filter((e) => e.children.length === 0 && e.textContent.trim() === arguments[0] && e.getClientRects().length > 0)[0];

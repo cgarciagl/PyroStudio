@@ -5,11 +5,11 @@ import type { DbEngine, EnvironmentTag } from "../../types/database";
 /** Shared look and options of the connection form sections. */
 export const ENGINE_OPTIONS: { id: DbEngine; label: string; Icon: typeof Server }[] = [
   { id: "mysql", label: "MariaDB / MySQL", Icon: Server },
-  { id: "sqlite", label: "SQLite", Icon: FileText },
   { id: "postgres", label: "PostgreSQL", Icon: Database },
+  { id: "sqlserver", label: "SQL Server", Icon: Server },
   { id: "oracle", label: "Oracle", Icon: HardDrive },
   { id: "firebird", label: "Firebird", Icon: Flame },
-  { id: "sqlserver", label: "SQL Server", Icon: Server },
+  { id: "sqlite", label: "SQLite", Icon: FileText },
 ];
 
 export const DEFAULT_TUNNEL_URL: Record<DbEngine, string> = {
@@ -31,7 +31,7 @@ export const ENV_DOTS: Record<EnvironmentTag, { dot: string; label: string }> = 
 export const inputCls =
   "w-full px-2.5 py-1.5 text-xs bg-canvas border border-line rounded-md text-fg placeholder:text-fg-muted/60 focus:outline-none focus:border-accent transition-colors";
 export const monoInput = `${inputCls} font-mono`;
-export const labelCls = "text-[11px] font-medium text-fg-muted";
+export const labelCls = "block text-[11px] font-medium text-fg-muted";
 export const sectionTitle = "text-[11px] font-medium text-fg-muted";
 
 export type Transport = "direct" | "http" | "ssh";

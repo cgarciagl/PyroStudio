@@ -558,7 +558,7 @@ export const CommandPalette: React.FC = () => {
       subtitle: t("palette.items.manageConnectionsSubtitle"),
       icon: <Database className="w-4 h-4 text-fg-muted" />,
       action: () => {
-        openConnectModal();
+        openConnectModal("new");
       },
     });
 

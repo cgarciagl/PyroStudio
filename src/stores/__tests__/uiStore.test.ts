@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useUIStore } from "../uiStore";
+import { useSchemaStore } from "../schemaStore";
 import { usePendingChangesStore } from "../pendingChangesStore";
 
 describe("uiStore", () => {
@@ -275,5 +276,22 @@ describe("uiStore", () => {
       expect(state.tabs.map((t) => t.id)).toEqual(["c"]);
       expect(state.activeDialog).toBeNull();
     });
+  });
+
+  it("cambiar de base de datos conserva las pestañas abiertas", () => {
+    useUIStore.getState().openTab({ id: "t1", title: "clientes", type: "table", database: "tienda" });
+    useSchemaStore.getState().setSelectedDatabase("tienda");
+    useSchemaStore.getState().setSelectedDatabase("historico");
+    expect(useUIStore.getState().tabs.map((tab) => tab.id)).toEqual(["t1"]);
+  });
+
+  it("resetTabs quita también las pestañas fijadas y las cerradas", () => {
+    useUIStore.setState({
+      tabs: [{ id: "t1", title: "clientes", type: "table", database: "tienda", isPinned: true }],
+      recentlyClosedTabs: [{ id: "t2", title: "pedidos", type: "table", database: "tienda" }],
+    });
+    useUIStore.getState().resetTabs();
+    expect(useUIStore.getState().tabs).toEqual([]);
+    expect(useUIStore.getState().recentlyClosedTabs).toEqual([]);
   });
 });

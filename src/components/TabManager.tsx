@@ -76,6 +76,8 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
   const store = useUIStore();
 
   const tabs = props.tabs ?? store.tabs;
+  // Tabs of several databases can be open at once: then each one names its own.
+  const spansDatabases = new Set(tabs.map((tab) => tab.database).filter(Boolean)).size > 1;
   const activeTabId = props.activeTabId ?? store.activeTabId;
   const recentlyClosedTabs = store.recentlyClosedTabs;
   const onSelectTab = props.onSelectTab ?? store.setActiveTabId;
@@ -515,7 +517,12 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
                   className="bg-elevated text-fg text-xs font-mono px-1 py-0.5 rounded border border-accent/70 outline-none w-28 pointer-events-auto"
                 />
               ) : (
-                <span className="truncate max-w-[130px]">{tabTitle(tab)}</span>
+                <>
+                  <span className="truncate max-w-[130px]">{tabTitle(tab)}</span>
+                  {spansDatabases && tab.database && !tabTitle(tab).includes(tab.database) && (
+                    <span data-tab-database className="truncate max-w-[90px] text-[11px] text-fg-subtle">{tab.database}</span>
+                  )}
+                </>
               )}
 
               {tab.id === props.splitTabId && (

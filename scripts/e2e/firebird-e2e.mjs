@@ -170,15 +170,13 @@ try {
     await fill("input[type=password]", PASSWORD);
     await fill("input[placeholder*='fdb'], input[placeholder*='employee']", DATABASE);
     await shot("01-connection-form");
-    await clickButton("^(Conectar|Connect)$", true);
+    await clickButton("^(Guardar y conectar|Save and connect)$", true);
     await waitText("Firebird \\d+\\.\\d+", "Firebird version in the status bar", "body", 30_000);
     await waitText(NODE, "database node in the explorer", "aside");
   });
 
   await step("explore the database", async () => {
-    // The tree opens the database by itself; a click would close it again.
-    await sleep(1500);
-    if (!/CUSTOMERS/.test(await pageText("aside"))) await clickText(NODE, "aside");
+    // The explorer opens the database by itself.
     await waitText("CUSTOMERS", "tables in the explorer", "aside");
     for (const name of ["CATEGORIES", "COUNTRIES", "ORDERS", "ORDER_ITEMS", "PRODUCTS"]) {
       if (!new RegExp(name).test(await pageText("aside"))) throw new Error(`Missing table ${name}`);

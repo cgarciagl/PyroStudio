@@ -66,6 +66,35 @@ describe("restauración de sesión", () => {
     connectAs(config);
     expect(restoreSession(config).tabs).toBe(1);
   });
+
+  it("en PostgreSQL cada base guarda sus propias pestañas", () => {
+    const ventas: ConnectionConfig = { ...config, engine: "postgres", database: "ventas" };
+    const almacen = { ...ventas, database: "almacen" };
+    connectAs(ventas);
+    restoreSession(ventas);
+    useUIStore.setState({ tabs: [queryTab], activeTabId: queryTab.id });
+    endSession();
+
+    useUIStore.getState().resetTabs();
+    connectAs(almacen);
+    expect(restoreSession(almacen).tabs).toBe(0);
+    endSession();
+
+    connectAs(ventas);
+    expect(restoreSession(ventas).tabs).toBe(1);
+  });
+
+  it("una sesión guardada con la clave anterior pasa a la primera base abierta", () => {
+    const pg: ConnectionConfig = { ...config, engine: "postgres" };
+    localStorage.setItem(
+      "pyro_session_tabs_v1",
+      JSON.stringify({ "postgres||db.local|3306|ana": { tabs: [queryTab], activeTabId: queryTab.id, savedAt: 1 } }),
+    );
+    connectAs(pg);
+    expect(restoreSession(pg).tabs).toBe(1);
+    useUIStore.getState().resetTabs();
+    expect(restoreSession({ ...pg, database: "otra" }).tabs).toBe(0);
+  });
 });
 
 describe("cambios del grid sin aplicar", () => {

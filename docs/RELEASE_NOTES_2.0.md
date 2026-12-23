@@ -82,6 +82,23 @@ on CodeIgniter 4 by the same author.
   catalogs, and `scripts/e2e/i18n-e2e.mjs` walks the whole app in English or
   Portuguese on any engine and reports leftover text in another language.
 
+## Connections and explorer
+
+- Every saved connection shows its engine, recent ones come first, and the search
+  also matches the engine.
+- The connection form starts with the engine and fits without scrolling: tunnel,
+  TLS, folder and read-only stay folded until needed. Escape closes it.
+- The explorer has the connection and the database on top. Switching to another
+  saved connection no longer goes through the home screen, and if the new one fails
+  the current one stays open.
+- Objects and tools are separate tabs, a single "New" menu creates everything, and
+  filtering shows only the groups with matches. The tree works with the keyboard.
+- Switching database keeps the open tabs; each tab shows its database when several
+  are in use. In PostgreSQL and SQL Server each server database remembers its own.
+- Fixed: connecting from a card ignored the SSH tunnel, TLS settings and Firebird
+  role; the sequence menu used MariaDB syntax on other engines; a failed connection
+  counted as recent.
+
 ## Other improvements
 
 - Explorer: create and drop schemas in PostgreSQL; MariaDB/MySQL gains

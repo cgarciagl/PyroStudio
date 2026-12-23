@@ -1,6 +1,6 @@
 import { useConnectionStore } from "../stores/connectionStore";
 import { useUIStore } from "../stores/uiStore";
-import type { ConnectionConfig, ConnectionInfo, OpenTab } from "../types/database";
+import { connectionEngine, defaultServerDatabase, type ConnectionConfig, type ConnectionInfo, type OpenTab } from "../types/database";
 
 /**
  * Open tabs per connection, saved on this computer (they are not shared through
@@ -18,14 +18,22 @@ interface SavedSession {
   savedAt: number;
 }
 
+/** Key used before each PostgreSQL and SQL Server database kept its own tabs. */
+function serverKey(config: ConnectionConfig | ConnectionInfo): string {
+  const user = ("username" in config ? config.username : undefined) || config.user || "";
+  return [config.engine ?? "mysql", config.file_path ?? "", config.host, config.port, user].join("|");
+}
+
 /**
- * Identifies a server (or SQLite file) and user. Built only from fields present both in
+ * Identifies a server (or SQLite file) and user, plus the database on the engines where
+ * each one is a session of its own. Built only from fields present both in
  * the config sent on connect and in the status read back after a window reload.
  */
 export function sessionKey(config: ConnectionConfig | ConnectionInfo | undefined): string | null {
   if (!config) return null;
-  const user = ("username" in config ? config.username : undefined) || config.user || "";
-  return [config.engine ?? "mysql", config.file_path ?? "", config.host, config.port, user].join("|");
+  const engine = connectionEngine(config);
+  if (engine !== "postgres" && engine !== "sqlserver") return serverKey(config);
+  return `${serverKey(config)}|${config.database?.trim() || defaultServerDatabase(engine)}`;
 }
 
 function readAll(): Record<string, SavedSession> {
@@ -45,6 +53,20 @@ function writeSession(key: string, session: SavedSession) {
     // Quota or private mode: losing the session is not worth an error dialog.
     console.warn("No se pudo guardar la sesión:", err);
   }
+}
+
+/** Saved session of a connection; one saved under the old key passes to the first database opened. */
+function readSession(key: string, config: ConnectionConfig | ConnectionInfo): SavedSession | undefined {
+  const all = readAll();
+  const legacyKey = serverKey(config);
+  if (all[key] || key === legacyKey || !all[legacyKey]) return all[key];
+  const { [legacyKey]: legacy, ...rest } = all;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rest, [key]: legacy }));
+  } catch (err) {
+    console.warn("Could not move the saved session:", err);
+  }
+  return legacy;
 }
 
 /** Tabs worth reopening; pinned ones first, as the tab bar shows them. */
@@ -107,9 +129,9 @@ export function restoreSession(config: ConnectionConfig | ConnectionInfo | undef
 } {
   const key = sessionKey(config);
   activeKey = key;
-  if (!key) return { tabs: 0, drafts: 0 };
+  if (!key || !config) return { tabs: 0, drafts: 0 };
   const ui = useUIStore.getState();
-  const saved = readAll()[key];
+  const saved = readSession(key, config);
   if (!saved || saved.tabs.length === 0 || ui.tabs.length > 0) return { tabs: 0, drafts: 0 };
 
   const tabs = serializableTabs(saved.tabs);

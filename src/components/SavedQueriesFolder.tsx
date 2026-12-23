@@ -33,6 +33,25 @@ export function useSavedQueriesVersion(): number {
   return version * 100000 + workspaceVersion;
 }
 
+/** Saved queries of a database that match a filter by title, SQL or folder (all of them without one). */
+export function useDatabaseQueries(connectionId: string | undefined, database: string, searchTerm = "") {
+  const version = useSavedQueriesVersion();
+  const all = useMemo(
+    () => (connectionId ? favoritesStorage.forDatabase(connectionId, database) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [connectionId, database, version],
+  );
+  const term = searchTerm.trim().toLowerCase();
+  const filtered = useMemo(
+    () =>
+      term
+        ? all.filter((q) => [q.title, q.sql, q.folder ?? ""].some((text) => text.toLowerCase().includes(term)))
+        : all,
+    [all, term],
+  );
+  return { all, filtered };
+}
+
 interface QueriesNodeProps {
   connectionId?: string;
   database: string;
@@ -48,26 +67,11 @@ export const QueriesNode: React.FC<QueriesNodeProps> = ({
   onOpen,
 }) => {
   const { t } = useTranslation("shell");
-  const version = useSavedQueriesVersion();
   const [expanded, setExpanded] = useState(false);
   const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({});
 
-  const allQueries = useMemo(
-    () => (connectionId ? favoritesStorage.forDatabase(connectionId, database) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [connectionId, database, version],
-  );
-
-  const normalized = searchTerm.trim().toLowerCase();
-  const filtered = useMemo(() => {
-    if (!normalized) return allQueries;
-    return allQueries.filter(
-      (q) =>
-        q.title.toLowerCase().includes(normalized) ||
-        q.sql.toLowerCase().includes(normalized) ||
-        (q.folder ?? "").toLowerCase().includes(normalized),
-    );
-  }, [allQueries, normalized]);
+  const { filtered } = useDatabaseQueries(connectionId, database, searchTerm);
+  const normalized = searchTerm.trim();
 
   const { folderEntries, looseQueries } = useMemo(() => {
     const byFolder = new Map<string, SqlFavorite[]>();
@@ -91,9 +95,10 @@ export const QueriesNode: React.FC<QueriesNodeProps> = ({
     return { folderEntries: entries, looseQueries: loose };
   }, [filtered]);
 
-  if (!connectionId) return null;
+  // Without queries (or matches) the tree does not show the node.
+  if (filtered.length === 0) return null;
 
-  const isOpen = expanded || (!!normalized && filtered.length > 0);
+  const isOpen = expanded || !!normalized;
 
   const toggleFolder = (folderName: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -103,6 +108,9 @@ export const QueriesNode: React.FC<QueriesNodeProps> = ({
   const renderQueryRow = (q: SqlFavorite) => (
     <div
       key={q.id}
+      role="treeitem"
+      data-tree-row
+      tabIndex={-1}
       onClick={(e) => {
         e.stopPropagation();
         openSavedQuery(q, database);
@@ -118,6 +126,10 @@ export const QueriesNode: React.FC<QueriesNodeProps> = ({
   return (
     <div className="flex flex-col">
       <div
+        role="treeitem"
+        data-tree-row
+        tabIndex={0}
+        aria-expanded={isOpen}
         onClick={(e) => {
           e.stopPropagation();
           setExpanded((v) => !v);
@@ -129,14 +141,12 @@ export const QueriesNode: React.FC<QueriesNodeProps> = ({
         title={t("savedQueries.nodeTitle", { database })}
         className="group flex items-center gap-1.5 px-1.5 py-1 rounded text-[11px] text-fg-muted hover:text-fg hover:bg-hover cursor-pointer"
       >
-        {isOpen ? (
-          <ChevronDown className="w-3 h-3 shrink-0" />
-        ) : (
-          <ChevronRight className="w-3 h-3 shrink-0" />
-        )}
+        <span data-tree-toggle className="p-0.5 shrink-0">
+          {isOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+        </span>
         <ObjectIcon kind="queries" />
         <span className="font-medium truncate">
-          {t("savedQueries.title")} <span className="font-normal">{allQueries.length}</span>
+          {t("savedQueries.title")} <span className="font-normal">{filtered.length}</span>
         </span>
         <button
           type="button"
@@ -153,38 +163,32 @@ export const QueriesNode: React.FC<QueriesNodeProps> = ({
 
       {isOpen && (
         <div className="ml-3 pl-1.5 border-l border-line space-y-0.5 mt-0.5">
-          {filtered.length === 0 ? (
-            <div className="py-0.5 px-1.5 text-[11px] text-fg-muted">{t("savedQueries.empty")}</div>
-          ) : (
-            <>
-              {folderEntries.map(({ name, items }) => {
-                const folderOpen = (openFolders[name] ?? false) || (!!normalized && items.length > 0);
-                return (
-                  <div key={name} className="flex flex-col">
-                    <div
-                      onClick={(e) => toggleFolder(name, e)}
-                      className="flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[11px] text-fg-muted hover:text-fg hover:bg-hover cursor-pointer"
-                    >
-                      {folderOpen ? (
-                        <ChevronDown className="w-3 h-3 shrink-0" />
-                      ) : (
-                        <ChevronRight className="w-3 h-3 shrink-0" />
-                      )}
-                      <ObjectIcon kind="folder" open={folderOpen} />
-                      <span className="truncate">{name}</span>
-                      <span className="ml-auto text-[11px]">{items.length}</span>
-                    </div>
-                    {folderOpen && (
-                      <div className="ml-3 pl-1.5 border-l border-line space-y-0.5">
-                        {items.map(renderQueryRow)}
-                      </div>
-                    )}
+          {folderEntries.map(({ name, items }) => {
+            const folderOpen = (openFolders[name] ?? false) || (!!normalized && items.length > 0);
+            return (
+              <div key={name} className="flex flex-col">
+                <div
+                  onClick={(e) => toggleFolder(name, e)}
+                  className="flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[11px] text-fg-muted hover:text-fg hover:bg-hover cursor-pointer"
+                >
+                  {folderOpen ? (
+                    <ChevronDown className="w-3 h-3 shrink-0" />
+                  ) : (
+                    <ChevronRight className="w-3 h-3 shrink-0" />
+                  )}
+                  <ObjectIcon kind="folder" open={folderOpen} />
+                  <span className="truncate">{name}</span>
+                  <span className="ml-auto text-[11px]">{items.length}</span>
+                </div>
+                {folderOpen && (
+                  <div className="ml-3 pl-1.5 border-l border-line space-y-0.5">
+                    {items.map(renderQueryRow)}
                   </div>
-                );
-              })}
-              {looseQueries.map(renderQueryRow)}
-            </>
-          )}
+                )}
+              </div>
+            );
+          })}
+          {looseQueries.map(renderQueryRow)}
         </div>
       )}
     </div>

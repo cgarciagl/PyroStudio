@@ -1,6 +1,5 @@
 {
   "title": "Connections",
-  "subtitle": "{{count}} saved · direct, HTTP tunnel, or SSH tunnel",
   "close": "Close",
   "vaultFallback": {
     "message": "No system keychain is available. The password vault key is stored in a file next to it with restricted permissions, which offers less protection. On Linux, install and enable a Secret Service provider (GNOME Keyring or KWallet) and restart PyroStudio.",
@@ -11,10 +10,6 @@
     "newTitle": "New connection",
     "delete": "Delete",
     "test": "Test",
-    "saveChanges": "Save changes",
-    "save": "Save",
-    "cancel": "Cancel",
-    "connect": "Connect",
     "defaultNewName": "New Connection",
     "defaultMariaName": "MariaDB Server",
     "defaultSqliteName": "SQLite Database",
@@ -22,23 +17,15 @@
     "thisProfileFallback": "this profile",
     "defaultOracleName": "Oracle Server",
     "defaultFirebirdName": "Firebird Server",
-    "defaultSqlServerName": "SQL Server"
+    "defaultSqlServerName": "SQL Server",
+    "saveOnly": "Save only",
+    "saveAndConnect": "Save and connect"
   },
   "deleteModal": {
     "title": "Delete Connection Profile",
     "message": "Are you sure you want to delete the profile \"{{name}}\"?",
     "details": "This action will remove the profile from your saved connections list.",
     "confirm": "Delete Profile"
-  },
-  "profileList": {
-    "searchPlaceholder": "Search…",
-    "newConnection": "New connection",
-    "noMatches": "No matches.",
-    "empty": "No saved connections.",
-    "noFolder": "No folder",
-    "prodBadge": "PROD",
-    "duplicate": "Duplicate",
-    "delete": "Delete"
   },
   "env": {
     "local": "Local",
@@ -54,7 +41,8 @@
     "folderPlaceholder": "No folder",
     "readOnly": "Read-only",
     "readOnlyHint": "Blocks all writes (INSERT, UPDATE, DELETE, DDL, grid editing). Recommended for production.",
-    "productionWarning": "Production: destructive queries and bulk modifications will ask for explicit confirmation."
+    "productionWarning": "Production: destructive queries and bulk modifications will ask for explicit confirmation.",
+    "organizationTitle": "Folder and read-only"
   },
   "engine": {
     "title": "Engine"

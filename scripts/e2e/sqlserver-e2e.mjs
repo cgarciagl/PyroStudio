@@ -123,7 +123,7 @@ try {
   await setInput('input[name="database"]', DATABASE);
   await shot("01-connection-form");
 
-  await clickButton("^(Conectar|Connect)$", true);
+  await clickButton("^(Guardar y conectar|Save and connect)$", true);
   await waitFor(
     () => js("return /dbo/i.test(document.body.innerText)"),
     "SQL Server dbo schema in sidebar",

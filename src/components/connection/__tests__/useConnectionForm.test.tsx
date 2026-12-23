@@ -24,6 +24,7 @@ vi.mock("../../../services/connectionStorage", () => ({
     getSavedConnections: vi.fn(() => []),
     getLastActiveProfileId: vi.fn(() => null),
     hasMissingCredential: vi.fn(async () => false),
+    markConnected: vi.fn(),
     persistConnection: vi.fn(async () => {}),
     removeConnection: vi.fn(async () => {}),
     duplicateConnectionAsync: vi.fn(async () => null),
@@ -165,5 +166,23 @@ describe("useConnectionForm — TLS/SSH state preservation", () => {
     expect(result.current.isEditingExisting).toBe(true);
     expect(result.current.selectedProfileId).toBe(directTlsSshProfile.id);
     expect(result.current.host).toBe("db.prod.local");
+  });
+
+  it("solo cuenta como reciente una conexión que funcionó", async () => {
+    vi.mocked(connectionStorage.getSavedConnections).mockReturnValue([directTlsSshProfile]);
+    vi.mocked(connectionStorage.getLastActiveProfileId).mockReturnValue(directTlsSshProfile.id);
+    vi.mocked(connectionStorage.markConnected).mockClear();
+    const onConnect = vi.fn(async () => {});
+    onConnect.mockRejectedValueOnce(new Error("sin respuesta"));
+    const { result } = renderHook(() => useConnectionForm({ isOpen: true, onConnect, onTest: vi.fn(async () => ({}) as never) }));
+    await act(async () => {});
+    const submit = () => act(async () => result.current.handleSubmit({ preventDefault() {} } as never));
+
+    await submit();
+    expect(result.current.testResult?.success).toBe(false);
+    expect(connectionStorage.markConnected).not.toHaveBeenCalled();
+
+    await submit();
+    expect(connectionStorage.markConnected).toHaveBeenCalledWith(directTlsSshProfile.id);
   });
 });

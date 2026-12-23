@@ -1,6 +1,5 @@
 {
   "title": "Conexiones",
-  "subtitle": "{{count}} guardadas · directa, túnel HTTP o túnel SSH",
   "close": "Cerrar",
   "vaultFallback": {
     "message": "No hay llavero del sistema disponible. La clave del almacén de contraseñas se guarda en un archivo junto a él, con permisos restringidos, lo que protege menos. En Linux, instale y active un servicio Secret Service (GNOME Keyring o KWallet) y reinicie PyroStudio.",
@@ -11,10 +10,6 @@
     "newTitle": "Nueva conexión",
     "delete": "Eliminar",
     "test": "Probar",
-    "saveChanges": "Guardar cambios",
-    "save": "Guardar",
-    "cancel": "Cancelar",
-    "connect": "Conectar",
     "defaultNewName": "Nueva Conexión",
     "defaultMariaName": "Servidor MariaDB",
     "defaultSqliteName": "Base SQLite",
@@ -22,23 +17,15 @@
     "thisProfileFallback": "este perfil",
     "defaultOracleName": "Servidor Oracle",
     "defaultFirebirdName": "Servidor Firebird",
-    "defaultSqlServerName": "Servidor SQL Server"
+    "defaultSqlServerName": "Servidor SQL Server",
+    "saveOnly": "Solo guardar",
+    "saveAndConnect": "Guardar y conectar"
   },
   "deleteModal": {
     "title": "Eliminar Perfil de Conexión",
     "message": "¿Estás seguro de eliminar el perfil \"{{name}}\"?",
     "details": "Esta acción eliminará el perfil de la lista de conexiones guardadas.",
     "confirm": "Eliminar Perfil"
-  },
-  "profileList": {
-    "searchPlaceholder": "Buscar…",
-    "newConnection": "Nueva conexión",
-    "noMatches": "Sin coincidencias.",
-    "empty": "No hay conexiones guardadas.",
-    "noFolder": "Sin carpeta",
-    "prodBadge": "PROD",
-    "duplicate": "Duplicar",
-    "delete": "Eliminar"
   },
   "env": {
     "local": "Local",
@@ -54,7 +41,8 @@
     "folderPlaceholder": "Sin carpeta",
     "readOnly": "Solo lectura",
     "readOnlyHint": "Bloquea cualquier escritura (INSERT, UPDATE, DELETE, DDL, edición en el grid). Recomendado para producción.",
-    "productionWarning": "Producción: las consultas destructivas y modificaciones masivas pedirán confirmación explícita."
+    "productionWarning": "Producción: las consultas destructivas y modificaciones masivas pedirán confirmación explícita.",
+    "organizationTitle": "Carpeta y solo lectura"
   },
   "engine": {
     "title": "Motor"

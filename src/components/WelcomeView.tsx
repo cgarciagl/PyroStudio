@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Plus,
+  Copy,
   Edit2,
   Trash2,
   Loader2,
@@ -23,19 +24,16 @@ import {
   List,
   ArrowLeftRight,
 } from "lucide-react";
-import {
-  databaseCredentialId,
-  type SavedConnection,
-  type ConnectionConfig,
-  type EnvironmentTag,
-} from "../types/database";
+import { connectionEngine, type SavedConnection, type ConnectionConfig, type EnvironmentTag } from "../types/database";
 import { connectionStorage } from "../services/connectionStorage";
 import { useWorkspaceStore } from "../stores/workspaceStore";
 import { folderNames, groupByFolder } from "../utils/connectionFolders";
+import { configFromProfile } from "../utils/connectionConfig";
 import { useUIStore } from "../stores/uiStore";
 import { recentWorkStorage, type RecentWorkData } from "../services/recentWorkStorage";
 import { usePreferenceStore } from "../stores/preferenceStore";
 import { ConfirmModal } from "./ConfirmModal";
+import { EngineChip, engineLabel } from "./connection/EngineChip";
 import {
   TransportBadge,
   TransportIcon,
@@ -50,6 +48,9 @@ import { errorText } from "../utils/errors";
 
 const VIEW_MODE_KEY = "pyro_home_connection_view_v1";
 const COLLAPSED_FOLDERS_KEY = "pyro_collapsed_connection_folders_v1";
+/** Below this many connections everything is in sight and a recents section only repeats it. */
+const MIN_CONNECTIONS_FOR_RECENTS = 5;
+const MAX_RECENTS = 4;
 const ROW_SELECTOR = "[data-connection-row]";
 
 const ENV_DOTS: Record<EnvironmentTag, string> = {
@@ -76,7 +77,7 @@ function formatLastUsed(timestamp: number | undefined, lang: string, nowLabel: s
 }
 
 const matchesQuery = (p: SavedConnection, terms: string[]): boolean => {
-  const haystack = [p.name, p.host, p.user, p.database, p.folder, p.tunnel?.url, p.ssh_tunnel?.ssh_host, String(p.port)]
+  const haystack = [p.name, p.host, p.user, p.database, p.folder, p.tunnel?.url, p.ssh_tunnel?.ssh_host, String(p.port), engineLabel(connectionEngine(p))]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -240,34 +241,8 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
     setErrorMessage(null);
     setLastFailedProfile(null);
 
-    const tCredId =
-      profile.tunnel?.tunnel_credential_id ||
-      profile.tunnelCredentialId ||
-      `tunnel-cred-${profile.id}`;
-
-    const config: ConnectionConfig = {
-      engine: profile.engine,
-      file_path: profile.filePath,
-      host: profile.host,
-      port: profile.port,
-      user: profile.user,
-      password: profile.password,
-      credential_id: !profile.password ? databaseCredentialId(profile) : undefined,
-      database: profile.database,
-      environment: profile.environment || "local",
-      read_only: profile.readOnly || undefined,
-      tunnel: profile.tunnel
-        ? {
-            ...profile.tunnel,
-            tunnel_credential_id: !profile.tunnel.http_password ? tCredId : undefined,
-          }
-        : undefined,
-      savedConnectionId: profile.id,
-      savedConnectionName: profile.name,
-    };
-
     try {
-      await onQuickConnect(config);
+      await onQuickConnect(configFromProfile(profile));
       if (savedProfiles.some((p) => p.id === profile.id)) connectionStorage.markConnected(profile.id);
     } catch (err: unknown) {
       const msg =
@@ -307,6 +282,15 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
       setErrorMessage(e instanceof Error ? e.message : String(e));
     }
     setProfileToDelete(null);
+    refreshProfiles();
+  };
+
+  const duplicateProfile = async (profile: SavedConnection) => {
+    try {
+      await connectionStorage.duplicateConnectionAsync(profile.id);
+    } catch (e) {
+      setErrorMessage(e instanceof Error ? e.message : String(e));
+    }
     refreshProfiles();
   };
 
@@ -386,10 +370,13 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const lastConnection = recentWork.lastConnection;
   const resumeProfile = lastConnection ? savedProfiles.find((p) => p.id === lastConnection.profileId) : undefined;
   const resumeEnv = resumeProfile?.environment || lastConnection?.environment || "local";
-  const productionCount = savedProfiles.filter((profile) => profile.environment === "production").length;
-  const folderCount = folderNames(savedProfiles).length;
-  const engineCount = new Set(savedProfiles.map((profile) => profile.engine)).size;
-  const recentProfiles = [...savedProfiles].filter((profile) => profile.lastConnectedAt).sort((a, b) => (b.lastConnectedAt || 0) - (a.lastConnectedAt || 0)).slice(0, 5);
+  const recentProfiles =
+    isSearching || savedProfiles.length < MIN_CONNECTIONS_FOR_RECENTS
+      ? []
+      : savedProfiles
+          .filter((profile) => profile.lastConnectedAt)
+          .sort((a, b) => (b.lastConnectedAt || 0) - (a.lastConnectedAt || 0))
+          .slice(0, MAX_RECENTS);
 
   const resumeLastConnection = () => {
     if (!lastConnection) return;
@@ -440,8 +427,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         >
           <span className="flex items-center gap-2 min-w-0">
             <span className="text-xs font-medium text-fg truncate">{profile.name}</span>
-            {isProd && <span className="text-[11px] font-semibold text-danger shrink-0">PROD</span>}
-            <TransportBadge connection={profile} />
+            <EngineChip connection={profile} />
+            {/* In a card the name needs the room; the address already shows the route. */}
+            {viewMode === "list" && <TransportBadge connection={profile} />}
             {missingCredentials.has(profile.id) && <MissingPasswordIcon />}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 min-w-0 text-[11px] font-mono text-fg-muted">
@@ -453,14 +441,17 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           </span>
         </button>
 
-        <span data-row-time className="shrink-0 w-20 whitespace-nowrap text-right text-[11px] text-fg-subtle tabular-nums group-hover:invisible group-focus-within:invisible">
+        <span data-row-time className="shrink-0 whitespace-nowrap text-right text-[11px] text-fg-subtle tabular-nums group-hover:invisible group-focus-within:invisible">
           {isConnecting ? (
             <span className="inline-flex items-center gap-1 text-fg-muted">
               <Loader2 className="w-3 h-3 animate-spin text-accent" />
               {t("welcome.connecting")}
             </span>
           ) : (
-            lastUsed
+            <>
+              <span className={isProd ? "font-semibold text-danger" : undefined}>{env.label}</span>
+              {lastUsed && <span> · {lastUsed}</span>}
+            </>
           )}
         </span>
         <div
@@ -485,6 +476,16 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               <ArrowLeftRight className="w-3.5 h-3.5" />
             </button>
           )}
+          <button
+            type="button"
+            tabIndex={-1}
+            title={t("welcome.duplicateConnectionTitle")}
+            aria-label={t("welcome.duplicateAria", { name: profile.name })}
+            onClick={() => void duplicateProfile(profile)}
+            className={iconBtn}
+          >
+            <Copy className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             tabIndex={-1}
@@ -706,15 +707,52 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   <FlaskConical className="w-3.5 h-3.5" />
                   <span className="hidden md:inline">{t("welcome.tryDemo")}</span>
                 </button>
-                <button type="button" onClick={() => onOpenConnectModal("new")} className={lastConnection ? secondaryBtn : primaryBtn}>
+                <button type="button" onClick={() => onOpenConnectModal("new")} className={primaryBtn}>
                   <Plus className="w-3.5 h-3.5" />
                   {t("welcome.newConnection")}
                 </button>
               </div>
             </header>
 
-            <div className="pyro-home-body">
             <div className="pyro-home-main">
+            {lastConnection && (
+              <section data-home-panel="resume" aria-label={t("welcome.resumeTitle")} className="pyro-home-resume">
+                <span className={`w-2 h-2 rounded-full shrink-0 ${envMeta(resumeEnv).dot}`} title={envMeta(resumeEnv).label} aria-hidden />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 text-xs">
+                    <span className="text-fg-muted shrink-0">{t("welcome.resumeTitle")}</span>
+                    <span className="font-medium text-fg truncate">{resumeProfile?.name || lastConnection.profileName}</span>
+                    {resumeProfile && <EngineChip connection={resumeProfile} />}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-fg-muted font-mono truncate">
+                    {resumeProfile ? connectionAddress(resumeProfile) : `${lastConnection.user}@${lastConnection.host}:${lastConnection.port}`}
+                    {resumeProfile?.engine !== "sqlite" && lastConnection.database && ` · ${lastConnection.database}`}
+                    {recentWork.recentTables.length > 0 && (
+                      <span className="text-fg-subtle"> · {recentWork.recentTables.slice(0, 3).map((tb) => tb.table).join(", ")}</span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    recentWorkStorage.clearAll();
+                    setRecentWork(recentWorkStorage.getRecentWork());
+                  }}
+                  className={ghostBtn}
+                  title={t("welcome.forgetSessionTitle")}
+                >
+                  {t("welcome.forget")}
+                </button>
+                <button type="button" onClick={resumeLastConnection} disabled={!!connectingProfileId} className={secondaryBtn}>
+                  {connectingProfileId && connectingProfileId === lastConnection.profileId ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  )}
+                  {t("welcome.resume")}
+                </button>
+              </section>
+            )}
             {savedProfiles.length === 0 ? (
               workspaceLoadState !== "ready" && workspaceLoadState !== "error" ? (
                 <div className="py-12 flex justify-center items-center">
@@ -790,6 +828,17 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 </div>
 
                 <div ref={listRef} className="flex flex-col gap-4">
+                  {recentProfiles.length > 0 && (
+                    <section data-home-panel="recent" aria-label={t("welcome.recentAria")}>
+                      <h2 className={`${sectionLabel} px-1 mb-1.5`}>{t("welcome.recentTitle")}</h2>
+                      <ul
+                        data-home-connections={viewMode}
+                        className={viewMode === "list" ? "rounded-lg border border-line bg-surface overflow-hidden divide-y divide-line" : undefined}
+                      >
+                        {recentProfiles.map(renderRow)}
+                      </ul>
+                    </section>
+                  )}
                   {matchCount === 0 ? (
                     <div className="rounded-lg border border-line bg-surface px-4 py-8 text-center">
                       <p className="text-xs text-fg">{t("welcome.noMatches", { query: query.trim() })}</p>
@@ -872,87 +921,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 </p>
               </section>
             )}
-            </div>
-
-            <aside className="pyro-home-aside" aria-label={t("welcome.activityAria")}>
-              {lastConnection && (
-                <section data-home-panel="resume" aria-label={t("welcome.resumeTitle")} className="pyro-home-panel">
-                  <div className="pyro-home-panel-heading">
-                    <h2>{t("welcome.resumeTitle")}</h2>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        recentWorkStorage.clearAll();
-                        setRecentWork(recentWorkStorage.getRecentWork());
-                      }}
-                      className="text-[11px] text-fg-subtle hover:text-fg transition-colors"
-                      title={t("welcome.forgetSessionTitle")}
-                    >
-                      {t("welcome.forget")}
-                    </button>
-                  </div>
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className={`w-2 h-2 rounded-full shrink-0 ${envMeta(resumeEnv).dot}`} title={envMeta(resumeEnv).label} aria-hidden />
-                      <span className="text-xs font-medium text-fg truncate">{resumeProfile?.name || lastConnection.profileName}</span>
-                      {resumeEnv === "production" && <span className="text-[11px] font-semibold text-danger shrink-0">PROD</span>}
-                    </div>
-                    <div className="pl-4 text-[11px] text-fg-muted font-mono truncate">
-                      {resumeProfile?.engine === "sqlite"
-                        ? resumeProfile.filePath || lastConnection.database
-                        : `${lastConnection.user}@${lastConnection.host}:${lastConnection.port}`}
-                      {resumeProfile?.engine !== "sqlite" && lastConnection.database && <span className="text-fg-subtle"> · {lastConnection.database}</span>}
-                    </div>
-                    {recentWork.recentTables.length > 0 && (
-                      <div className="pl-4 flex items-center gap-1.5 text-[11px] text-fg-subtle min-w-0">
-                        <Database className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{recentWork.recentTables.slice(0, 3).map((tb) => tb.table).join(", ")}</span>
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={resumeLastConnection}
-                    disabled={!!connectingProfileId}
-                    className={`${primaryBtn} mt-3 w-full justify-center`}
-                  >
-                    {connectingProfileId && connectingProfileId === lastConnection.profileId ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <RotateCcw className="w-3.5 h-3.5" />
-                    )}
-                    {t("welcome.resume")}
-                  </button>
-                </section>
-              )}
-
-              {recentProfiles.length > 0 && (
-                <section data-home-panel="recent" className="pyro-home-panel" aria-label={t("welcome.recentAria")}>
-                  <div className="pyro-home-panel-heading"><h2>{t("welcome.recentTitle")}</h2></div>
-                  <div className="pyro-home-recent-grid">
-                    {recentProfiles.map((profile) => (
-                      <button key={profile.id} type="button" className="pyro-home-recent-card" onClick={() => handleInitiateConnect(profile)} disabled={!!connectingProfileId}>
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${envMeta(profile.environment).dot}`} title={envMeta(profile.environment).label} aria-hidden />
-                        <span className="pyro-home-recent-copy"><strong>{profile.name}</strong><small>{connectionAddress(profile)}</small></span>
-                        <span className="pyro-home-recent-time">{formatLastUsed(profile.lastConnectedAt, i18n.language, t("welcome.now"))}</span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {savedProfiles.length > 0 && (
-                <section data-home-panel="summary" className="pyro-home-panel" aria-label={t("welcome.summaryTitle")}>
-                  <div className="pyro-home-panel-heading"><h2>{t("welcome.summaryTitle")}</h2></div>
-                  <dl className="pyro-home-stats">
-                    <div><dt>{t("welcome.statConnections")}</dt><dd>{savedProfiles.length}</dd></div>
-                    <div><dt>{t("welcome.statEngine", { count: engineCount })}</dt><dd>{engineCount}</dd></div>
-                    <div><dt>{t("welcome.statFolders")}</dt><dd>{folderCount}</dd></div>
-                    <div data-tone={productionCount > 0 ? "warning" : undefined}><dt>{t("welcome.statProduction")}</dt><dd>{productionCount}</dd></div>
-                  </dl>
-                </section>
-              )}
-            </aside>
             </div>
           </div>
         )}

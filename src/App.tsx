@@ -61,6 +61,8 @@ const UpdateModal = React.lazy(() => import("./components/UpdateModal").then(m =
 const FavoritesModal = React.lazy(() => import("./components/FavoritesModal").then(m => ({ default: m.FavoritesModal })));
 const QueryHistoryModal = React.lazy(() => import("./components/QueryHistoryModal").then(m => ({ default: m.QueryHistoryModal })));
 const SnippetsModal = React.lazy(() => import("./components/SnippetsModal").then(m => ({ default: m.SnippetsModal })));
+import { connectionStorage } from "./services/connectionStorage";
+import { configFromProfile } from "./utils/connectionConfig";
 import { recentWorkStorage } from "./services/recentWorkStorage";
 import { useConnectionStore } from "./stores/connectionStore";
 import { useManualTxStore } from "./stores/manualTxStore";
@@ -86,11 +88,15 @@ import type {
   OpenTab,
   ConnectionConfig,
   ConnectionInfo,
+  SavedConnection,
   ServerInfo,
   TableMetadata,
 } from "./types/database";
 import { uid } from "./utils/uid";
 import { errorText } from "./utils/errors";
+
+/** Tabs about the whole server, or about several databases: the explorer does not follow them. */
+const SERVER_TABS: ReadonlySet<OpenTab["type"]> = new Set(["users", "locks", "data_transfer"]);
 
 export const App: React.FC = () => {
   const { t } = useTranslation("shell");
@@ -114,9 +120,6 @@ export const App: React.FC = () => {
     databases,
     selectedDatabase,
     tables,
-    routines,
-    triggers,
-    isLoadingTables,
     isDbListLoading,
     setSelectedDatabase,
     loadDatabases,
@@ -154,6 +157,7 @@ export const App: React.FC = () => {
     updateTabQuery,
     updateTabCursor,
     clearTabs,
+    resetTabs,
     openConnectModal,
     closeConnectModal,
     openCreateTableModal,
@@ -460,8 +464,9 @@ export const App: React.FC = () => {
     checkInitialStatus().then((status) => {
       if (isMounted && status.is_connected) {
         const initialDb = initialTreeDatabase(status.config, status.server_info);
-        loadDatabases(initialDb);
-        reopenSavedTabs(status.config, initialDb);
+        void loadDatabases(initialDb).then(() => {
+          if (isMounted) reopenSavedTabs(status.config, initialDb);
+        });
       }
     });
     return () => {
@@ -469,10 +474,45 @@ export const App: React.FC = () => {
     };
   }, [checkInitialStatus, loadDatabases]);
 
+  // The explorer shows the database of the tab in use. Only a change of tab moves it, so
+  // choosing another database keeps the open tab on screen.
+  useEffect(() => {
+    const tab = useUIStore.getState().tabs.find((candidate) => candidate.id === activeTabId);
+    if (!tab?.database || SERVER_TABS.has(tab.type)) return;
+    const schema = useSchemaStore.getState();
+    if (tab.database === schema.selectedDatabase || !schema.databases.some((db) => db.name === tab.database)) return;
+    schema.setSelectedDatabase(tab.database);
+    void schema.loadSchemaObjects(tab.database);
+  }, [activeTabId]);
+
+  /** Uncommitted work that leaving the current session would lose, as a message; null when there is none. */
+  const pendingWork = (): string | null => {
+    const sum = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
+    const statements = sum(Object.values(useManualTxStore.getState().pendingByTab));
+    if (statements > 0) return i18n.t("connection:messages.pendingTxMessage", { count: statements });
+    const edits = sum(Object.values(usePendingChangesStore.getState().stagedByTab).map((staged) => staged.count));
+    return edits > 0 ? i18n.t("shell:app.switchPendingEdits", { count: edits }) : null;
+  };
+
+  /** Empties the workspace of the session just left; its tabs were saved by `endSession`. */
+  const clearWorkspace = () => {
+    usePendingChangesStore.getState().clearAll();
+    clearSchema();
+    resetTabs();
+  };
+
   const handleConnect = async (config: ConnectionConfig) => {
+    // Already connected: the current session is only left once the new one works.
+    const previous = connectionStatus.is_connected ? connectionStatus.config : undefined;
+    if (previous) {
+      const pending = pendingWork();
+      if (pending) throw new Error(pending);
+      endSession();
+    }
     try {
       const serverInfo = await connect(config);
       closeConnectModal();
+      if (previous) clearWorkspace();
       setSelectedDatabase(null);
       const initialDb = initialTreeDatabase(config, serverInfo);
       await loadDatabases(initialDb);
@@ -492,8 +532,48 @@ export const App: React.FC = () => {
       });
     } catch (err) {
       console.error("Connection failed:", err);
+      // Still on the previous connection: keep saving its tabs.
+      if (previous) restoreSession(previous);
       throw err;
     }
+  };
+
+  /** Opens another saved connection from the explorer, leaving the current one. */
+  const handleSwitchConnection = (profile: SavedConnection) => {
+    const pending = pendingWork();
+    if (pending) {
+      showAlert({ title: t("app.switchPendingTitle"), message: pending, variant: "warning" });
+      return;
+    }
+    const open = async () => {
+      try {
+        await handleConnect(configFromProfile(profile));
+        connectionStorage.markConnected(profile.id);
+        bumpProfilesVersion();
+      } catch (err) {
+        showConfirm({
+          title: t("app.switchConnectionErrorTitle", { name: profile.name }),
+          message: i18n.t("connection:messages.switchKeepAlive", { error: errorText(err) }),
+          variant: "warning",
+          icon: "alert",
+          confirmText: t("welcome.editConnection"),
+          onConfirm: () => openConnectModal(profile),
+        });
+      }
+    };
+    if (profile.environment === "production" && usePreferenceStore.getState().confirmProductionActions) {
+      showConfirm({
+        title: t("welcome.prodConfirmTitle"),
+        message: t("welcome.prodConfirmMessage", { name: profile.name }),
+        details: t("welcome.prodConfirmDetails"),
+        confirmText: t("welcome.prodConfirmButton"),
+        variant: "danger",
+        icon: "alert",
+        onConfirm: () => void open(),
+      });
+      return;
+    }
+    void open();
   };
 
   /** Creates (or reuses) the optional demo database and connects to it. */
@@ -527,9 +607,7 @@ export const App: React.FC = () => {
   const handleDisconnect = async () => {
     endSession();
     await disconnect();
-    usePendingChangesStore.getState().clearAll();
-    clearSchema();
-    clearTabs();
+    clearWorkspace();
   };
 
   const handleRefresh = async () => {
@@ -544,93 +622,41 @@ export const App: React.FC = () => {
     }
   };
 
-  // Switching the active PostgreSQL database opens a new pool on the same server
-  // and closes the tabs of the previous database, so guard uncommitted work first.
+  // Another database of the same PostgreSQL or SQL Server is another pool, so its tabs
+  // cannot stay: each database keeps its own and gets them back.
   const handleSwitchPostgresDatabase = async (targetDb: string) => {
-    const pendingTx = Object.values(useManualTxStore.getState().pendingByTab).reduce(
-      (a, b) => a + b,
-      0,
-    );
-    if (pendingTx > 0) {
+    const previous = connectionStatus.config;
+    if (targetDb === (previous?.database?.trim() || defaultServerDatabase(connectionEngine(previous)))) return;
+    const pending = pendingWork();
+    if (pending) {
+      showAlert({ title: t("app.switchPendingTitle"), message: pending, variant: "warning" });
+      return;
+    }
+    endSession();
+    // Only the switch itself can fail here; reloading the tree reports its own errors.
+    let serverInfo: ServerInfo;
+    try {
+      serverInfo = await switchPostgresDatabase(targetDb);
+    } catch (err) {
+      restoreSession(previous);
       showAlert({
-        title: i18n.t("connection:messages.pendingTxTitle"),
-        message: i18n.t("connection:messages.pendingTxMessage", { count: pendingTx }),
-        variant: "warning",
+        title: t("app.switchPgDbErrorTitle", { db: targetDb }),
+        message: errorText(err),
+        variant: "danger",
       });
       return;
     }
-
-    const currentPgDb = connectionStatus.config?.database?.trim() || defaultServerDatabase(connectionEngine(connectionStatus.config));
-    if (targetDb === currentPgDb) return;
-
-    const performSwitch = async () => {
-      // Only the switch itself can fail here; reloading the tree reports its own errors.
-      let serverInfo: ServerInfo;
-      try {
-        serverInfo = await switchPostgresDatabase(targetDb);
-      } catch (err) {
-        showAlert({
-          title: t("app.switchPgDbErrorTitle", { db: targetDb }),
-          message: errorText(err),
-          variant: "danger",
-        });
-        return;
-      }
-      usePendingChangesStore.getState().clearAll();
-      clearSchema();
-      clearTabs();
-      setSelectedDatabase(null);
-      const nextConfig = useConnectionStore.getState().connectionStatus.config;
-      const initialSchema = nextConfig
-        ? initialTreeDatabase(nextConfig as ConnectionConfig, serverInfo)
-        : serverInfo.current_database;
-      await loadDatabases(initialSchema);
-    };
-
-    if (tabs.length === 0) {
-      await performSwitch();
-      return;
-    }
-
-    const modifiedCount = tabs.filter((tab) => tab.isModified).length;
-    showConfirm({
-      title: t("app.switchDbTitle", { db: targetDb }),
-      message: t("app.switchDbMessage", { count: tabs.length, previous: currentPgDb }),
-      details:
-        modifiedCount > 0 ? t("app.switchDbDetails", { count: modifiedCount }) : undefined,
-      variant: modifiedCount > 0 ? "warning" : "primary",
-      icon: modifiedCount > 0 ? "alert" : "info",
-      confirmText: t("app.switchDbButton"),
-      onConfirm: () => {
-        void performSwitch();
-      },
-    });
+    clearWorkspace();
+    const config = useConnectionStore.getState().connectionStatus.config;
+    const initialSchema = initialTreeDatabase(config, serverInfo);
+    await loadDatabases(initialSchema);
+    reopenSavedTabs(config, initialSchema);
   };
 
-  // Switching the active database closes the tabs of the previous one, so ask
-  // first whenever there is something open to lose.
+  // Every tab carries its own database, so the open ones stay as they are.
   const handleSelectDatabase = (dbName: string) => {
-    const activate = () => {
-      setSelectedDatabase(dbName);
-      loadSchemaObjects(dbName);
-    };
-    const tabsToClose = tabs.filter((tab) => tab.database !== dbName);
-    if (!selectedDatabase || dbName === selectedDatabase || tabsToClose.length === 0) {
-      activate();
-      return;
-    }
-    const modifiedCount = tabsToClose.filter((tab) => tab.isModified).length;
-    showConfirm({
-      title: t("app.switchDbTitle", { db: dbName }),
-      message: t("app.switchDbMessage", { count: tabsToClose.length, previous: selectedDatabase }),
-      details: modifiedCount > 0
-        ? t("app.switchDbDetails", { count: modifiedCount })
-        : undefined,
-      variant: modifiedCount > 0 ? "warning" : "primary",
-      icon: modifiedCount > 0 ? "alert" : "info",
-      confirmText: t("app.switchDbButton"),
-      onConfirm: activate,
-    });
+    setSelectedDatabase(dbName);
+    void loadSchemaObjects(dbName);
   };
 
   const handleOpenCreateTable = (dbName?: string) => {
@@ -830,8 +856,10 @@ export const App: React.FC = () => {
     const focusedTableName =
       focusedTab?.tableName ||
       (focusedTab?.type === "objects" ? getObjectBrowserSelection(focusedTab.id) : null);
+    // Unless the explorer has moved on to another database.
+    const targetDb = dbName || selectedDatabase || focusedTab?.database;
     const focusedTable =
-      focusedTableName && focusedTab?.database && (!dbName || dbName === focusedTab.database)
+      focusedTableName && focusedTab?.database && targetDb === focusedTab.database
         ? { db: focusedTab.database, table: focusedTableName }
         : null;
     const currentDb =
@@ -994,7 +1022,6 @@ export const App: React.FC = () => {
       {/* Top Application Header */}
       <Header
         connectionStatus={connectionStatus}
-        onOpenConnectModal={() => openConnectModal()}
         onDisconnect={handleDisconnect}
         onRefresh={handleRefresh}
         onToggleSidebar={() =>
@@ -1031,10 +1058,8 @@ export const App: React.FC = () => {
                 selectedDatabase={selectedDatabase}
                 onSelectDatabase={handleSelectDatabase}
                 onSwitchPostgresDatabase={handleSwitchPostgresDatabase}
-                tables={tables}
-                routines={routines}
-                triggers={triggers}
-                isLoadingTables={isLoadingTables}
+                onSwitchConnection={handleSwitchConnection}
+                onDisconnect={handleDisconnect}
                 onSelectTable={handleSelectTable}
                 onSelectRoutine={handleSelectRoutine}
                 onSelectTrigger={handleSelectTrigger}
@@ -1055,7 +1080,6 @@ export const App: React.FC = () => {
                 onTruncateTable={handleTruncateTable}
                 onOpenCreateRoutine={gate("routines", handleOpenCreateRoutine)}
                 onOpenCreateTrigger={handleOpenCreateTrigger}
-                onOpenDashboard={gate("dashboard", handleOpenDashboard)}
                 dbTools={dbTools}
                 activeTable={
                   activeTab?.tableName
