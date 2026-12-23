@@ -402,7 +402,7 @@ Al iniciar PyroStudio, se presentará el gestor de perfiles de conexión:
    > Las conexiones marcadas como **Production** activan automáticamente alertas visuales reforzadas en la cabecera y exigen confirmación en cualquier operación clasificada como potencialmente destructiva por Safe Mode.
 3. **Tipo de Conexión:**
    - **TCP Directo:** Especifica Host, Puerto (por defecto `3306` en MariaDB/MySQL, `5432` en PostgreSQL, `1521` en Oracle, `1433` en SQL Server, `3050` en Firebird), Usuario, Contraseña y Base de Datos o nombre de servicio predeterminado.
-   - **Reenvío SSH:** Conéctate a bases de datos aisladas en redes privadas a través de un host bastión SSH.
+   - **Reenvío SSH:** Conéctate a bases de datos aisladas en redes privadas a través de un host bastión SSH. El Host y el Puerto son los de la base, tal como los ve ese servidor.
    - **Túnel HTTP (PHP):** Para servidores compartidos o accesibles solo vía web. Sube `tunnel/pyro_tunnel.php` a tu servidor HTTP y proporciona la URL del túnel.
      El script es seguro por defecto: **exige un token** (`PYRO_TUNNEL_TOKEN`, mínimo 16 caracteres; sin él rechaza toda petición) y solo conecta a bases de datos en `localhost`.
      1. Pulsa **«Generar token»** en el campo «Token del túnel» y copia el bloque que aparece al servidor (`PYRO_TUNNEL_TOKEN=...` o `$tunnelToken = '...';`). Si lo pierdes, genera otro y actualízalo en ambos lados.

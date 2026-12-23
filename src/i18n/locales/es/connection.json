@@ -102,7 +102,7 @@
       "httpHint": "A través del script pyro_tunnel.php alojado en el servidor web. Host y puerto se resuelven desde el servidor.",
       "pgHttpHint": "A través del script pyro_tunnel_pgsql.php alojado en el servidor web (requiere la extensión pgsql de PHP). Host y puerto se resuelven desde el servidor.",
       "sshLabel": "Túnel SSH",
-      "sshHint": "Reenvío mediante OpenSSH del sistema.",
+      "sshHint": "Reenvío mediante OpenSSH del sistema. El host y el puerto de la base son los que ve el servidor SSH.",
       "oracleDirectHint": "TCP directo al listener de Oracle (sin Instant Client).",
       "oracleHttpHint": "A través del script pyro_tunnel_oci.php alojado en el servidor web (requiere la extensión oci8 de PHP e Instant Client en el servidor).",
       "firebirdDirectHint": "TCP directo al servidor Firebird 4+ (sin fbclient, con WireCrypt/ChaCha).",

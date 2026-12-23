@@ -4,7 +4,7 @@ import { act } from "react";
 import { renderHook } from "../../../test/renderHook";
 import { useConnectionForm } from "../useConnectionForm";
 import { connectionStorage } from "../../../services/connectionStorage";
-import type { SavedConnection } from "../../../types/database";
+import type { ConnectionConfig, SavedConnection } from "../../../types/database";
 
 vi.mock("../../../services/tauriDb", () => ({
   dbService: {
@@ -109,8 +109,9 @@ describe("useConnectionForm — TLS/SSH state preservation", () => {
     expect(result.current.sshHost).toBe("bastion.prod.local");
     expect(result.current.sshPort).toBe(2222);
     expect(result.current.sshUser).toBe("ops");
-    expect(result.current.sshRemoteHost).toBe("10.0.0.15");
-    expect(result.current.sshRemotePort).toBe(3306);
+    // Over SSH the form shows the address that the tunnel forwards to.
+    expect(result.current.host).toBe("10.0.0.15");
+    expect(result.current.port).toBe(3306);
     expect(result.current.sshAuthentication).toBe("private_key");
     expect(result.current.sshPrivateKeyPath).toBe("/home/ops/.ssh/id_ed25519");
 
@@ -124,8 +125,6 @@ describe("useConnectionForm — TLS/SSH state preservation", () => {
     expect(result.current.sshHost).toBe("");
     expect(result.current.sshPort).toBe(22);
     expect(result.current.sshUser).toBe("");
-    expect(result.current.sshRemoteHost).toBe("127.0.0.1");
-    expect(result.current.sshRemotePort).toBe(3306);
     expect(result.current.sshAuthentication).toBe("agent");
     expect(result.current.sshPrivateKeyPath).toBe("");
   });
@@ -165,7 +164,24 @@ describe("useConnectionForm — TLS/SSH state preservation", () => {
 
     expect(result.current.isEditingExisting).toBe(true);
     expect(result.current.selectedProfileId).toBe(directTlsSshProfile.id);
-    expect(result.current.host).toBe("db.prod.local");
+    expect(result.current.host).toBe("10.0.0.15");
+  });
+
+  it("the SSH tunnel forwards to the host and port typed in the form", async () => {
+    vi.mocked(connectionStorage.getSavedConnections).mockReturnValue([directTlsSshProfile]);
+    vi.mocked(connectionStorage.getLastActiveProfileId).mockReturnValue(directTlsSshProfile.id);
+    const onConnect = vi.fn(async (_config: ConnectionConfig) => {});
+    const { result } = renderHook(() => useConnectionForm({ isOpen: true, onConnect, onTest: vi.fn(async () => ({}) as never) }));
+    await act(async () => {});
+    act(() => {
+      result.current.setHost("db.internal");
+      result.current.setPort(3310);
+    });
+    await act(async () => result.current.handleSubmit({ preventDefault() {} } as never));
+
+    const config = onConnect.mock.calls[0][0];
+    expect(config).toMatchObject({ host: "db.internal", port: 3310 });
+    expect(config.ssh_tunnel).toMatchObject({ remote_host: "db.internal", remote_port: 3310 });
   });
 
   it("solo cuenta como reciente una conexión que funcionó", async () => {

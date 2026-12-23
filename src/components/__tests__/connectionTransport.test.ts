@@ -3,6 +3,7 @@ import type { SavedConnection } from "../../types/database";
 import {
   canSwitchLiveTunnel,
   canToggleHttpTunnel,
+  connectionAddress,
   connectionTransport,
   isClientTimeoutError,
   isTunnelTimeoutError,
@@ -58,4 +59,11 @@ describe("live session transport switch", () => {
     expect(canSwitchLiveTunnel({ host: "db", port: 3306, username: "r", tunnel_enabled: true } as never)).toBe(false);
     expect(canSwitchLiveTunnel(undefined)).toBe(false);
   });
+});
+
+it("over SSH, shows the address that the tunnel forwards to", () => {
+  const ssh_tunnel = { enabled: true, ssh_user: "ops", ssh_host: "bastion", remote_host: "10.0.0.15", remote_port: 3310 };
+  const profile = { ...base, ssh_tunnel: ssh_tunnel as SavedConnection["ssh_tunnel"] };
+  expect(connectionAddress(profile)).toBe("ops@bastion → root@10.0.0.15:3310");
+  expect(connectionAddress({ ...profile, ssh_tunnel: { ...profile.ssh_tunnel!, enabled: false } })).toBe("root@db:3306");
 });

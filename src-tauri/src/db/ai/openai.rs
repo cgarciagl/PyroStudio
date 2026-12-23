@@ -4,7 +4,30 @@ use super::provider::{
 use super::security::redact_sensitive_text;
 use crate::db::error::PyroError;
 use serde_json::json;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// A cloud service that takes longer than this is not going to answer.
+const CLOUD_TIMEOUT: Duration = Duration::from_secs(45);
+/// A model running without a GPU may need several minutes for one answer.
+pub(super) const LOCAL_TIMEOUT: Duration = Duration::from_secs(600);
+/// A server that is off fails soon, however long its answers may take.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+fn default_timeout(endpoint: &str) -> Duration {
+    if super::is_local_endpoint(endpoint) {
+        LOCAL_TIMEOUT
+    } else {
+        CLOUD_TIMEOUT
+    }
+}
+
+fn http_client(timeout: Duration) -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(timeout)
+        .build()
+        .unwrap_or_default()
+}
 
 pub struct OpenAiProvider {
     api_key: String,
@@ -18,10 +41,7 @@ impl OpenAiProvider {
         let model_name = model.unwrap_or_else(|| "gpt-4o-mini".to_string());
         let endpoint = custom_endpoint
             .unwrap_or_else(|| "https://api.openai.com/v1/chat/completions".to_string());
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(45))
-            .build()
-            .unwrap_or_default();
+        let client = http_client(default_timeout(&endpoint));
 
         Self {
             api_key,
@@ -29,6 +49,12 @@ impl OpenAiProvider {
             endpoint,
             client,
         }
+    }
+
+    /// Replaces the time limit that the endpoint suggests.
+    pub(super) fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.client = http_client(timeout);
+        self
     }
 }
 
@@ -177,7 +203,9 @@ impl AiProvider for OpenAiProvider {
                             prov_label = prov_label,
                             sanitized_err = sanitized_err
                         );
-                        if attempt < max_retries {
+                        // The same request would run out of time again.
+                        let out_of_time = e.is_timeout() && !e.is_connect();
+                        if attempt < max_retries && !out_of_time {
                             tokio::time::sleep(std::time::Duration::from_millis(
                                 1500 * (attempt as u64 + 1),
                             ))
@@ -350,6 +378,52 @@ impl AiProvider for OpenAiProvider {
 mod tests {
     use super::*;
     use crate::db::ai::provider::AiMessage;
+
+    #[test]
+    fn local_models_get_more_time_than_cloud_services() {
+        for local in [
+            "http://localhost:1234/v1/chat/completions",
+            "http://192.168.1.20:8000/v1/chat/completions",
+        ] {
+            assert_eq!(default_timeout(local), LOCAL_TIMEOUT, "{local}");
+        }
+        for cloud in [
+            "https://api.openai.com/v1/chat/completions",
+            "https://localhost.example.com/v1/chat/completions",
+        ] {
+            assert_eq!(default_timeout(cloud), CLOUD_TIMEOUT, "{cloud}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_request_that_runs_out_of_time_is_not_repeated() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!(
+            "http://{}/v1/chat/completions",
+            listener.local_addr().unwrap()
+        );
+        let accepted = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = accepted.clone();
+        tokio::spawn(async move {
+            let mut open = Vec::new();
+            while let Ok((stream, _)) = listener.accept().await {
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                open.push(stream);
+            }
+        });
+        let provider = OpenAiProvider::new("key".into(), None, Some(endpoint))
+            .with_timeout(Duration::from_millis(200));
+        let request = AiCompletionRequest {
+            system_prompt: None,
+            messages: Vec::new(),
+            tools: Vec::new(),
+            temperature: None,
+            max_tokens: None,
+        };
+        let result = provider.complete(&request).await;
+        assert!(matches!(result, Err(PyroError::Ai(_))));
+        assert_eq!(accepted.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
 
     #[test]
     fn test_thought_signature_serialization() {

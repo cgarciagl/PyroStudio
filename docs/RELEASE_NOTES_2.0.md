@@ -119,6 +119,11 @@ on CodeIgniter 4 by the same author.
   altering the table.
 - Test data: correct boolean and uuid values, and foreign keys to another
   schema.
+- Fixed: SSH tunnels ignored the database host and port of the form and always went
+  to `127.0.0.1` on the SSH server. If an old SSH connection shows another address,
+  edit it and type the one the SSH server sees.
+- Local AI models (Ollama and compatible servers on your network) now have 10 minutes
+  to answer instead of 45 seconds, enough for computers without a graphics card.
 - SSH tunnels: the first connection to an unknown server shows its key
   fingerprint, and **Trust and connect** saves it in `known_hosts`. There is no
   need to run `ssh` in a terminal first. A key that changed is still rejected.

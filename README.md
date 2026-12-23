@@ -402,7 +402,7 @@ When launching PyroStudio, the connection profile manager appears:
    > Connections marked as **Production** automatically enable reinforced visual alerts in the header and enforce Safe Mode confirmation on any potentially destructive operation.
 3. **Connection Type:**
    - **Direct TCP:** Provide Host, Port (default `3306` for MariaDB/MySQL, `5432` for PostgreSQL, `1521` for Oracle, `1433` for SQL Server, `3050` for Firebird), Username, Password, and optional default Database or Service name.
-   - **SSH Tunneling:** Reach databases isolated in private networks through an SSH bastion host.
+   - **SSH Tunneling:** Reach databases isolated in private networks through an SSH bastion host. Host and Port are those of the database, as that server sees them.
    - **HTTP Tunnel (PHP):** For shared hosting or web-only access. Upload `tunnel/pyro_tunnel.php` to your HTTP server and enter the tunnel URL.
      The script is secure by default: it **requires an auth token** (`PYRO_TUNNEL_TOKEN`, minimum 16 characters; without it every request is rejected) and only connects to `localhost` databases.
      1. Click **"Generate token"** in the "Tunnel token" field and copy the generated snippet to your server (`PYRO_TUNNEL_TOKEN=...` or `$tunnelToken = '...';`).

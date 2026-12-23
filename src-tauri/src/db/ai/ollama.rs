@@ -1,4 +1,4 @@
-use super::openai::OpenAiProvider;
+use super::openai::{OpenAiProvider, LOCAL_TIMEOUT};
 use super::provider::{AiCompletionRequest, AiCompletionResponse, AiProvider};
 use crate::db::error::PyroError;
 use serde_json::Value;
@@ -51,7 +51,9 @@ impl OllamaProvider {
                 "ollama-local".to_string(),
                 Some(model_name.clone()),
                 Some(endpoint),
-            ),
+            )
+            // Local by definition, even when it runs on another machine of the network.
+            .with_timeout(LOCAL_TIMEOUT),
             model: model_name,
         }
     }

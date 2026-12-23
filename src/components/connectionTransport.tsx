@@ -98,10 +98,19 @@ const urlHost = (url: string | undefined): string => {
 export const fileName = (path: string | undefined): string =>
   (path ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
 
+/**
+ * Host and port of the database. Over SSH, the ones the tunnel really forwards to:
+ * profiles saved before 2.0 could show a host that the tunnel never used.
+ */
+export const databaseEndpoint = (p: SavedConnection): { host: string; port: number } => {
+  const ssh = p.ssh_tunnel?.enabled ? p.ssh_tunnel : undefined;
+  return { host: ssh?.remote_host || p.host, port: ssh?.remote_port || p.port };
+};
+
 /** One-line address: where the client actually connects to, then the DB endpoint. */
 export const connectionAddress = (p: SavedConnection): string => {
-  const db =
-    connectionEngine(p) === "sqlite" ? p.filePath || "" : `${p.user}@${p.host}:${p.port}`;
+  const { host, port } = databaseEndpoint(p);
+  const db = connectionEngine(p) === "sqlite" ? p.filePath || "" : `${p.user}@${host}:${port}`;
   switch (connectionTransport(p)) {
     case "http":
       return `${urlHost(p.tunnel?.url)} → ${db}`;

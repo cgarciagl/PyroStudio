@@ -130,6 +130,11 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   al modificar la tabla.
 - Datos de prueba: valores booleanos y uuid correctos, y llaves foráneas a otro
   esquema.
+- Corregido: los túneles SSH ignoraban el host y el puerto de la base escritos en el
+  formulario y siempre iban a `127.0.0.1` en el servidor SSH. Si una conexión SSH
+  anterior muestra otra dirección, edítala y escribe la que ve el servidor SSH.
+- Los modelos de IA locales (Ollama y servidores compatibles en tu red) ahora tienen 10
+  minutos para responder, en lugar de 45 segundos: suficiente sin tarjeta gráfica.
 - Túneles SSH: la primera conexión a un servidor desconocido muestra la huella
   de su clave, y **Confiar y conectar** la guarda en `known_hosts`. Ya no hace
   falta ejecutar antes `ssh` en una terminal. Una clave que cambió se sigue

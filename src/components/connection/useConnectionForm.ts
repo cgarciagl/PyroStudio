@@ -21,6 +21,7 @@ import { getMissingPasswordHint } from "../missingCredential";
 import { uid } from "../../utils/uid";
 import { errorText, reportError } from "../../utils/errors";
 import { withSshHostTrust } from "../../utils/sshHostTrust";
+import { databaseEndpoint } from "../connectionTransport";
 import {
   buildConnectConfig,
   buildProfile,
@@ -106,8 +107,6 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
   const [sshHost, setSshHost] = useState("");
   const [sshPort, setSshPort] = useState(22);
   const [sshUser, setSshUser] = useState("");
-  const [sshRemoteHost, setSshRemoteHost] = useState("127.0.0.1");
-  const [sshRemotePort, setSshRemotePort] = useState(3306);
   const [sshAuthentication, setSshAuthentication] =
     useState<SshAuthentication>("agent");
   const [sshPrivateKeyPath, setSshPrivateKeyPath] = useState("");
@@ -194,8 +193,9 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setEnvironment(profile.environment || "local");
     setReadOnly(Boolean(profile.readOnly));
     setFolder(profile.folder || "");
-    setHost(profile.host);
-    setPort(profile.port);
+    const endpoint = databaseEndpoint(profile);
+    setHost(endpoint.host);
+    setPort(endpoint.port);
     setUser(profile.user);
     setPassword("");
     setDatabase(profile.database || "");
@@ -210,8 +210,6 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setSshHost(profile.ssh_tunnel?.ssh_host || "");
     setSshPort(profile.ssh_tunnel?.ssh_port || 22);
     setSshUser(profile.ssh_tunnel?.ssh_user || "");
-    setSshRemoteHost(profile.ssh_tunnel?.remote_host || "127.0.0.1");
-    setSshRemotePort(profile.ssh_tunnel?.remote_port || profile.port || 3306);
     setSshAuthentication(profile.ssh_tunnel?.authentication || "agent");
     setSshPrivateKeyPath(profile.ssh_tunnel?.private_key_path || "");
 
@@ -323,8 +321,6 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setSshHost("");
     setSshPort(22);
     setSshUser("");
-    setSshRemoteHost("127.0.0.1");
-    setSshRemotePort(3306);
     setSshAuthentication("agent");
     setSshPrivateKeyPath("");
     setAdvancedSections({ tls: false, ssh: false, tunnel: false });
@@ -349,8 +345,9 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
       ssh_host: sshHost.trim(),
       ssh_port: sshPort,
       ssh_user: sshUser.trim(),
-      remote_host: sshRemoteHost.trim(),
-      remote_port: sshRemotePort,
+      // The form asks for the database once: its host and port, as the SSH server sees them.
+      remote_host: host.trim(),
+      remote_port: port,
       authentication: sshAuthentication,
       private_key_path: sshPrivateKeyPath.trim() || undefined,
     };
@@ -577,7 +574,6 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     const defaultPort = (e: DbEngine) =>
       e === "postgres" ? 5432 : e === "oracle" ? 1521 : e === "firebird" ? 3050 : e === "sqlserver" ? 1433 : 3306;
     if (port === defaultPort(engine)) setPort(defaultPort(next));
-    if (sshRemotePort === defaultPort(engine)) setSshRemotePort(defaultPort(next));
     // Same for the administrator account each server ships with.
     const defaultUser = (e: DbEngine) =>
       e === "postgres" ? "postgres" : e === "oracle" ? "system" : e === "firebird" ? "SYSDBA" : e === "sqlserver" ? "sa" : "root";
@@ -692,10 +688,6 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     setSshPort,
     sshUser,
     setSshUser,
-    sshRemoteHost,
-    setSshRemoteHost,
-    sshRemotePort,
-    setSshRemotePort,
     sshAuthentication,
     setSshAuthentication,
     sshPrivateKeyPath,
