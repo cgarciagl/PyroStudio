@@ -2048,6 +2048,20 @@ export interface UserChangeRequest {
 
 
 /** Manual-commit transaction of an editor tab (backend `manual_tx`). */
+/** SSH tunnel of the session: the backend reopens it by itself when it goes down. */
+export interface SshTunnelState {
+  state: "up" | "reconnecting" | "failed";
+  reason?: string | null;
+}
+
+/** Manual transaction of a tab that ended with the SSH tunnel. */
+export interface LostTransaction {
+  tab_id: string;
+  pending_statements: number;
+  /** It was being committed: the changes may have been saved. */
+  in_doubt: boolean;
+}
+
 export interface ManualTxStatus {
   /** Statements run since the last COMMIT/ROLLBACK. */
   pending_statements: number;

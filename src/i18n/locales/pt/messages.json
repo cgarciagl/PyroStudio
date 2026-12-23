@@ -78,6 +78,14 @@
     "redundantIndex": "Índice redundante",
     "missingFkIndex": "Falta índice na FK"
   },
+  "sshTunnel": {
+    "failedTitle": "Não foi possível reabrir o túnel SSH",
+    "failedMessage": "A conexão foi cortada e reabri-la precisa da sua atenção. Use “Reconectar” na barra de status quando estiver resolvido.",
+    "lostTitle": "Uma transação aberta foi perdida",
+    "lostMessage": "O túnel SSH caiu e o servidor desfez as transações que estavam abertas. O PyroStudio não repete essas instruções por conta própria: verifique o que falta e execute novamente.",
+    "lostTab": "{{tab}}: {{count}} instrução(ões) não confirmada(s), não foram salvas.",
+    "lostInDoubt": "{{tab}}: estava sendo confirmada quando a conexão foi cortada. As alterações podem ou não ter sido salvas."
+  },
   "hooks": {
     "timeoutError": "Tempo de espera excedido: uma instrução ultrapassou o limite configurado de {{seconds}}s (o limite é por instrução). O sinal de cancelamento foi enviado ao motor.",
     "manualTxTitle": "Transação manual",

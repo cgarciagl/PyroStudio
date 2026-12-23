@@ -298,6 +298,17 @@ impl FirebirdBackend {
         Ok(conn)
     }
 
+    /// Drops the idle connections, which died with the SSH tunnel.
+    pub fn forget_idle(&self) {
+        let idle = self
+            .shared
+            .idle
+            .lock()
+            .map(|mut idle| std::mem::take(&mut *idle))
+            .unwrap_or_default();
+        tokio::task::spawn_blocking(move || drop(idle));
+    }
+
     async fn acquire(&self) -> Result<Lease, PyroError> {
         let permit = self
             .shared

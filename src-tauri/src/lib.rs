@@ -60,6 +60,7 @@ pub fn run() {
         .setup(move |app| {
             i18n::init_from_system();
             db::script_progress::init(app.handle().clone());
+            db::ssh_link::init(app.handle().clone());
             db::transfer::init_progress(app.handle().clone());
             db::backup::start_scheduler_task(scheduler_state, Some(app.handle().clone()));
             if let Some(window) = app.get_webview_window("main") {
@@ -137,6 +138,7 @@ pub fn run() {
             db::manual_tx_execute_script,
             db::manual_tx_commit,
             db::manual_tx_rollback,
+            db::manual_tx_acknowledge_loss,
             db::manual_tx_end,
             db::list_routines,
             db::get_routine_definition,

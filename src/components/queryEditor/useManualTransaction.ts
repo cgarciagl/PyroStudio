@@ -23,6 +23,12 @@ export function useManualTransaction(tabId: string | undefined) {
     else useManualTxStore.getState().clear(tabId);
   }, [tabId, txStatus]);
 
+  // Transaction lost with the SSH tunnel: the tab stays in manual mode with nothing pending.
+  const restarted = useManualTxStore((s) => (tabId ? s.restartedByTab[tabId] : undefined));
+  useEffect(() => {
+    if (restarted) setTxStatus((current) => (current ? restarted : current));
+  }, [restarted]);
+
   // Closing the tab (or reconnecting) rolls back whatever is still pending.
   useEffect(() => {
     return () => {

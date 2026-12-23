@@ -435,6 +435,11 @@ export const dbService = {
     return await safeInvoke<ManualTxStatus>("manual_tx_rollback", { tabId });
   },
 
+  /** The user knows the tab's transaction was lost: it can start another one. */
+  async manualTxAcknowledgeLoss(tabId: string): Promise<ManualTxStatus> {
+    return await safeInvoke<ManualTxStatus>("manual_tx_acknowledge_loss", { tabId });
+  },
+
   /** Leaves manual mode: rolls back pending work and frees the connection. */
   async manualTxEnd(tabId: string): Promise<void> {
     await safeInvoke<void>("manual_tx_end", { tabId });

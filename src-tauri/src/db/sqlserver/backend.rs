@@ -151,6 +151,12 @@ impl SqlServerBackend {
             .map_err(tds_error)
     }
 
+    /// Drops the idle connections, which died with the SSH tunnel.
+    pub fn forget_idle(&self) {
+        let shared = self.shared.clone();
+        tokio::spawn(async move { shared.idle.lock().await.clear() });
+    }
+
     async fn checkout(&self) -> Result<Lease, PyroError> {
         let permit = self
             .shared

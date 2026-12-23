@@ -58,6 +58,7 @@ pub mod sqlite;
 pub mod sqlserver;
 pub mod sqlx_support;
 pub mod ssh;
+pub mod ssh_link;
 pub mod state;
 pub mod table;
 pub mod table_options;
@@ -482,6 +483,14 @@ pub async fn manual_tx_commit(tab_id: String) -> Result<manual_tx::ManualTxStatu
 #[tauri::command]
 pub async fn manual_tx_rollback(tab_id: String) -> Result<manual_tx::ManualTxStatus, PyroError> {
     manual_tx::rollback(tab_id).await
+}
+
+/// The user was told that the tab's transaction was lost with the SSH tunnel.
+#[tauri::command]
+pub async fn manual_tx_acknowledge_loss(
+    tab_id: String,
+) -> Result<manual_tx::ManualTxStatus, PyroError> {
+    manual_tx::acknowledge_loss(tab_id).await
 }
 
 #[tauri::command]

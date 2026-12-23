@@ -70,6 +70,14 @@
     "redundantIndex": "Redundant index",
     "missingFkIndex": "Missing FK index"
   },
+  "sshTunnel": {
+    "failedTitle": "The SSH tunnel could not be reopened",
+    "failedMessage": "The connection was cut and reopening it needs your attention. Use “Reconnect” in the status bar once it is solved.",
+    "lostTitle": "An open transaction was lost",
+    "lostMessage": "The SSH tunnel went down and the server undid the transactions that were open. PyroStudio does not repeat those statements by itself: check what is missing and run it again.",
+    "lostTab": "{{tab}}: {{count}} uncommitted statement(s), not saved.",
+    "lostInDoubt": "{{tab}}: it was being committed when the connection was cut. The changes may or may not have been saved."
+  },
   "hooks": {
     "timeoutError": "Timeout exceeded: a statement surpassed the configured {{seconds}}s limit (counted per statement). A cancellation signal was sent to the engine.",
     "manualTxTitle": "Manual transaction",

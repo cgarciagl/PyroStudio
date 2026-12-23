@@ -17,7 +17,9 @@ use super::models::{QueryExecutionResult, ScriptExecutionResult, ScriptStatement
 use super::read_only;
 use super::safe_mode_gate::{self, ConfirmationStore};
 use super::service::{get_session, SafeModeGuard};
-use super::state::DbState;
+use super::ssh::TunnelCore;
+use super::ssh_link::{self, LostTransaction};
+use super::state::{DbState, SessionBackend};
 
 /// State of a tab's manual transaction, as shown in its toolbar.
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -29,8 +31,73 @@ pub struct ManualTxStatus {
 }
 
 struct TabTransaction {
-    session: Box<dyn PinnedSession>,
+    /// `None` after the SSH tunnel took the connection down; the next
+    /// statement reserves another one.
+    session: Option<Box<dyn PinnedSession>>,
     status: ManualTxStatus,
+    /// Work lost with the tunnel. Nothing else runs in the tab until the user
+    /// has been told, so the rest of a sequence never runs without its start.
+    lost: Option<Loss>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Loss {
+    pending_statements: u32,
+    in_doubt: bool,
+}
+
+impl Loss {
+    fn error(self) -> PyroError {
+        PyroError::Connection(if self.in_doubt {
+            crate::tr!("db.ssh.cutCommit").into()
+        } else {
+            crate::tr!("db.manual_tx.lost", count = self.pending_statements)
+        })
+    }
+}
+
+impl TabTransaction {
+    fn is_cut(&self) -> bool {
+        self.session
+            .as_ref()
+            .and_then(|session| session.tunnel_mark())
+            .is_some_and(|mark| mark.is_cut())
+    }
+
+    /// Forgets the dead connection and remembers what went with it. `running`
+    /// is the statement that was being executed, if any.
+    fn lose(&mut self, running: Option<&str>) {
+        self.session = None;
+        let pending_statements = self.status.pending_statements;
+        let in_doubt = running.is_some_and(ssh_link::may_commit);
+        if pending_statements > 0 || in_doubt {
+            self.lost = Some(Loss {
+                pending_statements,
+                in_doubt,
+            });
+        }
+        self.status = fresh_status();
+    }
+
+    /// Fails if the transaction was lost and the user does not know yet.
+    fn check_loss(&mut self) -> Result<(), PyroError> {
+        if self.is_cut() {
+            self.lose(None);
+        }
+        self.lost.map_or(Ok(()), |loss| Err(loss.error()))
+    }
+
+    async fn connection(
+        &mut self,
+        backend: &SessionBackend,
+    ) -> Result<&mut Box<dyn PinnedSession>, PyroError> {
+        self.check_loss()?;
+        if self.session.is_none() {
+            self.session = Some(backend.open_pinned_session().await?);
+            self.status = fresh_status();
+        }
+        Ok(self.session.as_mut().expect("session just reserved"))
+    }
 }
 
 type Registry = Mutex<HashMap<String, Arc<Mutex<TabTransaction>>>>;
@@ -72,8 +139,9 @@ pub async fn begin(tab_id: String, state: &DbState) -> Result<ManualTxStatus, Py
     let pinned = session.backend.open_pinned_session().await?;
     let status = fresh_status();
     let entry = TabTransaction {
-        session: pinned,
+        session: Some(pinned),
         status: status.clone(),
+        lost: None,
     };
     let previous = registry()
         .lock()
@@ -111,7 +179,14 @@ pub async fn execute(
     let mut entry = entry.lock().await;
     let is_w = crate::db::state::is_write(&sql);
     let start = std::time::Instant::now();
-    let result = entry.session.query(&sql, database.as_deref()).await;
+    let result = entry
+        .connection(&session.backend)
+        .await?
+        .query(&sql, database.as_deref())
+        .await;
+    if result.is_err() && entry.is_cut() {
+        entry.lose(Some(&sql));
+    }
     let duration_ms = start.elapsed().as_millis() as u64;
 
     if is_w {
@@ -171,10 +246,14 @@ pub async fn execute_script(
     let mut failed_idx = None;
     let mut overall_error = None;
     let stop_on_err = stop_on_error.unwrap_or(true);
+    entry.connection(&session.backend).await?;
 
     for (idx, stmt_sql) in statements.iter().enumerate() {
         let stmt_start = std::time::Instant::now();
-        match entry.session.query(stmt_sql, database.as_deref()).await {
+        let Some(connection) = entry.session.as_mut() else {
+            break;
+        };
+        match connection.query(stmt_sql, database.as_deref()).await {
             Ok(res) => {
                 entry.status = next_status(&entry.status, stmt_sql);
                 results.push(ScriptStatementResult::from_query_result(
@@ -200,6 +279,10 @@ pub async fn execute_script(
                 });
                 failed_idx = Some(idx);
                 overall_error = Some(err_msg);
+                if entry.is_cut() {
+                    entry.lose(Some(stmt_sql));
+                    break;
+                }
                 if stop_on_err {
                     break;
                 }
@@ -282,7 +365,21 @@ fn next_status(current: &ManualTxStatus, sql: &str) -> ManualTxStatus {
 async fn finish(tab_id: &str, statement: &str) -> Result<ManualTxStatus, PyroError> {
     let entry = tab(tab_id).await?;
     let mut entry = entry.lock().await;
-    entry.session.query(statement, None).await?;
+    entry.check_loss()?;
+    if let Some(connection) = entry.session.as_mut() {
+        if let Err(error) = connection.query(statement, None).await {
+            if !entry.is_cut() {
+                return Err(error);
+            }
+            entry.lose(Some(statement));
+            // A lost connection undoes the work, which is what ROLLBACK asked for.
+            if statement == "ROLLBACK" {
+                entry.lost = None;
+            } else {
+                return Err(error);
+            }
+        }
+    }
     entry.status = fresh_status();
     Ok(entry.status.clone())
 }
@@ -293,6 +390,46 @@ pub async fn commit(tab_id: String) -> Result<ManualTxStatus, PyroError> {
 
 pub async fn rollback(tab_id: String) -> Result<ManualTxStatus, PyroError> {
     finish(&tab_id, "ROLLBACK").await
+}
+
+/// Ends the transactions that ran through a tunnel that went down, and
+/// returns those that had something to lose.
+pub async fn tunnel_cut(core: &Arc<TunnelCore>) -> Vec<LostTransaction> {
+    let entries: Vec<_> = registry()
+        .lock()
+        .await
+        .iter()
+        .map(|(tab_id, entry)| (tab_id.clone(), entry.clone()))
+        .collect();
+    let mut lost = Vec::new();
+    for (tab_id, entry) in entries {
+        // A running statement fails with the tunnel, so this wait is short.
+        let mut entry = entry.lock().await;
+        let through_tunnel = entry
+            .session
+            .as_ref()
+            .and_then(|session| session.tunnel_mark())
+            .is_some_and(|mark| mark.belongs_to(core) && mark.is_cut());
+        if through_tunnel {
+            entry.lose(None);
+        }
+        if let Some(loss) = entry.lost {
+            lost.push(LostTransaction {
+                tab_id,
+                pending_statements: loss.pending_statements,
+                in_doubt: loss.in_doubt,
+            });
+        }
+    }
+    lost
+}
+
+/// The user has been told about the loss: the tab can start a new transaction.
+pub async fn acknowledge_loss(tab_id: String) -> Result<ManualTxStatus, PyroError> {
+    let entry = tab(&tab_id).await?;
+    let mut entry = entry.lock().await;
+    entry.lost = None;
+    Ok(entry.status.clone())
 }
 
 /// Leaves manual mode: rolls back pending work and frees the connection.
@@ -318,7 +455,9 @@ async fn release_entry(entry: Arc<Mutex<TabTransaction>>) {
     // If an in-flight call still holds the entry, dropping the connection
     // later closes it and the server rolls the transaction back.
     if let Ok(mutex) = Arc::try_unwrap(entry) {
-        mutex.into_inner().session.release().await;
+        if let Some(session) = mutex.into_inner().session {
+            session.release().await;
+        }
     }
 }
 
@@ -369,5 +508,38 @@ mod tests {
             next_status(&status(5), "ROLLBACK WORK").pending_statements,
             0
         );
+    }
+
+    fn lose(pending: u32, running: Option<&str>) -> TabTransaction {
+        let mut entry = TabTransaction {
+            session: None,
+            status: status(pending),
+            lost: None,
+        };
+        entry.lose(running);
+        entry
+    }
+
+    #[test]
+    fn a_lost_transaction_blocks_the_tab_until_the_user_knows() {
+        let mut entry = lose(3, Some("UPDATE t SET a = 1"));
+        assert_eq!(
+            entry.lost,
+            Some(Loss {
+                pending_statements: 3,
+                in_doubt: false
+            })
+        );
+        assert_eq!(entry.status.pending_statements, 0);
+        assert!(entry.check_loss().is_err());
+        entry.lost = None;
+        assert!(entry.check_loss().is_ok());
+    }
+
+    #[test]
+    fn a_cut_during_commit_is_in_doubt_and_an_empty_transaction_loses_nothing() {
+        assert!(lose(2, Some("COMMIT")).lost.unwrap().in_doubt);
+        assert!(lose(0, Some("SELECT 1")).lost.is_none());
+        assert!(lose(0, None).lost.is_none());
     }
 }

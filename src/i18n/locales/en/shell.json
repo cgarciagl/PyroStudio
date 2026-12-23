@@ -12,6 +12,8 @@
     "reconnectErrorTitle": "Could not reconnect",
     "disconnected": "Disconnected",
     "unstableConnection": "Unstable connection",
+    "sshReconnecting": "SSH tunnel down. Reopening it…",
+    "sshDown": "SSH tunnel down",
     "reconnecting": "Reconnecting…",
     "switchToDirectTitle": "Connected via HTTP tunnel. Click to switch to direct connection",
     "switchToHttpTitle": "Connected directly. Click to switch to HTTP tunnel",

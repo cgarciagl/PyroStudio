@@ -28,6 +28,7 @@ use super::postgres::PostgresBackend;
 use super::sqlite::SqliteBackend;
 use super::sqlserver::SqlServerBackend;
 use super::ssh::SshTunnel;
+use super::ssh_link::{self, Interrupted, TunnelMark};
 
 #[derive(Clone)]
 pub enum SessionTransport {
@@ -73,6 +74,48 @@ impl SessionTransport {
             Self::Firebird { backend, .. } => backend,
             Self::SqlServer { backend, .. } => backend,
         }
+    }
+
+    pub fn ssh_tunnel(&self) -> Option<&SshTunnel> {
+        match self {
+            Self::Ssh { tunnel, .. } => Some(tunnel),
+            Self::Postgres { tunnel, .. }
+            | Self::Oracle { tunnel, .. }
+            | Self::Firebird { tunnel, .. }
+            | Self::SqlServer { tunnel, .. } => tunnel.as_ref(),
+            Self::Direct(_) | Self::Tunnel(_) | Self::Sqlite(_) => None,
+        }
+    }
+
+    /// When the tunnel goes down its connections are dead: forgets the idle
+    /// ones (sqlx checks its own) and ends the manual transactions of the tabs.
+    fn follow_tunnel(&self) {
+        let Some(tunnel) = self.ssh_tunnel() else {
+            return;
+        };
+        match self {
+            Self::Oracle { backend, .. } => {
+                let backend = backend.clone();
+                tunnel.on_cut(move || backend.forget_idle());
+            }
+            Self::Firebird { backend, .. } => {
+                let backend = backend.clone();
+                tunnel.on_cut(move || backend.forget_idle());
+            }
+            Self::SqlServer { backend, .. } => {
+                let backend = backend.clone();
+                tunnel.on_cut(move || backend.forget_idle());
+            }
+            _ => {}
+        }
+        let core = Arc::downgrade(tunnel.core());
+        tunnel.on_cut(move || {
+            if let Some(core) = core.upgrade() {
+                tokio::spawn(async move {
+                    ssh_link::announce_lost_transactions(super::manual_tx::tunnel_cut(&core).await);
+                });
+            }
+        });
     }
 }
 
@@ -178,11 +221,13 @@ struct AuditedTransaction {
     first_sql: Option<String>,
     rows: u64,
     last_error: Option<String>,
+    mark: Option<TunnelMark>,
 }
 
 impl AuditedTransaction {
-    fn new(inner: Box<dyn BackendTransaction>, label: &str) -> Self {
+    fn new(inner: Box<dyn BackendTransaction>, label: &str, mark: Option<TunnelMark>) -> Self {
         Self {
+            mark,
             inner: Some(inner),
             entry: Some(AuditEntry::new(label, None, "")),
             start: Instant::now(),
@@ -228,7 +273,12 @@ impl BackendTransaction for AuditedTransaction {
     fn execute<'a>(&'a mut self, query: &'a ParamQuery) -> BoxFuture<'a, Result<u64, EngineError>> {
         async move {
             let inner = self.inner.as_mut().expect("transaction already finished");
-            let result = inner.execute(query).await;
+            let result = ssh_link::explained(
+                self.mark.as_ref(),
+                Interrupted::InTransaction,
+                inner.execute(query),
+            )
+            .await;
             self.statements += 1;
             if self.first_sql.is_none() {
                 self.first_sql = Some(query.sql().to_string());
@@ -245,7 +295,8 @@ impl BackendTransaction for AuditedTransaction {
     fn commit(mut self: Box<Self>) -> BoxFuture<'static, Result<(), EngineError>> {
         let inner = self.inner.take().expect("transaction already finished");
         async move {
-            let result = inner.commit().await;
+            let result =
+                ssh_link::explained(self.mark.as_ref(), Interrupted::Commit, inner.commit()).await;
             self.finish(
                 result.is_ok(),
                 result.as_ref().err().map(|e| e.message.clone()),
@@ -275,11 +326,16 @@ impl Drop for AuditedTransaction {
 
 impl SessionBackend {
     pub fn new(transport: SessionTransport, read_only: bool, audit_label: String) -> Self {
+        transport.follow_tunnel();
         Self {
             transport,
             read_only,
             audit_label,
         }
+    }
+
+    fn tunnel(&self) -> Option<&SshTunnel> {
+        self.transport.ssh_tunnel()
     }
 
     fn audit_entry(&self, database: Option<&str>, sql: &str) -> AuditEntry {
@@ -318,7 +374,12 @@ impl DatabaseBackend for SessionBackend {
         if let Err(error) = self.guard_sql(sql) {
             return async move { Err(error) }.boxed();
         }
-        let operation = self.active().execute_query(sql, database);
+        let operation = ssh_link::guarded(
+            self.tunnel(),
+            Interrupted::of(sql),
+            self.active().execute_query(sql, database),
+        )
+        .boxed();
         if !is_write(sql) {
             return operation;
         }
@@ -335,9 +396,13 @@ impl DatabaseBackend for SessionBackend {
         if let Err(error) = self.guard_sql(sql) {
             return async move { Err(error) }.boxed();
         }
-        let operation = self
-            .active()
-            .execute_query_cancellable(sql, database, query_id);
+        let operation = ssh_link::guarded(
+            self.tunnel(),
+            Interrupted::of(sql),
+            self.active()
+                .execute_query_cancellable(sql, database, query_id),
+        )
+        .boxed();
         if !is_write(sql) {
             return operation;
         }
@@ -353,8 +418,18 @@ impl DatabaseBackend for SessionBackend {
         if let Err(error) = queries.iter().try_for_each(|sql| self.guard_sql(sql)) {
             return async move { Err(error) }.boxed();
         }
-        let operation = self.active().execute_batch(queries, database);
         let writes: Vec<&str> = queries.iter().copied().filter(|q| is_write(q)).collect();
+        let what = if writes.is_empty() {
+            Interrupted::Read
+        } else {
+            Interrupted::Write
+        };
+        let operation = ssh_link::guarded(
+            self.tunnel(),
+            what,
+            self.active().execute_batch(queries, database),
+        )
+        .boxed();
         if writes.is_empty() {
             return operation;
         }
@@ -375,10 +450,15 @@ impl DatabaseBackend for SessionBackend {
         if let Err(error) = statements.iter().try_for_each(|sql| self.guard_sql(sql)) {
             return async move { Err(error) }.boxed();
         }
-        let operation = self
-            .active()
-            .execute_script(statements, database, query_id, stop_on_error);
-        if !statements.iter().any(|q| is_write(q)) {
+        let has_writes = statements.iter().any(|q| is_write(q));
+        let operation = ssh_link::guarded_script(
+            self.tunnel(),
+            has_writes,
+            self.active()
+                .execute_script(statements, database, query_id, stop_on_error),
+        )
+        .boxed();
+        if !has_writes {
             return operation;
         }
         let entry = self.audit_entry(database, "");
@@ -406,7 +486,13 @@ impl DatabaseBackend for SessionBackend {
             v2 = quote_ident_mysql(&req.column_name)
         );
         let entry = self.audit_entry(Some(&req.database), &description);
-        audited(entry, self.active().update_cell(req), |_| Some(1)).boxed()
+        let operation = ssh_link::guarded(
+            self.tunnel(),
+            Interrupted::Write,
+            self.active().update_cell(req),
+        )
+        .boxed();
+        audited(entry, operation, |_| Some(1)).boxed()
     }
 
     fn delete_row<'a>(&'a self, req: &'a DeleteRowRequest) -> BoxFuture<'a, Result<(), PyroError>> {
@@ -419,7 +505,13 @@ impl DatabaseBackend for SessionBackend {
             quote_ident_mysql(&req.table)
         );
         let entry = self.audit_entry(Some(&req.database), &description);
-        audited(entry, self.active().delete_row(req), |_| Some(1)).boxed()
+        let operation = ssh_link::guarded(
+            self.tunnel(),
+            Interrupted::Write,
+            self.active().delete_row(req),
+        )
+        .boxed();
+        audited(entry, operation, |_| Some(1)).boxed()
     }
 
     fn execute_transaction<'a>(
@@ -431,7 +523,12 @@ impl DatabaseBackend for SessionBackend {
             return async move { Err(error) }.boxed();
         }
         let entry = self.audit_entry(database, &statements.join(";\n"));
-        let operation = self.active().execute_transaction(statements, database);
+        let operation = ssh_link::guarded(
+            self.tunnel(),
+            Interrupted::Write,
+            self.active().execute_transaction(statements, database),
+        )
+        .boxed();
         audited(entry, operation, |count| Some(*count as u64)).boxed()
     }
 
@@ -443,7 +540,12 @@ impl DatabaseBackend for SessionBackend {
         if let Err(error) = self.guard_sql(sql) {
             return async move { Err(error.into()) }.boxed();
         }
-        self.active().stream_rows(sql, database)
+        ssh_link::guarded(
+            self.tunnel(),
+            Interrupted::of(sql),
+            self.active().stream_rows(sql, database),
+        )
+        .boxed()
     }
 
     fn stream_transfer_rows<'a>(
@@ -454,7 +556,12 @@ impl DatabaseBackend for SessionBackend {
         if let Err(error) = self.guard_sql(sql) {
             return async move { Err(error.into()) }.boxed();
         }
-        self.active().stream_transfer_rows(sql, database)
+        ssh_link::guarded(
+            self.tunnel(),
+            Interrupted::of(sql),
+            self.active().stream_transfer_rows(sql, database),
+        )
+        .boxed()
     }
 
     fn explain_plan<'a>(
@@ -464,7 +571,12 @@ impl DatabaseBackend for SessionBackend {
         if let Err(error) = self.guard_sql(sql) {
             return async move { Err(error) }.boxed();
         }
-        self.active().explain_plan(sql)
+        ssh_link::guarded(
+            self.tunnel(),
+            Interrupted::of(sql),
+            self.active().explain_plan(sql),
+        )
+        .boxed()
     }
 
     fn supports_transactions(&self) -> bool {
@@ -476,10 +588,16 @@ impl DatabaseBackend for SessionBackend {
             return async move { Err(error.into()) }.boxed();
         }
         let label = self.audit_label.clone();
-        let operation = self.active().begin_transaction();
         async move {
-            let inner = operation.await?;
-            Ok(Box::new(AuditedTransaction::new(inner, &label)) as Box<dyn BackendTransaction>)
+            let mark = ssh_link::ready(self.tunnel()).await?;
+            let inner = ssh_link::explained(
+                mark.as_ref(),
+                Interrupted::InTransaction,
+                self.active().begin_transaction(),
+            )
+            .await?;
+            Ok(Box::new(AuditedTransaction::new(inner, &label, mark))
+                as Box<dyn BackendTransaction>)
         }
         .boxed()
     }
@@ -492,7 +610,11 @@ impl DatabaseBackend for SessionBackend {
             return async move { Err(error.into()) }.boxed();
         }
         let mut entry = self.audit_entry(None, query.sql());
-        let operation = self.active().execute_params(query);
+        let operation = ssh_link::guarded(
+            self.tunnel(),
+            Interrupted::Write,
+            self.active().execute_params(query),
+        );
         async move {
             let start = Instant::now();
             let result = operation.await;
@@ -515,17 +637,22 @@ impl DatabaseBackend for SessionBackend {
         database: &'a str,
         table: &'a str,
     ) -> BoxFuture<'a, Result<TableTransactionality, EngineError>> {
-        self.active().table_transactionality(database, table)
+        ssh_link::guarded(
+            self.tunnel(),
+            Interrupted::Read,
+            self.active().table_transactionality(database, table),
+        )
+        .boxed()
     }
 
     fn open_pinned_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
         // Statements on a pinned session are guarded by `manual_tx`, which
         // checks read-only connections before running them.
-        self.active().open_pinned_session()
+        ssh_link::reserve(self.tunnel(), true, self.active().open_pinned_session()).boxed()
     }
 
     fn open_snapshot_session(&self) -> BoxFuture<'_, Result<Box<dyn PinnedSession>, PyroError>> {
-        self.active().open_snapshot_session()
+        ssh_link::reserve(self.tunnel(), false, self.active().open_snapshot_session()).boxed()
     }
 
     // Without this, restores and transfers fell back to the shared pool: the
@@ -535,7 +662,7 @@ impl DatabaseBackend for SessionBackend {
         if let Err(error) = self.guard_write(&crate::tr!("db.state.__10")) {
             return async move { Err(error) }.boxed();
         }
-        self.active().open_dedicated_session()
+        ssh_link::reserve(self.tunnel(), false, self.active().open_dedicated_session()).boxed()
     }
 
     fn acquire_background_slot(
@@ -549,12 +676,7 @@ impl DatabaseBackend for SessionBackend {
     }
 
     fn close<'a>(&'a self) -> BoxFuture<'a, ()> {
-        let tunnel = match &self.transport {
-            SessionTransport::Ssh { tunnel, .. } => Some(tunnel),
-            SessionTransport::Postgres { tunnel, .. } => tunnel.as_ref(),
-            _ => None,
-        };
-        if let Some(tunnel) = tunnel {
+        if let Some(tunnel) = self.tunnel() {
             let close_pool = self.active().close();
             tunnel.close();
             return close_pool;

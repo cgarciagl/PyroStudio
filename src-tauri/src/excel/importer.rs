@@ -13,6 +13,7 @@ use crate::db::dialect::Dialect;
 use crate::db::engine::DbEngine;
 use crate::db::param_query::{ParamQuery, SqlParam};
 use crate::db::service::{execute_query_session, get_session};
+use crate::db::ssh_link::was_interrupted;
 use crate::db::DbState;
 
 fn escape_sql_str(s: &str) -> String {
@@ -1611,6 +1612,7 @@ async fn import_tolerant_row_operations(
                 )?;
                 match backend.execute_params(&query).await {
                     Ok(_) => imported_rows += 1,
+                    Err(error) if was_interrupted(&error) => return Err(error.message),
                     Err(error) => {
                         database_failures += 1;
                         record_database_row_error(
@@ -1723,6 +1725,8 @@ async fn execute_tolerant_delete_batch(
     let query = build_delete_query(backend.engine().dialect(), table_sql, key_columns, rows)?;
     match backend.execute_params(&query).await {
         Ok(rows_affected) => Ok(rows_affected as usize),
+        // The batch may have been applied: it is not sent again row by row.
+        Err(error) if was_interrupted(&error) => Err(error.message),
         Err(_) => {
             let mut deleted_rows = 0;
             for (row_number, row) in rows {
@@ -1735,6 +1739,7 @@ async fn execute_tolerant_delete_batch(
                 )?;
                 match backend.execute_params(&query).await {
                     Ok(rows_affected) => deleted_rows += rows_affected as usize,
+                    Err(error) if was_interrupted(&error) => return Err(error.message),
                     Err(error) => {
                         *database_failures += 1;
                         record_database_row_error(

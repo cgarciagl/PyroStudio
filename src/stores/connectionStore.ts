@@ -7,7 +7,7 @@ import { useCapabilitiesStore } from "./capabilitiesStore";
 import { useStagedChangesStore } from "./stagedChangesStore";
 import { explainCache } from "../services/explainCache";
 import { bumpSchemaSession } from "./schemaSession";
-import { connectionEngine, type ConnectionConfig, type ConnectionStatus, type ServerInfo } from "../types/database";
+import { connectionEngine, type ConnectionConfig, type ConnectionStatus, type ServerInfo, type SshTunnelState } from "../types/database";
 
 interface ConnectionState {
   connectionStatus: ConnectionStatus;
@@ -15,6 +15,8 @@ interface ConnectionState {
   isRefreshing: boolean;
   isSwitchingTransport: boolean;
   isSwitchingDatabase: boolean;
+  /** Only meaningful while connected through an SSH tunnel. */
+  sshTunnel: SshTunnelState;
   setConnectionStatus: (status: ConnectionStatus) => void;
   setIsConnecting: (isConnecting: boolean) => void;
   setIsRefreshing: (isRefreshing: boolean) => void;
@@ -43,6 +45,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   isRefreshing: false,
   isSwitchingTransport: false,
   isSwitchingDatabase: false,
+  sshTunnel: { state: "up" },
 
   setConnectionStatus: (status) => set({ connectionStatus: status }),
   setIsConnecting: (isConnecting) => set({ isConnecting }),
@@ -155,6 +158,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       useCapabilitiesStore.getState().clearCapabilities();
       set({
         connectionStatus: { is_connected: false },
+        sshTunnel: { state: "up" },
       });
     }
   },

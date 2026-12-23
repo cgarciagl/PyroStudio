@@ -127,6 +127,11 @@ on CodeIgniter 4 by the same author.
 - SSH tunnels: the first connection to an unknown server shows its key
   fingerprint, and **Trust and connect** saves it in `known_hosts`. There is no
   need to run `ssh` in a terminal first. A key that changed is still rejected.
+- SSH tunnels reopen by themselves when the connection drops (network cut, suspended
+  computer, SSH server restarted). The status bar shows it, and new statements wait
+  for it. PyroStudio never repeats a statement on its own: a write that was running
+  is reported as "may or may not have been applied", and if a manual transaction was
+  open, a notice says which tab lost it and how many statements were not saved.
 - Read-only connections through the HTTP tunnel are now also enforced by the
   MySQL and SQLite scripts. Upload the new `pyro_tunnel.php` and
   `pyro_tunnel_sqlite.php` to your server to get it.

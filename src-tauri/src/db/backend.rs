@@ -267,6 +267,11 @@ pub trait PinnedSession: Send {
         database: Option<&'a str>,
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>>;
 
+    /// SSH tunnel the connection goes through, to know if it died with it.
+    fn tunnel_mark(&self) -> Option<&super::ssh_link::TunnelMark> {
+        None
+    }
+
     fn release(self: Box<Self>) -> BoxFuture<'static, ()>;
 }
 

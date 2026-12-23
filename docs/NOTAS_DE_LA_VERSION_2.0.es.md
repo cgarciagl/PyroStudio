@@ -139,6 +139,12 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   de su clave, y **Confiar y conectar** la guarda en `known_hosts`. Ya no hace
   falta ejecutar antes `ssh` en una terminal. Una clave que cambió se sigue
   rechazando.
+- Los túneles SSH se reabren solos cuando se corta la conexión (red caída, equipo
+  suspendido, servidor SSH reiniciado). La barra de estado lo muestra y las sentencias
+  nuevas lo esperan. PyroStudio nunca repite una sentencia por su cuenta: una escritura
+  en curso se informa como «puede haberse aplicado o no» y, si había una transacción
+  manual abierta, un aviso dice qué pestaña la perdió y cuántas sentencias no se
+  guardaron.
 - Las conexiones de solo lectura por túnel HTTP ahora también las hacen cumplir
   los scripts de MySQL y SQLite. Sube a tu servidor los nuevos
   `pyro_tunnel.php` y `pyro_tunnel_sqlite.php` para tenerlo.

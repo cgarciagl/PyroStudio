@@ -14,6 +14,7 @@ import { ConnectionModal } from "./components/ConnectionModal";
 import { dbService } from "./services/tauriDb";
 import { TabIdContext, tabsWithStagedChanges, usePendingChangesStore } from "./stores/pendingChangesStore";
 import { pendingStatements } from "./stores/manualTxStore";
+import { startSshTunnelEvents } from "./stores/sshTunnelEvents";
 import { endSession, restoreSession, startSessionPersistence } from "./services/sessionRestore";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ConfirmModal } from "./components/ConfirmModal";
@@ -387,6 +388,9 @@ export const App: React.FC = () => {
 
   // Session restore (Fase 2): tabs are saved per connection while connected.
   useEffect(() => startSessionPersistence(), []);
+
+  // The backend reopens the SSH tunnel by itself; the UI says so.
+  useEffect(() => startSshTunnelEvents(), []);
 
   // Periodic background check for new releases (at most once every 24h).
   useEffect(() => {

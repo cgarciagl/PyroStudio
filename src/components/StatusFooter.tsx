@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   RotateCcw,
@@ -32,7 +32,7 @@ export const StatusFooter: React.FC<StatusFooterProps> = ({
   activeTable,
 }) => {
   const { t } = useTranslation("shell");
-  const { connect, isSwitchingTransport } = useConnectionStore();
+  const { connect, isSwitchingTransport, sshTunnel } = useConnectionStore();
   const [pingMs, setPingMs] = useState<number | null>(
     connectionStatus.server_info?.ping_ms ?? null,
   );
@@ -88,6 +88,15 @@ export const StatusFooter: React.FC<StatusFooterProps> = ({
     return () => clearInterval(interval);
   }, [connectionStatus.is_connected, connectionStatus.server_info?.ping_ms, handlePing]);
 
+  const tunnelState = connectionStatus.is_connected && isSshTunnel ? sshTunnel.state : "up";
+  // Measure again as soon as the tunnel is back, instead of at the next ping.
+  const previousTunnelState = useRef(tunnelState);
+  useEffect(() => {
+    if (previousTunnelState.current !== "up" && tunnelState === "up") void handlePing();
+    previousTunnelState.current = tunnelState;
+  }, [tunnelState, handlePing]);
+  const isUnstable = hasPingError || tunnelState !== "up";
+
   const handleReconnect = async () => {
     if (!connectionStatus.config) return;
     const activeCfg = connectionStatus.config as ConnectionConfig;
@@ -119,9 +128,9 @@ export const StatusFooter: React.FC<StatusFooterProps> = ({
       <div className="flex items-center gap-2 min-w-0 overflow-hidden">
         <span
           className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-            connectionStatus.is_connected && !hasPingError
+            connectionStatus.is_connected && !isUnstable
               ? "bg-success"
-              : hasPingError
+              : isUnstable
               ? "bg-warning"
               : "bg-fg-subtle"
           }`}
@@ -139,7 +148,16 @@ export const StatusFooter: React.FC<StatusFooterProps> = ({
         ) : (
           <span role="status" aria-live="polite" aria-atomic="true">{t("statusBar.disconnected")}</span>
         )}
-        {hasPingError && <span role="status" aria-live="polite" className="text-warning">{t("statusBar.unstableConnection")}</span>}
+        {isUnstable && (
+          <span role="status" aria-live="polite" className="flex items-center gap-1 shrink-0 text-warning">
+            {tunnelState === "reconnecting" && <Loader2 className="w-3 h-3 animate-spin" />}
+            {tunnelState === "reconnecting"
+              ? t("statusBar.sshReconnecting")
+              : tunnelState === "failed"
+              ? t("statusBar.sshDown")
+              : t("statusBar.unstableConnection")}
+          </span>
+        )}
         {isReconnecting && <span role="status" aria-live="polite" className="text-fg-muted">{t("statusBar.reconnecting")}</span>}
         {connectionStatus.is_connected && canSwitchLiveTunnel(cfg) ? (
           <>
@@ -190,7 +208,7 @@ export const StatusFooter: React.FC<StatusFooterProps> = ({
             <span className="text-danger font-semibold shrink-0">PROD</span>
           </>
         )}
-        {(!connectionStatus.is_connected || hasPingError) && connectionStatus.config && (
+        {(!connectionStatus.is_connected || isUnstable) && connectionStatus.config && (
           <button
             onClick={handleReconnect}
             disabled={isReconnecting}

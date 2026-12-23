@@ -253,6 +253,17 @@ impl OracleBackend {
             .unwrap_or_default()
     }
 
+    /// Drops the idle connections, which died with the SSH tunnel.
+    pub fn forget_idle(&self) {
+        let idle = self
+            .shared
+            .idle
+            .lock()
+            .map(|mut idle| std::mem::take(&mut *idle))
+            .unwrap_or_default();
+        tokio::task::spawn_blocking(move || drop(idle));
+    }
+
     /// Connection whose current schema is `schema` (PyroStudio's "database"),
     /// or the session user's own schema without one.
     async fn acquire(&self, schema: Option<&str>) -> Result<Lease, PyroError> {

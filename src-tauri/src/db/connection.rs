@@ -402,6 +402,9 @@ pub async fn connect(config: ConnectionConfig, state: &DbState) -> Result<Server
         old_session.backend.close().await;
     }
 
+    if let Some(tunnel) = session.backend.transport.ssh_tunnel() {
+        tunnel.announce_changes();
+    }
     *session_guard = Some(session);
 
     Ok(server_info)
