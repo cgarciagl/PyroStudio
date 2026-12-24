@@ -349,8 +349,6 @@
     "replace": "Reemplazar si ya existe",
     "pageSize": "Tamaño de página",
     "pageSizeKeep": "El del respaldo",
-    "startBackup": "Respaldar",
-    "startRestore": "Restaurar",
     "cancel": "Cancelar",
     "log": "Salida de gbak",
     "success": "Terminado en {{seconds}} s",
@@ -359,7 +357,13 @@
     "replaceMessage": "Se borrará el contenido actual de {{target}} y se reemplazará con el respaldo. No se puede deshacer.",
     "groupOptions": "Opciones",
     "skipGcHint": "Más rápido en bases ocupadas (-g).",
-    "replaceHint": "Borra el contenido actual del destino (-rep)."
+    "replaceHint": "Borra el contenido actual del destino (-rep).",
+    "missing": {
+      "gbak": "Falta gbak: instala Firebird o indica su ruta.",
+      "serverPath": "Escribe la ruta del archivo en el servidor.",
+      "destination": "Elige dónde guardar el respaldo."
+    },
+    "targetExists": "{{target}} ya existe. Activa «Reemplazar si ya existe» para borrarla, o escribe otro nombre."
   },
   "runtime": {
     "binlogRequirements": "No se pudieron comprobar los requisitos de binlog",

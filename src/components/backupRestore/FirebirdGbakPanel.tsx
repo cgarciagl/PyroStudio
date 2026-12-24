@@ -1,7 +1,8 @@
 import { formatDecimal } from "../../i18n/format";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, FolderOpen, Loader2, Play, RefreshCw, Square, XCircle } from "lucide-react";
+import { CheckCircle2, FolderOpen, Loader2, RefreshCw, Square, XCircle } from "lucide-react";
 import { dbService } from "../../services/tauriDb";
 import type {
   GbakFileLocation,
@@ -30,7 +31,13 @@ function defaultBackupName(database: string): string {
 }
 
 /** Live gbak output and the final result of one run. */
-const RunOutput: React.FC<{ lines: string[]; result: GbakRunResult | null; error: string | null }> = ({
+const RunOutput: React.FC<{
+  running: boolean;
+  lines: string[];
+  result: GbakRunResult | null;
+  error: string | null;
+}> = ({
+  running,
   lines,
   result,
   error,
@@ -41,7 +48,7 @@ const RunOutput: React.FC<{ lines: string[]; result: GbakRunResult | null; error
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [lines]);
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" role="status" data-result={running ? undefined : ""}>
       {result?.success && (
         <div className="flex items-start gap-2 p-3 rounded-lg border border-line bg-raised text-xs text-fg">
           <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
@@ -80,7 +87,10 @@ export const FirebirdGbakPanel: React.FC<{
   tab: "backup" | "restore";
   database: string;
   onBusyChange: (busy: boolean) => void;
-}> = ({ tab, database, onBusyChange }) => {
+  /** Footer of the dialog, where the main button goes as in the other engines. */
+  footer: HTMLElement | null;
+  onClose: () => void;
+}> = ({ tab, database, onBusyChange, footer, onClose }) => {
   const { t } = useTranslation("backup");
   const [gbakPath, setGbakPath] = useState<string>(() => localStorage.getItem(GBAK_PATH_KEY) ?? "");
   const [status, setStatus] = useState<GbakStatus | null>(null);
@@ -100,6 +110,7 @@ export const FirebirdGbakPanel: React.FC<{
   const [result, setResult] = useState<GbakRunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const operationRef = useRef<string | null>(null);
+  const outputRef = useRef<HTMLDivElement>(null);
 
   const checkGbak = useCallback(async (path: string) => {
     setChecking(true);
@@ -137,6 +148,11 @@ export const FirebirdGbakPanel: React.FC<{
       unlisten?.();
     };
   }, []);
+
+  // The output is above the form: bring it into view when a run starts and ends.
+  useEffect(() => {
+    if (running || result || error) outputRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [running, result, error]);
 
   // Results belong to one tab: switching tabs starts clean.
   useEffect(() => {
@@ -216,11 +232,26 @@ export const FirebirdGbakPanel: React.FC<{
 
   const gbakReady = status?.found === true;
   const file = tab === "backup" ? backupFile : restoreFile;
-  const canStart =
-    gbakReady && !running && file.trim() !== "" && (tab === "backup" || targetDatabase.trim() !== "");
+  const missing = !status
+    ? null
+    : !gbakReady
+      ? t("firebird.missing.gbak")
+      : file.trim() === ""
+        ? t(location === "server" ? "firebird.missing.serverPath" : tab === "backup" ? "firebird.missing.destination" : "footer.missing.file")
+        : tab === "restore" && targetDatabase.trim() === ""
+          ? t("footer.missing.target")
+          : null;
+  const canStart = gbakReady && !running && missing === null;
+  // gbak answers with its own command-line switch; say which setting it is here.
+  const targetExists = tab === "restore" && !replace && /already exists/i.test(result?.error ?? "");
+  const failure = error ?? (targetExists ? t("firebird.targetExists", { target: targetDatabase.trim() }) : null);
 
   return (
     <div className="space-y-5">
+      <div ref={outputRef} className="scroll-mt-14 empty:hidden">
+        {(running || result || error) && <RunOutput running={running} lines={lines} result={result} error={failure} />}
+      </div>
+
       <SettingGroup title={t("firebird.gbakTitle")}>
         <SettingRow
           title={t("firebird.gbakPath")}
@@ -345,34 +376,46 @@ export const FirebirdGbakPanel: React.FC<{
         )}
       </fieldset>
 
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          className={primaryBtn}
-          disabled={!canStart}
-          onClick={() => {
-            if (tab === "restore" && replace) setConfirmReplace(true);
-            else void (tab === "backup" ? startBackup() : startRestore());
-          }}
-        >
-          {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-          <span>{tab === "backup" ? t("firebird.startBackup") : t("firebird.startRestore")}</span>
-        </button>
-        {running && (
-          <button type="button" className={secondaryBtn} onClick={cancel}>
-            <Square className="w-3.5 h-3.5" />
-            <span>{t("firebird.cancel")}</span>
-          </button>
+      {footer &&
+        createPortal(
+          <>
+            <p className="flex-1 min-w-0 text-[11px] text-fg-muted" aria-live="polite" data-backup-hint>
+              {!running && missing}
+            </p>
+            {running ? (
+              <button type="button" className={secondaryBtn} onClick={cancel}>
+                <Square className="w-3.5 h-3.5" />
+                <span>{t("firebird.cancel")}</span>
+              </button>
+            ) : (
+              <button type="button" className={secondaryBtn} onClick={onClose}>
+                {t("footer.close")}
+              </button>
+            )}
+            <button
+              type="button"
+              className={primaryBtn}
+              disabled={!canStart}
+              data-backup-action
+              onClick={() => {
+                if (tab === "restore" && replace) setConfirmReplace(true);
+                else void (tab === "backup" ? startBackup() : startRestore());
+              }}
+            >
+              {running && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {tab === "backup"
+                ? t(running ? "footer.generatingBackup" : "footer.startBackup")
+                : t(running ? "footer.restoringDb" : "footer.startRestore")}
+            </button>
+          </>,
+          footer,
         )}
-      </div>
-
-      <RunOutput lines={lines} result={result} error={error} />
 
       <ConfirmModal
         isOpen={confirmReplace}
         title={t("firebird.replaceTitle")}
         message={t("firebird.replaceMessage", { target: targetDatabase.trim() })}
-        confirmText={t("firebird.startRestore")}
+        confirmText={t("footer.startRestore")}
         variant="danger"
         icon="alert"
         onClose={() => setConfirmReplace(false)}
