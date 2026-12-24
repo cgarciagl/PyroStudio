@@ -6,11 +6,13 @@ import { formatDecimal, uiLocale } from "../../i18n/format";
 import { formatDuration } from "../../i18n/duration";
 import { formatBytes } from "./formatBytes";
 import { ResultCard, ResultLine } from "./parts";
+import { useCapabilitiesStore } from "../../stores/capabilitiesStore";
 import type { BackupRestoreState } from "./useBackupRestore";
 
 /** Result of the last backup run: error, SQL dump, folder, binlog incremental or SQLite summaries. */
 export const BackupResults: React.FC<{ state: BackupRestoreState }> = ({ state }) => {
   const { t } = useTranslation("backup");
+  const isMysql = useCapabilitiesStore((store) => store.engine) === "mysql";
   const {
     backupError,
     backupSummary,
@@ -23,7 +25,7 @@ export const BackupResults: React.FC<{ state: BackupRestoreState }> = ({ state }
 
   const consistency = (summary: { consistent_snapshot?: boolean; binlog_coordinates?: string | null; non_transactional_tables?: string[] }) => (
     <>
-      {summary.consistent_snapshot && <p className="text-[11px] text-fg-muted">{t("backupResults.consistentSnapshot")}</p>}
+      {summary.consistent_snapshot && <p className="text-[11px] text-fg-muted">{t(isMysql ? "backupResults.consistentSnapshot" : "backupResults.consistentSnapshotAll")}</p>}
       {summary.binlog_coordinates && (
         <ResultLine label={t("backupResults.binlogPosition")}>{summary.binlog_coordinates}</ResultLine>
       )}

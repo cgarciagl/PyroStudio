@@ -212,6 +212,7 @@ describe("schema dialogs", () => {
         postgres: ["ANALYZE", "VACUUM", "VACUUM FULL", "REINDEX"],
         oracle: ["GATHER STATS", "REBUILD INDEXES", "SHRINK SPACE", "VALIDATE"],
         firebird: ["SET STATISTICS", "REBUILD INDEXES"],
+        sqlserver: ["UPDATE STATISTICS", "REBUILD INDEXES", "DBCC CHECKTABLE"],
       };
       for (const [engine, list] of Object.entries(expected)) {
         await render(engine as DbEngine, <DatabaseOperationsTab database="shop" />);

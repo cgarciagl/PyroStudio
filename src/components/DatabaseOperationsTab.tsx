@@ -65,6 +65,13 @@ const FIREBIRD_OPERATIONS: OperationButton[] = [
   { op: "REINDEX", label: "REBUILD INDEXES", titleKey: "dbOperations.reindexTitle", tooltipKey: "dbOperations.reindexTooltip" },
 ];
 
+// Same operations the backend runs for SQL Server (operations.rs).
+const SQLSERVER_OPERATIONS: OperationButton[] = [
+  { op: "ANALYZE", label: "UPDATE STATISTICS", titleKey: "dbOperations.analyzeTitle", tooltipKey: "dbOperations.analyzeTooltip" },
+  { op: "OPTIMIZE", label: "REBUILD INDEXES", titleKey: "dbOperations.reindexTitle", tooltipKey: "dbOperations.reindexTooltip" },
+  { op: "CHECK", label: "DBCC CHECKTABLE", titleKey: "dbOperations.checkTitle", tooltipKey: "dbOperations.checkTooltip" },
+];
+
 const FLUSH_OPERATIONS = [
   { type: "TABLES", descriptionKey: "dbOperations.flushTablesDesc" },
   { type: "PRIVILEGES", descriptionKey: "dbOperations.flushPrivilegesDesc" },
@@ -89,13 +96,16 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
   const isPostgres = engine === "postgres";
   const isOracle = engine === "oracle";
   const isFirebird = engine === "firebird";
+  const isSqlServer = engine === "sqlserver";
   const operations = isPostgres
     ? POSTGRES_OPERATIONS
     : isOracle
       ? ORACLE_OPERATIONS
       : isFirebird
         ? FIREBIRD_OPERATIONS
-        : MYSQL_OPERATIONS;
+        : isSqlServer
+          ? SQLSERVER_OPERATIONS
+          : MYSQL_OPERATIONS;
   const optimizeLabel = operations.find((o) => o.op === "OPTIMIZE")?.label ?? "OPTIMIZE TABLE";
 
   // Las vistas no admiten ANALYZE/OPTIMIZE/CHECK/CHECKSUM.
@@ -213,7 +223,7 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
           </SettingGroup>
 
           {/* MariaDB / MySQL only */}
-          {!isPostgres && !isOracle && !isFirebird && (
+          {!isPostgres && !isOracle && !isFirebird && !isSqlServer && (
             <SettingGroup title={t("dbOperations.serverGroup")} description={t("dbOperations.serverGroupDesc")}>
               {FLUSH_OPERATIONS.map(({ type, descriptionKey }) => (
                 <SettingRow key={type} title={t(descriptionKey)}>

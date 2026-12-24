@@ -136,6 +136,7 @@
     "fileSize": "Tamanho",
     "savedTo": "Salvo em",
     "consistentSnapshot": "Todas as tabelas InnoDB foram copiadas no mesmo instante.",
+    "consistentSnapshotAll": "Todas as tabelas foram copiadas no mesmo instante.",
     "nonTransactionalTitle": "Tabelas fora desse instante",
     "nonTransactionalDesc": "{{tables}} usam um mecanismo sem transações (MyISAM ou Aria): foram copiadas, mas podem ter mudado nesse meio-tempo.",
     "dirSuccess": "Backup concluído",

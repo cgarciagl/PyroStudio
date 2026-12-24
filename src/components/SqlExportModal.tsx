@@ -180,7 +180,7 @@ export const SqlExportModal: React.FC<SqlExportModalProps> = ({ isOpen, onClose,
           >
             {summary.file_path && <ResultLine label={t("backup:backupResults.savedTo")}>{summary.file_path}</ResultLine>}
             {summary.consistent_snapshot && (
-              <p className="text-[11px] text-fg-muted">{t("backup:backupResults.consistentSnapshot")}</p>
+              <p className="text-[11px] text-fg-muted">{t(isMysql ? "backup:backupResults.consistentSnapshot" : "backup:backupResults.consistentSnapshotAll")}</p>
             )}
             {summary.binlog_coordinates && (
               <ResultLine label={t("backup:backupResults.binlogPosition")}>{summary.binlog_coordinates}</ResultLine>
