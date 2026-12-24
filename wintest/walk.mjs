@@ -19,7 +19,7 @@ if (WIN) {
   const app = spawn(BIN, [], { detached: true, stdio: "ignore", env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" } });
   let target;
   for (let i = 0; i < 80 && !target; i++) { await sleep(500); target = await fetch("http://127.0.0.1:9333/json").then((r) => r.json()).then((l) => l.find((t) => t.type === "page")).catch(() => null); }
-  if (!target) throw new Error("WebView2 did not open its debugging port");
+  if (!target) { console.log("app exit code", app.exitCode, app.signalCode); process.exit(2); }
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r, x) => { ws.onopen = r; ws.onerror = x; });
   let id = 0; const wait = new Map();
