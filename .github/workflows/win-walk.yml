@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { engine: [ sqlite ] }
+      matrix: { engine: [ maria, sqlite, postgres, sqlserver, firebird ] }
     env: { ENGINE: "${{ matrix.engine }}", GH_TOKEN: "${{ github.token }}" }
     defaults: { run: { shell: pwsh } }
     steps:
@@ -69,6 +69,8 @@ jobs:
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "resolution: $_" }
           $files = "C:\pt\Respaldos de prueba\$env:ENGINE"; $out = "C:\pt\out\$env:ENGINE"; New-Item -ItemType Directory -Force $files, $out | Out-Null
           $d = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput C:\pt\dialogs.log -RedirectStandardError C:\pt\dialogs.err -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$pwd\wintest\dialogs.ps1",'-Files',"`"$files`"",'-Answer',"C:\pt\answer-$env:ENGINE.txt",'-Out',$out
+          # The app runs elevated here, so WebView2 ignores its environment variable; its policy works.
+          foreach ($h in 'HKLM','HKCU') { reg add "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" /v pyro-studio.exe /t REG_SZ /d "--remote-debugging-port=9333" /f }
           node wintest\walk.mjs $env:ENGINE; $code = $LASTEXITCODE
           if ($code -eq 2) {
             Get-CimInstance Win32_Process | Where-Object Name -match 'pyro|webview2' | Format-List Name, SessionId, CommandLine | Out-String -Width 1500
