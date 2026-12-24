@@ -158,7 +158,7 @@ export const DatabaseReportsModal: React.FC<DatabaseReportsModalProps> = ({
                   onClick={() => setFormat(fmt)}
                   className={`px-2.5 py-1 rounded transition-colors ${
                     format === fmt
-                      ? "bg-accent text-accent-fg font-semibold"
+                      ? "bg-accent-solid text-accent-fg font-semibold"
                       : "text-fg-muted hover:text-fg"
                   }`}
                 >

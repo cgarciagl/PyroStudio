@@ -100,6 +100,24 @@ on CodeIgniter 4 by the same author.
   role; the sequence menu used MariaDB syntax on other engines; a failed connection
   counted as recent.
 
+## Clearer everyday screens
+
+- The header has one search box (Ctrl+P) for tables, queries and actions, and no
+  longer repeats what the explorer already shows. The table view keeps the name and its sections
+  in one row, and the row count and page controls sit under the grid.
+- SQL errors say what failed in plain words on the six engines, mark the spot in the
+  statement and suggest the name you probably meant, with a button that corrects it.
+  The original server message is one click away.
+- Open tabs: the active one is always in view, and a list shows them all when they
+  don't fit.
+- Dialogs that delete or discard start on **Cancel**, so Enter no longer confirms them.
+- Buttons with text have enough contrast in both themes, and the Spanish texts use
+  one tone throughout.
+- Fixed: the total of a table could show the size of the page ("100 of 100 rows");
+  the grid toolbar overlapped on windows narrower than 1280 px; a new table started
+  with MariaDB types on other engines; the Import / Export menu ignored Escape; the
+  button that inserts a record could not be read in the light theme.
+
 ## Other improvements
 
 - Explorer: create and drop schemas in PostgreSQL; MariaDB/MySQL gains

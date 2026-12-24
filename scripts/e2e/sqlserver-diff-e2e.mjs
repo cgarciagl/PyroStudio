@@ -227,23 +227,23 @@ try {
       throw new Error("schemas not listed: " + opts);
     }
     await sleep(300);
-    await clickButton("^Comparar Estructuras$");
-    await waitText("Diferencias Totales", "diff result", "body", 30_000);
+    await clickButton("^Comparar estructuras$");
+    await waitText("Diferencias totales", "diff result", "body", 30_000);
     await sleep(800);
     report.diff = await pageText("body");
     await shot("d1-diff");
     await clickButton("Previsualizar migración");
-    await waitText("Plan de Migración SQL", "migration modal", "body", 30_000);
+    await waitText("Plan de migración SQL", "migration modal", "body", 30_000);
     await sleep(800);
     report.plan = await pageText("body");
     await shot("d2-plan");
-    await clickButton("^Abrir en Editor SQL$");
+    await clickButton("^Abrir en editor SQL$");
     await sleep(2000);
     await shot("d3-editor");
     await clickButton("^Ejecutar\\s*todo");
     await sleep(2500);
     for (let k = 0; k < 3; k++) {
-      if (await clickButton("^(Ejecutar de Todos Modos|Confirmar|Ejecutar igualmente|Sí, ejecutar)", true)) await sleep(2500);
+      if (await clickButton("^(Ejecutar de todos modos|Confirmar|Ejecutar igualmente|Sí, ejecutar)", true)) await sleep(2500);
     }
     await sleep(2000);
     report.applied = await pageText("body");
@@ -256,8 +256,8 @@ try {
     await js(`const sel = [...document.querySelectorAll('[data-schema-diff-config] select')].filter(e=>e.getClientRects().length>0);
       [[0,'pyro_da'],[1,'pyro_db']].forEach(([i,v]) => { const s = sel[i]; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, v); s.dispatchEvent(new Event('change', { bubbles: true })); });`);
     await sleep(300);
-    await clickButton("^Comparar Estructuras$", true);
-    await waitText("Los esquemas son idénticos|Diferencias Totales", "second diff", "body", 30_000);
+    await clickButton("^Comparar estructuras$", true);
+    await waitText("Los esquemas son idénticos|Diferencias totales", "second diff", "body", 30_000);
     await sleep(800);
     report.second = await pageText("body");
     await shot("d5-second");

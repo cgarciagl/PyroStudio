@@ -174,7 +174,7 @@ export const HealthMonitorTab: React.FC<HealthMonitorTabProps> = ({
           )}
           <button
             onClick={() => exportHealthReportHtml(report)}
-            className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-accent-fg bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-500/40 rounded-md transition-colors shadow-xs"
+            className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-accent-fg bg-emerald-700 hover:bg-emerald-800 border border-emerald-600 rounded-md transition-colors shadow-xs"
           >
             <FileText className="w-3.5 h-3.5" />
             <span>{t("health.actions.exportHtml")}</span>
@@ -328,7 +328,7 @@ export const HealthMonitorTab: React.FC<HealthMonitorTabProps> = ({
           onClick={() => setCategoryFilter("ALL")}
           className={`px-3 py-1.5 rounded-lg font-medium transition-colors shrink-0 whitespace-nowrap ${
             categoryFilter === "ALL"
-              ? "bg-accent text-accent-fg font-semibold shadow-xs"
+              ? "bg-accent-solid text-accent-fg font-semibold shadow-xs"
               : "bg-raised text-fg hover:text-fg hover:bg-hover border border-line"
           }`}
         >
@@ -341,7 +341,7 @@ export const HealthMonitorTab: React.FC<HealthMonitorTabProps> = ({
             onClick={() => setCategoryFilter(categoryFilter === cat ? "ALL" : cat)}
             className={`px-3 py-1.5 rounded-lg font-medium transition-colors shrink-0 whitespace-nowrap ${
               categoryFilter === cat
-                ? "bg-accent text-accent-fg font-semibold shadow-xs"
+                ? "bg-accent-solid text-accent-fg font-semibold shadow-xs"
                 : "bg-raised text-fg hover:text-fg hover:bg-hover border border-line"
             }`}
           >

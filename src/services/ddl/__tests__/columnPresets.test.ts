@@ -8,7 +8,10 @@ import {
   defaultLengthFor,
   isPrimaryKeyHeader,
   PRIMARY_KEY_PRESETS,
+  starterColumnTypes,
 } from "../columnPresets";
+import type { DbEngine } from "../../../types/database";
+import { DDL_BUILDERS } from "../index";
 import { MYSQL_DDL } from "../mysqlDdl";
 import { SQLITE_DDL } from "../sqliteDdl";
 
@@ -409,5 +412,13 @@ describe("Oracle presets", () => {
     expect(number.isAutoIncrement).toBe(true);
     const text = synchronizeColumnAttributes({ ...base, dataType: "VARCHAR2", length: "20" }, { isAutoIncrement: true }, "oracle");
     expect(text).toMatchObject({ dataType: "NUMBER", length: "19", isPrimaryKey: true });
+  });
+});
+
+describe("starterColumnTypes", () => {
+  it.each(Object.keys(DDL_BUILDERS) as DbEngine[])("%s: a new table starts with types of its own list", (engine) => {
+    for (const { dataType } of Object.values(starterColumnTypes(engine))) {
+      expect(DDL_BUILDERS[engine].dataTypes).toContain(dataType);
+    }
   });
 });

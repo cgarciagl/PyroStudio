@@ -65,7 +65,7 @@ export const EmptyResultOverlay: React.FC<EmptyResultOverlayProps> = ({
         <button
           type="button"
           onClick={onClearSearch}
-          className="mt-4 px-3 py-1 rounded-lg text-xs font-medium bg-accent hover:bg-accent-hover text-accent-fg transition-colors cursor-pointer"
+          className="mt-4 px-3 py-1 rounded-lg text-xs font-medium bg-accent-solid hover:bg-accent-solid-hover text-accent-fg transition-colors cursor-pointer"
         >
           {t("emptyOverlay.clearSearch")}
         </button>

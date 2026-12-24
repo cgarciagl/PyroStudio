@@ -116,7 +116,7 @@ export const PreviewStagedSqlModal: React.FC<PreviewStagedSqlModalProps> = ({
               onApply();
             }}
             disabled={isApplying || sqlStatements.length === 0}
-            className="flex items-center space-x-1.5 px-4 py-1.5 text-xs font-medium rounded-lg bg-accent hover:bg-accent-hover text-accent-fg shadow-md transition-all disabled:opacity-50 disabled:pointer-events-none"
+            className="flex items-center space-x-1.5 px-4 py-1.5 text-xs font-medium rounded-lg bg-accent-solid hover:bg-accent-solid-hover text-accent-fg shadow-md transition-all disabled:opacity-50 disabled:pointer-events-none"
           >
             <Play className="w-3.5 h-3.5" />
             <span>{t("previewSql.applyBtn")}</span>

@@ -49,6 +49,16 @@ export function useTableDataLoader({
   // so paging never re-runs COUNT(*) or reverts a user-requested exact count.
   const exactCountCacheRef = useRef<{ key: string; total: number } | null>(null);
 
+  /** Size of the whole table, once known: tells whether counting a filter is cheap. */
+  const tableSizeRef = useRef<{ key: string; total: number } | null>(null);
+  const noteTableSize = (filterSql: string | null, total: number | null | undefined) => {
+    if (!filterSql && total != null) tableSizeRef.current = { key: `${database}\0${table}`, total };
+  };
+  /** A filter may scan the whole table, so it is counted alone only on tables known to be small. */
+  const canAutoCount = (filterSql: string | null) =>
+    !filterSql ||
+    (tableSizeRef.current?.key === `${database}\0${table}` && tableSizeRef.current.total < EXACT_COUNT_AUTO_LIMIT);
+
   /** Runs the exact COUNT(*) off the critical path and patches the total in place. */
   const countExactRows = useCallback(
     async (filterSql: string | null, fetchId: number = activeFetchIdRef.current) => {
@@ -59,6 +69,7 @@ export function useTableDataLoader({
         const total = await dbService.countTableRows(database, table, filterSql || undefined);
         if (fetchId !== activeFetchIdRef.current) return;
         exactCountCacheRef.current = { key: cacheKey, total };
+        if (!filterSql) tableSizeRef.current = { key: `${database}\0${table}`, total };
         setDataResult((prev) =>
           prev ? { ...prev, total_rows: total, total_rows_estimated: false } : prev,
         );
@@ -120,11 +131,12 @@ export function useTableDataLoader({
             execution_time_ms: chunk.execution_time_ms,
           });
           setIsCountingRows(false);
+          noteTableSize(filterSql, chunk.total_rows);
           // Data is already on screen; the exact count runs afterwards. Huge tables
           // keep the instant estimate and count only on demand.
           const needsExactCount = chunk.total_rows_estimated
             ? (chunk.total_rows ?? 0) < EXACT_COUNT_AUTO_LIMIT
-            : chunk.total_rows === undefined && chunk.has_more;
+            : chunk.has_more && chunk.total_rows == null && canAutoCount(filterSql);
           if (needsExactCount) void countExactRows(filterSql, fetchId);
           setHasMore(chunk.has_more);
           setNextOffset(chunk.next_offset);
@@ -156,7 +168,8 @@ export function useTableDataLoader({
             resolvedTotal = cachedExact;
             resolvedEstimated = false;
           } else {
-            resolvedTotal = result.total_rows;
+            // The backend sends null when it does not know the total.
+            resolvedTotal = result.total_rows ?? undefined;
             resolvedEstimated = Boolean(result.total_rows_estimated);
           }
 
@@ -168,11 +181,12 @@ export function useTableDataLoader({
           });
           setHasMore(pageHasMore);
           setIsCountingRows(false);
+          noteTableSize(filterSql, resolvedTotal);
           // Data is already on screen; the exact count runs afterwards. Huge tables
           // keep the instant estimate and count only on demand.
           const needsExactCount = resolvedEstimated
             ? (resolvedTotal ?? 0) < EXACT_COUNT_AUTO_LIMIT
-            : resolvedTotal === undefined && pageHasMore;
+            : pageHasMore && resolvedTotal === undefined && canAutoCount(filterSql);
           if (needsExactCount) void countExactRows(filterSql, fetchId);
         }
       } catch (err: any) {

@@ -11,6 +11,7 @@ import {
   Package,
   Play,
   Plus,
+  RefreshCw,
   Search,
   SquareFunction,
   Table as TableIcon,
@@ -50,6 +51,8 @@ import { ghostBtn, iconBtn, inputClass, tabClass } from "./ui/styles";
 interface SidebarProps extends ObjectTreeActions {
   width?: number;
   onCollapse?: () => void;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
   databases: DatabaseSchema[];
   selectedDatabase: string | null;
   onSelectDatabase: (dbName: string) => void;
@@ -82,6 +85,8 @@ type ExplorerTab = "objects" | "tools";
 export const Sidebar: React.FC<SidebarProps> = ({
   width,
   onCollapse,
+  onRefresh,
+  isRefreshing = false,
   databases,
   selectedDatabase,
   onSelectDatabase,
@@ -403,8 +408,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {tab === "objects" && selectedDatabase && (
-        <div className="shrink-0 p-2">
-          <div data-explorer-search className="relative">
+        <div className="shrink-0 p-2 flex items-center gap-1">
+          <div data-explorer-search className="relative flex-1 min-w-0">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-subtle pointer-events-none" />
             <input
               type="text"
@@ -434,6 +439,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             )}
           </div>
+          {onRefresh && (
+            <button
+              type="button"
+              data-explorer-refresh
+              onClick={onRefresh}
+              disabled={isRefreshing}
+              title={t("header.refreshTitle")}
+              aria-label={t("header.refreshTitle")}
+              className={iconBtn}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+            </button>
+          )}
         </div>
       )}
 

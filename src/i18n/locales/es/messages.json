@@ -45,28 +45,28 @@
     "fixedValueTooLong": "{{label}}: el valor fijo es demasiado largo.",
     "primaryKeyLabel": "clave primaria",
     "uniqueKeyLabel": "única",
-    "uniqueKeyWarning": "{{label}} es {{keyType}}: «{{strategy}}» puede repetir valores. Las claves se exportan con hash; use «Correo sintético» o «Hash» en columnas únicas."
+    "uniqueKeyWarning": "{{label}} es {{keyType}}: «{{strategy}}» puede repetir valores. Las claves se exportan con hash; usa «Correo sintético» o «Hash» en columnas únicas."
   },
   "diagnosticExport": {
     "htmlLang": "es",
-    "htmlTitle": "PyroStudio - Informe de Salud: {{db}}",
-    "htmlHeading": "Informe de Salud de Base de Datos",
+    "htmlTitle": "PyroStudio - Informe de salud: {{db}}",
+    "htmlHeading": "Informe de salud de base de datos",
     "htmlMeta": "Base de datos: <strong style=\"color:#fff;\">{{db}}</strong> | Servidor: {{version}} | Generado por PyroStudio",
-    "criticalIssues": "Problemas Críticos",
+    "criticalIssues": "Problemas críticos",
     "warnings": "Advertencias",
     "informational": "Informativos",
-    "detailedDiagnostics": "Diagnósticos Detallados",
+    "detailedDiagnostics": "Diagnósticos detallados",
     "metric": "Métrica",
     "threshold": "Umbral",
     "recommendation": "Recomendación",
     "csvHeaders": ["Tabla", "Recomendacion", "Razon", "Beneficio_Estimado", "Costo_Potencial", "SQL_Propuesto", "Es_Redundante"],
     "yes": "SI",
     "no": "NO",
-    "scriptHeader": "-- Script generado por el Asesor de Índices de PyroStudio",
+    "scriptHeader": "-- Script generado por el asesor de índices de PyroStudio",
     "scriptDb": "-- Base de datos: {{db}}",
     "scriptDate": "-- Fecha: {{date}}",
     "scriptCount": "-- Recomendaciones: {{count}}",
-    "scriptReview": "-- Revise cada sentencia antes de ejecutarla.",
+    "scriptReview": "-- Revisa cada sentencia antes de ejecutarla.",
     "redundantIndex": "Índice redundante",
     "missingFkIndex": "Falta índice en FK"
   },
@@ -102,7 +102,7 @@
     "userMissingHost": "Escribe el host (por ejemplo %, localhost o 10.0.0.%).",
     "userAlreadyExists": "La cuenta '{{user}}'@'{{host}}' ya existe.",
     "userMissingPassword": "Escribe una contraseña para la cuenta nueva.",
-    "loadDataTitle": "Error al Cargar Datos",
+    "loadDataTitle": "Error al cargar datos",
     "loadDataFallback": "Error al consultar la tabla en la base de datos"
   }
 }

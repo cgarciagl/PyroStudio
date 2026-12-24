@@ -112,7 +112,7 @@ export const CopilotTablePicker: React.FC<CopilotTablePickerProps> = ({
                   >
                     <span
                       className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${
-                        isSelected ? "border-accent bg-accent text-accent-fg" : "border-line-strong"
+                        isSelected ? "border-accent bg-accent-solid text-accent-fg" : "border-line-strong"
                       }`}
                     >
                       {isSelected && <Check className="w-2.5 h-2.5" />}

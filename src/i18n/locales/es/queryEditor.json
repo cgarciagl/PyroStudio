@@ -44,18 +44,18 @@
     "readonly": "solo lectura",
     "editableTooltip": "Doble clic en una celda para editarla.",
     "readonlyConnTooltip": "La conexión es de solo lectura.",
-    "noTableTooltip": "Indique la tabla destino para poder editar.",
-    "noPkTooltip": "Seleccione la columna clave (PK) para poder editar.",
+    "noTableTooltip": "Indica la tabla destino para poder editar.",
+    "noPkTooltip": "Selecciona la columna clave (PK) para poder editar.",
     "missingPkColsTooltip": "La consulta no incluye las columnas de la clave primaria."
   },
   "emptyResults": {
     "prompt": "Presiona 'Ejecutar' (Ctrl+Enter) para correr el script",
     "askAi": "O describe lo que necesitas y la IA escribe el SQL (Ctrl+I)",
-    "shortcuts": "Atajos: Ctrl+H (Historial), Ctrl+S (Guardar Favorito)"
+    "shortcuts": "Atajos: Ctrl+H (Historial), Ctrl+S (Guardar favorito)"
   },
   "scriptMessages": {
     "stoppedError": "Ejecución detenida: Error en sentencia {{index}} de {{total}}",
-    "successSummary": "{{count}} sentencia(s) ejecutada(s) con éxito en {{ms}} ms",
+    "successSummary": "{{count}} sentencia(s) ejecutada(s) en {{ms}} ms",
     "rowsSummary": "{{returned}} filas retornadas · {{affected}} filas afectadas",
     "colSql": "Sentencia SQL",
     "colStatus": "Estado",
@@ -69,7 +69,6 @@
     "affected": "{{count}} afect."
   },
   "sqlError": {
-    "title": "Error en la sentencia SQL",
     "code": "Código: {{code}}",
     "retryDirect": "Reintentar con conexión directa",
     "retryDirectTooltip": "Cambia esta sesión a conexión directa y vuelve a ejecutar la consulta sin límite de tiempo",
@@ -78,9 +77,12 @@
     "copyErrorTitle": "No se pudo copiar el error",
     "copyTooltip": "Copiar mensaje técnico del error al portapapeles",
     "copied": "Copiado",
-    "copyError": "Copiar Error",
+    "copyError": "Copiar error",
     "fixWithAi": "Corregir con IA",
-    "suggestedAction": "Sugerencia recomendada: "
+    "didYouMean": "¿Quisiste decir «{{name}}»?",
+    "applyFix": "Cambiar por «{{name}}»",
+    "original": "Mensaje original",
+    "line": "Línea {{line}}"
   },
   "manualTx": {
     "title": "Transacción manual",
@@ -180,16 +182,16 @@
     "namePlaceholder": "SELECT con filtro",
     "descriptionLabel": "Descripción (opcional)",
     "bodyLabel": "Cuerpo",
-    "helpText1": "Escriba el prefijo en el editor y elíjalo en el autocompletado. ",
+    "helpText1": "Escribe el prefijo en el editor y elígelo en el autocompletado. ",
     "helpTabStopExample": "${campo}",
     "helpText2": " marca un hueco que se recorre con Tab; ",
     "helpText3": " pide el valor al ejecutar.",
     "placeholdersAndVars": " Huecos y variables: {{list}}.",
     "validation": {
-      "noPrefix": "Indique un prefijo.",
+      "noPrefix": "Indica un prefijo.",
       "prefixSpaces": "El prefijo no puede tener espacios.",
       "prefixTaken": "Ya existe un snippet con ese prefijo.",
-      "noName": "Indique un nombre.",
+      "noName": "Indica un nombre.",
       "emptyBody": "El cuerpo está vacío."
     },
     "saveError": "No se pudo guardar el snippet",
@@ -248,12 +250,12 @@
     "crossDbReadTitle": "Consulta a otra base de datos",
     "crossDbReadMsg": "Esta consulta lee de {{others}}, pero la base de datos activa es '{{database}}'. ¿Deseas ejecutarla?",
     "crossDbReadConfirm": "Ejecutar",
-    "pendingChangesTitle": "Cambios Pendientes sin Guardar",
+    "pendingChangesTitle": "Cambios pendientes sin guardar",
     "pendingChangesMsg": "Hay cambios pendientes en la tabla '{{table}}'. Si ejecutas una nueva consulta se descartarán los cambios no aplicados. ¿Deseas continuar?",
-    "pendingChangesConfirm": "Descartar y Ejecutar",
+    "pendingChangesConfirm": "Descartar y ejecutar",
     "pendingChangesCancel": "Volver",
     "safetyNotEvaluated": "NO EVALUADA (Error de análisis)",
-    "safetyErrorMsg": "No se pudo verificar la seguridad de la consulta debido a un error: {{error}}. Por precaución, confirme la ejecución explícitamente.",
+    "safetyErrorMsg": "No se pudo verificar la seguridad de la consulta debido a un error: {{error}}. Por precaución, confirma la ejecución explícitamente.",
     "explainErrorFallback": "Error al generar el plan de ejecución",
     "noRowsToExport": "No hay filas en los resultados para exportar.",
     "preparingExport": "Preparando exportación",
@@ -304,9 +306,9 @@
     "completion": {
       "function": "Función",
       "procedure": "Procedimiento",
-      "temporalAll": "Historial completo (MariaDB Temporal)",
-      "temporalAsOf": "Estado exacto en fecha (MariaDB Temporal)",
-      "temporalBetween": "Intervalo temporal (MariaDB Temporal)"
+      "temporalAll": "Historial completo (MariaDB temporal)",
+      "temporalAsOf": "Estado exacto en fecha (MariaDB temporal)",
+      "temporalBetween": "Intervalo temporal (MariaDB temporal)"
     },
     "completionTable": "Tabla",
     "completionColumn": "Columna ({{table}})"

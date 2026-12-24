@@ -114,7 +114,11 @@ describe("cambios del grid sin aplicar", () => {
     expect(dialog?.title).toBe("Cambios sin aplicar");
     expect(useUIStore.getState().tabs).toHaveLength(1);
 
-    dialog!.onConfirm!();
+    // Enter applies; discarding has to be chosen.
+    expect(dialog?.defaultAction).toBe("confirm");
+    expect(dialog?.secondaryAction?.danger).toBe(true);
+
+    dialog!.secondaryAction!.onClick();
     expect(useUIStore.getState().tabs).toHaveLength(0);
     expect(useStagedChangesStore.getState().hasPendingChanges("tienda", "cliente")).toBe(false);
   });

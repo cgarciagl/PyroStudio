@@ -124,7 +124,6 @@ export const RestoreTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =
                   <div>
                     <div className="font-semibold text-xs text-fg flex items-center gap-1.5">
                       <span>{t("restoreTab.structuredDirTitle")}</span>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-accent-soft text-accent-text border border-accent/20">{t("restoreTab.phase4Badge")}</span>
                     </div>
                     <div className="text-[11px] text-fg-muted mt-0.5">
                       {t("restoreTab.structuredDirDesc")}

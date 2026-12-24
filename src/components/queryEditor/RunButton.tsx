@@ -80,7 +80,7 @@ export function RunButton({
         >
           <Play className="w-3.5 h-3.5 fill-current" />
           <span>{t("runButton.run")}</span>
-          <span className="text-[11px] opacity-75 font-normal">
+          <span className="text-[11px] font-normal">
             {executionMode === "auto"
               ? target.mode === "selection"
                 ? t("runButton.mode.selectionShort")
@@ -96,7 +96,7 @@ export function RunButton({
           type="button"
           onClick={() => setMenuOpen((prev) => !prev)}
           title={t("runButton.modeAndTimeoutTooltip")}
-          className="px-1.5 rounded-r-md bg-accent hover:bg-accent-hover text-accent-fg border-l border-black/20 flex items-center"
+          className="px-1.5 rounded-r-md bg-accent-solid hover:bg-accent-solid-hover text-accent-fg border-l border-black/20 flex items-center"
         >
           <ChevronDown className="w-3.5 h-3.5" />
         </button>
@@ -135,7 +135,7 @@ export function RunButton({
                     setMenuOpen(false);
                   }}
                   className={`px-2 py-0.5 rounded font-mono text-[11px] ${
-                    timeoutSec === val ? "bg-accent text-accent-fg" : "text-fg-muted hover:bg-hover hover:text-fg"
+                    timeoutSec === val ? "bg-accent-solid text-accent-fg" : "text-fg-muted hover:bg-hover hover:text-fg"
                   }`}
                 >
                   {formatTimeout(val, "∞")}

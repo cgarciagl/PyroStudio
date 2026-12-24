@@ -36,7 +36,7 @@ import { GridOverlays } from "./dataGrid/GridOverlays";
 import { GridViewport } from "./dataGrid/GridViewport";
 import { ExactCountControl } from "./dataGrid/ExactCountControl";
 import { useLastPointerPosition } from "./dataGrid/useLastPointerPosition";
-import { GridPagination } from "./dataGrid/GridPagination";
+import { GridPagination, GridRowStatus } from "./dataGrid/GridPagination";
 import { SaveStatusBadge } from "./dataGrid/SaveStatusBadge";
 import {
   buildGridColumns,
@@ -640,7 +640,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
 
   const totalRowsCount = dataResult?.total_rows ?? displayRows.length;
   const isTotalEstimated = Boolean(dataResult?.total_rows_estimated);
-  const isTotalUnknown = dataResult?.total_rows === undefined && hasMore;
+  const isTotalUnknown = dataResult?.total_rows == null && hasMore;
   const totalRowsLabel = isTotalUnknown
     ? "?"
     : `${isTotalEstimated ? "≈" : ""}${totalRowsCount.toLocaleString(uiLocale())}`;
@@ -666,17 +666,11 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
   const selectedRowCount =
     activeSelectionRows.length > 0 ? activeSelectionRows.length : getSelectedRowIndices().length;
   const isBusy = isLoading || isLoadingMore || Boolean(isExternalLoading);
-  const canRefresh = externalData ? Boolean(onRefresh) : Boolean(table);
   const canStop = externalData ? Boolean(isExternalLoading && onCancel) : isLoading || isLoadingMore;
 
   const handleFooterDelete = useCallback(() => {
     handleStageDeleteRow(activeSelectionRows.length > 0 ? null : undefined);
   }, [handleStageDeleteRow, activeSelectionRows.length]);
-
-  const handleFooterRefresh = useCallback(() => {
-    loadData(pageOffset, pageSize);
-    onAfterRefresh?.();
-  }, [loadData, pageOffset, pageSize, onAfterRefresh]);
 
   const handleFooterStop = useCallback(() => {
     if (externalData) {
@@ -736,10 +730,8 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
       >
         <GridToolbarActions
           dataResult={dataResult}
-          displayRows={displayRows}
           extraToolbarActions={extraToolbarActions}
           filterRules={filterRules}
-          freezeColumnsCount={freezeColumnsCount}
           getSelectedDataMatrix={getSelectedDataMatrix}
           handleClearServerFilter={handleClearServerFilter}
           handleSmartCopy={handleSmartCopy}
@@ -764,32 +756,10 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
           setIsNewRecordModalOpen={setIsNewRecordModalOpen}
           setIsRecordPanelOpen={setIsRecordPanelOpen}
           setSearchTerm={setSearchTerm}
-          totalRowsLabel={totalRowsLabel}
         />
 
         {/* Live editing status banner */}
         {saveStatus && <SaveStatusBadge saveStatus={saveStatus} />}
-
-        {/* Pagination controls or Continuous scroll info or External row count */}
-        <GridPagination
-          isExternal={Boolean(externalData)}
-          infiniteScroll={infiniteScroll}
-          loadedRows={displayRows.length}
-          totalRowsLabel={totalRowsLabel}
-          totalRowsCount={totalRowsCount}
-          isTotalEstimated={isTotalEstimated}
-          isTotalUnknown={isTotalUnknown}
-          exactCountControl={exactCountControl}
-          isLoading={isLoading}
-          isLoadingMore={isLoadingMore}
-          hasMore={hasMore}
-          pageOffset={pageOffset}
-          pageSize={pageSize}
-          onPageSizeChange={handlePageSizeChange}
-          onGoToOffset={handleGoToOffset}
-          onSwitchToPages={handleSwitchToPages}
-          onSwitchToInfinite={handleSwitchToInfinite}
-        />
       </div>
 
       {/* Visual Filter Builder Panel */}
@@ -879,15 +849,47 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
         stagedChangeCount={stagedChangeCount}
         isApplyingStaged={isApplyingStaged}
         isBusy={isBusy}
-        canRefresh={canRefresh}
         canStop={canStop}
-        onAddRecord={() => setIsNewRecordModalOpen(true)}
         onDeleteSelected={handleFooterDelete}
         onApplyChanges={handleApplyStagedChanges}
         onDiscardChanges={handleDiscardStagedChanges}
         onPreviewSql={() => setIsPreviewSqlOpen(true)}
-        onRefresh={handleFooterRefresh}
         onStop={handleFooterStop}
+        status={
+          dataResult && (
+            <GridRowStatus
+              isExternal={Boolean(externalData)}
+              infiniteScroll={infiniteScroll}
+              loadedRows={displayRows.length}
+              totalRowsLabel={totalRowsLabel}
+              exactCountControl={exactCountControl}
+              isLoadingMore={isLoadingMore}
+              hasMore={hasMore}
+              pageOffset={pageOffset}
+              executionTimeMs={externalData ? undefined : dataResult.execution_time_ms}
+              isSearchActive={Boolean(searchTerm)}
+              freezeColumnsCount={freezeColumnsCount}
+            />
+          )
+        }
+        pager={
+          !externalData && (
+            <GridPagination
+              infiniteScroll={infiniteScroll}
+              totalRowsCount={totalRowsCount}
+              isTotalEstimated={isTotalEstimated}
+              isTotalUnknown={isTotalUnknown}
+              isLoading={isLoading}
+              hasMore={hasMore}
+              pageOffset={pageOffset}
+              pageSize={pageSize}
+              onPageSizeChange={handlePageSizeChange}
+              onGoToOffset={handleGoToOffset}
+              onSwitchToPages={handleSwitchToPages}
+              onSwitchToInfinite={handleSwitchToInfinite}
+            />
+          )
+        }
       />
 
       <GridOverlays

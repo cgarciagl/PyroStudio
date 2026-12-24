@@ -4,7 +4,7 @@
     "clipboardError": "Erro ao gerar SQL para a área de transferência",
     "title": "Exportar para SQL (dump .sql)",
     "optimizedBadge": "Otimizado",
-    "subtitle": "Gera scripts SQL compatíveis com MariaDB e MySQL com INSERTs multi-row de alta velocidade.",
+    "subtitle": "Gera um script SQL com inserções em lotes.",
     "errorHeader": "Erro na exportação",
     "successFile": "Exportação concluída com sucesso!",
     "successClipboard": "Script SQL gerado e copiado!",
@@ -115,12 +115,12 @@
       "boolHint": "TINYINT(1) (Boolean)"
     },
     "stepMapping": {
-      "assignDesc": "Associe as colunas do arquivo Excel às colunas do MariaDB (",
+      "assignDesc": "Associe as colunas do arquivo Excel às colunas da tabela (",
       "activateAll": "Ativar todas",
       "ignoreAll": "Ignorar todas",
       "colImport": "Importar",
       "colSource": "Campo de origem (Excel)",
-      "colTarget": "Campo de destino (MariaDB)",
+      "colTarget": "Campo de destino",
       "colPk": "Chave primária (🔑)",
       "selectColumn": "-- Selecionar coluna --",
       "keyTooltip": "Clique para designar esta coluna como chave de correspondência (chave primária ou chave composta)",
@@ -197,7 +197,7 @@
       "colValue": "Valor",
       "colCause": "Causa",
       "dryRunSuccess": "Dry run correto: {{count}} linhas prontas para importar. O banco de dados não foi modificado.",
-      "importSuccess": "Importação 100% bem-sucedida! Todas as linhas foram sincronizadas no MariaDB sem inconsistências."
+      "importSuccess": "Importação concluída: todas as linhas foram gravadas."
     },
     "runtime": {
       "pickFailed": "Erro ao selecionar o arquivo",

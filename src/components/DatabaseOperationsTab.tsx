@@ -63,7 +63,7 @@ const FIREBIRD_OPERATIONS: OperationButton[] = [
 ];
 
 const TONE_CLASS: Record<OperationButton["tone"], string> = {
-  primary: "text-accent-fg bg-accent hover:bg-accent-hover",
+  primary: "text-accent-fg bg-accent-solid hover:bg-accent-solid-hover",
   warning: "text-warning bg-warning/10 hover:bg-warning/20 border border-warning/40",
   plain: "text-fg bg-raised hover:bg-hover border border-line",
 };

@@ -125,6 +125,27 @@ function autoIncrementType(engine: DbEngine): { dataType: string; length: string
   return { dataType: "BIGINT", length: integerLength(engine, "20") };
 }
 
+type StarterType = { dataType: string; length: string };
+
+/** Types of the columns a new table starts with, all from the engine's own list. */
+export function starterColumnTypes(engine: DbEngine): Record<"id" | "name" | "status" | "created", StarterType> {
+  const type = (dataType: string, length = ""): StarterType => ({ dataType, length });
+  const id = autoIncrementType(engine);
+  switch (engine) {
+    case "sqlite":
+      return { id, name: type("VARCHAR", "150"), status: type("INTEGER"), created: type("DATETIME") };
+    case "oracle":
+      return { id, name: type("VARCHAR2", "150"), status: type("NUMBER", "1"), created: type("TIMESTAMP") };
+    case "sqlserver":
+      return { id, name: type("NVARCHAR", "150"), status: type("TINYINT"), created: type("DATETIME2") };
+    case "postgres":
+    case "firebird":
+      return { id, name: type("VARCHAR", "150"), status: type("SMALLINT"), created: type("TIMESTAMP") };
+    default:
+      return { id, name: type("VARCHAR", "150"), status: type("TINYINT", "1"), created: type("TIMESTAMP") };
+  }
+}
+
 /** SQLite only autoincrements an `INTEGER PRIMARY KEY` row id; Oracle identities are numbers. */
 function canAutoIncrement(dataType: string, engine: DbEngine): boolean {
   if (engine === "sqlite") return dataType.trim().toUpperCase() === "INTEGER";

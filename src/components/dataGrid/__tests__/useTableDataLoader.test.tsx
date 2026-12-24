@@ -118,6 +118,24 @@ describe("useTableDataLoader (paged mode)", () => {
     expect(latest!.hasMore).toBe(true);
   });
 
+  it("counts the rows when the backend sends a null total", async () => {
+    // Rust `None` arrives as null, not as a missing field.
+    vi.mocked(dbService.queryTableData).mockResolvedValueOnce(
+      makePage({ total_rows: null as unknown as undefined, total_rows_estimated: false }),
+    );
+    vi.mocked(dbService.countTableRows).mockResolvedValueOnce(30_000);
+
+    act(() => {
+      root!.render(<Harness infiniteScroll={false} />);
+    });
+    await act(async () => {
+      await latest!.loadData(0, 2, null, null, null, true);
+    });
+
+    expect(dbService.countTableRows).toHaveBeenCalledTimes(1);
+    expect(latest!.dataResult?.total_rows).toBe(30_000);
+  });
+
   it("cancels an in-flight load and ignores its late response", async () => {
     let resolveQuery!: (page: TableDataResult) => void;
     vi.mocked(dbService.queryTableData).mockImplementationOnce(

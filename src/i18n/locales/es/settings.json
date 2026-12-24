@@ -4,24 +4,24 @@
   "closeLabel": "Cerrar configuración",
   "navAriaLabel": "Secciones de configuración",
   "tabs": {
-    "appearance": "Apariencia & Tema",
-    "database": "Base de Datos & Tablas",
+    "appearance": "Apariencia y tema",
+    "database": "Base de datos y tablas",
     "workspace": "Espacio de trabajo",
     "editor": "Editor SQL y cuadrícula",
-    "ai": "Inteligencia Artificial",
-    "shortcuts": "Atajos de Teclado",
+    "ai": "Inteligencia artificial",
+    "shortcuts": "Atajos de teclado",
     "about": "Ayuda y acerca de"
   },
   "appearance": {
-    "themeTitle": "Tema Visual de la Interfaz",
-    "themeDescription": "Elige el estilo visual de la UI. Puedes alternar libremente entre Modo Oscuro y Modo Claro.",
-    "darkTitle": "Modo Oscuro",
+    "themeTitle": "Tema visual de la interfaz",
+    "themeDescription": "Elige el estilo visual de la UI. Puedes alternar libremente entre modo oscuro y modo claro.",
+    "darkTitle": "Modo oscuro",
     "darkDescription": "Fondo obsidiana con acentos fuego Pyro. Ideal para concentración y descanso visual.",
-    "lightTitle": "Modo Claro",
+    "lightTitle": "Modo claro",
     "lightDescription": "Fondo luminoso nítido y alto contraste con acentos naranja. Perfecto para entornos iluminados.",
     "systemTitle": "Sistema",
     "systemDescription": "Se sincroniza dinámicamente con la preferencia de tema claro u oscuro de tu sistema operativo.",
-    "languageTitle": "Idioma de la Interfaz",
+    "languageTitle": "Idioma de la interfaz",
     "languageDescription": "Selecciona el idioma en el que se muestran los menús, etiquetas y mensajes.",
     "languageSystemDescription": "Detecta automáticamente el idioma del sistema operativo ({{detected}}).",
     "fontSizeInput": "Tamaño en píxeles ({{min}}–{{max}})",
@@ -104,11 +104,11 @@
     "demoTry": "Probar la demo"
   },
   "shortcuts": {
-    "modalTitle": "Atajos de Teclado & Productividad",
+    "modalTitle": "Atajos de teclado y productividad",
     "modalSubtitle": "Acelera tu flujo de trabajo con los comandos rápidos de PyroStudio",
     "searchPlaceholder": "Buscar atajo (ej. explain, historial, cerrar, enter)...",
     "emptySearch": "No se encontraron atajos que coincidan con \"{{query}}\".",
-    "tipBefore": "Tip: Puedes abrir la Paleta de Comandos con",
+    "tipBefore": "Tip: Puedes abrir la paleta de comandos con",
     "close": "Cerrar",
     "categories": {
       "general": "General y navegación",
@@ -116,15 +116,15 @@
       "tabs": "Pestañas y espacio de trabajo"
     },
     "keys": {
-      "middleClick": "Clic Central"
+      "middleClick": "Clic central"
     },
     "items": {
       "globalPalette": {
-        "action": "Paleta de Comandos Global",
+        "action": "Paleta de comandos global",
         "description": "Abrir buscador unificado de acciones, herramientas y objetos de base de datos"
       },
       "altPalette": {
-        "action": "Paleta de Comandos (Alternativo)",
+        "action": "Paleta de comandos (Alternativo)",
         "description": "Acceso rápido estilo VS Code / Sublime Text"
       },
       "smartSearch": {
@@ -132,39 +132,39 @@
         "description": "Buscar tablas, columnas y esquemas semánticamente con IA"
       },
       "reopenTab": {
-        "action": "Reabrir Última Pestaña Cerrada",
+        "action": "Reabrir última pestaña cerrada",
         "description": "Restaurar la pestaña más reciente del historial de cierre"
       },
       "settings": {
         "action": "Configuración y Preferencias",
-        "description": "Personalizar tablas sin PK, Modo Seguro, editor y fuentes"
+        "description": "Personalizar tablas sin PK, modo seguro, editor y fuentes"
       },
       "aiSettings": {
-        "action": "Configuración de Proveedores IA",
+        "action": "Configuración de proveedores IA",
         "description": "Configurar claves de API y modelos de OpenAI / Anthropic / Gemini / modelo local"
       },
       "viewShortcuts": {
-        "action": "Ver Atajos de Teclado",
+        "action": "Ver atajos de teclado",
         "description": "Abrir este panel de ayuda de atajos y productividad"
       },
       "runQuery": {
-        "action": "Ejecutar Consulta",
+        "action": "Ejecutar consulta",
         "description": "Enviar la consulta SQL al motor MariaDB / MySQL"
       },
       "explainPlan": {
-        "action": "Plan de Ejecución (EXPLAIN)",
+        "action": "Plan de ejecución (EXPLAIN)",
         "description": "Analizar el rendimiento e índices con árbol visual"
       },
       "explainPlanAlt": {
-        "action": "Plan de Ejecución (Atajo Alternativo)",
+        "action": "Plan de ejecución (Atajo alternativo)",
         "description": "Generar EXPLAIN directamente"
       },
       "cancelQuery": {
-        "action": "Cancelar Consulta",
+        "action": "Cancelar consulta",
         "description": "Detener la ejecución de la consulta activa de forma segura"
       },
       "queryHistory": {
-        "action": "Historial de Consultas",
+        "action": "Historial de consultas",
         "description": "Ver y re-ejecutar consultas anteriores con filtros cronológicos"
       },
       "favorites": {
@@ -172,11 +172,11 @@
         "description": "Guardar o insertar consultas frecuentes"
       },
       "closeTab": {
-        "action": "Cerrar Pestaña Activa",
+        "action": "Cerrar pestaña activa",
         "description": "Cerrar la pestaña actual"
       },
       "middleClickClose": {
-        "action": "Cerrar con Clic Central",
+        "action": "Cerrar con clic central",
         "description": "Hacer clic con la rueda del ratón sobre cualquier pestaña"
       },
       "fontZoom": {
@@ -187,7 +187,7 @@
   },
   "workspaceSettings": {
     "title": "Espacio de trabajo",
-    "subtitle": "Guarde conexiones y consultas en una carpeta que puede sincronizar entre equipos (por ejemplo, una carpeta de Google Drive para escritorio).",
+    "subtitle": "Guarda conexiones y consultas en una carpeta que puedes sincronizar entre equipos (por ejemplo, una carpeta de Google Drive para escritorio).",
     "availability": {
       "local": "Almacenamiento local de este equipo",
       "available": "Disponible",
@@ -200,7 +200,7 @@
     "unnamed": "Sin nombre",
     "loadingResources": "Cargando recursos…",
     "resourcesSummary": "{{connections}} conexiones · {{queries}} consultas guardadas",
-    "unavailableNote": "No se muestran listas vacías ni se guarda nada en otra ubicación. Si la carpeta se movió o la unidad de sincronización aún no está montada, localícela de nuevo o reintente.",
+    "unavailableNote": "No se muestran listas vacías ni se guarda nada en otra ubicación. Si la carpeta se movió o la unidad de sincronización aún no está montada, localízala de nuevo o reintenta.",
     "retry": "Reintentar",
     "retryError": "Error al reintentar",
     "relocate": "Localizar carpeta…",
@@ -223,7 +223,7 @@
     "useLocalMessage": "PyroStudio volverá a usar las conexiones y consultas guardadas solo en este equipo. La carpeta del espacio de trabajo no se modifica ni se borra.",
     "useLocalError": "No se pudo cambiar el almacenamiento",
     "createTitle": "Crear espacio de trabajo nuevo",
-    "createDescription": "Elija una carpeta vacía (por ejemplo dentro de «Mi unidad» de Google Drive). Si ya contiene un espacio de trabajo, use «Abrir workspace».",
+    "createDescription": "Elige una carpeta vacía (por ejemplo dentro de «Mi unidad» de Google Drive). Si ya contiene un espacio de trabajo, usa «Abrir workspace».",
     "namePlaceholder": "Nombre visible (opcional)",
     "createButton": "Elegir carpeta y crear",
     "createError": "No se pudo crear el espacio de trabajo",
@@ -234,7 +234,7 @@
     "migrationError": "La importación no se completó",
     "migrationConfirmTitle": "Importar datos locales al espacio de trabajo",
     "migrationConfirmMessage": "Se copiarán {{connections}} conexiones y {{queries}} consultas guardadas a la carpeta del espacio de trabajo.",
-    "migrationConfirmDetails": "Las contraseñas y tokens NO se copian: permanecen en el almacén cifrado de este equipo. Los datos originales no se borran. Los elementos que ya existan con otro contenido no se sobrescriben y se informarán como conflicto. Puede repetir la importación con seguridad.",
+    "migrationConfirmDetails": "Las contraseñas y tokens NO se copian: permanecen en el almacén cifrado de este equipo. Los datos originales no se borran. Los elementos que ya existan con otro contenido no se sobrescriben y se informarán como conflicto. Puedes repetir la importación con seguridad.",
     "migrationConfirmButton": "Importar",
     "reportVerified": "Importación verificada. ",
     "reportIncomplete": "Importación incompleta. ",
@@ -250,7 +250,7 @@
     "localOnlyItem1": "Contraseñas, tokens y claves de IA (almacén cifrado local)",
     "localOnlyItem2": "Ruta de la carpeta del espacio de trabajo",
     "localOnlyItem3": "Historial, pestañas, preferencias y tema",
-    "syncFootnote": "Al abrir el espacio de trabajo en otro equipo, las conexiones aparecen con «Credenciales pendientes en este equipo» hasta que introduzca la contraseña. La sincronización depende de su proveedor (p. ej. Google Drive); si dos equipos editan la misma consulta a la vez, PyroStudio detecta el cambio y le pregunta antes de sobrescribir."
+    "syncFootnote": "Al abrir el espacio de trabajo en otro equipo, las conexiones aparecen con «Credenciales pendientes en este equipo» hasta que escribas la contraseña. La sincronización depende de tu proveedor (p. ej. Google Drive); si dos equipos editan la misma consulta a la vez, PyroStudio detecta el cambio y te pregunta antes de sobrescribir."
   },
   "database": {
     "longTxTitle": "Aviso de transacción manual abierta",
@@ -260,21 +260,21 @@
     "csvSplitAfter": "), cada uno con la fila de encabezados.",
     "csvSingleFile": "Un solo archivo",
     "csvRows": "{{count}} filas",
-    "noPkTitle": "Tablas sin Clave Primaria (Primary Key)",
+    "noPkTitle": "Tablas sin clave primaria (Primary Key)",
     "noPkDescription": "Define cómo debe actuar PyroStudio cuando intentas modificar o eliminar registros en una tabla que no tiene clave primaria.",
-    "noPkFullRowTitle": "Usar Fila Completa (Recomendado)",
+    "noPkFullRowTitle": "Usar fila completa (Recomendado)",
     "noPkFullRowBefore": "Trata",
     "noPkFullRowStrong": "todos los campos de la fila",
     "noPkFullRowMiddle": "como criterio identificador único con",
     "noPkFullRowAfter": ". Permite editar y eliminar registros en la cuadrícula de datos de forma interactiva y segura.",
-    "noPkBlockTitle": "Modo Estricto (Bloquear)",
+    "noPkBlockTitle": "Modo estricto (Bloquear)",
     "noPkBlockDescription": "Bloquea estrictamente cualquier edición o eliminación en tablas sin clave primaria para evitar modificaciones ambiguas accidentales.",
-    "safetyTitle": "Seguridad y Modo Seguro",
-    "safeModeTitle": "Activar Modo Seguro global",
+    "safetyTitle": "Seguridad y modo seguro",
+    "safeModeTitle": "Activar modo seguro global",
     "safeModeDescription": "Intercepta y requiere confirmación interactiva para sentencias destructivas como DROP, TRUNCATE y DELETE/UPDATE sin cláusula WHERE.",
-    "prodConfirmTitle": "Confirmación obligatoria en entornos de Producción",
+    "prodConfirmTitle": "Confirmación obligatoria en entornos de producción",
     "prodConfirmDescription": "Muestra una advertencia visual de alto riesgo antes de conectar o ejecutar cambios en servidores con la etiqueta PROD.",
-    "infiniteScrollTitle": "Virtualización continua (Scroll infinito en el Grid)",
+    "infiniteScrollTitle": "Virtualización continua (Scroll infinito en el grid)",
     "infiniteScrollDescription": "Carga los registros de forma progresiva en bloques dinámicos a medida que te desplazas hacia abajo mediante paginación keyset indexada.",
     "defaultPageSizeTitle": "Límite de filas por página por defecto",
     "pageSizeRows": "{{count}} filas",
@@ -300,7 +300,7 @@
     "csvSplitExample": "nombre_part001.csv"
   },
   "editor": {
-    "sectionTitle": "Tipografía y Vista del Editor SQL",
+    "sectionTitle": "Tipografía y vista del editor SQL",
     "fontSizeTitle": "Tamaño de fuente del editor",
     "fontSizeSubtitle": "También con Ctrl/Cmd + / − / 0 dentro del editor; se recuerda el tamaño elegido",
     "lineNumbersTitle": "Mostrar números de línea en el editor",
@@ -313,14 +313,14 @@
   },
   "about": {
     "logLevelTitle": "Nivel de log",
-    "logLevelDescription": "Un archivo por día en la carpeta de datos de la app (se guardan 14 días). Use «Diagnóstico» en la paleta para ver la carpeta y los últimos errores.",
+    "logLevelDescription": "Un archivo por día en la carpeta de datos de la app (se guardan 14 días). Usa «Diagnóstico» en la paleta para ver la carpeta y los últimos errores.",
     "logLevels": {
       "error": "Errores",
       "warn": "Avisos",
       "info": "Información",
       "debug": "Depuración"
     },
-    "hintsDescription": "Consejos de primera vez en el grid, el editor, el Modo Seguro y los cambios pendientes.",
+    "hintsDescription": "Consejos de primera vez en el grid, el editor, el modo seguro y los cambios pendientes.",
     "resetHints": "Volver a mostrar consejos",
     "onboardingDescription": "Introducción de primer arranque: workspace, contraseñas y conexión.",
     "openOnboarding": "Ver introducción",
@@ -342,8 +342,8 @@
     "done": "Listo"
   },
   "aiSettings": {
-    "modalTitle": "Configuración de Inteligencia Artificial",
-    "modalSubtitle": "Claves independientes en Vault AES-256-GCM, multi-proveedor y Modo Privado.",
+    "modalTitle": "Configuración de inteligencia artificial",
+    "modalSubtitle": "Claves independientes en Vault AES-256-GCM, multi-proveedor y modo privado.",
     "providers": {
       "geminiTag": "Nube (Google AI)",
       "openrouterTag": "Multi-modelo (Gateway)",
@@ -354,14 +354,14 @@
       "customTag": "LM Studio / vLLM / Local",
       "mockTag": "Pruebas / CI",
       "noneName": "Deshabilitado",
-      "noneTag": "Solo Heurísticas"
+      "noneTag": "Solo heurísticas"
     },
     "detectFound": "{{count}} modelo(s) detectado(s) en el servidor local.",
     "detectEmpty": "No se encontraron modelos registrados en el servidor local.",
     "detectError": "No se pudo conectar con el servidor local.",
-    "vaultErrorTitle": "Error en Almacén Seguro",
+    "vaultErrorTitle": "Error en almacén seguro",
     "vaultErrorMessage": "No se pudo guardar la clave API en el almacén seguro.",
-    "saveSuccess": "¡Ajustes de IA guardados con éxito!",
+    "saveSuccess": "Ajustes de IA guardados",
     "testSuccess": "Conexión exitosa con {{provider}} ({{model}})",
     "testError": "Error al conectar con el proveedor de IA.",
     "keySavedPlaceholder": "•••••••••••••••••••••••••••••••• (Clave de {{provider}} guardada - escribe para cambiar)",
@@ -371,15 +371,15 @@
     "keyAnthropicPlaceholder": "sk-ant-... (Ingresa tu API Key de Anthropic)",
     "keyCustomPlaceholder": "Opcional (dejar en blanco para LM Studio o servidores locales sin clave)",
     "keyDefaultPlaceholder": "Ingresa tu API Key",
-    "privacyOnTitle": "🔒 Modo Privado activado",
-    "privacyOffTitle": "🔓 Modo Privado desactivado",
+    "privacyOnTitle": "Modo privado activado",
+    "privacyOffTitle": "Modo privado desactivado",
     "privacyOnDescription": "Ningún SQL, esquema ni metadatos se envía a proveedores externos en la nube. Las consultas de IA solo pueden usar modelos locales (Ollama) o el motor offline.",
     "privacyOffDescription": "Las consultas y metadatos seleccionados pueden enviarse al proveedor de IA en la nube configurado de forma segura y anonimizada.",
     "privacyDisable": "Desactivar",
-    "privacyEnable": "Activar Modo Privado",
-    "enableAiTitle": "Habilitar Funcionalidades de IA",
+    "privacyEnable": "Activar modo privado",
+    "enableAiTitle": "Habilitar funcionalidades de IA",
     "enableAiDescription": "Activa el asistente SQL, el agente de base de datos, la búsqueda inteligente y las sugerencias contextuales.",
-    "providerLabel": "Proveedor de Inteligencia Artificial",
+    "providerLabel": "Proveedor de inteligencia artificial",
     "modelLabel": "Modelo ({{provider}})",
     "detectButtonTitle": "Consultar modelos instalados en el servidor local",
     "detecting": "Detectando...",
@@ -397,8 +397,8 @@
     "apiKeyHelpCustom": "Opcional. Muchos servidores locales (LM Studio, LocalAI) no requieren clave de autenticación.",
     "apiKeyHelpDefault": "Cada proveedor gestiona su propia API Key de forma 100% independiente. Se almacenan cifradas localmente con AES-256-GCM.",
     "responseLatency": "Latencia de respuesta: {{ms}} ms",
-    "testConnection": "Probar Conexión",
+    "testConnection": "Probar conexión",
     "cancel": "Cancelar",
-    "saveConfig": "Guardar Configuración"
+    "saveConfig": "Guardar configuración"
   }
 }

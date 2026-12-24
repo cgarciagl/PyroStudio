@@ -17,7 +17,7 @@ export const ghostBtn =
   "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-fg-muted hover:text-fg hover:bg-hover transition-colors disabled:opacity-40 disabled:pointer-events-none";
 
 export const primaryBtn =
-  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-accent hover:bg-accent-hover text-accent-fg transition-colors disabled:opacity-50 disabled:pointer-events-none";
+  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-accent-solid hover:bg-accent-solid-hover text-accent-fg transition-colors disabled:opacity-50 disabled:pointer-events-none";
 
 export const dangerGhostBtn =
   "p-1.5 rounded-md text-fg-muted hover:text-danger hover:bg-hover transition-colors";
@@ -45,7 +45,7 @@ export const secondaryBtn =
 
 /** Solid destructive action, reserved for confirming irreversible operations. */
 export const dangerBtn =
-  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-danger hover:opacity-90 text-accent-fg transition-colors disabled:opacity-50 disabled:pointer-events-none";
+  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-danger-solid hover:opacity-90 text-accent-fg transition-colors disabled:opacity-50 disabled:pointer-events-none";
 
 export const inputClass =
   "w-full px-2.5 py-1.5 rounded-md text-xs bg-canvas border border-line text-fg placeholder:text-fg-subtle focus:outline-none focus:border-accent transition-colors disabled:opacity-50";

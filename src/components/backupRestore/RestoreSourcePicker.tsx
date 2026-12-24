@@ -95,7 +95,6 @@ export const RestoreSourcePicker: React.FC<{ state: BackupRestoreState }> = ({ s
               >
                 <div className="flex items-center gap-1">
                   <span>{t("restoreSource.pitTitle")}</span>
-                  <span className="text-[9px] px-1 py-0.2 rounded bg-accent-soft text-accent-text border border-accent/30">{t("restoreSource.phase42")}</span>
                 </div>
                 <div className="text-[10px] text-fg-muted font-normal mt-0.5">
                   {t("restoreSource.pitDesc")}

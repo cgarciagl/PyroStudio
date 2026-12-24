@@ -36,7 +36,7 @@
     "disabledTitle": "La IA está desactivada",
     "disabledMessage": "Actívela en los ajustes de IA para usar el agente.",
     "privacyTitle": "El modo privado solo permite modelos locales",
-    "privacyMessage": "Configure Ollama o desactive el modo privado en los ajustes de IA para usar un proveedor en la nube."
+    "privacyMessage": "Configura Ollama o desactiva el modo privado en los ajustes de IA para usar un proveedor en la nube."
   },
   "sqlDiagnostics": {
     "err1064": {
@@ -45,32 +45,32 @@
       "explanation": "El analizador sintáctico de MariaDB/MySQL encontró un token inesperado. Si estás usando una palabra reservada como nombre de columna o tabla (ej. `order`, `group`, `status`), debes encerrarla entre comillas invertidas (`columna`)."
     },
     "err1146": {
-      "category": "Objeto no Encontrado (Error 1146)",
+      "category": "Objeto no encontrado (Error 1146)",
       "suggestedAction": "Verifica que el nombre de la tabla esté bien escrito y que estés conectado a la base de datos correcta (`USE database;` o califica con `db.table`).",
       "explanation": "La tabla o vista especificada no existe en el esquema seleccionado. En sistemas Linux, los nombres de tablas son sensibles a mayúsculas y minúsculas según la variable `lower_case_table_names`."
     },
     "err1054": {
-      "category": "Columna Desconocida (Error 1054)",
+      "category": "Columna desconocida (Error 1054)",
       "suggestedAction": "Verifica los nombres de las columnas con el inspector de tablas o ejecuta 'DESCRIBE `tabla`;'.",
       "explanation": "Una o más columnas especificadas en SELECT, WHERE, ORDER BY o JOIN no existen en las tablas involucradas en la consulta."
     },
     "err1062": {
-      "category": "Violación de Clave Única (Error 1062)",
+      "category": "Violación de clave única (Error 1062)",
       "suggestedAction": "Verifica si el registro ya existe antes de insertarlo, o utiliza 'INSERT ... ON DUPLICATE KEY UPDATE' o 'INSERT IGNORE'.",
       "explanation": "Intentaste insertar o actualizar una fila con un valor que ya existe en una columna o conjunto de columnas con restricción PRIMARY KEY o UNIQUE KEY."
     },
     "err1452": {
-      "category": "Restricción de Clave Foránea (Error 1452)",
+      "category": "Restricción de clave foránea (Error 1452)",
       "suggestedAction": "Verifica que el valor de la clave foránea exista en la tabla padre referenciada antes de insertar o modificar el registro hijo.",
       "explanation": "La restricción de integridad referencial (Foreign Key) bloqueó la operación porque el ID referenciado no existe en la tabla principal."
     },
     "err1451": {
-      "category": "Restricción de Clave Foránea (Error 1451)",
+      "category": "Restricción de clave foránea (Error 1451)",
       "suggestedAction": "Elimina o actualiza primero los registros hijos dependientes, o configura la clave foránea con 'ON DELETE CASCADE' si es apropiado.",
       "explanation": "No se puede eliminar la fila padre porque existen registros secundarios en otra tabla que dependen de ella."
     },
     "err1205": {
-      "category": "Tiempo de Espera de Bloqueo Excedido (Error 1205)",
+      "category": "Tiempo de espera de bloqueo excedido (Error 1205)",
       "suggestedAction": "Verifica transacciones abiertas no confirmadas ('SHOW ENGINE INNODB STATUS') o reduce el tiempo que duran las transacciones en tu aplicación.",
       "explanation": "Una transacción InnoDB esperó por un bloqueo de fila retenido por otra sesión durante más tiempo que 'innodb_lock_wait_timeout'."
     },
@@ -85,33 +85,33 @@
       "explanation": "El servidor rechazó las credenciales proporcionadas o el usuario no tiene permisos suficientes sobre el recurso solicitado."
     },
     "err1114": {
-      "category": "Espacio de Tabla Agotado (Error 1114)",
+      "category": "Espacio de tabla agotado (Error 1114)",
       "suggestedAction": "Verifica el espacio en disco del servidor o incrementa 'innodb_data_file_path' y 'max_heap_table_size'.",
       "explanation": "El espacio asignado al tablespace de la tabla o a las tablas temporales en memoria se ha agotado."
     },
     "err1364": {
-      "category": "Columna Requerida Sin Valor (Error 1364)",
+      "category": "Columna requerida sin valor (Error 1364)",
       "suggestedAction": "Especifica un valor para la columna en la sentencia INSERT o define un valor por defecto ('DEFAULT') en la tabla.",
       "explanation": "En modo estricto (STRICT_TRANS_TABLES), MariaDB/MySQL no permite omitir columnas NOT NULL que no tengan un valor por defecto configurado."
     },
     "err1317": {
-      "category": "Operación Cancelada (Error 1317)",
+      "category": "Operación cancelada (Error 1317)",
       "suggestedAction": "La consulta fue interrumpida intencionalmente a petición del usuario o por timeout.",
       "explanation": "El hilo de ejecución en MariaDB/MySQL recibió una señal de cancelación (KILL QUERY) y detuvo el procesamiento de la sentencia de forma segura."
     },
     "timeout": {
-      "category": "Tiempo de Espera Excedido (Timeout)",
+      "category": "Tiempo de espera excedido (Timeout)",
       "suggestedAction": "Aumenta el tiempo límite de espera en la barra de herramientas del editor o añade índices para acelerar la consulta.",
       "explanation": "La consulta tardó más tiempo en completarse que el límite máximo configurado para la sesión interactiva."
     },
     "network": {
-      "category": "Error de Conexión / Red",
+      "category": "Error de conexión / Red",
       "suggestedAction": "Verifica que el servidor de base de datos esté en ejecución, que el puerto sea accesible y que el cortafuegos no bloquee el tráfico.",
       "explanation": "No se pudo establecer o mantener el canal de comunicación con el motor de base de datos."
     },
     "fallback": {
-      "category": "Error de Ejecución SQL",
-      "suggestedAction": "Verifica los parámetros de la consulta y revisa el log del servidor de base de datos para más detalles.",
+      "category": "No se pudo ejecutar la sentencia",
+      "suggestedAction": "Lee el mensaje original del servidor: indica qué parte no pudo ejecutar.",
       "explanation": "El servidor de base de datos devolvió un error durante la ejecución de la sentencia."
     }
   },
@@ -133,5 +133,62 @@
     "scriptFailed": "Error al ejecutar el script",
     "exportTable": "Error al exportar la tabla",
     "tauriRequired": "PyroStudio requiere el runtime nativo de Tauri para comunicarse con el backend y bases de datos. Estás abriendo la interfaz en un navegador web convencional. Para desarrollo nativo ejecuta 'pnpm run tauri dev' en la terminal o ejecuta 'PyroStudio.exe'."
+  },
+  "sqlInsight": {
+    "unknownColumn": {
+      "headline": "Una columna no existe",
+      "named": "La columna «{{name}}» no existe",
+      "hint": "Revisa cómo está escrita y que su tabla aparezca en la consulta."
+    },
+    "unknownTable": {
+      "headline": "Una tabla no existe",
+      "named": "La tabla «{{name}}» no existe",
+      "hint": "Revisa el nombre y que estés en la base de datos correcta."
+    },
+    "ambiguousColumn": {
+      "headline": "Una columna está en más de una tabla",
+      "named": "La columna «{{name}}» está en más de una tabla",
+      "hint": "Escribe delante el nombre de su tabla, por ejemplo tabla.columna."
+    },
+    "syntax": {
+      "headline": "Hay un error de sintaxis",
+      "named": "Hay un error de sintaxis cerca de «{{name}}»",
+      "hint": "Suele faltar o sobrar una coma, una comilla o un paréntesis justo antes de ese punto."
+    },
+    "incomplete": {
+      "headline": "La sentencia está incompleta",
+      "named": "La sentencia está incompleta",
+      "hint": "Falta algo al final: un valor, un nombre o cerrar una comilla o un paréntesis."
+    },
+    "duplicate": {
+      "headline": "Ya existe un registro con ese valor",
+      "named": "Ya existe un registro con ese valor ({{name}})",
+      "hint": "Usa otro valor o actualiza el registro que ya existe."
+    },
+    "notNull": {
+      "headline": "Falta un valor obligatorio",
+      "named": "La columna «{{name}}» necesita un valor",
+      "hint": "No admite NULL: escribe un valor para ella en la sentencia."
+    },
+    "parentMissing": {
+      "headline": "El registro relacionado no existe",
+      "named": "El registro relacionado no existe",
+      "hint": "La clave foránea apunta a un registro que no está en la otra tabla. Créalo primero o corrige el valor."
+    },
+    "childExists": {
+      "headline": "Otros registros dependen de este",
+      "named": "Otros registros dependen de este",
+      "hint": "Elimina o cambia primero los registros que lo usan."
+    },
+    "foreignKey": {
+      "headline": "Una clave foránea no permite el cambio",
+      "named": "Una clave foránea no permite el cambio",
+      "hint": "El registro relacionado no existe, o hay otros registros que dependen de este."
+    },
+    "permission": {
+      "headline": "No tienes permiso para esta operación",
+      "named": "No tienes permiso para esta operación",
+      "hint": "Pide el permiso a quien administra la base de datos o conéctate con otro usuario."
+    }
   }
 }

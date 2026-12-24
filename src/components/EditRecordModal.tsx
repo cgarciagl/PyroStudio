@@ -295,11 +295,7 @@ export const EditRecordModal: React.FC<EditRecordModalProps> = ({
             <button
               type="submit"
               disabled={isSaving}
-              className={`flex items-center space-x-1.5 px-4 py-2 text-xs font-semibold text-accent-fg rounded-md shadow-md transition-all disabled:opacity-50 ${
-                isNewRecord
-                  ? "bg-raised hover:bg-hover"
-                  : "bg-accent hover:bg-accent-hover"
-              }`}
+              className="flex items-center space-x-1.5 px-4 py-2 text-xs font-semibold text-accent-fg rounded-md shadow-md transition-all disabled:opacity-50 bg-accent-solid hover:bg-accent-solid-hover"
             >
               {isSaving ? (
                 <>

@@ -110,8 +110,8 @@
       "explanation": "Não foi possível estabelecer ou manter o canal de comunicação com o motor de banco de dados."
     },
     "fallback": {
-      "category": "Erro de execução SQL",
-      "suggestedAction": "Verifique os parâmetros da consulta e revise o log do servidor de banco de dados para mais detalhes.",
+      "category": "Não foi possível executar a instrução",
+      "suggestedAction": "Leia a mensagem original do servidor: ela indica qual parte não pôde ser executada.",
       "explanation": "O servidor de banco de dados retornou um erro durante a execução da instrução."
     }
   },
@@ -133,5 +133,62 @@
     "scriptFailed": "Erro ao executar o script",
     "exportTable": "Erro ao exportar a tabela",
     "tauriRequired": "O PyroStudio requer o runtime nativo do Tauri para se comunicar com o backend e os bancos de dados. Você está abrindo a interface em um navegador web comum. Para desenvolvimento nativo, execute 'pnpm run tauri dev' no terminal ou execute 'PyroStudio.exe'."
+  },
+  "sqlInsight": {
+    "unknownColumn": {
+      "headline": "Uma coluna não existe",
+      "named": "A coluna “{{name}}” não existe",
+      "hint": "Confira como está escrita e se a tabela dela aparece na consulta."
+    },
+    "unknownTable": {
+      "headline": "Uma tabela não existe",
+      "named": "A tabela “{{name}}” não existe",
+      "hint": "Confira o nome e se você está no banco de dados certo."
+    },
+    "ambiguousColumn": {
+      "headline": "Uma coluna está em mais de uma tabela",
+      "named": "A coluna “{{name}}” está em mais de uma tabela",
+      "hint": "Escreva antes o nome da tabela dela, por exemplo tabela.coluna."
+    },
+    "syntax": {
+      "headline": "Há um erro de sintaxe",
+      "named": "Há um erro de sintaxe perto de “{{name}}”",
+      "hint": "Costuma faltar ou sobrar uma vírgula, uma aspa ou um parêntese logo antes desse ponto."
+    },
+    "incomplete": {
+      "headline": "A instrução está incompleta",
+      "named": "A instrução está incompleta",
+      "hint": "Falta algo no final: um valor, um nome ou fechar uma aspa ou um parêntese."
+    },
+    "duplicate": {
+      "headline": "Já existe um registro com esse valor",
+      "named": "Já existe um registro com esse valor ({{name}})",
+      "hint": "Use outro valor ou atualize o registro que já existe."
+    },
+    "notNull": {
+      "headline": "Falta um valor obrigatório",
+      "named": "A coluna “{{name}}” precisa de um valor",
+      "hint": "Ela não aceita NULL: informe um valor para ela na instrução."
+    },
+    "parentMissing": {
+      "headline": "O registro relacionado não existe",
+      "named": "O registro relacionado não existe",
+      "hint": "A chave estrangeira aponta para um registro que não está na outra tabela. Crie-o primeiro ou corrija o valor."
+    },
+    "childExists": {
+      "headline": "Outros registros dependem deste",
+      "named": "Outros registros dependem deste",
+      "hint": "Exclua ou altere primeiro os registros que o usam."
+    },
+    "foreignKey": {
+      "headline": "Uma chave estrangeira não permite a alteração",
+      "named": "Uma chave estrangeira não permite a alteração",
+      "hint": "O registro relacionado não existe, ou há outros registros que dependem deste."
+    },
+    "permission": {
+      "headline": "Você não tem permissão para esta operação",
+      "named": "Você não tem permissão para esta operação",
+      "hint": "Peça a permissão a quem administra o banco de dados ou conecte-se com outro usuário."
+    }
   }
 }

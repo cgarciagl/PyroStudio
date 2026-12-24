@@ -7,10 +7,10 @@ const deleteNoWhere: SqlSafetyAnalysis = {
   is_destructive: true,
   danger_level: "Critical",
   operation: "DELETE (Sin WHERE)",
-  message: "¡ALERTA CRÍTICA! 'DELETE' sin cláusula WHERE eliminará TODOS los registros de la tabla.",
+  message: "Un DELETE sin WHERE elimina todos los registros de la tabla.",
   requires_explicit_confirmation: true,
   is_uncertain: false,
-  affected_scope: "Tabla Completa",
+  affected_scope: "Tabla completa",
   message_key: "deleteWithoutWhere",
   scope_key: "wholeTable",
   operation_key: "deleteWithoutWhere",
@@ -21,7 +21,7 @@ describe("localizeSafetyAnalysis", () => {
   it("traduce mensaje, alcance y operación al inglés", () => {
     const t = i18n.getFixedT("en", "modals");
     const out = localizeSafetyAnalysis(t, deleteNoWhere);
-    expect(out.message).toMatch(/^CRITICAL ALERT!/);
+    expect(out.message).toMatch(/^A DELETE without WHERE/);
     expect(out.scope).toBe("Whole table");
     expect(out.operation).toBe("DELETE (no WHERE)");
   });
@@ -30,7 +30,7 @@ describe("localizeSafetyAnalysis", () => {
     const t = i18n.getFixedT("es", "modals");
     const out = localizeSafetyAnalysis(t, deleteNoWhere);
     expect(out.message).toBe(deleteNoWhere.message);
-    expect(out.scope).toBe("Tabla Completa");
+    expect(out.scope).toBe("Tabla completa");
     expect(out.operation).toBe("DELETE (Sin WHERE)");
   });
 

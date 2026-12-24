@@ -110,6 +110,26 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   rol de Firebird; el menú de secuencias usaba sintaxis de MariaDB en otros motores;
   una conexión fallida contaba como reciente.
 
+## Pantallas de uso diario más claras
+
+- La cabecera tiene un solo buscador (Ctrl+P) para tablas, consultas y acciones, y ya
+  no repite lo que muestra el explorador. La vista de tabla lleva el nombre y sus
+  secciones en una fila, y el total de filas y la paginación quedan bajo la rejilla.
+- Los errores de SQL dicen qué falló con palabras sencillas en los seis motores,
+  marcan el lugar en la sentencia y sugieren el nombre que probablemente querías, con
+  un botón que lo corrige. El mensaje original del servidor queda a un clic.
+- Pestañas abiertas: la activa siempre queda a la vista y una lista las muestra todas
+  cuando no caben.
+- Los diálogos que eliminan o descartan empiezan en **Cancelar**: Enter ya no los
+  confirma.
+- Los botones con texto tienen contraste suficiente en los dos temas y los textos en
+  español usan un solo tono.
+- Corregido: el total de una tabla podía mostrar el tamaño de la página («100 de 100
+  filas»); la barra de la rejilla se encimaba en ventanas de menos de 1280 px; una
+  tabla nueva empezaba con tipos de MariaDB en otros motores; el menú Importar /
+  Exportar no respondía a Escape; el botón que inserta un registro no se leía en el
+  tema claro.
+
 ## Otras mejoras
 
 - Explorador: crear y borrar esquemas en PostgreSQL; MariaDB/MySQL gana

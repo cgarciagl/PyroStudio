@@ -110,7 +110,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                 <div
                   className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] ${
                     isActive
-                      ? "bg-accent text-black font-bold shadow-sm"
+                      ? "bg-accent-solid text-accent-fg font-bold shadow-sm"
                       : isCompleted
                       ? "text-success border border-line"
                       : "bg-raised text-fg-subtle border border-line"
@@ -174,7 +174,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                     setCurrentStep((prev) => (prev + 1) as any);
                   }
                 }}
-                className="flex items-center space-x-1.5 px-5 py-2 rounded-lg bg-accent hover:bg-accent-hover text-accent-fg font-semibold shadow-sm transition-colors disabled:opacity-40"
+                className="flex items-center space-x-1.5 px-5 py-2 rounded-lg bg-accent-solid hover:bg-accent-solid-hover text-accent-fg font-semibold shadow-sm transition-colors disabled:opacity-40"
               >
                 <span>{t("excelImport.next")}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -188,7 +188,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   resetState();
                   onClose();
                 }}
-                className="px-5 py-2 rounded-lg bg-accent hover:bg-accent-hover text-accent-fg font-semibold transition-colors"
+                className="px-5 py-2 rounded-lg bg-accent-solid hover:bg-accent-solid-hover text-accent-fg font-semibold transition-colors"
               >
                 {t("excelImport.finish")}
               </button>

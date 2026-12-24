@@ -96,6 +96,10 @@ describe("contratos de accesibilidad de componentes críticos", () => {
       const fgMuted = extractToken(block, "--pyro-fg-muted");
       const fgSubtle = extractToken(block, "--pyro-fg-subtle");
       const accentText = extractToken(block, "--pyro-accent-text");
+      const accentFg = extractToken(block, "--pyro-accent-fg");
+      for (const token of ["--pyro-accent-solid", "--pyro-accent-solid-hover", "--pyro-danger-solid"]) {
+        expect(contrastRatio(accentFg, extractToken(block, token)), `${label} accent-fg/${token}`).toBeGreaterThanOrEqual(4.5);
+      }
 
       expect(contrastRatio(fg, surface), `${label} fg/surface`).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(fg, canvas), `${label} fg/canvas`).toBeGreaterThanOrEqual(4.5);

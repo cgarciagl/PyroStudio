@@ -28,6 +28,9 @@
   --color-accent: var(--pyro-accent);
   --color-accent-hover: var(--pyro-accent-hover);
   --color-accent-fg: var(--pyro-accent-fg);
+  --color-accent-solid: var(--pyro-accent-solid);
+  --color-accent-solid-hover: var(--pyro-accent-solid-hover);
+  --color-danger-solid: var(--pyro-danger-solid);
   --color-accent-soft: var(--pyro-accent-soft);
   --color-accent-text: var(--pyro-accent-text);
 
@@ -62,6 +65,10 @@
     --pyro-accent: #ff5c16;
     --pyro-accent-hover: #ff7433;
     --pyro-accent-fg: #ffffff;
+    /* Relleno de botones con texto: contraste AA con --pyro-accent-fg. */
+    --pyro-accent-solid: #c93f06;
+    --pyro-accent-solid-hover: #b03604;
+    --pyro-danger-solid: #d61f45;
     --pyro-accent-soft: rgba(255, 92, 22, 0.12);
     --pyro-accent-text: #ff8a4c;
     --pyro-active-db-bg: rgba(255, 92, 22, 0.16);
@@ -248,6 +255,9 @@
   --pyro-accent: #ea4f0c;
   --pyro-accent-hover: #d24508;
   --pyro-accent-fg: #ffffff;
+  --pyro-accent-solid: #c93f06;
+  --pyro-accent-solid-hover: #b03604;
+  --pyro-danger-solid: #d61f45;
   --pyro-accent-soft: rgba(234, 79, 12, 0.09);
   --pyro-accent-text: #c2410c;
   --pyro-active-db-bg: rgba(234, 79, 12, 0.12);
@@ -266,8 +276,8 @@
 
 
 /* Text on solid colored backgrounds must stay white in light mode too */
-[data-theme="light"] :is(.bg-accent, .bg-danger, [class~="bg-orange-500"], [class~="bg-orange-600"], [class~="bg-red-600"], [class~="bg-rose-600"], [class~="bg-emerald-600"], [class~="bg-amber-600"], [class~="bg-sky-600"]) :is(.text-white, .text-neutral-100),
-[data-theme="light"] :is(.bg-accent, .bg-danger, [class~="bg-orange-500"], [class~="bg-orange-600"], [class~="bg-red-600"], [class~="bg-rose-600"], [class~="bg-emerald-600"], [class~="bg-amber-600"], [class~="bg-sky-600"]):is(.text-white, .text-neutral-100) {
+[data-theme="light"] :is(.bg-accent, .bg-accent-solid, .bg-danger, .bg-danger-solid, [class~="bg-orange-500"], [class~="bg-orange-600"], [class~="bg-red-600"], [class~="bg-rose-600"], [class~="bg-emerald-600"], [class~="bg-amber-600"], [class~="bg-sky-600"]) :is(.text-white, .text-neutral-100),
+[data-theme="light"] :is(.bg-accent, .bg-accent-solid, .bg-danger, .bg-danger-solid, [class~="bg-orange-500"], [class~="bg-orange-600"], [class~="bg-red-600"], [class~="bg-rose-600"], [class~="bg-emerald-600"], [class~="bg-amber-600"], [class~="bg-sky-600"]):is(.text-white, .text-neutral-100) {
   color: #ffffff !important;
 }
 
@@ -1201,18 +1211,16 @@ html, body {
   }
 
   .pyro-view [data-inspector-toolbar] {
-    min-height: 44px;
-    padding-block: 6px;
+    min-height: 40px;
   }
 
   .pyro-view [data-inspector-tabs] {
-    min-height: 38px;
-    background: var(--pyro-surface);
+    align-self: stretch;
     gap: 3px;
   }
 
   .pyro-view [data-inspector-tabs] button {
-    min-height: 34px;
+    min-height: 39px;
     border-radius: 4px 4px 0 0;
     padding-inline: 11px;
   }

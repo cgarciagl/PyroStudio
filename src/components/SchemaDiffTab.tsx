@@ -277,7 +277,7 @@ export const SchemaDiffTab: React.FC<SchemaDiffTabProps> = ({
             onClick={() => setCompareMode("SAME_CONNECTION")}
             className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
               compareMode === "SAME_CONNECTION"
-                ? "bg-accent text-accent-fg"
+                ? "bg-accent-solid text-accent-fg"
                 : "text-fg-muted hover:text-fg"
             }`}
           >
@@ -287,7 +287,7 @@ export const SchemaDiffTab: React.FC<SchemaDiffTabProps> = ({
             onClick={() => setCompareMode("CROSS_CONNECTION")}
             className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
               compareMode === "CROSS_CONNECTION"
-                ? "bg-accent text-accent-fg"
+                ? "bg-accent-solid text-accent-fg"
                 : "text-fg-muted hover:text-fg"
             }`}
           >
@@ -392,7 +392,7 @@ export const SchemaDiffTab: React.FC<SchemaDiffTabProps> = ({
           <button
             onClick={handleCompare}
             disabled={isComparing}
-            className="flex items-center space-x-2 px-4 py-2 text-xs font-bold text-accent-fg bg-accent hover:bg-accent-hover disabled:opacity-50 rounded-lg shadow-md transition-all"
+            className="flex items-center space-x-2 px-4 py-2 text-xs font-bold text-accent-fg bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-50 rounded-lg shadow-md transition-all"
           >
             {isComparing ? (
               <Loader2 className="w-4 h-4 animate-spin" />

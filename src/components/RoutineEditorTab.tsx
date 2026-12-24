@@ -637,7 +637,7 @@ export const RoutineEditorTab: React.FC<RoutineEditorTabProps> = ({
                 <button
                   type="submit"
                   disabled={isExecuting}
-                  className="flex items-center space-x-1.5 px-4 py-1.5 text-xs font-semibold bg-accent hover:bg-accent-hover text-accent-fg rounded transition-all shadow-xs disabled:opacity-50"
+                  className="flex items-center space-x-1.5 px-4 py-1.5 text-xs font-semibold bg-accent-solid hover:bg-accent-solid-hover text-accent-fg rounded transition-all shadow-xs disabled:opacity-50"
                 >
                   {isExecuting ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />

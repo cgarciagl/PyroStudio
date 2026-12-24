@@ -240,7 +240,11 @@
         "comment": "Código identificador de negócio",
         "columnName": "codigo"
       }
-    }
+    },
+    "moveUp": "Mover coluna para cima",
+    "moveDown": "Mover coluna para baixo",
+    "removeColumn": "Remover coluna",
+    "close": "Fechar"
   },
   "erDiagram": {
     "exportPngError": "Não foi possível exportar para PNG",

@@ -2,7 +2,7 @@
   "title": "Conexiones",
   "close": "Cerrar",
   "vaultFallback": {
-    "message": "No hay llavero del sistema disponible. La clave del almacén de contraseñas se guarda en un archivo junto a él, con permisos restringidos, lo que protege menos. En Linux, instale y active un servicio Secret Service (GNOME Keyring o KWallet) y reinicie PyroStudio.",
+    "message": "No hay llavero del sistema disponible. La clave del almacén de contraseñas se guarda en un archivo junto a él, con permisos restringidos, lo que protege menos. En Linux, instala y activa un servicio Secret Service (GNOME Keyring o KWallet) y reinicia PyroStudio.",
     "technicalDetail": "Detalle técnico"
   },
   "form": {
@@ -10,7 +10,7 @@
     "newTitle": "Nueva conexión",
     "delete": "Eliminar",
     "test": "Probar",
-    "defaultNewName": "Nueva Conexión",
+    "defaultNewName": "Nueva conexión",
     "defaultMariaName": "Servidor MariaDB",
     "defaultSqliteName": "Base SQLite",
     "defaultPostgresName": "Servidor PostgreSQL",
@@ -22,10 +22,10 @@
     "saveAndConnect": "Guardar y conectar"
   },
   "deleteModal": {
-    "title": "Eliminar Perfil de Conexión",
+    "title": "Eliminar perfil de conexión",
     "message": "¿Estás seguro de eliminar el perfil \"{{name}}\"?",
     "details": "Esta acción eliminará el perfil de la lista de conexiones guardadas.",
-    "confirm": "Eliminar Perfil"
+    "confirm": "Eliminar perfil"
   },
   "env": {
     "local": "Local",
@@ -129,25 +129,25 @@
       "tokenSavedPlaceholder": "Guardado en el almacén seguro (vacío = conservar)",
       "tokenDefaultPlaceholder": "Mismo valor que PYRO_TUNNEL_TOKEN en el servidor",
       "tokenMinLength": "Mínimo 16 caracteres.",
-      "tokenSavedNotice": " El token guardado no se puede mostrar ni copiar: si lo necesita, genere uno nuevo.",
+      "tokenSavedNotice": " El token guardado no se puede mostrar ni copiar: si lo necesitas, genera uno nuevo.",
       "snippetLabel": "Configúrelo en el servidor (una de las dos formas):",
       "snippetLostWarning": "Si lo pierdes, genera uno nuevo y actualízalo en el servidor y aquí; el token solo autoriza el túnel y no hay recuperación.",
-      "sqliteServerHintPrefix": "El archivo debe existir en el servidor. Para limitar los archivos accesibles, defina ",
+      "sqliteServerHintPrefix": "El archivo debe existir en el servidor. Para limitar los archivos accesibles, define ",
       "sqliteServerHintSuffix": " con la carpeta permitida.",
       "allowlistSummary": "¿Qué bases de datos puede alcanzar el túnel? (allowlist)",
       "allowlistIntro1": "Por defecto, solo localhost (",
-      "allowlistIntro2": "). Para ampliarlo, defina en el servidor ",
+      "allowlistIntro2": "). Para ampliarlo, define en el servidor ",
       "allowlistIntro3": " (separado por comas) o ",
-      "allowlistIntro4": ". Una lista explícita sustituye al valor por defecto: incluya ",
+      "allowlistIntro4": ". Una lista explícita sustituye al valor por defecto: incluye ",
       "allowlistIntro5": " si lo sigue necesitando.",
       "allowlistExactHost": "— host exacto",
       "allowlistSubdomains": "— subdominios (no el dominio raíz)",
       "allowlistCidr": "— rangos CIDR",
       "allowlistWildcard": "— cualquier host (mayor riesgo)",
       "allowlistWildcardNote1": "Con ",
-      "allowlistWildcardNote2": " el túnel puede alcanzar cualquier host que vea el servidor PHP, incluida su red interna: quien tenga el token puede usarlo como puente. Protéjalo con un token fuerte y HTTPS. Aun así, 169.254.0.0/16 (metadatos de la nube), 0.0.0.0/8, fe80::/10 y multicast siempre se bloquean, y los nombres se validan por la IP a la que resuelven.",
+      "allowlistWildcardNote2": " el túnel puede alcanzar cualquier host que vea el servidor PHP, incluida su red interna: quien tenga el token puede usarlo como puente. Protégelo con un token fuerte y HTTPS. Aun así, 169.254.0.0/16 (metadatos de la nube), 0.0.0.0/8, fe80::/10 y multicast siempre se bloquean, y los nombres se validan por la IP a la que resuelven.",
       "allowlistPorts1": "Puertos: por defecto solo ",
-      "allowlistPorts2": ". Para otros, defina ",
+      "allowlistPorts2": ". Para otros, define ",
       "allowlistPorts3": " (o ",
       "allowlistPorts4": "), p. ej. ",
       "allowlistPorts5": "; ",
@@ -188,11 +188,11 @@
     "passwordNotSavedTitle": "No se guardó la contraseña",
     "tunnelPasswordNotSavedTitle": "No se guardó la contraseña del túnel",
     "tunnelTokenNotSavedTitle": "No se guardó el token del túnel",
-    "passwordNotSavedHint": "La contraseña no se pudo guardar en el almacén seguro. Revise el llavero del sistema o intente guardar de nuevo; sin esto tendrá que escribirla en cada conexión.",
+    "passwordNotSavedHint": "La contraseña no se pudo guardar en el almacén seguro. Revisa el llavero del sistema o intenta guardar de nuevo; sin esto tendrás que escribirla en cada conexión.",
     "workspaceSaveError": "No se pudo guardar en el espacio de trabajo",
-    "profileSaved": "¡Perfil guardado en el almacén seguro (Vault AES-256)!",
+    "profileSaved": "Perfil guardado en el almacén seguro (Vault AES-256)",
     "duplicateError": "No se pudo duplicar la conexión",
-    "testSuccessTunnel": "¡Conexión exitosa vía Túnel HTTP! ({{version}})",
+    "testSuccessTunnel": "¡Conexión exitosa vía túnel HTTP! ({{version}})",
     "testSuccessDirect": "¡Conexión exitosa! ({{version}})",
     "connectFailed": "Fallo al conectar",
     "sqliteCreateError": "No se pudo crear la base SQLite",
@@ -207,7 +207,7 @@
     "switchDirectErrorTitle": "No se pudo conectar directamente",
     "switchTunnelErrorTitle": "No se pudo conectar por el túnel",
     "switchKeepAlive": "{{error}}\n\nLa conexión actual sigue activa.",
-    "missingPasswordHint": "Sin contraseña guardada en este equipo. Edite la conexión para registrarla."
+    "missingPasswordHint": "Sin contraseña guardada en este equipo. Edita la conexión para registrarla."
   },
   "sshHostTrust": {
     "title": "Servidor SSH desconocido",

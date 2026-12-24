@@ -110,8 +110,8 @@
       "explanation": "Could not establish or maintain the communication channel with the database engine."
     },
     "fallback": {
-      "category": "SQL Execution Error",
-      "suggestedAction": "Check query parameters and review the database server log for more details.",
+      "category": "The statement could not be run",
+      "suggestedAction": "Read the original message from the server: it says which part could not be run.",
       "explanation": "The database server returned an error while executing the statement."
     }
   },
@@ -133,5 +133,62 @@
     "scriptFailed": "Error running the script",
     "exportTable": "Error exporting the table",
     "tauriRequired": "PyroStudio needs the native Tauri runtime to talk to the backend and databases. You are opening the interface in a regular web browser. For native development run 'pnpm run tauri dev' in the terminal or run 'PyroStudio.exe'."
+  },
+  "sqlInsight": {
+    "unknownColumn": {
+      "headline": "A column does not exist",
+      "named": "Column “{{name}}” does not exist",
+      "hint": "Check how it is spelled and that its table is part of the query."
+    },
+    "unknownTable": {
+      "headline": "A table does not exist",
+      "named": "Table “{{name}}” does not exist",
+      "hint": "Check the name and that you are in the right database."
+    },
+    "ambiguousColumn": {
+      "headline": "A column is in more than one table",
+      "named": "Column “{{name}}” is in more than one table",
+      "hint": "Write the name of its table first, for example table.column."
+    },
+    "syntax": {
+      "headline": "There is a syntax error",
+      "named": "There is a syntax error near “{{name}}”",
+      "hint": "There is usually a missing or extra comma, quote or parenthesis just before that point."
+    },
+    "incomplete": {
+      "headline": "The statement is incomplete",
+      "named": "The statement is incomplete",
+      "hint": "Something is missing at the end: a value, a name, or a closing quote or parenthesis."
+    },
+    "duplicate": {
+      "headline": "A record with that value already exists",
+      "named": "A record with that value already exists ({{name}})",
+      "hint": "Use another value or update the existing record."
+    },
+    "notNull": {
+      "headline": "A required value is missing",
+      "named": "Column “{{name}}” needs a value",
+      "hint": "It does not accept NULL: give it a value in the statement."
+    },
+    "parentMissing": {
+      "headline": "The related record does not exist",
+      "named": "The related record does not exist",
+      "hint": "The foreign key points to a record that is not in the other table. Create it first or correct the value."
+    },
+    "childExists": {
+      "headline": "Other records depend on this one",
+      "named": "Other records depend on this one",
+      "hint": "Delete or change the records that use it first."
+    },
+    "foreignKey": {
+      "headline": "A foreign key does not allow the change",
+      "named": "A foreign key does not allow the change",
+      "hint": "Either the related record does not exist, or other records depend on this one."
+    },
+    "permission": {
+      "headline": "You do not have permission for this operation",
+      "named": "You do not have permission for this operation",
+      "hint": "Ask whoever manages the database for the permission, or connect as another user."
+    }
   }
 }

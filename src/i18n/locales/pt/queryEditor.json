@@ -69,7 +69,6 @@
     "affected": "{{count}} afet."
   },
   "sqlError": {
-    "title": "Erro na instrução SQL",
     "code": "Código: {{code}}",
     "retryDirect": "Tentar novamente com conexão direta",
     "retryDirectTooltip": "Muda esta sessão para conexão direta e executa a consulta novamente sem limite de tempo",
@@ -80,7 +79,10 @@
     "copied": "Copiado",
     "copyError": "Copiar erro",
     "fixWithAi": "Corrigir com IA",
-    "suggestedAction": "Sugestão recomendada: "
+    "didYouMean": "Você quis dizer “{{name}}”?",
+    "applyFix": "Trocar por “{{name}}”",
+    "original": "Mensagem original",
+    "line": "Linha {{line}}"
   },
   "manualTx": {
     "title": "Transação manual",

@@ -41,6 +41,8 @@ import {
   Calendar,
   Info,
   Star,
+  Search,
+  SunMoon,
 } from "lucide-react";
 import { INSERT_SNIPPET_EVENT, useSnippets } from "../services/snippetsStorage";
 import { DiagnosticsModal } from "./DiagnosticsModal";
@@ -586,6 +588,27 @@ export const CommandPalette: React.FC = () => {
       },
     });
 
+    list.push({
+      id: "action-toggle-theme",
+      category: catActions,
+      title: t("palette.items.toggleThemeTitle"),
+      subtitle: t("palette.items.toggleThemeSubtitle"),
+      icon: <SunMoon className="w-4 h-4 text-fg-muted" />,
+      action: () => usePreferenceStore.getState().toggleTheme(),
+    });
+
+    if (activeDb) {
+      list.push({
+        id: "action-schema-search",
+        category: catActions,
+        title: t("palette.items.schemaSearchTitle"),
+        subtitle: t("palette.items.schemaSearchSubtitle"),
+        shortcut: "Ctrl+K",
+        icon: <Search className="w-4 h-4 text-fg-muted" />,
+        action: () => useAiStore.getState().openSmartSearch(),
+      });
+    }
+
     // Tab Management commands
     if (activeTabId) {
       list.push({
@@ -1018,7 +1041,7 @@ export const CommandPalette: React.FC = () => {
               setSelectedIndex(0);
             }}
             placeholder={t("palette.placeholder")}
-            className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-subtle focus:outline-none font-mono"
+            className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-subtle focus:outline-none focus-visible:shadow-none font-mono"
           />
           <span className="text-[11px] text-fg-muted font-mono px-1.5 py-0.5 rounded bg-elevated border border-line-strong">
             ESC

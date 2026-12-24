@@ -4,7 +4,7 @@
     "clipboardError": "Error generating SQL for clipboard",
     "title": "Export to SQL (.sql dump)",
     "optimizedBadge": "Optimized",
-    "subtitle": "Generates MariaDB & MySQL compatible SQL scripts with high-speed multi-row INSERTs.",
+    "subtitle": "Generates an SQL script with batched inserts.",
     "errorHeader": "Export error",
     "successFile": "Export completed successfully!",
     "successClipboard": "SQL script generated and copied!",
@@ -115,12 +115,12 @@
       "boolHint": "TINYINT(1) (Boolean)"
     },
     "stepMapping": {
-      "assignDesc": "Map Excel file columns to MariaDB columns (",
+      "assignDesc": "Map the Excel file columns to the table columns (",
       "activateAll": "Enable all",
       "ignoreAll": "Ignore all",
       "colImport": "Import",
       "colSource": "Source Field (Excel)",
-      "colTarget": "Target Field (MariaDB)",
+      "colTarget": "Target field",
       "colPk": "Primary Key (🔑)",
       "selectColumn": "-- Select column --",
       "keyTooltip": "Click to designate this column as a matching key (Primary Key or Composite Key)",
@@ -197,7 +197,7 @@
       "colValue": "Value",
       "colCause": "Cause",
       "dryRunSuccess": "Dry Run succeeded: {{count}} rows ready to import. The database was not modified.",
-      "importSuccess": "100% successful import! All rows were synced to MariaDB without inconsistencies."
+      "importSuccess": "Import complete: every row was written."
     },
     "runtime": {
       "pickFailed": "Error choosing the file",

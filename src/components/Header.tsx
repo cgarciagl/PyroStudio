@@ -16,7 +16,6 @@ import {
   History,
 } from "lucide-react";
 import { connectionEngine, type ConnectionStatus, type EnvironmentTag } from "../types/database";
-import { useAiStore } from "../stores/aiStore";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { fileName } from "./connectionTransport";
 import { balanceToolColumns, groupDbTools, type DbTool } from "./dbTools";
@@ -39,12 +38,13 @@ interface HeaderProps {
   onToggleSidebar?: () => void;
   isSidebarCollapsed?: boolean;
   onNewQuery?: () => void;
-  onOpenSmartSearch?: () => void;
   /** Database-scoped tools; shown only while connected with a database selected. */
   dbTools?: DbTool[];
   activeDatabase?: string | null;
   isRefreshing: boolean;
 }
+
+const isMac = typeof navigator !== "undefined" && /macintosh|mac os x/i.test(navigator.userAgent);
 
 const ENV_DOTS: Record<EnvironmentTag, string> = {
   local: "bg-emerald-500",
@@ -60,15 +60,13 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleSidebar,
   isSidebarCollapsed,
   onNewQuery,
-  onOpenSmartSearch,
   dbTools = [],
   activeDatabase,
   isRefreshing,
 }) => {
   const { t } = useTranslation("shell");
-  const { openSmartSearch } = useAiStore();
   const capabilities = useCapabilitiesStore((state) => state.capabilities);
-  const { openSettingsModal, openAboutModal } = useUIStore();
+  const { openSettingsModal, openAboutModal, openCommandPalette } = useUIStore();
   const { theme, toggleTheme } = usePreferenceStore();
   const [isToolsOpen, setIsToolsOpen] = useState(false);
   const toolsMenuRef = useRef<HTMLDivElement>(null);
@@ -116,10 +114,6 @@ export const Header: React.FC<HeaderProps> = ({
   const totalTools = toolGroups.reduce((sum, group) => sum + group.length, 0);
   const useTwoColumns = toolGroups.length > 1 && totalTools > 6;
   const toolColumns = useTwoColumns ? balanceToolColumns(toolGroups) : [toolGroups];
-  const agentTool =
-    connectionStatus.is_connected && activeDatabase
-      ? dbTools.find((tool) => tool.id === "agent")
-      : undefined;
 
   const themeToggle = (
     <button
@@ -162,12 +156,13 @@ export const Header: React.FC<HeaderProps> = ({
       className={`pyro-app-header h-12 px-3 flex items-center justify-between gap-3 select-none border-b bg-surface border-line text-fg ${envTopBorder}`}
     >
       {/* Brand */}
-      <div className="flex items-center gap-2 min-w-0">
-        {connectionStatus.is_connected && onToggleSidebar && (
+      <div className="flex items-center gap-2 shrink-0">
+        {connectionStatus.is_connected && onToggleSidebar && isSidebarCollapsed && (
           <button
             onClick={onToggleSidebar}
-            title={isSidebarCollapsed ? t("header.showSidebarTitle") : t("header.hideSidebarTitle")}
-            className={`${iconBtn} ${isSidebarCollapsed ? "text-accent" : ""}`}
+            title={t("header.showSidebarTitle")}
+            aria-label={t("header.showSidebarTitle")}
+            className={`${iconBtn} text-accent`}
           >
             <PanelLeft className="w-4 h-4" />
           </button>
@@ -192,9 +187,10 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
       </div>
 
-      {/* Active session */}
-      {connectionStatus.is_connected && connectionStatus.server_info && (
+      {/* The explorer already shows the session: repeat it here only while it is hidden. */}
+      {connectionStatus.is_connected && connectionStatus.server_info && isSidebarCollapsed && (
         <div
+          data-header-session
           className="hidden md:flex items-center gap-2 text-xs text-fg-muted min-w-0"
           title={`${sessionEndpoint} — ${serverVersion} — ${connectionStatus.server_info.ping_ms} ms`}
         >
@@ -218,18 +214,33 @@ export const Header: React.FC<HeaderProps> = ({
           )}
           <span className={isProd ? "text-danger font-semibold" : ""}>{envBadge.label}</span>
           <span className="font-mono text-[11px]">{connectionStatus.server_info.ping_ms} ms</span>
-          {connectionStatus.server_info.warnings?.length ? (
-            <span title={connectionStatus.server_info.warnings.join("\n")} className="flex">
-              <AlertCircle className="w-3.5 h-3.5 text-warning" />
-            </span>
-          ) : null}
         </div>
       )}
 
+      {/* One visible search for tables, actions and queries: the command palette */}
+      {connectionStatus.is_connected && (
+        <button
+          type="button"
+          data-header-search
+          onClick={openCommandPalette}
+          title={t("header.searchTitle")}
+          className="flex-1 min-w-[2.5rem] max-w-[420px] h-[30px] px-2.5 flex items-center gap-2 rounded-md border border-line-strong bg-canvas text-xs text-fg-subtle hover:text-fg hover:border-fg-subtle"
+        >
+          <Search className="w-3.5 h-3.5 shrink-0" />
+          <span className="flex-1 min-w-0 truncate text-left">{t("header.searchPlaceholder")}</span>
+          <kbd className="hidden md:inline shrink-0 px-1 rounded border border-line text-[11px] font-sans">{isMac ? "⌘P" : "Ctrl+P"}</kbd>
+        </button>
+      )}
+
       {/* Actions */}
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 shrink-0">
         {connectionStatus.is_connected ? (
           <>
+            {connectionStatus.server_info?.warnings?.length ? (
+              <span title={connectionStatus.server_info.warnings.join("\n")} className="flex px-1">
+                <AlertCircle className="w-3.5 h-3.5 text-warning" />
+              </span>
+            ) : null}
             {onNewQuery && (
               <button onClick={onNewQuery} title={t("header.newQueryTitle")} className={`${primaryBtn} mr-1`}>
                 <Terminal className="w-3.5 h-3.5" />
@@ -237,7 +248,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {toolGroups.length > 0 && (
+            {isSidebarCollapsed && toolGroups.length > 0 && (
             <div className="relative" ref={toolsMenuRef}>
               <button
                 onClick={() => setIsToolsOpen((prev) => !prev)}
@@ -297,53 +308,50 @@ export const Header: React.FC<HeaderProps> = ({
 
             )}
 
-            {agentTool && activeDatabase && (
-              <button
-                onClick={() => agentTool.run(activeDatabase)}
-                title={t("header.dbAgentTitle")}
-                aria-label={t("header.dbAgentTitle")}
-                className={iconBtn}
-              >
-                <agentTool.icon className="w-4 h-4" />
-              </button>
-            )}
-
             <button
               onClick={() => useUIStore.getState().openFavoritesModal()}
               title={t("header.savedQueriesTitle")}
-              className={iconBtn}
+              aria-label={t("header.savedQueriesTitle")}
+              className={ghostBtn}
             >
-              <Star className="w-4 h-4" />
+              <Star className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">{t("header.savedQueries")}</span>
             </button>
             <button
               onClick={() => useUIStore.getState().openHistoryModal()}
               title={t("header.historyTitle")}
-              className={iconBtn}
+              aria-label={t("header.historyTitle")}
+              className={ghostBtn}
             >
-              <History className="w-4 h-4" />
+              <History className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">{t("header.history")}</span>
             </button>
-            <button
-              onClick={() => onOpenSmartSearch?.() || openSmartSearch()}
-              title={t("header.schemaSearchTitle")}
-              className={iconBtn}
-            >
-              <Search className="w-4 h-4" />
-            </button>
-            <button
-              onClick={onRefresh}
-              disabled={isRefreshing}
-              title={t("header.refreshTitle")}
-              className={iconBtn}
-            >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`} />
-            </button>
+            {isSidebarCollapsed && (
+              <button
+                onClick={onRefresh}
+                disabled={isRefreshing}
+                title={t("header.refreshTitle")}
+                aria-label={t("header.refreshTitle")}
+                className={iconBtn}
+              >
+                <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`} />
+              </button>
+            )}
             {envSelector}
-            {themeToggle}
             {settingsButton}
-            <div className="w-px h-4 bg-line mx-1" />
-            <button onClick={onDisconnect} title={t("header.disconnectTitle")} className={dangerGhostBtn}>
-              <Unplug className="w-4 h-4" />
-            </button>
+            {isSidebarCollapsed && (
+              <>
+                <div className="w-px h-4 bg-line mx-1" />
+                <button
+                  onClick={onDisconnect}
+                  title={t("header.disconnectTitle")}
+                  aria-label={t("header.disconnectTitle")}
+                  className={dangerGhostBtn}
+                >
+                  <Unplug className="w-4 h-4" />
+                </button>
+              </>
+            )}
           </>
         ) : (
           <>

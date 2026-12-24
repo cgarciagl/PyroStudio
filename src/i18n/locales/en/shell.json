@@ -58,7 +58,10 @@
     "copied": "Copied!",
     "copyName": "Copy name",
     "closeAll": "Close all tabs",
-    "newQueryTab": "New query tab"
+    "newQueryTab": "New query tab",
+    "listTitle": "Show all tabs",
+    "listButton_one": "{{count}} tab",
+    "listButton_other": "{{count}} tabs"
   },
   "savedQueries": {
     "title": "Queries",
@@ -174,7 +177,11 @@
     "historyTitle": "Query history (Ctrl+H)",
     "schemaSearchTitle": "Search schema (Ctrl+K)",
     "refreshTitle": "Refresh schemas (F5 / Ctrl+R)",
-    "disconnectTitle": "Disconnect"
+    "disconnectTitle": "Disconnect",
+    "searchTitle": "Search or run an action (Ctrl+P)",
+    "searchPlaceholder": "Search tables, queries and actions",
+    "savedQueries": "Saved",
+    "history": "History"
   },
   "palette": {
     "categories": {
@@ -293,9 +300,13 @@
       "approxRows": " • ~{{count}} rows",
       "functionLabel": "Function",
       "procedureLabel": "Procedure",
-      "sequenceLabel": "MariaDB Sequence",
+      "sequenceLabel": "Sequence",
       "eventLabel": "Event ({{status}})",
-      "savedQueryFallback": "Saved query"
+      "savedQueryFallback": "Saved query",
+      "toggleThemeTitle": "Switch between light and dark theme",
+      "toggleThemeSubtitle": "Changes the look of the whole app",
+      "schemaSearchTitle": "Search the schema",
+      "schemaSearchSubtitle": "Find tables and columns by name or description"
     }
   },
   "sidebar": {
@@ -369,11 +380,11 @@
     "confirmDropTableButton": "Drop Table",
     "confirmDropSeqTitle": "Drop Sequence (DROP SEQUENCE)",
     "confirmDropSeqMessage": "Are you sure you want to permanently drop sequence '{{seq}}' from database '{{db}}'?",
-    "confirmDropSeqDetails": "This will execute DROP SEQUENCE on the MariaDB server.",
+    "confirmDropSeqDetails": "This will execute DROP SEQUENCE on the server.",
     "confirmDropSeqButton": "Drop Sequence",
     "confirmDropEventTitle": "Drop Scheduled Event (DROP EVENT)",
     "confirmDropEventMessage": "Are you sure you want to permanently drop event '{{event}}' from database '{{db}}'?",
-    "confirmDropEventDetails": "This will execute DROP EVENT on the MariaDB server.",
+    "confirmDropEventDetails": "This will execute DROP EVENT on the server.",
     "confirmDropEventButton": "Drop Event",
     "toggleEventError": "Could not change the state of event {{event}}",
     "dropSeqError": "Could not drop sequence {{seq}}",

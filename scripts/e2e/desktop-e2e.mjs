@@ -146,8 +146,13 @@ try {
   await runSql("SELECT upper(nombre) AS changed FROM productos WHERE id = 1");
   await waitFor(() => gridHas("E2E-RENAMED"), 15_000, "updated row");
   await runSql("SELECT * FROM pyro_missing_table");
+  await waitFor(() => clickButton("^(Original message|Mensaje original|Mensagem original)$"), 15_000, "explained query error");
   await waitFor(() => js("return /no such table: pyro_missing_table/.test(document.body.innerText)"), 15_000, "query error message");
-  console.log("[E2E] Query, write and error message verified");
+  await runSql("SELECT nombr AS fixed FROM productos WHERE id = 1");
+  await waitFor(() => clickButton("^(Change to|Cambiar por|Trocar por) .nombre.$"), 15_000, "suggested column");
+  await clickButton("^(Run|Ejecutar|Executar)");
+  await waitFor(() => gridHas("e2e-renamed"), 15_000, "corrected query");
+  console.log("[E2E] Query, write, error message and suggested fix verified");
 
   // Verify no fatal ErrorBoundary crash is shown
   const hasErrorBoundary = await wd("POST", `/session/${sid}/execute/sync`, {
@@ -158,7 +163,9 @@ try {
     throw new Error("ErrorBoundary triggered during E2E flow");
   }
 
-  // 5. Disconnect
+  // 5. Disconnect, from the menu of the connection in the explorer
+  await js("document.querySelector('[data-connection-switcher] button').click()");
+  await sleep(300);
   if (!(await clickButton("^(Disconnect|Desconectar)$"))) throw new Error("Disconnect button not found");
   await waitFor(
     () => js("return [...document.querySelectorAll('[role=status]')].some((e) => /^(Disconnected|Desconectado)$/.test(e.textContent.trim()))"),

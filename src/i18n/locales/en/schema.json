@@ -240,7 +240,11 @@
         "comment": "Business identifier code",
         "columnName": "code"
       }
-    }
+    },
+    "moveUp": "Move column up",
+    "moveDown": "Move column down",
+    "removeColumn": "Remove column",
+    "close": "Close"
   },
   "erDiagram": {
     "exportPngError": "Could not export to PNG",

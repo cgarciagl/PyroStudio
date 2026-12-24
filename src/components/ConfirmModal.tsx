@@ -16,8 +16,10 @@ export interface ConfirmModalProps {
   icon?: "trash" | "alert" | "info";
   onConfirm?: () => void;
   onClose: () => void;
-  /** Optional third button between «Cancelar» and the main action. */
-  secondaryAction?: { text: string; onClick: () => void };
+  /** Optional third button; a `danger` one goes first and in red, away from the main action. */
+  secondaryAction?: { text: string; onClick: () => void; danger?: boolean };
+  /** Button that Enter presses. Risky dialogs start on «Cancelar» unless the main action is the safe one. */
+  defaultAction?: "confirm" | "cancel";
 }
 
 export const ConfirmModal: React.FC<ConfirmModalProps> = ({
@@ -33,6 +35,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   onConfirm,
   onClose,
   secondaryAction,
+  defaultAction = variant === "danger" || variant === "warning" ? "cancel" : "confirm",
 }) => {
   const { t } = useTranslation("modals");
   const messageId = useId();
@@ -66,12 +69,17 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       bodyClassName="p-5 space-y-3 text-xs text-fg"
       footer={
         <>
+          {secondaryAction?.danger && (
+            <button type="button" onClick={secondaryAction.onClick} className={`${secondaryBtn} text-danger`}>
+              {secondaryAction.text}
+            </button>
+          )}
           {!hideCancel && (
-            <button type="button" onClick={onClose} className={secondaryBtn}>
+            <button type="button" onClick={onClose} className={secondaryBtn} autoFocus={defaultAction === "cancel"}>
               {resolvedCancelText}
             </button>
           )}
-          {secondaryAction && (
+          {secondaryAction && !secondaryAction.danger && (
             <button type="button" onClick={secondaryAction.onClick} className={secondaryBtn}>
               {secondaryAction.text}
             </button>
@@ -83,7 +91,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
               onClose();
             }}
             className={variant === "danger" ? dangerBtn : primaryBtn}
-            autoFocus
+            autoFocus={hideCancel || defaultAction === "confirm"}
           >
             {confirmText || defaultConfirmText}
           </button>

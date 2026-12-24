@@ -179,7 +179,7 @@ export function StepExecution({ previewData, targetType, selectedExistingTable, 
           <button
             type="button"
             onClick={handleExecuteImport}
-            className="mt-2 px-3 py-1.5 bg-danger hover:opacity-90 text-accent-fg rounded text-xs font-semibold"
+            className="mt-2 px-3 py-1.5 bg-danger-solid hover:opacity-90 text-accent-fg rounded text-xs font-semibold"
           >
             {t("excelImport.stepExecution.retry")}
           </button>

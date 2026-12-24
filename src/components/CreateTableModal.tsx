@@ -22,6 +22,8 @@ import {
   prependPrimaryKeyColumn,
   uniqueColumnName,
   type PkPreset,
+  starterColumnTypes,
+  defaultLengthFor,
 } from "../services/ddl";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { dbService } from "../services/tauriDb";
@@ -71,56 +73,39 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
   const [collation, setCollation] = useState("utf8mb4_unicode_ci");
   const [comment, setComment] = useState("");
 
-  const [columns, setColumns] = useState<ColumnDefinition[]>([
-    {
-      id: "col-1",
-      name: "id",
-      dataType: "BIGINT",
-      length: "20",
-      isPrimaryKey: true,
-      isAutoIncrement: true,
-      isNullable: false,
-      isUnique: false,
-      defaultValue: "",
-      comment: t("createTable.defaultIdComment"),
-    },
-    {
-      id: "col-2",
-      name: t("createTable.defaultNameColumn"),
-      dataType: "VARCHAR",
-      length: "150",
-      isPrimaryKey: false,
-      isAutoIncrement: false,
-      isNullable: false,
-      isUnique: false,
-      defaultValue: "",
-      comment: "",
-    },
-    {
-      id: "col-3",
-      name: t("createTable.defaultStatusColumn"),
-      dataType: "TINYINT",
-      length: "1",
-      isPrimaryKey: false,
-      isAutoIncrement: false,
-      isNullable: false,
-      isUnique: false,
-      defaultValue: "1",
-      comment: t("createTable.defaultStatusComment"),
-    },
-    {
-      id: "col-4",
-      name: t("createTable.defaultCreatedColumn"),
-      dataType: "TIMESTAMP",
-      length: "",
-      isPrimaryKey: false,
-      isAutoIncrement: false,
-      isNullable: false,
-      isUnique: false,
-      defaultValue: "CURRENT_TIMESTAMP",
-      comment: t("createTable.defaultCreatedComment"),
-    },
-  ]);
+  const [columns, setColumns] = useState<ColumnDefinition[]>(() => {
+    const plain = { isPrimaryKey: false, isAutoIncrement: false, isNullable: false, isUnique: false };
+    const types = starterColumnTypes(ddl.engine);
+    return [
+      {
+        ...plain,
+        id: "col-1",
+        name: "id",
+        ...types.id,
+        isPrimaryKey: true,
+        isAutoIncrement: true,
+        defaultValue: "",
+        comment: t("createTable.defaultIdComment"),
+      },
+      { ...plain, id: "col-2", name: t("createTable.defaultNameColumn"), ...types.name, defaultValue: "", comment: "" },
+      {
+        ...plain,
+        id: "col-3",
+        name: t("createTable.defaultStatusColumn"),
+        ...types.status,
+        defaultValue: "1",
+        comment: t("createTable.defaultStatusComment"),
+      },
+      {
+        ...plain,
+        id: "col-4",
+        name: t("createTable.defaultCreatedColumn"),
+        ...types.created,
+        defaultValue: "CURRENT_TIMESTAMP",
+        comment: t("createTable.defaultCreatedComment"),
+      },
+    ];
+  });
 
   const [isExecuting, setIsExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -161,7 +146,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
     const newCol: ColumnDefinition = {
       id: `col-${uid()}`,
       name: `${t("createTable.colPrefix")}${columns.length + 1}`,
-      dataType: "VARCHAR",
+      dataType: starterColumnTypes(ddl.engine).name.dataType,
       length: "100",
       isPrimaryKey: false,
       isAutoIncrement: false,
@@ -275,6 +260,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            aria-label={t("createTable.close")}
             className={iconBtn}
           >
             <X className="w-4 h-4" />
@@ -489,12 +475,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                             value={col.dataType}
                             onChange={(e) => {
                               const t = e.target.value;
-                              let defaultLen = col.length;
-                              if (t === "VARCHAR" && !col.length) defaultLen = "255";
-                              else if (t === "INT" && !col.length) defaultLen = "11";
-                              else if (t === "BIGINT" && !col.length) defaultLen = "20";
-                              else if (t === "TINYINT" && !col.length) defaultLen = "1";
-                              else if (t === "DECIMAL" && !col.length) defaultLen = "10,2";
+                              const defaultLen = col.length || defaultLengthFor(t, ddl.engine);
 
                               handleUpdateColumn(col.id, {
                                 dataType: t,
@@ -621,6 +602,8 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                             type="button"
                             disabled={idx === 0}
                             onClick={() => handleMoveColumn(idx, "up")}
+                            title={t("createTable.moveUp")}
+                            aria-label={t("createTable.moveUp")}
                             className="p-1 text-fg-subtle hover:text-fg disabled:opacity-20"
                           >
                             <ChevronUp className="w-3 h-3" />
@@ -629,6 +612,8 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                             type="button"
                             disabled={idx === columns.length - 1}
                             onClick={() => handleMoveColumn(idx, "down")}
+                            title={t("createTable.moveDown")}
+                            aria-label={t("createTable.moveDown")}
                             className="p-1 text-fg-subtle hover:text-fg disabled:opacity-20"
                           >
                             <ChevronDown className="w-3 h-3" />
@@ -636,6 +621,8 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                           <button
                             type="button"
                             onClick={() => handleRemoveColumn(col.id)}
+                            title={t("createTable.removeColumn")}
+                            aria-label={t("createTable.removeColumn")}
                             className="p-1 text-fg-subtle hover:text-danger"
                           >
                             <Trash2 className="w-3 h-3" />

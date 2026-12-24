@@ -114,7 +114,7 @@ describe("pasteParser", () => {
       expect(res.affectedRowsCount).toBe(2);
       expect(res.pkColumnsAffected).toContain("id");
       expect(res.warnings.length).toBeGreaterThan(0);
-      expect(res.warnings[0]).toContain("Clave Primaria: [id]");
+      expect(res.warnings[0]).toContain("clave primaria: [id]");
       expect(res.changes[0].primaryKeys[0].value).toBe(1); // Original PK preserved!
       expect(res.changes[3].primaryKeys[0].value).toBe(2); // Original PK preserved!
     });

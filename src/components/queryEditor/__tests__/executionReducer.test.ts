@@ -43,10 +43,10 @@ describe("executionReducer", () => {
     expect(s.activeSubTab).toBe("messages");
   });
 
-  it("a failed statement keeps the result set that came before it", () => {
+  it("a failed statement opens the messages and keeps the result set that came before it", () => {
     const failed = script([rows(0), stmt(1, { error: "boom" })], { success: false, failed_statement_index: 1 });
     const s = run({ type: "start" }, { type: "scriptDone", script: failed });
-    expect(s).toMatchObject({ status: "error", error: "boom" });
+    expect(s).toMatchObject({ status: "error", error: "boom", activeSubTab: "messages" });
     expect((s.result as ScriptStatementResult | null)?.statement_index).toBe(0);
   });
 

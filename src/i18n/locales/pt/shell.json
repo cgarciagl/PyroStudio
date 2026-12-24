@@ -58,7 +58,10 @@
     "copied": "Copiado!",
     "copyName": "Copiar nome",
     "closeAll": "Fechar todas as abas",
-    "newQueryTab": "Nova aba de consulta"
+    "newQueryTab": "Nova aba de consulta",
+    "listTitle": "Ver todas as abas",
+    "listButton_one": "{{count}} aba",
+    "listButton_other": "{{count}} abas"
   },
   "savedQueries": {
     "title": "Consultas",
@@ -174,7 +177,11 @@
     "historyTitle": "Histórico de consultas (Ctrl+H)",
     "schemaSearchTitle": "Busca no esquema (Ctrl+K)",
     "refreshTitle": "Atualizar esquemas (F5 / Ctrl+R)",
-    "disconnectTitle": "Fechar conexão"
+    "disconnectTitle": "Fechar conexão",
+    "searchTitle": "Buscar ou executar uma ação (Ctrl+P)",
+    "searchPlaceholder": "Buscar tabelas, consultas e ações",
+    "savedQueries": "Salvas",
+    "history": "Histórico"
   },
   "palette": {
     "categories": {
@@ -293,9 +300,13 @@
       "approxRows": " • ~{{count}} linhas",
       "functionLabel": "Função",
       "procedureLabel": "Procedimento",
-      "sequenceLabel": "Sequência MariaDB",
+      "sequenceLabel": "Sequência",
       "eventLabel": "Evento ({{status}})",
-      "savedQueryFallback": "Consulta salva"
+      "savedQueryFallback": "Consulta salva",
+      "toggleThemeTitle": "Alternar entre tema claro e escuro",
+      "toggleThemeSubtitle": "Muda a aparência de todo o aplicativo",
+      "schemaSearchTitle": "Buscar no esquema",
+      "schemaSearchSubtitle": "Encontre tabelas e colunas por nome ou descrição"
     }
   },
   "sidebar": {
@@ -369,11 +380,11 @@
     "confirmDropTableButton": "Excluir tabela",
     "confirmDropSeqTitle": "Excluir sequência (DROP SEQUENCE)",
     "confirmDropSeqMessage": "Tem certeza de que deseja excluir permanentemente a sequência '{{seq}}' do banco de dados '{{db}}'?",
-    "confirmDropSeqDetails": "Esta ação executará DROP SEQUENCE no servidor MariaDB.",
+    "confirmDropSeqDetails": "Esta ação executará DROP SEQUENCE no servidor.",
     "confirmDropSeqButton": "Excluir sequência",
     "confirmDropEventTitle": "Excluir evento agendado (DROP EVENT)",
     "confirmDropEventMessage": "Tem certeza de que deseja excluir permanentemente o evento '{{event}}' do banco de dados '{{db}}'?",
-    "confirmDropEventDetails": "Esta ação executará DROP EVENT no servidor MariaDB.",
+    "confirmDropEventDetails": "Esta ação executará DROP EVENT no servidor.",
     "confirmDropEventButton": "Excluir evento",
     "toggleEventError": "Não foi possível mudar o estado do evento {{event}}",
     "dropSeqError": "Não foi possível excluir a sequência {{seq}}",

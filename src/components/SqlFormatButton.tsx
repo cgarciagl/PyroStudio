@@ -13,7 +13,7 @@ interface Props {
 type Choice<K extends keyof SqlFormatOptions> = { value: SqlFormatOptions[K]; label: string };
 
 const segment = (active: boolean) =>
-  `px-2 py-0.5 rounded text-[11px] ${active ? "bg-accent text-accent-fg" : "text-fg-muted hover:bg-hover hover:text-fg"}`;
+  `px-2 py-0.5 rounded text-[11px] ${active ? "bg-accent-solid text-accent-fg" : "text-fg-muted hover:bg-hover hover:text-fg"}`;
 
 /** "Formatear" ghost button with a dropdown to customize the formatter. */
 export function SqlFormatButton({ onFormat, disabled, compact }: Props) {

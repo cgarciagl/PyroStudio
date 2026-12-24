@@ -19,7 +19,7 @@ describe("sqlDiagnostics", () => {
 
     expect(res.error_code).toBe(1146);
     expect(res.sqlstate).toBe("42S02");
-    expect(res.category).toBe("Objeto no Encontrado (Error 1146)");
+    expect(res.category).toBe("Objeto no encontrado (Error 1146)");
     expect(res.suggested_action).toContain("Verifica que el nombre de la tabla");
     expect(res.explanation).toContain("esquema seleccionado");
   });
@@ -30,7 +30,7 @@ describe("sqlDiagnostics", () => {
 
     expect(res.error_code).toBe(1054);
     expect(res.sqlstate).toBe("42S22");
-    expect(res.category).toBe("Columna Desconocida (Error 1054)");
+    expect(res.category).toBe("Columna desconocida (Error 1054)");
     expect(res.suggested_action).toContain("Verifica los nombres de las columnas");
   });
 
@@ -40,7 +40,7 @@ describe("sqlDiagnostics", () => {
 
     expect(res.error_code).toBe(1062);
     expect(res.sqlstate).toBe("23000");
-    expect(res.category).toBe("Violación de Clave Única (Error 1062)");
+    expect(res.category).toBe("Violación de clave única (Error 1062)");
     expect(res.suggested_action).toContain("Verifica si el registro ya existe");
   });
 
@@ -49,7 +49,7 @@ describe("sqlDiagnostics", () => {
     const res = diagnoseSqlError(rawError);
 
     expect(res.error_code).toBe(1451);
-    expect(res.category).toBe("Restricción de Clave Foránea (Error 1451)");
+    expect(res.category).toBe("Restricción de clave foránea (Error 1451)");
     expect(res.suggested_action).toContain("registros hijos");
   });
 
@@ -58,7 +58,7 @@ describe("sqlDiagnostics", () => {
     const res = diagnoseSqlError(rawError);
 
     expect(res.error_code).toBe(1452);
-    expect(res.category).toBe("Restricción de Clave Foránea (Error 1452)");
+    expect(res.category).toBe("Restricción de clave foránea (Error 1452)");
     expect(res.suggested_action).toContain("tabla padre referenciada");
   });
 
@@ -67,7 +67,7 @@ describe("sqlDiagnostics", () => {
     const res = diagnoseSqlError(rawError);
 
     expect(res.error_code).toBe(1205);
-    expect(res.category).toBe("Tiempo de Espera de Bloqueo Excedido (Error 1205)");
+    expect(res.category).toBe("Tiempo de espera de bloqueo excedido (Error 1205)");
   });
 
   it("should diagnose deadlock (1213 / 40001)", () => {
@@ -84,10 +84,10 @@ describe("sqlDiagnostics", () => {
       "Error de base de datos: [SQLSTATE 42000 / -204] Dynamic SQL Error SQL error code = -204 Procedure unknown RAGNOS.FDB.OFFICES At line 2, column 6";
     const res = diagnoseSqlError(rawError, "firebird");
 
-    expect(res.category).toBe("Error de Ejecución SQL");
+    expect(res.category).toBe("No se pudo ejecutar la sentencia");
     expect(res.suggested_action).not.toContain("MariaDB");
     expect(res.explanation).not.toContain("MariaDB");
-    expect(diagnoseSqlError("Error 1064 (42000): syntax", "postgres").category).toBe("Error de Ejecución SQL");
+    expect(diagnoseSqlError("Error 1064 (42000): syntax", "postgres").category).toBe("No se pudo ejecutar la sentencia");
   });
 
   it("should handle unknown / unclassified error gracefully without hiding raw error", () => {
@@ -96,7 +96,7 @@ describe("sqlDiagnostics", () => {
 
     expect(res.error_code).toBeUndefined();
     expect(res.original_error).toBe(rawError);
-    expect(res.category).toBe("Error de Ejecución SQL");
+    expect(res.category).toBe("No se pudo ejecutar la sentencia");
     expect(res.suggested_action).toBeDefined();
   });
 });

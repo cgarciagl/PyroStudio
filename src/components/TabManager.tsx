@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useCallback, useState, useRef, useEffect } from "react";
 import { tabTitle } from "../utils/tabTitle";
 import { useTranslation } from "react-i18next";
 import {
@@ -29,6 +29,7 @@ import {
   Trash2,
   Clipboard,
   Check,
+  ChevronDown,
   Pin,
   PinOff,
   RotateCcw,
@@ -36,6 +37,8 @@ import {
   Lock,
 } from "lucide-react";
 import { useUIStore } from "../stores/uiStore";
+import { useDismiss } from "./explorer/useDismiss";
+import { ghostBtn, menuItem, menuPanel } from "./ui/styles";
 import { ObjectIcon } from "./objectIcons";
 import { useConnectionStore } from "../stores/connectionStore";
 import type { OpenTab } from "../types/database";
@@ -116,6 +119,31 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
       editInputRef.current.select();
     }
   }, [editingTabId]);
+
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const [isTabListOpen, setIsTabListOpen] = useState(false);
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const closeTabList = useCallback(() => setIsTabListOpen(false), []);
+  useDismiss(tabListRef, isTabListOpen, closeTabList);
+
+  // Whether some tab is out of sight, after opening or closing tabs and on resize.
+  useEffect(() => {
+    const scroller = containerRef.current;
+    if (!scroller) return;
+    const measure = () => setIsOverflowing(scroller.scrollWidth > scroller.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [tabs]);
+
+  // The active tab is always in sight, however it was opened.
+  useEffect(() => {
+    containerRef.current
+      ?.querySelector<HTMLElement>('[data-workbench-tab][aria-selected="true"]')
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeTabId, tabs.length, isOverflowing]);
 
   // Close context menu on outside click or escape
   useEffect(() => {
@@ -436,13 +464,12 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
 
   return (
     <div
-      ref={containerRef}
-      onWheel={handleWheel}
       onContextMenu={handleBarContextMenu}
       onDragOver={handleContainerDragOver}
       onDrop={handleContainerDrop}
-      className="pyro-tab-strip h-9 border-b flex items-end px-2 gap-0.5 select-none overflow-x-auto scrollbar-none bg-canvas border-line"
+      className="pyro-tab-strip h-9 border-b flex items-end px-2 gap-0.5 select-none bg-canvas border-line"
     >
+      <div ref={containerRef} onWheel={handleWheel} data-tab-scroller className="flex items-stretch gap-0.5 min-w-0 overflow-x-auto scrollbar-none">
       {tabs.map((tab, index) => {
         const isActive = tab.id === activeTabId;
         const isDragging = draggedTabIndex === index;
@@ -562,6 +589,8 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
         );
       })}
 
+      </div>
+
       {/* New Query Tab Button */}
       {onNewQueryTab && (
         <button
@@ -571,6 +600,46 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
         >
           <Plus className="w-4 h-4" />
         </button>
+      )}
+
+      {/* Every open tab, when they no longer fit */}
+      {isOverflowing && (
+        <div ref={tabListRef} className="relative ml-auto shrink-0 self-center">
+          <button
+            type="button"
+            data-tab-list
+            onClick={() => setIsTabListOpen((open) => !open)}
+            aria-haspopup="menu"
+            aria-expanded={isTabListOpen}
+            title={t("tabs.listTitle")}
+            className={ghostBtn}
+          >
+            {t("tabs.listButton", { count: tabs.length })}
+            <ChevronDown className="w-3 h-3 opacity-60" />
+          </button>
+          {isTabListOpen && (
+            <div role="menu" className={`${menuPanel} max-w-[320px] max-h-[60vh] overflow-y-auto`}>
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="menuitem"
+                  aria-current={tab.id === activeTabId || undefined}
+                  title={getTooltip(tab)}
+                  onClick={() => {
+                    setIsTabListOpen(false);
+                    onSelectTab(tab.id);
+                  }}
+                  className={menuItem}
+                >
+                  {getIcon(tab)}
+                  <span className="flex-1 min-w-0 truncate">{tabTitle(tab)}</span>
+                  {tab.id === activeTabId && <Check className="w-3.5 h-3.5 text-accent shrink-0" />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Context Menu Popup */}

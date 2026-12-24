@@ -17,15 +17,13 @@ function makeProps(overrides: Partial<GridFooterBarProps> = {}): GridFooterBarPr
     stagedChangeCount: 0,
     isApplyingStaged: false,
     isBusy: false,
-    canRefresh: true,
     canStop: false,
-    onAddRecord: vi.fn(),
     onDeleteSelected: vi.fn(),
     onApplyChanges: vi.fn(),
     onDiscardChanges: vi.fn(),
     onPreviewSql: vi.fn(),
-    onRefresh: vi.fn(),
     onStop: vi.fn(),
+    status: null,
     ...overrides,
   };
 }
@@ -53,34 +51,21 @@ afterEach(() => {
 });
 
 describe("GridFooterBar", () => {
-  it("renders the 6 Navicat-style action buttons with proper idle states", () => {
-    const props = makeProps();
-    const buttons = renderBar(props);
-    expect(buttons).toHaveLength(6);
-
-    const [addBtn, deleteBtn, applyBtn, discardBtn, refreshBtn, stopBtn] = buttons;
-    expect(addBtn.disabled).toBe(false);
-    expect(deleteBtn.disabled).toBe(true);
-    expect(applyBtn.disabled).toBe(true);
-    expect(discardBtn.disabled).toBe(true);
-    expect(refreshBtn.disabled).toBe(false);
-    expect(stopBtn.disabled).toBe(true);
-
-    act(() => {
-      addBtn.click();
-      refreshBtn.click();
-    });
-    expect(props.onAddRecord).toHaveBeenCalledTimes(1);
-    expect(props.onRefresh).toHaveBeenCalledTimes(1);
+  it("shows only the actions that apply, and the row status and pager it is given", () => {
+    const buttons = renderBar(makeProps({ status: <span>1–100 de 30,000 filas</span>, pager: <i>pager</i> }));
+    expect(buttons).toHaveLength(3);
+    expect(buttons.every((button) => button.disabled)).toBe(true);
+    expect(host!.textContent).toContain("1–100 de 30,000 filas");
+    expect(host!.textContent).toContain("pager");
   });
 
   it("enables delete when rows are selected and apply/discard when changes are staged", () => {
     const props = makeProps({ selectedRowCount: 2, stagedChangeCount: 3 });
     const buttons = renderBar(props);
-    // 6 icon buttons + 1 clickable pending count button on the right
-    expect(buttons).toHaveLength(7);
+    // 3 icon buttons + 1 clickable pending count button
+    expect(buttons).toHaveLength(4);
 
-    const [, deleteBtn, applyBtn, discardBtn, , , previewBtn] = buttons;
+    const [deleteBtn, applyBtn, discardBtn, previewBtn] = buttons;
     expect(deleteBtn.disabled).toBe(false);
     expect(applyBtn.disabled).toBe(false);
     expect(discardBtn.disabled).toBe(false);
@@ -97,20 +82,14 @@ describe("GridFooterBar", () => {
     expect(props.onPreviewSql).toHaveBeenCalledTimes(1);
   });
 
-  it("disables add and delete in read-only mode", () => {
-    const props = makeProps({ isEditingAllowed: false, selectedRowCount: 1 });
-    const [addBtn, deleteBtn] = renderBar(props);
-    expect(addBtn.disabled).toBe(true);
-    expect(deleteBtn.disabled).toBe(true);
+  it("hides the editing actions where editing is not allowed", () => {
+    expect(renderBar(makeProps({ isEditingAllowed: false, selectedRowCount: 1 }))).toHaveLength(0);
   });
 
-  it("enables stop and disables refresh/add/delete while busy", () => {
+  it("offers stop and blocks delete while busy", () => {
     const props = makeProps({ isBusy: true, canStop: true, selectedRowCount: 1 });
-    const [addBtn, deleteBtn, , , refreshBtn, stopBtn] = renderBar(props);
-    expect(addBtn.disabled).toBe(true);
+    const [deleteBtn, , , stopBtn] = renderBar(props);
     expect(deleteBtn.disabled).toBe(true);
-    expect(refreshBtn.disabled).toBe(true);
-    expect(stopBtn.disabled).toBe(false);
 
     act(() => {
       stopBtn.click();

@@ -167,7 +167,7 @@ describe("LocksInspectorTab", () => {
     expect(host?.textContent).toContain("Bloqueador raíz");
 
     const buttons = Array.from(host?.querySelectorAll("button") ?? []);
-    const killBtn = buttons.find((b) => b.textContent?.includes("Terminar Consulta"));
+    const killBtn = buttons.find((b) => b.textContent?.includes("Terminar consulta"));
     expect(killBtn).toBeTruthy();
 
     await act(async () => {

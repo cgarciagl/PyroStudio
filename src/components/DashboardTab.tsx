@@ -370,7 +370,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     onClick={() => setRefreshInterval(opt.value)}
                     className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
                       refreshInterval === opt.value
-                        ? "bg-accent text-accent-fg"
+                        ? "bg-accent-solid text-accent-fg"
                         : "text-fg-muted hover:text-fg hover:bg-hover"
                     }`}
                   >

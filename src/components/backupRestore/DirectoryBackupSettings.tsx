@@ -167,7 +167,6 @@ export const DirectoryBackupSettings: React.FC<{ state: BackupRestoreState }> = 
               >
                 <div className="flex items-center gap-1">
                   <span>{t("dirSettings.diffTitle")}</span>
-                  <span className="text-[9px] px-1 py-0.2 rounded bg-accent-soft text-accent-text border border-accent/30">{t("dirSettings.phase43")}</span>
                 </div>
                 <div className="text-[10px] text-fg-muted font-normal mt-0.5">
                   {t("dirSettings.diffDesc")}
@@ -191,7 +190,6 @@ export const DirectoryBackupSettings: React.FC<{ state: BackupRestoreState }> = 
               >
                 <div className="flex items-center gap-1">
                   <span>{t("dirSettings.incTitle")}</span>
-                  <span className="text-[9px] px-1 py-0.2 rounded bg-accent-soft text-accent-text border border-accent/30">{t("dirSettings.phase42")}</span>
                 </div>
                 <div className="text-[10px] text-fg-muted font-normal mt-0.5">
                   {t("dirSettings.incDesc")}

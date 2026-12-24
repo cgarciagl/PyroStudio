@@ -89,7 +89,9 @@ export function executionReducer(state: ExecutionView, action: ExecutionAction):
       const next = { ...state, scriptResults: action.script.statements };
       if (!summary.ok) {
         const withError = { ...next, status: "error" as const, error: summary.error };
-        return summary.shown ? show(withError, summary.shown, "results") : show(withError, null);
+        // The messages explain which statement failed; earlier results stay in their tabs.
+        const tab: ResultsSubTab | undefined = action.script.statements.length > 1 ? "messages" : undefined;
+        return show(withError, summary.shown ?? null, tab);
       }
       const tab: ResultsSubTab = summary.shown && returnsRows(summary.shown) ? "results" : "messages";
       return show({ ...next, status: "success", error: null }, summary.shown, tab);

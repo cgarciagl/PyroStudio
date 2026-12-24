@@ -384,7 +384,7 @@ export const IndexAdvisorTab: React.FC<IndexAdvisorTabProps> = ({
             onClick={() => setTypeFilter("ALL")}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold font-mono transition-colors ${
               typeFilter === "ALL"
-                ? "bg-accent text-accent-fg"
+                ? "bg-accent-solid text-accent-fg"
                 : "bg-raised text-fg-muted hover:text-fg"
             }`}
           >
@@ -394,7 +394,7 @@ export const IndexAdvisorTab: React.FC<IndexAdvisorTabProps> = ({
             onClick={() => setTypeFilter("REDUNDANT")}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold font-mono transition-colors ${
               typeFilter === "REDUNDANT"
-                ? "bg-accent text-accent-fg"
+                ? "bg-accent-solid text-accent-fg"
                 : "bg-raised text-fg-muted hover:text-fg"
             }`}
           >
@@ -404,7 +404,7 @@ export const IndexAdvisorTab: React.FC<IndexAdvisorTabProps> = ({
             onClick={() => setTypeFilter("MISSING")}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold font-mono transition-colors ${
               typeFilter === "MISSING"
-                ? "bg-accent text-accent-fg"
+                ? "bg-accent-solid text-accent-fg"
                 : "bg-raised text-fg-muted hover:text-fg"
             }`}
           >

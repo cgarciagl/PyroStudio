@@ -19,7 +19,8 @@ export interface DialogOptions {
   onConfirm?: () => void;
   onClose?: () => void;
   /** Optional third button (secondary style), e.g. «Aplicar y cerrar». */
-  secondaryAction?: { text: string; onClick: () => void };
+  secondaryAction?: { text: string; onClick: () => void; danger?: boolean };
+  defaultAction?: "confirm" | "cancel";
 }
 
 interface UIState {
@@ -154,7 +155,8 @@ interface UIState {
     cancelText?: string;
     onConfirm: () => void;
     onCancel?: () => void;
-    secondaryAction?: { text: string; onClick: () => void };
+    secondaryAction?: { text: string; onClick: () => void; danger?: boolean };
+    defaultAction?: "confirm" | "cancel";
   }) => void;
 
   closeDialog: () => void;
@@ -306,22 +308,25 @@ export const useUIStore = create<UIState>((set, get) => ({
         message: i18n.t("messages:tabs.stagedTabMessage", { count: staged }),
         variant: "warning",
         icon: "alert",
-        confirmText: i18n.t("messages:tabs.discardAndClose"),
-        onConfirm: () => get().closeTab(id, true),
+        confirmText: i18n.t("messages:tabs.applyAndClose"),
+        // Enter keeps the work; discarding takes a deliberate click.
+        defaultAction: "confirm",
+        onConfirm: () => {
+          applyStagedChanges(id)
+            .then(() => get().closeTab(id, true))
+            .catch((err) =>
+              get().showAlert({
+                title: i18n.t("messages:tabs.applyFailedTitle"),
+                message: errorText(err),
+                details: i18n.t("messages:tabs.applyFailedDetails"),
+                variant: "danger",
+              }),
+            );
+        },
         secondaryAction: {
-          text: i18n.t("messages:tabs.applyAndClose"),
-          onClick: () => {
-            applyStagedChanges(id)
-              .then(() => get().closeTab(id, true))
-              .catch((err) =>
-                get().showAlert({
-                  title: i18n.t("messages:tabs.applyFailedTitle"),
-                  message: errorText(err),
-                  details: i18n.t("messages:tabs.applyFailedDetails"),
-                  variant: "danger",
-                }),
-              );
-          },
+          text: i18n.t("messages:tabs.discardAndClose"),
+          danger: true,
+          onClick: () => get().closeTab(id, true),
         },
       });
       return;
@@ -642,6 +647,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     onConfirm,
     onCancel,
     secondaryAction,
+    defaultAction,
   }) =>
     set({
       activeDialog: {
@@ -656,6 +662,7 @@ export const useUIStore = create<UIState>((set, get) => ({
         onConfirm,
         onClose: onCancel,
         secondaryAction,
+        defaultAction,
       },
     }),
 

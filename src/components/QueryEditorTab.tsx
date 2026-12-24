@@ -50,6 +50,7 @@ import { dbService } from "../services/tauriDb";
 import { explainCache } from "../services/explainCache";
 import { queryHistoryStorage } from "../services/queryHistoryStorage";
 import { diagnoseSqlError } from "../services/sqlDiagnostics";
+import { explainSqlError } from "../services/sqlErrorInsight";
 import { usePreferenceStore } from "../stores/preferenceStore";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { useConnectionStore } from "../stores/connectionStore";
@@ -342,6 +343,31 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
     () => (error ? diagnoseSqlError(error, dialect.engine) : null),
     [error, dialect.engine],
   );
+  const failedStatement = scriptResults?.find((statement) => statement.error);
+  const failedSql = failedStatement?.sql ?? lastExecutedSqlRef.current ?? "";
+  const errorInsight = useMemo(
+    () => (error ? explainSqlError(error, dialect.engine, failedSql, dbCompletionSchema) : null),
+    [error, dialect.engine, failedSql, dbCompletionSchema],
+  );
+  const canApplyErrorFix = Boolean(errorInsight?.fix && failedSql && query.includes(failedSql));
+
+  /** Write the suggested name in the failed statement; Ctrl+Z undoes it. */
+  const applyErrorFix = () => {
+    const view = editorViewRef.current;
+    if (!view || !errorInsight?.fix) return;
+    const text = view.state.doc.toString();
+    // The failed statement is selected or near the cursor when it is repeated.
+    const { head } = view.state.selection.main;
+    const before = text.lastIndexOf(failedSql, head);
+    const from = before >= 0 ? before : text.indexOf(failedSql);
+    if (from < 0) return;
+    view.dispatch({
+      changes: { from, to: from + failedSql.length, insert: errorInsight.fix.sql },
+      selection: { anchor: from, head: from + errorInsight.fix.sql.length },
+      scrollIntoView: true,
+    });
+    view.focus();
+  };
 
   const {
     editorHeight,
@@ -1435,11 +1461,12 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
 
       {/* Results / Plan Section */}
       <div className="flex-1 flex flex-col overflow-hidden bg-canvas">
-        {activeSubTab === "messages" && scriptResults ? (
-          <ScriptMessagesPanel scriptResults={scriptResults} elapsedMs={elapsedMs} onOpenResult={showResultSet} />
-        ) : error && diagnostic && (!scriptResults || scriptResults.length <= 1) ? (
+        {error && diagnostic && (activeSubTab === "messages" || !scriptResults || scriptResults.length <= 1) && (
           <SqlErrorPanel
+            key={error}
             diagnostic={diagnostic}
+            insight={errorInsight}
+            onApplyFix={canApplyErrorFix ? applyErrorFix : undefined}
             canRetryDirect={canRetryDirect}
             isRetryingDirect={isRetryingDirect}
             onRetryDirect={() => void handleRetryDirect()}
@@ -1447,7 +1474,10 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
             onRetryUnlimited={handleRetryUnlimited}
             onFixWithAi={() => openCopilot("fix")}
           />
-        ) : activeSubTab === "chart" && result ? (
+        )}
+        {activeSubTab === "messages" && scriptResults && (!error || scriptResults.length > 1) ? (
+          <ScriptMessagesPanel scriptResults={scriptResults} elapsedMs={elapsedMs} onOpenResult={showResultSet} />
+        ) : error && (!scriptResults || scriptResults.length <= 1) ? null : activeSubTab === "chart" && result ? (
           <React.Suspense fallback={<div className="h-40 flex items-center justify-center text-[11px] text-fg-muted">{t("editor.loadingChart")}</div>}>
             <ResultChart key={result.columns.join("|")} columns={result.columns} rows={result.rows} />
           </React.Suspense>

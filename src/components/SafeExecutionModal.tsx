@@ -278,8 +278,8 @@ export const SafeExecutionModal: React.FC<SafeExecutionModalProps> = ({
             onClick={handleConfirm}
             className={`flex items-center space-x-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold text-accent-fg shadow-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
               isCritical
-                ? "bg-danger hover:opacity-90"
-                : "bg-accent hover:bg-accent-hover"
+                ? "bg-danger-solid hover:opacity-90"
+                : "bg-accent-solid hover:bg-accent-solid-hover"
             }`}
           >
             <Play className="w-3.5 h-3.5 fill-current" />

@@ -123,7 +123,7 @@ export const WorkspaceSettings: React.FC = () => {
 
   const btn =
     "flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors disabled:opacity-50";
-  const primaryBtn = `${btn} bg-accent hover:bg-accent-hover border-accent text-accent-fg`;
+  const primaryBtn = `${btn} bg-accent-solid hover:bg-accent-solid-hover border-accent text-accent-fg`;
   const secondaryBtn = `${btn} bg-raised hover:bg-hover border-line text-fg`;
 
   return (

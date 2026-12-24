@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { keyedTitle } from "../utils/tabTitle";
 import { useTranslation } from "react-i18next";
 import { formatExportProgress } from "../utils/exportProgress";
@@ -12,10 +12,10 @@ import {
   CheckCircle2,
   AlertCircle,
   FileCode2,
+  ArrowUpDown,
   ChevronDown,
   FlaskConical,
   GitCompareArrows,
-  Database,
 } from "lucide-react";
 import { useDdlBuilder } from "../services/ddl";
 import { SQL_LITERALS, qualifiedTable } from "../services/sqlLiterals";
@@ -166,6 +166,15 @@ export const TableViewer: React.FC<TableViewerProps> = ({
 
   const [openMenu, setOpenMenu] = useState<"transfer" | "more" | null>(null);
 
+  useEffect(() => {
+    if (!openMenu) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenu(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openMenu]);
+
   const primaryTabs: { id: InspectorTab; label: string }[] = [
     { id: "data", label: t("viewer.tabs.data") },
     { id: "structure", label: t("viewer.tabs.structure", { count: columns.length }) },
@@ -198,118 +207,31 @@ export const TableViewer: React.FC<TableViewerProps> = ({
     <div
     className={`pyro-view flex-1 flex flex-col h-full overflow-hidden transition-colors bg-surface text-fg`}
     >
-      {/* Table Header: one compact row — identity on the left, a single neutral menu on the right */}
+      {/* One row: which table, its views (secondary ones under "Más") and import/export */}
       <div
-      data-view-toolbar data-inspector-toolbar className={`relative z-40 px-4 py-2 border-b flex items-center justify-between gap-3 select-none bg-surface border-line`}
+        data-view-toolbar
+        data-inspector-toolbar
+        className="relative z-40 px-4 border-b flex items-center gap-3 text-xs select-none bg-surface border-line"
       >
-        <div className="min-w-0 flex items-center gap-2">
-          <span
-            data-active-db
-            data-empty={!database ? "true" : undefined}
-            className="flex items-center gap-1.5 min-w-0 max-w-[14rem] shrink-0 text-xs"
-            title={database ? `${t("viewer.activeDbTooltip")}: ${database}` : t("viewer.activeDbTooltip")}
-          >
-            <Database className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate font-mono">{database}</span>
-          </span>
+        <h1
+          className="text-sm font-semibold font-mono truncate min-w-[5rem] max-w-[8rem] lg:max-w-[16rem] shrink text-fg"
+          title={[
+            database ? `${database}.${table.name}` : table.name,
+            table.rows_count !== null && table.rows_count !== undefined
+              ? t("viewer.rowsApprox", { count: table.rows_count.toLocaleString(uiLocale()) })
+              : null,
+            table.data_length ? formatBytes(table.data_length) : null,
+            table.table_type,
+            table.engine,
+            table.collation,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          {table.name}
+        </h1>
 
-          <div className="w-px h-4 bg-line shrink-0" />
-
-          <h1
-            className={`text-sm font-semibold font-mono truncate text-fg`}
-            title={[table.table_type, table.engine, table.collation].filter(Boolean).join(" · ")}
-          >
-            {table.name}
-          </h1>
-          <span className={`hidden md:inline text-[11px] font-mono truncate text-fg-subtle`}>
-            {[
-              table.rows_count !== null && table.rows_count !== undefined
-                ? t("viewer.rowsApprox", { count: table.rows_count.toLocaleString(uiLocale()) })
-                : null,
-              table.data_length ? formatBytes(table.data_length) : null,
-              table.table_type && table.table_type !== "BASE TABLE" ? table.table_type : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Transient status: one neutral line, color only on the icon */}
-          {isExporting && exportProgress ? (
-            <span role="status" aria-live="polite" className="flex items-center gap-1.5 text-[11px] text-fg-muted font-mono">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-fg-muted" />
-              {formatExportProgress(exportProgress, table.rows_count)}
-            </span>
-          ) : exportSummary ? (
-            <span className="flex items-center gap-1.5 text-[11px] text-fg-muted font-mono">
-              <CheckCircle2 className="w-3.5 h-3.5 text-success" />
-              {t("viewer.exportedSummary", { rows: exportSummary.total_rows.toLocaleString(uiLocale()), kb: formatDecimal((exportSummary.file_size_bytes / 1024), 1) })}
-            </span>
-          ) : actionStatus ? (
-            <span className="flex items-center gap-1.5 text-[11px] text-fg-muted font-mono max-w-xs truncate" title={actionStatus.message}>
-              {actionStatus.success ? (
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-success" />
-              ) : (
-                <AlertCircle className="w-3.5 h-3.5 shrink-0 text-danger" />
-              )}
-              <span className="truncate">{actionStatus.message}</span>
-            </span>
-          ) : null}
-
-          <div className="relative">
-            <button
-              onClick={() => setOpenMenu(openMenu === "transfer" ? null : "transfer")}
-              disabled={isExporting}
-              className={ghostBtn}
-            >
-              <span>{t("viewer.transferMenu")}</span>
-              <ChevronDown className="w-3.5 h-3.5 opacity-60" />
-            </button>
-            {openMenu === "transfer" && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setOpenMenu(null)} />
-                <div className={menuPanel}>
-                  <button className={menuItem} onClick={() => { setOpenMenu(null); exportTable(); }}>
-                    <FileSpreadsheet className="w-3.5 h-3.5 opacity-70" /> {t("viewer.exportExcelCsv")}
-                  </button>
-                  <button className={menuItem} onClick={() => { setOpenMenu(null); openSqlExportModal({ database, table: table.name }); }}>
-                    <FileCode2 className="w-3.5 h-3.5 opacity-70" /> {t("viewer.exportSql")}
-                  </button>
-                  <div className={menuSeparator} />
-                  <button className={menuItem} onClick={() => { setOpenMenu(null); setIsImportModalOpen(true); }}>
-                    <Upload className="w-3.5 h-3.5 opacity-70" /> {t("viewer.importData")}
-                  </button>
-                  <button className={menuItem} onClick={() => { setOpenMenu(null); setIsTestDataOpen(true); }}>
-                    <FlaskConical className="w-3.5 h-3.5 opacity-70" /> {t("viewer.generateTestData")}
-                  </button>
-                  <button
-                    className={menuItem}
-                    onClick={() => {
-                      setOpenMenu(null);
-                      openTab({
-                        id: `data-diff-${uid()}`,
-                        ...keyedTitle("tableViewer:viewer.compareDataTitle", { table: table.name }),
-                        type: "data_diff",
-                        database,
-                        tableName: table.name,
-                      });
-                    }}
-                  >
-                    <GitCompareArrows className="w-3.5 h-3.5 opacity-70" /> {t("viewer.compareData")}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Sub-tabs: one accent color; secondary views live under "Más" */}
-      <div
-      data-inspector-tabs className={`relative z-30 px-4 border-b flex items-center justify-between text-xs select-none bg-surface border-line`}
-      >
-        <div className="flex items-center gap-1 min-w-0">
+        <div data-inspector-tabs className="flex-1 flex items-center gap-1 min-w-0">
           <div className="flex items-center gap-1 overflow-x-auto scrollbar-none min-w-0">
           {primaryTabs.map((t) => (
             <button key={t.id} onClick={() => setActiveTab(t.id)} className={tabClass(activeTab === t.id)}>
@@ -351,60 +273,133 @@ export const TableViewer: React.FC<TableViewerProps> = ({
           </div>
         </div>
 
-        {activeTab === "structure" && (
-          <div className="flex items-center gap-1.5 py-1">
-            {primaryKeyColumns.length === 0 && canOfferPrimaryKey && (
-              <button
-                onClick={openAddPrimaryKey}
-                className={ghostBtn}
-                title={t("viewer.addAutoPkTitle")}
-              >
-                <Key className="w-3.5 h-3.5 text-warning" />
-                <span>{t("viewer.addAutoPkLabel")}</span>
-              </button>
-            )}
-            <button
-              onClick={() => openAddColumn("none")}
-              className={ghostBtn}
-            >
-              <Plus className="w-3.5 h-3.5" /> {t("viewer.addColumn")}
-            </button>
-            <button
-              onClick={() => setIsPkEditorOpen(true)}
-              className={ghostBtn}
-              title={t("viewer.pkTitle")}
-            >
-              <Key className="w-3.5 h-3.5 text-warning" /> {t("viewer.pkLabel")}
-            </button>
-            <button
-              onClick={() => {
-                fetchColumns();
-                fetchInspectorDetails();
-              }}
-              title={t("viewer.refreshDetailsTitle")}
-              className={ghostBtn}
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Transient status: one neutral line, color only on the icon */}
+          {isExporting && exportProgress ? (
+            <span role="status" aria-live="polite" className="flex items-center gap-1.5 text-[11px] text-fg-muted font-mono">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-fg-muted" />
+              {formatExportProgress(exportProgress, table.rows_count)}
+            </span>
+          ) : exportSummary ? (
+            <span className="flex items-center gap-1.5 text-[11px] text-fg-muted font-mono">
+              <CheckCircle2 className="w-3.5 h-3.5 text-success" />
+              {t("viewer.exportedSummary", { rows: exportSummary.total_rows.toLocaleString(uiLocale()), kb: formatDecimal((exportSummary.file_size_bytes / 1024), 1) })}
+            </span>
+          ) : actionStatus ? (
+            <span className="flex items-center gap-1.5 text-[11px] text-fg-muted font-mono max-w-xs truncate" title={actionStatus.message}>
+              {actionStatus.success ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-success" />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 text-danger" />
+              )}
+              <span className="truncate">{actionStatus.message}</span>
+            </span>
+          ) : null}
 
-        {activeTab === "advisor" && (
-          <div className="flex items-center py-1">
-            <button onClick={fetchAdvisorReport} disabled={isLoadingTableAdvisor} className={ghostBtn}>
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTableAdvisor ? "animate-spin" : ""}`} /> {t("viewer.reanalyze")}
-            </button>
+          <div className="relative">
             <button
-              onClick={() => setShowAdvisorScript(true)}
-              disabled={isLoadingTableAdvisor || advisorCount === 0}
-              title={t("viewer.advisorScriptTitle")}
+              onClick={() => setOpenMenu(openMenu === "transfer" ? null : "transfer")}
+              disabled={isExporting}
+              title={t("viewer.transferMenu")}
+              aria-label={t("viewer.transferMenu")}
               className={ghostBtn}
             >
-              <FileCode2 className="w-3.5 h-3.5" /> {t("viewer.advisorScriptBtn", { count: advisorCount })}
+              <ArrowUpDown className="w-3.5 h-3.5 lg:hidden" />
+              <span className="hidden lg:inline">{t("viewer.transferMenu")}</span>
+              <ChevronDown className="w-3.5 h-3.5 opacity-60" />
             </button>
+            {openMenu === "transfer" && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setOpenMenu(null)} />
+                <div className={menuPanel}>
+                  <button className={menuItem} onClick={() => { setOpenMenu(null); exportTable(); }}>
+                    <FileSpreadsheet className="w-3.5 h-3.5 opacity-70" /> {t("viewer.exportExcelCsv")}
+                  </button>
+                  <button className={menuItem} onClick={() => { setOpenMenu(null); openSqlExportModal({ database, table: table.name }); }}>
+                    <FileCode2 className="w-3.5 h-3.5 opacity-70" /> {t("viewer.exportSql")}
+                  </button>
+                  <div className={menuSeparator} />
+                  <button className={menuItem} onClick={() => { setOpenMenu(null); setIsImportModalOpen(true); }}>
+                    <Upload className="w-3.5 h-3.5 opacity-70" /> {t("viewer.importData")}
+                  </button>
+                  <button className={menuItem} onClick={() => { setOpenMenu(null); setIsTestDataOpen(true); }}>
+                    <FlaskConical className="w-3.5 h-3.5 opacity-70" /> {t("viewer.generateTestData")}
+                  </button>
+                  <button
+                    className={menuItem}
+                    onClick={() => {
+                      setOpenMenu(null);
+                      openTab({
+                        id: `data-diff-${uid()}`,
+                        ...keyedTitle("tableViewer:viewer.compareDataTitle", { table: table.name }),
+                        type: "data_diff",
+                        database,
+                        tableName: table.name,
+                      });
+                    }}
+                  >
+                    <GitCompareArrows className="w-3.5 h-3.5 opacity-70" /> {t("viewer.compareData")}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
-        )}
+        </div>
       </div>
+
+      {activeTab === "structure" && (
+        <div data-inspector-actions className="px-4 py-1 border-b border-line bg-surface flex flex-wrap items-center justify-end gap-1.5 text-xs select-none">
+          {primaryKeyColumns.length === 0 && canOfferPrimaryKey && (
+            <button
+              onClick={openAddPrimaryKey}
+              className={ghostBtn}
+              title={t("viewer.addAutoPkTitle")}
+            >
+              <Key className="w-3.5 h-3.5 text-warning" />
+              <span>{t("viewer.addAutoPkLabel")}</span>
+            </button>
+          )}
+          <button
+            onClick={() => openAddColumn("none")}
+            className={ghostBtn}
+          >
+            <Plus className="w-3.5 h-3.5" /> {t("viewer.addColumn")}
+          </button>
+          <button
+            onClick={() => setIsPkEditorOpen(true)}
+            className={ghostBtn}
+            title={t("viewer.pkTitle")}
+          >
+            <Key className="w-3.5 h-3.5 text-warning" /> {t("viewer.pkLabel")}
+          </button>
+          <button
+            onClick={() => {
+              fetchColumns();
+              fetchInspectorDetails();
+            }}
+            title={t("viewer.refreshDetailsTitle")}
+            className={ghostBtn}
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {activeTab === "advisor" && (
+        <div data-inspector-actions className="px-4 py-1 border-b border-line bg-surface flex items-center justify-end text-xs select-none">
+          <button onClick={fetchAdvisorReport} disabled={isLoadingTableAdvisor} className={ghostBtn}>
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTableAdvisor ? "animate-spin" : ""}`} /> {t("viewer.reanalyze")}
+          </button>
+          <button
+            onClick={() => setShowAdvisorScript(true)}
+            disabled={isLoadingTableAdvisor || advisorCount === 0}
+            title={t("viewer.advisorScriptTitle")}
+            className={ghostBtn}
+          >
+            <FileCode2 className="w-3.5 h-3.5" /> {t("viewer.advisorScriptBtn", { count: advisorCount })}
+          </button>
+        </div>
+      )}
 
       {/* Main Content Pane */}
       {activeTab === "data" ? (

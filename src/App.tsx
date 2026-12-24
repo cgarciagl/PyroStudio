@@ -1063,6 +1063,8 @@ export const App: React.FC = () => {
                 onSelectDatabase={handleSelectDatabase}
                 onSwitchPostgresDatabase={handleSwitchPostgresDatabase}
                 onSwitchConnection={handleSwitchConnection}
+                onRefresh={handleRefresh}
+                isRefreshing={isRefreshing}
                 onDisconnect={handleDisconnect}
                 onSelectTable={handleSelectTable}
                 onSelectRoutine={handleSelectRoutine}
@@ -1540,9 +1542,11 @@ export const App: React.FC = () => {
           variant={activeDialog.variant}
           icon={activeDialog.icon}
           hideCancel={activeDialog.hideCancel}
+          defaultAction={activeDialog.defaultAction}
           secondaryAction={
             activeDialog.secondaryAction && {
               text: activeDialog.secondaryAction.text,
+              danger: activeDialog.secondaryAction.danger,
               onClick: () => {
                 closeDialog();
                 activeDialog.secondaryAction?.onClick();
