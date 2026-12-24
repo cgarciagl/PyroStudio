@@ -17,8 +17,7 @@
     "dismissAriaLabel": "Fechar dica"
   },
   "scopeBar": {
-    "noConnection": "Sem conexão",
-    "operatingOn": "{{tool}} · operando sobre o banco de dados"
+    "noConnection": "Sem conexão"
   },
   "dock": {
     "resizeTitle": "Arraste para redimensionar"

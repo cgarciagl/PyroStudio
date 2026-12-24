@@ -36,6 +36,7 @@ import {
   ghostBtn,
   inputClass,
   primaryBtn,
+  secondaryBtn,
   sectionLabel,
   selectClass,
   tabClass,
@@ -212,7 +213,7 @@ export const LocksInspectorTab: React.FC<LocksInspectorTabProps> = ({ database }
   if (isLoading && !report) {
     return (
       <div className="pyro-view pyro-locks flex-1 flex flex-col bg-canvas min-h-0" data-locks-view>
-        <div className="px-6 pt-5 pb-3 border-b border-line bg-surface">
+        <div className="px-6 py-3 border-b border-line bg-surface">
           <DatabaseScopeBar database={database} tool={t("locks.tool")} />
         </div>
         <div className="flex-1 flex flex-col items-center justify-center gap-2">
@@ -228,7 +229,7 @@ export const LocksInspectorTab: React.FC<LocksInspectorTabProps> = ({ database }
   if (error && !report) {
     return (
       <div className="pyro-view pyro-locks flex-1 flex flex-col bg-canvas min-h-0" data-locks-view>
-        <div className="px-6 pt-5 pb-3 border-b border-line bg-surface">
+        <div className="px-6 py-3 border-b border-line bg-surface">
           <DatabaseScopeBar database={database} tool={t("locks.tool")} />
         </div>
         <div className="flex-1 flex items-center justify-center p-6">
@@ -437,8 +438,7 @@ export const LocksInspectorTab: React.FC<LocksInspectorTabProps> = ({ database }
     >
       {/* Top Toolbar */}
       <div
-        className="px-6 pt-5 pb-3 border-b border-line bg-surface shrink-0 space-y-3"
-        data-view-toolbar
+        className="px-6 pt-3 border-b border-line bg-surface shrink-0 space-y-1"
       >
         <DatabaseScopeBar database={database} tool={t("locks.tool")}>
           <div className="flex flex-wrap items-center gap-2">
@@ -457,7 +457,7 @@ export const LocksInspectorTab: React.FC<LocksInspectorTabProps> = ({ database }
               type="button"
               onClick={() => loadLocks(true)}
               disabled={isRefreshing}
-              className={primaryBtn}
+              className={secondaryBtn}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
               <span>{t("locks.refresh")}</span>

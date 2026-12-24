@@ -27,7 +27,7 @@ import { useUIStore } from "../stores/uiStore";
 import { useSchemaStore } from "../stores/schemaStore";
 import { EmptyState } from "./ui/Modal";
 import { IndexAdvisorScriptModal } from "./IndexAdvisorScriptModal";
-import { secondaryBtn, primaryBtn, ghostBtn } from "./ui/styles";
+import { secondaryBtn, primaryBtn, ghostBtn, iconBtn, selectClass } from "./ui/styles";
 import { DatabaseScopeBar } from "./ui/DatabaseScopeBar";
 import { uid } from "../utils/uid";
 import { errorText } from "../utils/errors";
@@ -249,26 +249,23 @@ export const IndexAdvisorTab: React.FC<IndexAdvisorTabProps> = ({
       <DatabaseScopeBar
         database={database}
         tool={t("indexAdvisor.tool")}
-        scope={selectedTable === "ALL" ? t("indexAdvisor.allTablesScope") : t("indexAdvisor.tableScope", { table: selectedTable })}
       >
           {/* Table Scope Selector */}
-          <div className="flex items-center space-x-1.5 bg-raised border border-line rounded-md px-2 py-1 text-xs">
-            <Table className="w-3.5 h-3.5 text-fg-muted" />
-            <select
-              value={selectedTable}
-              onChange={(e) => setSelectedTable(e.target.value)}
-              className="bg-transparent text-fg font-mono text-xs focus:outline-none cursor-pointer"
-            >
-              <option value="ALL" className="bg-surface text-fg">
-                {t("indexAdvisor.allTablesOption", { count: report.analyzed_tables_count })}
+          <select
+            aria-label={t("indexAdvisor.scopeLabel")}
+            value={selectedTable}
+            onChange={(e) => setSelectedTable(e.target.value)}
+            className={selectClass.replace("w-full", "w-auto")}
+          >
+            <option value="ALL">
+              {t("indexAdvisor.allTablesOption", { count: report.analyzed_tables_count })}
+            </option>
+            {dbTables.map((tItem) => (
+              <option key={tItem.name} value={tItem.name}>
+                {t("indexAdvisor.tableOption", { name: tItem.name })}
               </option>
-              {dbTables.map((tItem) => (
-                <option key={tItem.name} value={tItem.name} className="bg-surface text-fg">
-                  {t("indexAdvisor.tableOption", { name: tItem.name })}
-                </option>
-              ))}
-            </select>
-          </div>
+            ))}
+          </select>
 
           <button
             onClick={() => setShowScript(true)}
@@ -298,7 +295,8 @@ export const IndexAdvisorTab: React.FC<IndexAdvisorTabProps> = ({
               )
             }
             title={t("indexAdvisor.exportJsonTitle")}
-            className="p-1.5 text-fg-muted hover:text-fg bg-raised hover:bg-hover border border-line rounded-md transition-colors"
+            aria-label={t("indexAdvisor.exportJsonTitle")}
+            className={iconBtn}
           >
             <Download className="w-4 h-4" />
           </button>
@@ -306,9 +304,10 @@ export const IndexAdvisorTab: React.FC<IndexAdvisorTabProps> = ({
           <button
             onClick={() => loadReport(selectedTable)}
             title={t("indexAdvisor.reanalyzeTitle")}
-            className="p-1.5 text-fg-muted hover:text-fg bg-raised hover:bg-hover border border-line rounded-md transition-colors"
+            aria-label={t("indexAdvisor.reanalyzeTitle")}
+            className={iconBtn}
           >
-            <RefreshCw className="w-4 h-4 text-accent-text" />
+            <RefreshCw className="w-4 h-4" />
           </button>
       </DatabaseScopeBar>
 

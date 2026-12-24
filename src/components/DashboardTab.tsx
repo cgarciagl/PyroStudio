@@ -242,14 +242,14 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   return (
     <div className="pyro-view pyro-dashboard flex-1 flex flex-col p-6 bg-canvas overflow-y-auto space-y-6 select-none min-h-0" data-dashboard-view>
       {/* Header Toolbar - Clean & Focused */}
-      <DatabaseScopeBar data-dashboard-header data-view-toolbar database={database} tool={t("dashboard.tool")}>
+      <DatabaseScopeBar data-dashboard-header database={database} tool={t("dashboard.tool")}>
 
         {/* Action Controls */}
         <div className="flex items-center space-x-2">
           <button
             onClick={handleExportJson}
             title={t("dashboard.exportJsonTitle")}
-            className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-fg bg-raised hover:bg-hover hover:text-fg border border-line rounded-lg transition-colors"
+            className={secondaryBtn}
           >
             <Download className="w-3.5 h-3.5 text-fg-muted" />
             <span className="hidden sm:inline">{t("dashboard.exportJson")}</span>
@@ -257,9 +257,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <button
             onClick={loadDashboard}
             title={t("dashboard.refreshTitle")}
-            className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-accent-text bg-accent-soft hover:bg-accent-soft border border-accent/40 rounded-lg transition-colors"
+            className={secondaryBtn}
           >
-            <RefreshCw className="w-3.5 h-3.5 text-accent-text" />
+            <RefreshCw className="w-3.5 h-3.5 text-fg-muted" />
             <span>{t("dashboard.refresh")}</span>
           </button>
         </div>

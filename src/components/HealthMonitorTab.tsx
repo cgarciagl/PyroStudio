@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  ListTree,
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
@@ -132,31 +133,31 @@ export const HealthMonitorTab: React.FC<HealthMonitorTabProps> = ({
     <div className="pyro-view pyro-diagnostic-workspace pyro-health-workspace flex-1 flex flex-col p-6 bg-canvas overflow-y-auto space-y-6 min-h-0" data-health-view>
       {/* Header Toolbar */}
       <DatabaseScopeBar data-health-header database={database} tool={t("health.tool")}>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-1">
           {onOpenSlowQuery && (
             <button
               onClick={onOpenSlowQuery}
-              className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-medium text-fg bg-raised hover:bg-hover border border-line rounded-md transition-colors"
+              className={ghostBtn}
             >
-              <Zap className="w-3.5 h-3.5 text-accent-text" />
+              <Zap className="w-3.5 h-3.5" />
               <span>{t("health.actions.slowQueries")}</span>
             </button>
           )}
           {onOpenAdvisor && (
             <button
               onClick={onOpenAdvisor}
-              className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-medium text-fg bg-raised hover:bg-hover border border-line rounded-md transition-colors"
+              className={ghostBtn}
             >
-              <Sparkles className="w-3.5 h-3.5 text-warning" />
+              <ListTree className="w-3.5 h-3.5" />
               <span>{t("health.actions.indexAdvisor")}</span>
             </button>
           )}
           {onOpenOperations && (
             <button
               onClick={onOpenOperations}
-              className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-medium text-fg bg-raised hover:bg-hover border border-line rounded-md transition-colors"
+              className={ghostBtn}
             >
-              <Wrench className="w-3.5 h-3.5 text-cyan-400" />
+              <Wrench className="w-3.5 h-3.5" />
               <span>{t("health.actions.operations")}</span>
             </button>
           )}
@@ -174,7 +175,7 @@ export const HealthMonitorTab: React.FC<HealthMonitorTabProps> = ({
           )}
           <button
             onClick={() => exportHealthReportHtml(report)}
-            className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-accent-fg bg-emerald-700 hover:bg-emerald-800 border border-emerald-600 rounded-md transition-colors shadow-xs"
+            className={secondaryBtn}
           >
             <FileText className="w-3.5 h-3.5" />
             <span>{t("health.actions.exportHtml")}</span>
@@ -188,16 +189,18 @@ export const HealthMonitorTab: React.FC<HealthMonitorTabProps> = ({
               )
             }
             title={t("health.actions.exportJson")}
-            className="p-1.5 text-fg-muted hover:text-fg bg-raised hover:bg-hover border border-line rounded-md transition-colors"
+            aria-label={t("health.actions.exportJson")}
+            className={iconBtn}
           >
             <Download className="w-4 h-4" />
           </button>
           <button
             onClick={loadHealthReport}
             title={t("health.actions.rerun")}
-            className="p-1.5 text-fg-muted hover:text-fg bg-raised hover:bg-hover border border-line rounded-md transition-colors"
+            aria-label={t("health.actions.rerun")}
+            className={iconBtn}
           >
-            <RefreshCw className="w-4 h-4 text-success" />
+            <RefreshCw className="w-4 h-4" />
           </button>
         </div>
       </DatabaseScopeBar>
@@ -210,7 +213,7 @@ export const HealthMonitorTab: React.FC<HealthMonitorTabProps> = ({
               {t("health.summary.score")}
             </span>
             <span className="text-xs text-fg-subtle mt-1 block">
-              {report.issues.length}
+              {t("health.summary.findings", { count: report.issues.length })}
             </span>
           </div>
           <div

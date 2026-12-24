@@ -98,7 +98,7 @@
       "indexAdvisor": "Assistente de índices",
       "operations": "Operações",
       "interpretAi": "Interpretar com IA",
-      "exportHtml": "Exportar relatório HTML",
+      "exportHtml": "Exportar HTML",
       "exportJson": "Exportar como JSON",
       "rerun": "Executar os diagnósticos novamente"
     },
@@ -106,7 +106,9 @@
       "score": "Pontuação de saúde",
       "critical": "Problemas críticos",
       "warnings": "Avisos",
-      "info": "Informativos"
+      "info": "Informativos",
+      "findings_one": "{{count}} observação",
+      "findings_other": "{{count}} observações"
     },
     "ai": {
       "title": "Interpretação da IA",
@@ -454,7 +456,6 @@
   },
   "indexAdvisor": {
     "tool": "Assistente de índices",
-    "allTablesScope": "todas as tabelas",
     "tableScope": "tabela {{table}}",
     "loadError": "Erro ao analisar os índices",
     "editorComment": "-- Proposta gerada pelo Assistente de Índices para '{{database}}.{{table}}'\n",
@@ -518,7 +519,8 @@
       "notePrefix": "O script começa com",
       "noteMiddle": "para ser executado sobre",
       "noteSuffix": "Nada é executado automaticamente."
-    }
+    },
+    "scopeLabel": "Tabelas analisadas"
   },
   "reports": {
     "title": "Gerador de relatórios profissionais",

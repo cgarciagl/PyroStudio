@@ -1,7 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
-  X,
   FileSpreadsheet,
   Check,
   ArrowRight,
@@ -10,7 +9,7 @@ import {
 import type {
   ColumnMetadata,
 } from "../types/database";
-import { iconBtn, modalHeader, modalTitle } from "./ui/styles";
+import { Modal } from "./ui/Modal";
 
 import { useImportWizard } from "./excelImport/useImportWizard";
 import { StepFile } from "./excelImport/StepFile";
@@ -52,44 +51,22 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   ];
 
   return (
-    <div className="pyro-operation-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-150">
-      <div className="pyro-operation-modal w-full max-w-4xl bg-surface border border-line rounded-xl shadow-modal overflow-hidden flex flex-col max-h-[92vh]">
-        {/* Modal Header */}
-        <div className={modalHeader}>
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-xl bg-raised hover:bg-hover border border-accent/30 flex items-center justify-center">
-              <FileSpreadsheet className="w-5 h-5 text-fg-muted" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h2 className={modalTitle}>
-                  {t("excelImport.title")}
-                </h2>
-                <span className="text-[11px] px-2 py-0.5 rounded bg-accent-soft text-accent-text font-mono border border-accent/30">
-                  {database}
-                </span>
-              </div>
-              <p className="text-xs text-fg-muted">
-                {t("excelImport.subtitle")}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={() => {
-              // Not while importing (#58): the backend keeps mutating the database
-              // and resetting the wizard would lose its progress and summary.
-              if (isExecuting) return;
-              resetState();
-              onClose();
-            }}
-            disabled={isExecuting}
-            className={iconBtn}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <Modal
+      isOpen={true}
+      onClose={() => {
+        // Not while importing (#58): the backend keeps mutating the database
+        // and resetting the wizard would lose its progress and summary.
+        if (isExecuting) return;
+        resetState();
+        onClose();
+      }}
+      title={t("excelImport.title")}
+      subtitle={<span className="font-mono">{database}</span>}
+      icon={<FileSpreadsheet className="w-5 h-5" />}
+      size="lg"
+      closeOnBackdrop={false}
+      bodyClassName="pyro-operation-modal flex flex-col overflow-hidden"
+    >
         {/* Stepper Wizard Indicator */}
         <div className="px-6 py-3 bg-surface border-b border-line flex items-center justify-between text-xs select-none overflow-x-auto">
           {stepsList.map((item) => {
@@ -195,7 +172,6 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
             )}
           </div>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };

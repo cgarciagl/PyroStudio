@@ -17,8 +17,7 @@
     "dismissAriaLabel": "Dismiss tip"
   },
   "scopeBar": {
-    "noConnection": "No connection",
-    "operatingOn": "{{tool}} · operating on database"
+    "noConnection": "No connection"
   },
   "dock": {
     "resizeTitle": "Drag to resize"

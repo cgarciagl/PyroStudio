@@ -1,18 +1,15 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  CheckCircle2,
-  Cpu,
-  RotateCw,
-  Wrench,
-  Zap,
-} from "lucide-react";
+import { CheckCircle2, Wrench } from "lucide-react";
 import { dbService } from "../services/tauriDb";
 import { useSchemaStore } from "../stores/schemaStore";
 import { usePreferenceStore } from "../stores/preferenceStore";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import type { TableMetadata, TableOperationResult } from "../types/database";
 import { ConfirmModal } from "./ConfirmModal";
+import { Segmented, SettingGroup, SettingRow } from "./settings/controls";
+import { Spinner } from "./ui/Modal";
+import { secondaryBtn, selectClass } from "./ui/styles";
 import { DatabaseScopeBar } from "./ui/DatabaseScopeBar";
 import { errorText } from "../utils/errors";
 
@@ -20,7 +17,15 @@ type TableOperation = "ANALYZE" | "OPTIMIZE" | "CHECK" | "REPAIR" | "CHECKSUM" |
 
 interface OperationButton {
   op: TableOperation;
+  /** The statement, as the server knows it. */
   label: string;
+  titleKey:
+    | "dbOperations.analyzeTitle"
+    | "dbOperations.optimizeTitle"
+    | "dbOperations.checkTitle"
+    | "dbOperations.checksumTitle"
+    | "dbOperations.vacuumTitle"
+    | "dbOperations.reindexTitle";
   tooltipKey:
     | "dbOperations.analyzeTooltip"
     | "dbOperations.optimizeTooltip"
@@ -29,44 +34,42 @@ interface OperationButton {
     | "dbOperations.vacuumTooltip"
     | "dbOperations.vacuumFullTooltip"
     | "dbOperations.reindexTooltip";
-  icon: React.ComponentType<{ className?: string }>;
-  tone: "primary" | "warning" | "plain";
 }
 
 // OPTIMIZE is the heavy rewrite on both engines (VACUUM FULL in PostgreSQL),
 // so it keeps the safe-mode confirmation.
 const MYSQL_OPERATIONS: OperationButton[] = [
-  { op: "ANALYZE", label: "ANALYZE TABLE", tooltipKey: "dbOperations.analyzeTooltip", icon: Zap, tone: "primary" },
-  { op: "OPTIMIZE", label: "OPTIMIZE TABLE", tooltipKey: "dbOperations.optimizeTooltip", icon: Cpu, tone: "warning" },
-  { op: "CHECK", label: "CHECK TABLE", tooltipKey: "dbOperations.checkTooltip", icon: CheckCircle2, tone: "plain" },
-  { op: "CHECKSUM", label: "CHECKSUM", tooltipKey: "dbOperations.checksumTooltip", icon: RotateCw, tone: "plain" },
+  { op: "ANALYZE", label: "ANALYZE TABLE", titleKey: "dbOperations.analyzeTitle", tooltipKey: "dbOperations.analyzeTooltip" },
+  { op: "OPTIMIZE", label: "OPTIMIZE TABLE", titleKey: "dbOperations.optimizeTitle", tooltipKey: "dbOperations.optimizeTooltip" },
+  { op: "CHECK", label: "CHECK TABLE", titleKey: "dbOperations.checkTitle", tooltipKey: "dbOperations.checkTooltip" },
+  { op: "CHECKSUM", label: "CHECKSUM", titleKey: "dbOperations.checksumTitle", tooltipKey: "dbOperations.checksumTooltip" },
 ];
 
 const POSTGRES_OPERATIONS: OperationButton[] = [
-  { op: "ANALYZE", label: "ANALYZE", tooltipKey: "dbOperations.analyzeTooltip", icon: Zap, tone: "primary" },
-  { op: "VACUUM", label: "VACUUM", tooltipKey: "dbOperations.vacuumTooltip", icon: RotateCw, tone: "plain" },
-  { op: "OPTIMIZE", label: "VACUUM FULL", tooltipKey: "dbOperations.vacuumFullTooltip", icon: Cpu, tone: "warning" },
-  { op: "REINDEX", label: "REINDEX", tooltipKey: "dbOperations.reindexTooltip", icon: CheckCircle2, tone: "plain" },
+  { op: "ANALYZE", label: "ANALYZE", titleKey: "dbOperations.analyzeTitle", tooltipKey: "dbOperations.analyzeTooltip" },
+  { op: "VACUUM", label: "VACUUM", titleKey: "dbOperations.vacuumTitle", tooltipKey: "dbOperations.vacuumTooltip" },
+  { op: "OPTIMIZE", label: "VACUUM FULL", titleKey: "dbOperations.optimizeTitle", tooltipKey: "dbOperations.vacuumFullTooltip" },
+  { op: "REINDEX", label: "REINDEX", titleKey: "dbOperations.reindexTitle", tooltipKey: "dbOperations.reindexTooltip" },
 ];
 
 const ORACLE_OPERATIONS: OperationButton[] = [
-  { op: "ANALYZE", label: "GATHER STATS", tooltipKey: "dbOperations.analyzeTooltip", icon: Zap, tone: "primary" },
-  { op: "REINDEX", label: "REBUILD INDEXES", tooltipKey: "dbOperations.reindexTooltip", icon: RotateCw, tone: "plain" },
-  { op: "OPTIMIZE", label: "SHRINK SPACE", tooltipKey: "dbOperations.optimizeTooltip", icon: Cpu, tone: "warning" },
-  { op: "CHECK", label: "VALIDATE", tooltipKey: "dbOperations.checkTooltip", icon: CheckCircle2, tone: "plain" },
+  { op: "ANALYZE", label: "GATHER STATS", titleKey: "dbOperations.analyzeTitle", tooltipKey: "dbOperations.analyzeTooltip" },
+  { op: "REINDEX", label: "REBUILD INDEXES", titleKey: "dbOperations.reindexTitle", tooltipKey: "dbOperations.reindexTooltip" },
+  { op: "OPTIMIZE", label: "SHRINK SPACE", titleKey: "dbOperations.optimizeTitle", tooltipKey: "dbOperations.optimizeTooltip" },
+  { op: "CHECK", label: "VALIDATE", titleKey: "dbOperations.checkTitle", tooltipKey: "dbOperations.checkTooltip" },
 ];
 
 // Firebird has no SQL for OPTIMIZE/VALIDATE (sweep and gfix need the services API).
 const FIREBIRD_OPERATIONS: OperationButton[] = [
-  { op: "ANALYZE", label: "SET STATISTICS", tooltipKey: "dbOperations.analyzeTooltip", icon: Zap, tone: "primary" },
-  { op: "REINDEX", label: "REBUILD INDEXES", tooltipKey: "dbOperations.reindexTooltip", icon: RotateCw, tone: "plain" },
+  { op: "ANALYZE", label: "SET STATISTICS", titleKey: "dbOperations.analyzeTitle", tooltipKey: "dbOperations.analyzeTooltip" },
+  { op: "REINDEX", label: "REBUILD INDEXES", titleKey: "dbOperations.reindexTitle", tooltipKey: "dbOperations.reindexTooltip" },
 ];
 
-const TONE_CLASS: Record<OperationButton["tone"], string> = {
-  primary: "text-accent-fg bg-accent-solid hover:bg-accent-solid-hover",
-  warning: "text-warning bg-warning/10 hover:bg-warning/20 border border-warning/40",
-  plain: "text-fg bg-raised hover:bg-hover border border-line",
-};
+const FLUSH_OPERATIONS = [
+  { type: "TABLES", descriptionKey: "dbOperations.flushTablesDesc" },
+  { type: "PRIVILEGES", descriptionKey: "dbOperations.flushPrivilegesDesc" },
+  { type: "STATUS", descriptionKey: "dbOperations.flushStatusDesc" },
+] as const;
 
 interface DatabaseOperationsTabProps {
   database: string;
@@ -106,13 +109,14 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
     ? selectedTable
     : dbTables[0]?.name ?? "";
   const [isAllTables, setIsAllTables] = useState(false);
-  const [isRunning, setIsRunning] = useState(false);
+  const [running, setRunning] = useState<string | null>(null);
+  const isRunning = running !== null;
   const [results, setResults] = useState<TableOperationResult[]>([]);
   const [flushMessage, setFlushMessage] = useState<string | null>(null);
   const [pendingOptimizeOp, setPendingOptimizeOp] = useState<boolean>(false);
 
   const runOperation = async (op: TableOperation) => {
-    setIsRunning(true);
+    setRunning(op);
     setFlushMessage(null);
     const targetTables = isAllTables ? dbTables.map((t) => t.name) : [currentTable];
     const newResults: TableOperationResult[] = [];
@@ -133,7 +137,7 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
       }
     }
     setResults((prev) => [...newResults, ...prev]);
-    setIsRunning(false);
+    setRunning(null);
   };
 
   const handleExecuteOperation = async (op: TableOperation) => {
@@ -148,7 +152,7 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
   };
 
   const handleFlush = async (flushType: "TABLES" | "PRIVILEGES" | "STATUS") => {
-    setIsRunning(true);
+    setRunning(flushType);
     try {
       const msg = await dbService.executeMaintenanceFlush(flushType);
       setFlushMessage(msg);
@@ -158,7 +162,7 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
         t("dbOperations.flushErrorPrefix", { msg: errorText(err, t("dbOperations.flushFailed")) }),
       );
     } finally {
-      setIsRunning(false);
+      setRunning(null);
     }
   };
 
@@ -174,93 +178,70 @@ export const DatabaseOperationsTab: React.FC<DatabaseOperationsTabProps> = ({
         </div>
       )}
 
-      {/* Target Table Selector & Action Cards */}
-      <div data-operations-controls className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Table Selector */}
-        <div className="p-4 rounded-xl bg-raised border border-line space-y-3 sm:col-span-1">
-          <span className="text-[11px] font-medium text-fg-muted block">
-            {t("dbOperations.targetTable")}
-          </span>
-
-          <div className="space-y-2">
-            <div className="flex items-center space-x-2 text-xs text-fg">
-              <input
-                type="checkbox"
-                id="allTablesCheck"
-                checked={isAllTables}
-                onChange={(e) => setIsAllTables(e.target.checked)}
-                className="rounded bg-elevated border-line text-accent-text focus:ring-0"
+      <div data-operations-controls className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <div className="space-y-5 min-w-0">
+          <SettingGroup title={t("dbOperations.targetTable")}>
+            <SettingRow
+              title={t("dbOperations.applyTo")}
+              below={
+                !isAllTables && (
+                  <select
+                    value={currentTable}
+                    onChange={(e) => setSelectedTable(e.target.value)}
+                    aria-label={t("dbOperations.colTable")}
+                    className={`${selectClass} font-mono`}
+                  >
+                    {dbTables.map((t) => (
+                      <option key={t.name} value={t.name}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                )
+              }
+            >
+              <Segmented
+                label={t("dbOperations.applyTo")}
+                value={isAllTables}
+                options={[
+                  { value: false, label: t("dbOperations.oneTable") },
+                  { value: true, label: t("dbOperations.allTablesLabel", { count: dbTables.length }) },
+                ]}
+                onChange={setIsAllTables}
               />
-              <label htmlFor="allTablesCheck" className="cursor-pointer font-medium">
-                {t("dbOperations.allTablesLabel", { count: dbTables.length })}
-              </label>
-            </div>
+            </SettingRow>
+          </SettingGroup>
 
-            {!isAllTables && (
-              <select
-                value={currentTable}
-                onChange={(e) => setSelectedTable(e.target.value)}
-                className="w-full px-3 py-2 bg-canvas border border-line rounded-lg text-xs font-mono text-fg focus:outline-hidden focus:border-accent"
-              >
-                {dbTables.map((t) => (
-                  <option key={t.name} value={t.name}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        </div>
-
-        {/* Operations Action Panel */}
-        <div className="p-4 rounded-xl bg-raised border border-line space-y-3 sm:col-span-2 flex flex-col justify-between">
-          <span className="text-[11px] font-medium text-fg-muted block">
-            {t("dbOperations.maintenanceActions")}
-          </span>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {operations.map(({ op, label, tooltipKey, icon: Icon, tone }) => (
-              <button
-                key={op}
-                onClick={() => handleExecuteOperation(op)}
-                disabled={isRunning || (!isAllTables && !currentTable)}
-                title={t(tooltipKey)}
-                className={`px-3 py-2 text-xs font-semibold ${TONE_CLASS[tone]} disabled:opacity-50 rounded-lg transition-colors flex flex-col items-center justify-center space-y-1`}
-              >
-                <Icon className="w-4 h-4" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-
-          {/* Quick Flush Controls (MariaDB / MySQL only) */}
+          {/* MariaDB / MySQL only */}
           {!isPostgres && !isOracle && !isFirebird && (
-          <div className="flex items-center space-x-2 pt-2 border-t border-line text-xs">
-            <span className="text-fg-subtle font-semibold text-[11px]">Flush:</span>
-            <button
-              onClick={() => handleFlush("TABLES")}
-              disabled={isRunning}
-              className="px-2.5 py-1 rounded bg-raised hover:bg-hover text-fg text-[11px] border border-line"
-            >
-              FLUSH TABLES
-            </button>
-            <button
-              onClick={() => handleFlush("PRIVILEGES")}
-              disabled={isRunning}
-              className="px-2.5 py-1 rounded bg-raised hover:bg-hover text-fg text-[11px] border border-line"
-            >
-              FLUSH PRIVILEGES
-            </button>
-            <button
-              onClick={() => handleFlush("STATUS")}
-              disabled={isRunning}
-              className="px-2.5 py-1 rounded bg-raised hover:bg-hover text-fg text-[11px] border border-line"
-            >
-              FLUSH STATUS
-            </button>
-          </div>
+            <SettingGroup title={t("dbOperations.serverGroup")} description={t("dbOperations.serverGroupDesc")}>
+              {FLUSH_OPERATIONS.map(({ type, descriptionKey }) => (
+                <SettingRow key={type} title={t(descriptionKey)}>
+                  <button type="button" onClick={() => handleFlush(type)} disabled={isRunning} className={`${secondaryBtn} font-mono`}>
+                    {running === type && <Spinner className="w-3.5 h-3.5" />}
+                    FLUSH {type}
+                  </button>
+                </SettingRow>
+              ))}
+            </SettingGroup>
           )}
         </div>
+
+        <SettingGroup title={t("dbOperations.maintenanceActions")}>
+          {operations.map(({ op, label, titleKey, tooltipKey }) => (
+            <SettingRow key={op} title={t(titleKey)} description={t(tooltipKey)}>
+              <button
+                type="button"
+                onClick={() => handleExecuteOperation(op)}
+                disabled={isRunning || (!isAllTables && !currentTable)}
+                className={`${secondaryBtn} font-mono`}
+              >
+                {running === op && <Spinner className="w-3.5 h-3.5" />}
+                {label}
+              </button>
+            </SettingRow>
+          ))}
+        </SettingGroup>
       </div>
 
       {/* Operation Output Results Log */}

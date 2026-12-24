@@ -1558,12 +1558,10 @@ li[data-home-connection] [data-row-actions] { position: absolute; right: -6px; }
   padding: clamp(1rem, 2vw, 1.75rem);
 }
 
-.pyro-dashboard [data-dashboard-header],
 .pyro-schema-diff [data-schema-diff-header] {
   min-height: 4.25rem;
 }
 
-.pyro-dashboard [data-dashboard-header] h2,
 .pyro-schema-diff [data-schema-diff-header] h2 {
   letter-spacing: -0.025em;
 }
@@ -1768,7 +1766,7 @@ li[data-home-connection] [data-row-actions] { position: absolute; right: -6px; }
 .pyro-agent-workspace [data-agent-composer] > div { box-shadow: none; }
 .pyro-tables-overview, .pyro-index-advisor, .pyro-database-operations { width: 100%; margin-inline: auto; padding: clamp(1rem, 2vw, 1.75rem); }
 .pyro-tables-overview { max-width: 1680px; }
-.pyro-tables-overview [data-tables-header], .pyro-index-advisor [data-index-header], .pyro-database-operations [data-operations-header] { min-height: 4rem; }
+.pyro-tables-overview [data-tables-header] { min-height: 4rem; }
 .pyro-tables-overview [data-tables-summary], .pyro-index-advisor [data-index-summary] { gap: 0.65rem; }
 .pyro-tables-overview [data-tables-summary] > div { min-width: 0; min-height: 6.25rem; border-radius: 0.7rem; padding: 0.85rem 1rem; box-shadow: none; }
 .pyro-tables-overview [data-tables-storage], .pyro-tables-overview [data-tables-grid], .pyro-index-advisor [data-index-safety], .pyro-database-operations [data-operations-log] { border-radius: 0.75rem; box-shadow: none; }
@@ -1781,15 +1779,11 @@ li[data-home-connection] [data-row-actions] { position: absolute; right: -6px; }
 .pyro-index-advisor [data-index-recommendations] { display: grid; gap: 0.75rem; }
 .pyro-index-advisor [data-index-recommendations] [class*="shadow-"] { box-shadow: none; }
 .pyro-database-operations { max-width: 1500px; }
-.pyro-database-operations [data-operations-controls] { align-items: stretch; gap: 0.75rem; }
-.pyro-database-operations [data-operations-controls] > div { border-radius: 0.75rem; box-shadow: none; }
 .pyro-database-operations [data-operations-log] th { white-space: nowrap; }
 @media (max-width: 760px) {
  .pyro-tables-overview [data-tables-summary], .pyro-index-advisor [data-index-summary] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
  .pyro-index-advisor [data-index-filters] { align-items: stretch; }
  .pyro-index-advisor [data-index-filters] input { width: 100%; }
- .pyro-database-operations [data-operations-controls] { grid-template-columns: minmax(0, 1fr); }
- .pyro-database-operations [data-operations-controls] > div { grid-column: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
  .pyro-agent-workspace *, .pyro-tables-overview *, .pyro-index-advisor *, .pyro-database-operations * { scroll-behavior: auto; transition-duration: 0.01ms; animation-duration: 0.01ms; animation-iteration-count: 1; }
@@ -1797,7 +1791,6 @@ li[data-home-connection] [data-row-actions] { position: absolute; right: -6px; }
 
 /* Health Monitor: conservar severidad semántica y priorizar lectura del diagnóstico */
 .pyro-health-workspace { width: 100%; max-width: 1600px; margin-inline: auto; padding: clamp(1rem, 2vw, 1.75rem); }
-.pyro-health-workspace [data-health-header] { min-height: 4rem; }
 .pyro-health-workspace [data-health-summary] { gap: 0.7rem; }
 .pyro-health-workspace [data-health-summary] > div { min-width: 0; border-radius: 0.7rem; box-shadow: none; }
 .pyro-health-workspace [data-health-filters] { scrollbar-width: thin; }
@@ -1812,7 +1805,6 @@ li[data-home-connection] [data-row-actions] { position: absolute; right: -6px; }
 
 /* Slow Query Analyzer: editor, EXPLAIN y telemetría de servidor conservan su jerarquía */
 .pyro-slow-query-workspace { width: 100%; max-width: 1680px; margin-inline: auto; padding: clamp(1rem, 1.8vw, 1.5rem); }
-.pyro-slow-query-workspace [data-slow-query-header] { min-height: 3.75rem; }
 .pyro-slow-query-workspace [data-slow-query-switcher] { flex-wrap: wrap; }
 .pyro-slow-query-workspace [data-slow-query-explain], .pyro-slow-query-workspace [data-slow-query-server], .pyro-slow-query-workspace [data-slow-query-results] { min-width: 0; }
 .pyro-slow-query-workspace [data-slow-query-editor], .pyro-slow-query-workspace [data-slow-query-table] { border-radius: 0.7rem; box-shadow: none; }
@@ -1823,7 +1815,6 @@ li[data-home-connection] [data-row-actions] { position: absolute; right: -6px; }
 .pyro-slow-query-workspace [data-slow-query-table] td { vertical-align: middle; }
 @media (max-width: 760px) {
  .pyro-health-workspace [data-health-summary] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
- .pyro-health-workspace [data-health-header] > div:last-child { flex-wrap: wrap; }
  .pyro-slow-query-workspace [data-slow-query-switcher] { width: 100%; }
  .pyro-slow-query-workspace [data-slow-query-controls] { align-items: stretch; }
  .pyro-slow-query-workspace [data-slow-query-controls] > div:last-child { width: 100%; }

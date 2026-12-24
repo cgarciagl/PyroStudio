@@ -1,16 +1,13 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  X,
   Plus,
   Trash2,
-  Code2,
   Loader2,
   AlertCircle,
   Table as TableIcon,
   ChevronUp,
   ChevronDown,
-  Sparkles,
   Key,
 } from "lucide-react";
 import type { ColumnDefinition } from "../types/database";
@@ -27,7 +24,20 @@ import {
 } from "../services/ddl";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { dbService } from "../services/tauriDb";
-import { iconBtn, menuItem, menuPanel, modalHeader, modalTitle, primaryBtn, secondaryBtn } from "./ui/styles";
+import {
+  dangerGhostBtn,
+  fieldLabel,
+  ghostBtn,
+  iconBtn,
+  inputClass,
+  menuItem,
+  menuPanel,
+  modalFooter,
+  primaryBtn,
+  secondaryBtn,
+} from "./ui/styles";
+import { AdvancedGroup } from "./backupRestore/parts";
+import { Modal } from "./ui/Modal";
 import { uid } from "../utils/uid";
 import { errorText } from "../utils/errors";
 
@@ -110,17 +120,6 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
   const [isExecuting, setIsExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPresetsOpen, setIsPresetsOpen] = useState(false);
-
-  React.useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -235,50 +234,28 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-150"
-      onClick={onClose}
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title={t("createTable.title")}
+      subtitle={<span className="font-mono">{database}</span>}
+      icon={<TableIcon className="w-5 h-5" />}
+      size="xl"
+      className="h-[720px]"
+      bodyClassName="flex flex-col overflow-hidden"
     >
-      <div
-        className="w-full max-w-5xl h-[640px] bg-surface border border-line rounded-xl shadow-modal overflow-hidden flex flex-col zoom-in-95"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className={modalHeader}>
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-lg bg-accent-soft border border-accent/30 flex items-center justify-center">
-              <TableIcon className="w-4 h-4 text-fg-muted" />
-            </div>
-            <div>
-              <h2 className={modalTitle}>
-                {t("createTable.title")}
-              </h2>
-              <p className="text-xs text-fg-muted font-mono">
-                {t("createTable.targetSchema")} <strong className="text-accent-text">{database}</strong>
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label={t("createTable.close")}
-            className={iconBtn}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Modal Form */}
         <form
           onSubmit={handleSubmit}
-          className="flex-1 flex flex-col justify-between overflow-hidden"
+          className="flex-1 min-h-0 flex flex-col"
         >
-          <div className="p-6 overflow-y-auto space-y-4 flex-1">
+          {/* The dialog scrolls as a whole: the column list has no scrollbar of its own. */}
+          <div className="px-5 pb-5 overflow-auto space-y-4 flex-1 min-h-0" data-create-table-body>
             {/* Table Settings Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-surface p-3.5 rounded-lg border border-line">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-fg">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-4">
+              <label className="block">
+                <span className={fieldLabel}>
                   {t("createTable.tableName")} <span className="text-accent-text">*</span>
-                </label>
+                </span>
                 <input
                   type="text"
                   required
@@ -286,19 +263,19 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                   value={tableName}
                   onChange={(e) => setTableName(e.target.value)}
                   placeholder={t("createTable.tableNamePlaceholder")}
-                  className="w-full px-3 py-1.5 text-xs bg-raised border border-line rounded text-fg placeholder:text-fg-subtle focus:outline-none focus:border-accent font-mono"
+                  className={`${inputClass} font-mono`}
                 />
-              </div>
+              </label>
 
               {supportsFeature("storageEngines") && (
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-fg">
+              <label className="block">
+                <span className={fieldLabel}>
                   {t("createTable.engine")}
-                </label>
+                </span>
                 <select
                   value={engine}
                   onChange={(e) => setEngine(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-raised border border-line rounded text-fg focus:outline-none focus:border-accent font-mono"
+                  className={`${inputClass} font-mono`}
                 >
                   {ENGINES.map((eng) => (
                     <option key={eng} value={eng}>
@@ -306,18 +283,18 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
               )}
 
               {supportsFeature("collations") && (
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-fg">
+              <label className="block">
+                <span className={fieldLabel}>
                   {t("createTable.collation")}
-                </label>
+                </span>
                 <select
                   value={collation}
                   onChange={(e) => setCollation(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-raised border border-line rounded text-fg focus:outline-none focus:border-accent font-mono text-[11px]"
+                  className={`${inputClass} font-mono`}
                 >
                   {COLLATIONS.map((c) => (
                     <option key={c} value={c}>
@@ -325,31 +302,28 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
               )}
 
               {supportsFeature("comments") && (
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-fg">
+              <label className="block">
+                <span className={fieldLabel}>
                   {t("createTable.commentOptional")}
-                </label>
+                </span>
                 <input
                   type="text"
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
                   placeholder={t("createTable.commentPlaceholder")}
-                  className="w-full px-3 py-1.5 text-xs bg-raised border border-line rounded text-fg placeholder:text-fg-subtle focus:outline-none focus:border-accent text-[11px]"
+                  className={inputClass}
                 />
-              </div>
+              </label>
               )}
             </div>
 
             {/* Columns Designer Header & Add Button */}
             <div className="flex items-center justify-between pt-1">
-              <div className="flex items-center space-x-2 text-xs font-semibold text-fg">
-                <Sparkles className="w-4 h-4 text-fg-muted" />
-                <span>{t("createTable.columnsCount", { count: columns.length })}</span>
-              </div>
+              <h3 className="text-xs font-medium text-fg-muted">{t("createTable.columnsCount", { count: columns.length })}</h3>
 
               <div className="flex items-center space-x-2">
                 <button
@@ -361,18 +335,28 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                       ? t("createTable.aiExistsTooltip")
                       : t("createTable.aiPresetTooltip")
                   }
-                  className="flex items-center space-x-1.5 px-2.5 py-1.5 bg-accent-soft hover:bg-hover text-accent-text border border-accent/40 rounded text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  className={ghostBtn}
                 >
-                  <Key className="w-3.5 h-3.5 text-warning" />
+                  <Key className="w-3.5 h-3.5" />
                   <span>{t("createTable.addIdAi")}</span>
                 </button>
 
-                <div className="relative">
+                <div
+                  className="relative"
+                  onKeyDown={(e) => {
+                    if (e.key !== "Escape" || !isPresetsOpen) return;
+                    // Escape closes the menu first, not the whole dialog.
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsPresetsOpen(false);
+                  }}
+                >
                   <button
                     type="button"
                     onClick={() => setIsPresetsOpen((prev) => !prev)}
                     title={t("createTable.pkPresetsTooltip")}
-                    className="flex items-center space-x-1 px-2.5 py-1.5 bg-raised hover:bg-hover text-fg-muted hover:text-fg border border-line rounded text-xs font-medium transition-colors"
+                    aria-expanded={isPresetsOpen}
+                    className={ghostBtn}
                   >
                     <span>{t("createTable.pkPresets")}</span>
                     <ChevronDown className="w-3 h-3" />
@@ -413,7 +397,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                 <button
                   type="button"
                   onClick={handleAddColumn}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 bg-raised hover:bg-hover text-fg border border-line rounded text-xs font-medium transition-colors"
+                  className={secondaryBtn}
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{t("createTable.addColumn")}</span>
@@ -422,21 +406,21 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
             </div>
 
             {/* Columns Table Editor */}
-            <div className="bg-canvas border border-line rounded-lg overflow-hidden shadow-inner max-h-56 overflow-y-auto">
+            <div className="border border-line rounded-lg min-w-fit" data-create-table-columns>
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-raised text-fg-muted font-semibold border-b border-line text-[11px] font-mono sticky top-0 z-10">
+                  <tr className="bg-raised text-fg-muted border-b border-line text-[11px] sticky top-0 z-10 [&>th]:font-medium [&>th]:whitespace-nowrap">
                     <th className="py-2 px-2 w-10 text-center">#</th>
-                    <th className="py-2 px-3">{t("createTable.colNameHeader")}</th>
-                    <th className="py-2 px-3 w-28">{t("createTable.typeHeader")}</th>
-                    <th className="py-2 px-2 w-16">{t("createTable.lengthHeader")}</th>
-                    {supportsFeature("collations") && <th className="py-2 px-2 w-28">{t("createTable.collationHeader")}</th>}
-                    <th className="py-2 px-2 text-center w-10" title={t("createTable.pkHeaderTitle")}>🔑 PK</th>
-                    <th className="py-2 px-2 text-center w-10" title={t("createTable.aiHeaderTitle")}>⚡ AI</th>
+                    <th className="py-2 px-2 min-w-36">{t("createTable.colNameHeader")}</th>
+                    <th className="py-2 px-2 w-36 min-w-36">{t("createTable.typeHeader")}</th>
+                    <th className="py-2 px-2 w-20 min-w-20">{t("createTable.lengthHeader")}</th>
+                    {supportsFeature("collations") && <th className="py-2 px-2 w-40 min-w-40">{t("createTable.collationHeader")}</th>}
+                    <th className="py-2 px-2 text-center w-10" title={t("createTable.pkHeaderTitle")}>PK</th>
+                    <th className="py-2 px-2 text-center w-10" title={t("createTable.aiHeaderTitle")}>AI</th>
                     <th className="py-2 px-2 text-center w-10" title={t("createTable.nullHeaderTitle")}>NULL</th>
-                    <th className="py-2 px-2 w-24">{t("createTable.defaultHeader")}</th>
-                    {supportsFeature("comments") && <th className="py-2 px-3">{t("createTable.commentHeader")}</th>}
-                    <th className="py-2 px-2 w-16 text-center">{t("createTable.actionsHeader")}</th>
+                    <th className="py-2 px-2 w-44 min-w-44">{t("createTable.defaultHeader")}</th>
+                    {supportsFeature("comments") && <th className="py-2 px-2 min-w-36">{t("createTable.commentHeader")}</th>}
+                    <th className="py-2 px-2 w-24"><span className="sr-only">{t("createTable.actionsHeader")}</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line font-mono text-xs">
@@ -461,17 +445,19 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                           <input
                             type="text"
                             required
+                            aria-label={`${t("createTable.colNameHeader")} ${idx + 1}`}
                             value={col.name}
                             onChange={(e) =>
                               handleUpdateColumn(col.id, { name: e.target.value })
                             }
                             placeholder={t("createTable.colNamePlaceholder")}
-                            className="w-full px-2 py-1 bg-raised border border-line rounded text-fg text-xs font-mono focus:outline-none focus:border-accent"
+                            className={`${inputClass} font-mono`}
                           />
                         </td>
 
                         <td className="py-1.5 px-2">
                           <select
+                            aria-label={`${t("createTable.typeHeader")} ${idx + 1}`}
                             value={col.dataType}
                             onChange={(e) => {
                               const t = e.target.value;
@@ -482,7 +468,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                                 length: defaultLen,
                               });
                             }}
-                            className="w-full px-1.5 py-1 bg-raised border border-line rounded text-fg text-xs font-mono focus:outline-none focus:border-accent"
+                            className={`${inputClass} font-mono`}
                           >
                             {ddl.dataTypes.map((t) => (
                               <option key={t} value={t}>
@@ -495,12 +481,13 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                         <td className="py-1.5 px-2">
                           <input
                             type="text"
+                            aria-label={`${t("createTable.lengthHeader")} ${idx + 1}`}
                             value={col.length}
                             onChange={(e) =>
                               handleUpdateColumn(col.id, { length: e.target.value })
                             }
                             placeholder="255"
-                            className="w-full px-2 py-1 bg-raised border border-line rounded text-fg text-xs font-mono focus:outline-none focus:border-accent"
+                            className={`${inputClass} font-mono`}
                           />
                         </td>
 
@@ -508,11 +495,12 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                         <td className="py-1.5 px-2">
                           {isText ? (
                             <select
-                              value={col.collation || ""}
+                              aria-label={`${t("createTable.collationHeader")} ${idx + 1}`}
+                            value={col.collation || ""}
                               onChange={(e) =>
                                 handleUpdateColumn(col.id, { collation: e.target.value })
                               }
-                              className="w-full px-1 py-1 bg-raised border border-line rounded text-fg text-[11px] font-mono focus:outline-none focus:border-accent"
+                              className={`${inputClass} font-mono`}
                             >
                               <option value="">{t("createTable.defaultCollationOption")}</option>
                               {COLLATIONS.map((c) => (
@@ -537,7 +525,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                                 isPrimaryKey: e.target.checked,
                               });
                             }}
-                            className="rounded border-line-strong text-warning focus:ring-0 bg-raised"
+                            className="disabled:opacity-30"
                           />
                         </td>
 
@@ -551,7 +539,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                                 isAutoIncrement: e.target.checked,
                               });
                             }}
-                            className="rounded border-line-strong text-accent-text focus:ring-0 bg-raised"
+                            className="disabled:opacity-30"
                           />
                         </td>
 
@@ -564,13 +552,14 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                             onChange={(e) =>
                               handleUpdateColumn(col.id, { isNullable: e.target.checked })
                             }
-                            className="rounded border-line-strong text-success focus:ring-0 bg-raised disabled:opacity-30"
+                            className="disabled:opacity-30"
                           />
                         </td>
 
                         <td className="py-1.5 px-2">
                           <input
                             type="text"
+                            aria-label={`${t("createTable.defaultHeader")} ${idx + 1}`}
                             value={col.defaultValue}
                             onChange={(e) =>
                               handleUpdateColumn(col.id, {
@@ -578,7 +567,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                               })
                             }
                             placeholder="NULL"
-                            className="w-full px-2 py-1 bg-raised border border-line rounded text-fg text-xs font-mono focus:outline-none focus:border-accent"
+                            className={`${inputClass} font-mono`}
                           />
                         </td>
 
@@ -586,27 +575,28 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                         <td className="py-1.5 px-2">
                           <input
                             type="text"
+                            aria-label={`${t("createTable.commentHeader")} ${idx + 1}`}
                             value={col.comment}
                             onChange={(e) =>
                               handleUpdateColumn(col.id, { comment: e.target.value })
                             }
                             placeholder={t("createTable.colCommentPlaceholder")}
-                            className="w-full px-2 py-1 bg-raised border border-line rounded text-fg-muted text-xs focus:outline-none focus:border-accent font-sans"
+                            className={inputClass}
                           />
                         </td>
                         )}
 
                       <td className="py-1.5 px-2 text-center">
-                        <div className="flex items-center justify-center space-x-1">
+                        <div className="flex items-center justify-center ">
                           <button
                             type="button"
                             disabled={idx === 0}
                             onClick={() => handleMoveColumn(idx, "up")}
                             title={t("createTable.moveUp")}
                             aria-label={t("createTable.moveUp")}
-                            className="p-1 text-fg-subtle hover:text-fg disabled:opacity-20"
+                            className={iconBtn}
                           >
-                            <ChevronUp className="w-3 h-3" />
+                            <ChevronUp className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
@@ -614,18 +604,19 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
                             onClick={() => handleMoveColumn(idx, "down")}
                             title={t("createTable.moveDown")}
                             aria-label={t("createTable.moveDown")}
-                            className="p-1 text-fg-subtle hover:text-fg disabled:opacity-20"
+                            className={iconBtn}
                           >
-                            <ChevronDown className="w-3 h-3" />
+                            <ChevronDown className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => handleRemoveColumn(col.id)}
                             title={t("createTable.removeColumn")}
                             aria-label={t("createTable.removeColumn")}
-                            className="p-1 text-fg-subtle hover:text-danger"
+                            disabled={columns.length <= 1}
+                            className={`${dangerGhostBtn} disabled:opacity-40 disabled:pointer-events-none`}
                           >
-                            <Trash2 className="w-3 h-3" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </td>
@@ -636,17 +627,11 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
               </table>
             </div>
 
-            {/* SQL Live Preview */}
-            <div className="space-y-1">
-              <div className="flex items-center space-x-1.5 text-xs text-fg-muted font-mono">
-                <Code2 className="w-3.5 h-3.5 text-fg-muted" />
-                <span>{t("createTable.ddlPreview")}</span>
-              </div>
-              <pre className="p-3 bg-canvas border border-line rounded-md text-accent-text font-mono text-[11px] whitespace-pre-wrap select-all max-h-28 overflow-y-auto">
+            <AdvancedGroup title={t("createTable.ddlPreview")}>
+              <pre className="p-3 text-fg font-mono text-[11px] whitespace-pre-wrap select-all" data-create-table-sql>
                 {buildSql()}
               </pre>
-            </div>
-
+            </AdvancedGroup>
           </div>
 
           {/* Error message (pinned above footer) */}
@@ -654,7 +639,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
             <div
               role="alert"
               aria-live="assertive"
-              className="mx-6 my-2.5 p-3 rounded-lg border border-danger/40 bg-canvas text-danger text-xs flex items-start space-x-2 shrink-0 max-h-28 overflow-y-auto"
+              className="mx-5 my-2.5 p-3 rounded-lg border border-danger/40 bg-canvas text-danger text-xs flex items-start space-x-2 shrink-0 max-h-28 overflow-y-auto"
             >
               <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
               <span className="select-text break-words">{error}</span>
@@ -662,7 +647,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
           )}
 
           {/* Modal Footer */}
-          <div className="px-6 py-3 bg-raised border-t border-line flex items-center justify-end space-x-2 shrink-0">
+          <div className={modalFooter}>
             <button
               type="button"
               onClick={onClose}
@@ -689,8 +674,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

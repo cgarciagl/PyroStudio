@@ -121,7 +121,6 @@ export const DatabaseReportsModal: React.FC<DatabaseReportsModalProps> = ({
       className="max-h-[90vh]"
       bodyClassName="flex flex-col overflow-hidden"
       closeOnBackdrop={false}
-      closeOnEscape={false}
     >
       <div className="px-4 sm:px-6 py-2.5 bg-surface border-b border-line flex flex-wrap items-center justify-between gap-3 text-xs select-none" data-database-reports-toolbar data-view-toolbar>
           <div className="flex flex-wrap items-center gap-2" data-database-reports-types>

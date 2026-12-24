@@ -1,6 +1,5 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Database, Server } from "lucide-react";
 import { useConnectionStore } from "../../stores/connectionStore";
 import type { ConnectionConfig, ConnectionInfo } from "../../types/database";
 
@@ -9,8 +8,6 @@ interface DatabaseScopeBarProps {
   database: string;
   /** Nombre de la herramienta (p. ej. «Asesor de índices»). */
   tool: string;
-  /** Ámbito adicional, p. ej. una tabla concreta. */
-  scope?: string;
   /** Acciones alineadas a la derecha. */
   children?: React.ReactNode;
   /** Atributos data-* adicionales para el CSS de cada vista. */
@@ -27,10 +24,11 @@ function describeConnection(config: ConnectionConfig | ConnectionInfo | undefine
 }
 
 /**
- * Barra de contexto que deja inequívoco sobre qué conexión y base de datos
- * opera una herramienta de diagnóstico.
+ * Header of a diagnostic tool: its name and the database it works on, in one
+ * line. The connection is already in the explorer and the status bar, so it is
+ * only a tooltip here; a production environment is always spelled out.
  */
-export const DatabaseScopeBar: React.FC<DatabaseScopeBarProps> = ({ database, tool, scope, children, ...dataAttrs }) => {
+export const DatabaseScopeBar: React.FC<DatabaseScopeBarProps> = ({ database, tool, children, ...dataAttrs }) => {
   const { t } = useTranslation("modals");
   const { connectionStatus } = useConnectionStore();
   const { label, environment } = describeConnection(
@@ -44,37 +42,17 @@ export const DatabaseScopeBar: React.FC<DatabaseScopeBarProps> = ({ database, to
       {...dataAttrs}
       data-database-scope
       data-environment={environment || "none"}
-      className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border-l-4 border border-line bg-surface shrink-0 ${
-        isProd ? "border-l-danger" : "border-l-accent"
-      }`}
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-h-8 shrink-0"
     >
-      <div className="flex items-center gap-3 min-w-0 flex-1 basis-64">
-        <div className="w-10 h-10 rounded-lg bg-accent-soft flex items-center justify-center text-accent-text shrink-0">
-          <Database className="w-5 h-5" />
-        </div>
-        <div className="min-w-0">
-          <div className="text-[11px] text-fg-muted">{t("scopeBar.operatingOn", { tool })}</div>
-          <div className="flex items-baseline gap-2 min-w-0">
-            <h2 className="text-lg font-semibold text-fg font-mono truncate" title={database}>
-              {database}
-            </h2>
-            {scope && (
-              <span className="text-xs text-fg-muted font-mono truncate" title={scope}>
-                / {scope}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono min-w-0">
-            <Server className="w-3 h-3 shrink-0" />
-            <span className="truncate" title={label}>{label}</span>
-            {environment && (
-              <span className={`flex items-center gap-1 ${isProd ? "text-danger font-semibold" : ""}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${isProd ? "bg-danger" : "bg-fg-subtle"}`} />
-                {environment}
-              </span>
-            )}
-          </div>
-        </div>
+      <div className="flex items-baseline gap-2 min-w-0" title={label}>
+        <h2 className="text-sm font-semibold text-fg whitespace-nowrap">{tool}</h2>
+        <span className="text-xs text-fg-muted font-mono truncate">{database}</span>
+        {isProd && (
+          <span className="flex items-center gap-1 text-[11px] font-medium text-danger">
+            <span className="w-1.5 h-1.5 rounded-full bg-danger" />
+            {environment}
+          </span>
+        )}
       </div>
       {children && (
         <div className="flex flex-wrap items-center justify-end gap-2 [&_button]:whitespace-nowrap">{children}</div>
