@@ -92,7 +92,7 @@ const picked = async (title, l) => waitFor(async () => /[\\/]/.test(await pathOf
 
 const FB = WIN ? "C:\\fbdata\\pyro.fdb" : "/var/lib/firebird/data/pyro.fdb", FBDIR = path[WIN ? "win32" : "posix"].dirname(FB) + (WIN ? "\\" : "/");
 const C = {
-  maria: ["MariaDB / MySQL", { port: 3306, user: "root", pass: "pyro" }, "tienda", "productos", "SELEC * FROM productos"],
+  maria: ["MariaDB / MySQL", { port: 3306, user: "root", pass: "pyro" }, "tienda", "productos", "SELECT nombr FROM productos"],
   sqlite: ["SQLite", { file: path.join(W, "tienda.sqlite3") }, null, "productos", "SELECT * FROM producto"],
   postgres: ["PostgreSQL", { port: 5432, user: "pyro", pass: "pyro", db: "pyrodemo" }, "shop", "orders", "SELECT statuss FROM shop.orders"],
   sqlserver: ["SQL Server", { port: 1433, user: "sa", pass: "PyroPass1!", db: "ragnos" }, "dbo", "customers", "SELECT nombre FROM customers"],
