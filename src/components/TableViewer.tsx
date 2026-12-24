@@ -12,7 +12,7 @@ import {
   CheckCircle2,
   AlertCircle,
   FileCode2,
-  ArrowUpDown,
+  Database,
   ChevronDown,
   FlaskConical,
   GitCompareArrows,
@@ -207,14 +207,25 @@ export const TableViewer: React.FC<TableViewerProps> = ({
     <div
     className={`pyro-view flex-1 flex flex-col h-full overflow-hidden transition-colors bg-surface text-fg`}
     >
-      {/* One row: which table, its views (secondary ones under "Más") and import/export */}
+      {/* One row on wide windows, two on narrow ones: database and table, its views
+          (secondary ones under "Más") and import/export */}
       <div
         data-view-toolbar
         data-inspector-toolbar
-        className="relative z-40 px-4 border-b flex items-center gap-3 text-xs select-none bg-surface border-line"
+        className="relative z-40 px-4 pt-1.5 xl:pt-0 border-b flex flex-wrap xl:flex-nowrap items-center gap-x-3 text-xs select-none bg-surface border-line"
       >
+        <span
+          data-active-db
+          data-empty={!database ? "true" : undefined}
+          className="flex items-center gap-1.5 min-w-0 max-w-[14rem] xl:max-w-[10rem] shrink-0 text-xs"
+          title={database ? `${t("viewer.activeDbTooltip")}: ${database}` : t("viewer.activeDbTooltip")}
+        >
+          <Database className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate font-mono">{database}</span>
+        </span>
+
         <h1
-          className="text-sm font-semibold font-mono truncate min-w-[5rem] max-w-[8rem] lg:max-w-[16rem] shrink text-fg"
+          className="flex-1 xl:flex-initial text-sm font-semibold font-mono truncate min-w-[5rem] xl:max-w-[16rem] text-fg"
           title={[
             database ? `${database}.${table.name}` : table.name,
             table.rows_count !== null && table.rows_count !== undefined
@@ -231,7 +242,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
           {table.name}
         </h1>
 
-        <div data-inspector-tabs className="flex-1 flex items-center gap-1 min-w-0">
+        <div data-inspector-tabs className="order-last basis-full xl:order-none xl:basis-0 grow flex items-center gap-1 min-w-0">
           <div className="flex items-center gap-1 overflow-x-auto scrollbar-none min-w-0">
           {primaryTabs.map((t) => (
             <button key={t.id} onClick={() => setActiveTab(t.id)} className={tabClass(activeTab === t.id)}>
@@ -300,12 +311,9 @@ export const TableViewer: React.FC<TableViewerProps> = ({
             <button
               onClick={() => setOpenMenu(openMenu === "transfer" ? null : "transfer")}
               disabled={isExporting}
-              title={t("viewer.transferMenu")}
-              aria-label={t("viewer.transferMenu")}
               className={ghostBtn}
             >
-              <ArrowUpDown className="w-3.5 h-3.5 lg:hidden" />
-              <span className="hidden lg:inline">{t("viewer.transferMenu")}</span>
+              <span>{t("viewer.transferMenu")}</span>
               <ChevronDown className="w-3.5 h-3.5 opacity-60" />
             </button>
             {openMenu === "transfer" && (
