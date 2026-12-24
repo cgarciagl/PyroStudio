@@ -58,6 +58,8 @@ impl<W: Write> Write for CountingHashWriter<W> {
     }
 }
 
+pub(crate) const DEFAULT_ZSTD_LEVEL: i32 = 3;
+
 /// Dynamic compressor for writing chunk streams to disk.
 pub(crate) enum ChunkEncoder {
     Zstd(zstd::Encoder<'static, CountingHashWriter<BufWriter<File>>>),
@@ -66,7 +68,11 @@ pub(crate) enum ChunkEncoder {
 }
 
 impl ChunkEncoder {
-    pub(crate) fn create(path: &Path, compression: CompressionFormat) -> Result<Self, PyroError> {
+    pub(crate) fn create(
+        path: &Path,
+        compression: CompressionFormat,
+        zstd_level: i32,
+    ) -> Result<Self, PyroError> {
         let file = File::create(path).map_err(|e| {
             PyroError::Io(crate::tr!(
                 "common.db_sql_dump___1",
@@ -78,7 +84,7 @@ impl ChunkEncoder {
 
         match compression {
             CompressionFormat::Zstd => {
-                let encoder = zstd::Encoder::new(counting, 3)
+                let encoder = zstd::Encoder::new(counting, zstd_level)
                     .map_err(|e| PyroError::Io(crate::tr!("db.backup.zstdInitError", e = e)))?;
                 Ok(Self::Zstd(encoder))
             }
@@ -200,27 +206,66 @@ pub struct BackupOptions {
     pub tables: Option<Vec<String>>,
     pub output_dir: PathBuf,
     pub compression: CompressionFormat,
-    /// Maximum uncompressed bytes before splitting into a new chunk file (default 64MB).
-    pub chunk_size_bytes: Option<u64>,
+    /// Rows per chunk file. A chunk is also closed at 64 MB, whatever its rows.
+    #[serde(default)]
+    pub chunk_size_rows: Option<u64>,
+    #[serde(default = "default_true")]
+    pub include_views: bool,
     pub include_routines: bool,
     pub include_triggers: bool,
     pub backup_type: Option<BackupType>,
     pub base_backup_dir: Option<PathBuf>,
     #[serde(default)]
     pub include_replication_coordinates: Option<bool>,
+    /// Table definitions and objects, without rows.
+    #[serde(default)]
+    pub structure_only: bool,
+    #[serde(default)]
+    pub zstd_level: Option<i32>,
+    /// Set by the service for copies the user starts (see `BackupManifest::manual`).
+    #[serde(skip)]
+    pub manual: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// New folder for one copy inside the folder the user chose. Writing straight into
+/// it would resume (and so return) the previous copy, or replace its manifest.
+pub fn new_copy_dir(parent: &Path, database: &str, kind: &str) -> PathBuf {
+    let name = format!(
+        "{}_{kind}_{}",
+        safe_table_file_stem(database),
+        chrono::Local::now().format("%Y%m%d_%H%M%S")
+    );
+    let mut dir = parent.join(&name);
+    let mut n = 2;
+    while dir.exists() {
+        dir = parent.join(format!("{name}_{n}"));
+        n += 1;
+    }
+    dir
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackupSummary {
+    /// Full backup a differential depends on.
+    pub base_backup_dir: Option<String>,
     pub backup_id: String,
     pub directory: String,
     pub database: String,
     pub total_tables: usize,
     pub total_views: usize,
+    pub total_chunks: usize,
     pub total_rows: u64,
     pub total_uncompressed_bytes: u64,
     pub total_compressed_bytes: u64,
+    pub compression: CompressionFormat,
     pub duration_ms: u64,
+    /// Every table was read from one transaction snapshot.
+    pub consistent_snapshot: bool,
+    pub non_transactional_tables: Vec<String>,
     pub binlog_coordinates: Option<String>,
     pub warnings: Vec<String>,
     pub manifest_file: String,
@@ -258,6 +303,7 @@ pub async fn execute_backup(
 
     // Open dedicated snapshot session
     let mut snapshot_session = backend.open_snapshot_session().await.ok();
+    let consistent_snapshot = snapshot_session.is_some();
     let _fallback_slot = if snapshot_session.is_none() {
         backend.acquire_background_slot().await.ok()
     } else {
@@ -274,7 +320,12 @@ pub async fn execute_backup(
         } else {
             backend
         };
-        run_backup(dump_backend, options, start_time).await
+        run_backup(dump_backend, options, start_time)
+            .await
+            .map(|summary| BackupSummary {
+                consistent_snapshot,
+                ..summary
+            })
     };
 
     if let Some(session) = snapshot_session {
@@ -374,6 +425,7 @@ async fn run_backup(
     };
 
     manifest.backup_type = req_backup_type;
+    manifest.manual = options.manual;
     if let Some(ref base) = base_manifest {
         manifest.base_backup_id = Some(base.backup_id.clone());
         manifest.base_backup_dir = options
@@ -441,7 +493,7 @@ async fn run_backup(
         .collect();
     let views: Vec<_> = target_tables
         .iter()
-        .filter(|t| t.table_type == "VIEW")
+        .filter(|t| t.table_type == "VIEW" && options.include_views)
         .collect();
 
     manifest.total_tables = base_tables.len();
@@ -546,7 +598,16 @@ async fn run_backup(
     if options.include_triggers {
         let triggers = list_triggers(dump_backend, database, None)
             .await
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .into_iter()
+            // With chosen tables, the triggers of the others would fail to restore.
+            .filter(|tr| {
+                options.tables.as_ref().is_none_or(|sel| sel.is_empty())
+                    || base_tables
+                        .iter()
+                        .any(|t| t.name.eq_ignore_ascii_case(&tr.table_name))
+            })
+            .collect::<Vec<_>>();
         if !triggers.is_empty() {
             let triggers_file = "schema/triggers.sql";
             let mut triggers_sql = String::from("-- PyroStudio Triggers Dump\n\n");
@@ -567,7 +628,8 @@ async fn run_backup(
                             "DROP TRIGGER IF EXISTS {};\nDELIMITER ;;\n",
                             quote_ident_mysql(&tr.name)
                         ));
-                        triggers_sql.push_str(ddl);
+                        triggers_sql
+                            .push_str(&crate::db::sql_utils::unqualify_trigger_ddl(ddl, database));
                         triggers_sql.push_str(" ;;\nDELIMITER ;\n\n");
                     }
                 }
@@ -578,7 +640,12 @@ async fn run_backup(
         }
     }
 
-    let chunk_limit_bytes = options.chunk_size_bytes.unwrap_or(64 * 1024 * 1024);
+    let chunk_limit_bytes = 64 * 1024 * 1024;
+    let chunk_limit_rows = options.chunk_size_rows.unwrap_or(u64::MAX).max(1);
+    let zstd_level = options
+        .zstd_level
+        .unwrap_or(DEFAULT_ZSTD_LEVEL)
+        .clamp(1, 19);
     let ext = options.compression.extension();
 
     // 2. Export each Base Table
@@ -647,6 +714,13 @@ async fn run_backup(
 
         if manifest.tables[table_idx].completed {
             continue; // Table already finished in a previous run
+        }
+
+        // No checksum: a differential must not take these tables as already copied.
+        if options.structure_only {
+            manifest.tables[table_idx].completed = true;
+            save_manifest(target_dir, &manifest)?;
+            continue;
         }
 
         // Query CHECKSUM TABLE for integrity and differential checks
@@ -878,7 +952,8 @@ async fn run_backup(
                 chunk_final_path = resolve_contained_path(target_dir, &chunk_filename)?;
                 chunk_partial_path =
                     resolve_contained_path(target_dir, &format!("{chunk_filename}.partial"))?;
-                let mut encoder = ChunkEncoder::create(&chunk_partial_path, options.compression)?;
+                let mut encoder =
+                    ChunkEncoder::create(&chunk_partial_path, options.compression, zstd_level)?;
 
                 // Chunk header
                 let quoted_tbl = quote_ident_mysql(&tbl.name);
@@ -943,8 +1018,10 @@ async fn run_backup(
                 insert_buffer.clear();
             }
 
-            // Check if current chunk exceeded chunk_limit_bytes
-            if current_uncompressed_bytes >= chunk_limit_bytes {
+            // Close the chunk once it reaches either limit
+            if current_uncompressed_bytes >= chunk_limit_bytes
+                || current_chunk_rows >= chunk_limit_rows
+            {
                 let footer = format!(
                     "/*!40000 ALTER TABLE {} ENABLE KEYS */;\nUNLOCK TABLES;\n",
                     quote_ident_mysql(&tbl.name)
@@ -1004,10 +1081,15 @@ async fn run_backup(
         database: manifest.database,
         total_tables: manifest.total_tables,
         total_views: manifest.total_views,
+        base_backup_dir: manifest.base_backup_dir.clone(),
+        total_chunks: manifest.tables.iter().map(|t| t.chunks.len()).sum(),
         total_rows: manifest.total_rows,
         total_uncompressed_bytes: manifest.total_uncompressed_bytes,
         total_compressed_bytes: manifest.total_compressed_bytes,
+        compression: manifest.compression,
         duration_ms: manifest.duration_ms,
+        consistent_snapshot: false,
+        non_transactional_tables: manifest.non_transactional_tables,
         binlog_coordinates: manifest.binlog_coordinates,
         warnings: manifest.warnings,
         manifest_file: target_dir
@@ -1144,12 +1226,16 @@ mod failure_cleanup_tests {
             tables: None,
             output_dir: dir,
             compression: CompressionFormat::None,
-            chunk_size_bytes: None,
+            chunk_size_rows: None,
+            include_views: true,
             include_routines: false,
             include_triggers: false,
             backup_type: None,
             base_backup_dir: None,
             include_replication_coordinates: None,
+            structure_only: false,
+            zstd_level: None,
+            manual: false,
         }
     }
 

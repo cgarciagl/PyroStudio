@@ -24,7 +24,6 @@ export function useRestoreActions(state: BackupRestoreBaseState & ReturnType<typ
     restoreStopOnError,
     restoreStrategy,
     restoreTargetDb,
-    restoreTargetTimestamp,
     restoreTargetType,
     setDirRestoreProgress,
     setDirRestoreSummary,
@@ -80,7 +79,6 @@ export function useRestoreActions(state: BackupRestoreBaseState & ReturnType<typ
             incremental_dirs: restoreIncrementalDirs,
             target_database: effectiveTargetDb,
             create_database_if_not_exists: restoreTargetType === "new",
-            target_timestamp: restoreTargetTimestamp.trim() || undefined,
             disable_foreign_keys: restoreDisableFk,
             stop_on_error: restoreStopOnError,
           };

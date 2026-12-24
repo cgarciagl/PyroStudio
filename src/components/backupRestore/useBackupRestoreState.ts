@@ -68,7 +68,6 @@ export function useBackupRestoreState() {
   const [includeViews, setIncludeViews] = useState<boolean>(true);
   const [includeRoutines, setIncludeRoutines] = useState<boolean>(true);
   const [includeTriggers, setIncludeTriggers] = useState<boolean>(true);
-  const [disableFkChecks, setDisableFkChecks] = useState<boolean>(true);
   const [insertBatchSize, setInsertBatchSize] = useState<number>(250);
   const [includeReplicationCoords, setIncludeReplicationCoords] = useState<boolean>(false);
 
@@ -96,6 +95,8 @@ export function useBackupRestoreState() {
 
   // ─── VERIFICATION STATE ───────────────────────────────────────────────────
   const [verifyDir, setVerifyDir] = useState<string>("");
+  /** Full backup a differential depends on: choosing it is what lets the backend read it. */
+  const [verifyBaseDir, setVerifyBaseDir] = useState<string>("");
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [verifyResult, setVerifyResult] = useState<DirectoryBackupVerificationResult | null>(null);
@@ -107,7 +108,6 @@ export function useBackupRestoreState() {
   const [restoreBackupDir, setRestoreBackupDir] = useState<string>("");
   const [restoreBaseBackupDir, setRestoreBaseBackupDir] = useState<string>("");
   const [restoreIncrementalDirs, setRestoreIncrementalDirs] = useState<string[]>([]);
-  const [restoreTargetTimestamp, setRestoreTargetTimestamp] = useState<string>("");
   const [restoreTargetType, setRestoreTargetType] = useState<"existing" | "new">("existing");
   const [restoreTargetDb, setRestoreTargetDb] = useState<string>("");
   const [newDatabaseName, setNewDatabaseName] = useState<string>("");
@@ -176,6 +176,8 @@ export function useBackupRestoreState() {
       setBackupError(null);
       setBackupSummary(null);
       setDirBackupSummary(null);
+      setBinlogBackupSummary(null);
+      setPointInTimeSummary(null);
       setIncludeReplicationCoords(false);
       setSqliteBackupSuccessPath(null);
       setRestoreFilePath("");
@@ -274,6 +276,24 @@ export function useBackupRestoreState() {
     runningProfileId !== null ||
     enforcingRetentionId !== null;
 
+  // The dialog outlives the connection: what the current engine lacks is never in effect.
+  const effectiveBackupFormat = hasServerBackups ? backupFormat : "file";
+  const effectiveRestoreFormat = hasServerBackups ? restoreFormat : "file";
+  /** Kind of folder copy, or null when the backup is a single file. */
+  const folderCopyType = effectiveBackupFormat === "directory" ? structuredBackupType : null;
+  // A folder backup needs the table definitions: there is no "data only".
+  const effectiveContentMode: ExportContentMode =
+    folderCopyType && contentMode === "data_only" ? "structure_and_data" : contentMode;
+
+  /** Goes to the verification of a backup that was just made. */
+  const openVerify = (directory: string, base?: string | null) => {
+    setVerifyDir(directory);
+    setVerifyBaseDir(base ?? "");
+    setVerifyResult(null);
+    setVerifyError(null);
+    setActiveTab("verify");
+  };
+
   // Escape is handled by <Modal closeOnEscape={!isBusy}>, which only reacts when this
   // modal is the top-most dialog. A window listener here also closed it when Escape
   // was meant for the restore confirmation shown on top of it.
@@ -305,7 +325,7 @@ export function useBackupRestoreState() {
     setBackupScope,
     selectedTables,
     setSelectedTables,
-    contentMode,
+    contentMode: effectiveContentMode,
     setContentMode,
     includeCreateDb,
     setIncludeCreateDb,
@@ -317,8 +337,6 @@ export function useBackupRestoreState() {
     setIncludeRoutines,
     includeTriggers,
     setIncludeTriggers,
-    disableFkChecks,
-    setDisableFkChecks,
     insertBatchSize,
     setInsertBatchSize,
     includeReplicationCoords,
@@ -331,7 +349,8 @@ export function useBackupRestoreState() {
     setBackupSummary,
     sqliteBackupSuccessPath,
     setSqliteBackupSuccessPath,
-    backupFormat,
+    backupFormat: effectiveBackupFormat,
+    folderCopyType,
     setBackupFormat,
     structuredBackupType,
     setStructuredBackupType,
@@ -359,13 +378,16 @@ export function useBackupRestoreState() {
     setBinlogBackupSummary,
     verifyDir,
     setVerifyDir,
+    verifyBaseDir,
+    setVerifyBaseDir,
+    openVerify,
     isVerifying,
     setIsVerifying,
     verifyError,
     setVerifyError,
     verifyResult,
     setVerifyResult,
-    restoreFormat,
+    restoreFormat: effectiveRestoreFormat,
     setRestoreFormat,
     restoreStrategy,
     setRestoreStrategy,
@@ -377,9 +399,7 @@ export function useBackupRestoreState() {
     setRestoreBaseBackupDir,
     restoreIncrementalDirs,
     setRestoreIncrementalDirs,
-    restoreTargetTimestamp,
-    setRestoreTargetTimestamp,
-    restoreTargetType,
+    restoreTargetType: isOracle ? "existing" : restoreTargetType,
     setRestoreTargetType,
     restoreTargetDb,
     setRestoreTargetDb,

@@ -94,11 +94,10 @@ describe("FirebirdGbakPanel", () => {
 
   it("asks before replacing an existing database", async () => {
     await render("restore");
-    const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
-    await act(async () => radios[1].click());
+    await act(async () => button(/servidor|server/i).click());
     await setInput(container.querySelector<HTMLInputElement>("#gbak-file")!, "/srv/pyro.fbk");
     await setInput(container.querySelector<HTMLInputElement>("#gbak-target")!, "/data/copy.fdb");
-    const replace = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')][0];
+    const replace = container.querySelector<HTMLElement>('[role="switch"]')!;
     await act(async () => replace.click());
     await act(async () => button(/^Restaurar$|^Restore$/).click());
     expect(dbService.firebirdGbakRestore).not.toHaveBeenCalled();

@@ -58,15 +58,26 @@ export function SettingGroup({ title, description, children }: { title?: React.R
   );
 }
 
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label: string }) {
+export function Switch({
+  checked,
+  onChange,
+  label,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative block w-9 h-5 rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+      className={`relative block disabled:opacity-50 w-9 h-5 rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
         checked ? "bg-accent-solid border-accent-solid" : "bg-line-strong border-line-strong"
       }`}
     >
@@ -102,7 +113,7 @@ export function Segmented<T extends string | number | boolean>({
           type="button"
           aria-pressed={o.value === value}
           onClick={() => o.value !== value && onChange(o.value)}
-          className={`px-2.5 py-1 rounded text-xs whitespace-nowrap border transition-colors ${
+          className={`px-2.5 py-1 rounded text-xs whitespace-nowrap border transition-colors disabled:opacity-50 ${
             o.value === value
               ? "bg-elevated border-line-strong text-fg font-medium"
               : "border-transparent text-fg-muted hover:text-fg"

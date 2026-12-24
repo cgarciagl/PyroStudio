@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { InspectorLoading } from "./InspectorLoading";
 import { Edit3, Key, Trash2 } from "lucide-react";
-import { secondaryBtn } from "../ui/styles";
+import { dangerGhostBtn, iconBtn, secondaryBtn } from "../ui/styles";
 import type { ColumnMetadata } from "../../types/database";
 
 interface StructurePanelProps {
@@ -15,7 +15,19 @@ interface StructurePanelProps {
   onDeleteColumn: (name: string) => void;
 }
 
-/** Column list of a table, with edit / drop per column. */
+const KEY_LABELS = {
+  PRI: "structure.keyPrimary",
+  UNI: "structure.keyUnique",
+  MUL: "structure.keyIndex",
+} as const;
+
+const secondLine = "mt-0.5 text-[11px] text-fg-muted break-words";
+
+/**
+ * Column list of a table, with edit / drop per column. Comment, collation and
+ * extra go on a second line of the cell they describe; the actions stay in view
+ * when the table has to scroll sideways.
+ */
 export function StructurePanel({
   columns,
   isLoading,
@@ -26,175 +38,125 @@ export function StructurePanel({
   onDeleteColumn,
 }: StructurePanelProps) {
   const { t } = useTranslation("tableViewer");
+  if (isLoading) return <InspectorLoading label={t("structure.loading")} />;
+
   return (
-  isLoading ? (
-    <InspectorLoading label={t("structure.loading")} />
-  ) : (
     <div className="space-y-4">
       {primaryKeyColumns.length === 0 && columns.length > 0 && canOfferPrimaryKey && (
-        <div className="p-3.5 rounded-lg border border-line bg-raised flex items-center justify-between gap-4 text-xs">
-          <div className="flex items-center space-x-2.5">
+        <div className="p-3.5 rounded-lg border border-line bg-raised flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 flex-1 min-w-[240px]">
             <Key className="w-4 h-4 text-warning shrink-0" />
             <div>
               <span className="font-semibold text-fg">{t("structure.noPkTitle")}</span>
-              <p className="text-[11px] text-fg-muted mt-0.5">
-                {t("structure.noPkDesc")}
-              </p>
+              <p className="text-[11px] text-fg-muted mt-0.5">{t("structure.noPkDesc")}</p>
             </div>
           </div>
-          <button
-            onClick={onAddPrimaryKey}
-            className={secondaryBtn}
-          >
-            <Key className="w-3.5 h-3.5 text-warning" />
-            <span>{t("structure.addPkBtn")}</span>
+          <button type="button" onClick={onAddPrimaryKey} className={secondaryBtn}>
+            <Key className="w-3.5 h-3.5" />
+            {t("structure.addPkBtn")}
           </button>
         </div>
       )}
-      <div
-        className={`rounded-lg overflow-hidden shadow-xl border bg-surface border-line`}
-      >
-      <table className="w-full text-left text-xs border-collapse">
-        <thead>
-          <tr
-          className={`font-semibold border-b select-none text-[11px] font-mono bg-raised text-fg-muted border-line`}
-          >
-            <th className="py-2.5 px-3 w-10 text-center">#</th>
-            <th className="py-2.5 px-4">{t("structure.colName")}</th>
-            <th className="py-2.5 px-4">{t("structure.colType")}</th>
-            <th className="py-2.5 px-3">{t("structure.collation")}</th>
-            <th className="py-2.5 px-4">{t("structure.key")}</th>
-            <th className="py-2.5 px-4">{t("structure.nullable")}</th>
-            <th className="py-2.5 px-4">{t("structure.defaultVal")}</th>
-            <th className="py-2.5 px-4">{t("structure.extra")}</th>
-            <th className="py-2.5 px-4">{t("structure.comment")}</th>
-            <th className="py-2.5 px-3 w-24 text-center">{t("structure.actions")}</th>
-          </tr>
-        </thead>
-        <tbody
-        className={`divide-y divide-line`}
-        >
-          {columns.map((col) => {
-            const isPK = col.column_key === "PRI";
-            const isUnique = col.column_key === "UNI";
 
-            return (
-              <tr
-                key={col.name}
-                className={`transition-colors hover:bg-hover`}
-              >
-                <td
-                className={`py-2.5 px-3 text-center font-mono text-[11px] text-fg-subtle`}
-                >
-                  {col.ordinal_position}
-                </td>
-                <td
-                className={`py-2.5 px-4 font-mono font-medium flex items-center space-x-2 text-fg`}
-                >
-                  {isPK && (
-                    <span title={t("structure.pkTooltip")}>
-                      <Key className="w-3.5 h-3.5 text-warning shrink-0" />
-                    </span>
-                  )}
-                  <span>{col.name}</span>
-                </td>
-                <td
-                className={`py-2.5 px-4 font-mono text-accent-text`}
-                >
-                  {col.column_type}
-                </td>
-                <td className="py-2.5 px-3 font-mono text-xs">
-                  {col.collation ? (
-                    <span
-                    className={`text-[11px] px-2 py-0.5 rounded border font-mono bg-elevated text-accent-text/90 border-line-strong`}
-                    >
-                      {col.collation}
-                    </span>
-                  ) : col.character_set ? (
-                    <span
-                    className={`text-[11px] font-mono text-fg-muted`}
-                    >
-                      {col.character_set}
-                    </span>
-                  ) : (
-                    <span
-                    className={`font-mono text-fg-subtle`}
-                    >
-                      —
-                    </span>
-                  )}
-                </td>
-                <td className="py-2.5 px-4">
-                  {isPK && (
-                    <span className="px-1.5 py-0.5 rounded text-[11px] font-bold text-warning border border-line">
-                      PRIMARY
-                    </span>
-                  )}
-                  {isUnique && (
-                    <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-raised text-fg-muted border border-line">
-                      UNIQUE
-                    </span>
-                  )}
-                  {col.column_key === "MUL" && (
-                    <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-raised text-fg-muted border border-line">
-                      INDEX
-                    </span>
-                  )}
-                </td>
-                <td className="py-2.5 px-4">
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[11px] font-mono ${
-                      col.is_nullable
-                        ? "text-success"
-                        : "text-fg-subtle bg-surface/40"
-                    }`}
-                  >
-                    {col.is_nullable ? "YES" : "NO"}
-                  </span>
-                </td>
-                <td className="py-2.5 px-4 font-mono text-fg-muted">
-                  {col.column_default !== null &&
-                  col.column_default !== undefined ? (
-                    <span className="text-fg">
-                      {col.column_default}
-                    </span>
-                  ) : (
-                    <span className="text-fg-subtle italic">NULL</span>
-                  )}
-                </td>
-                <td className="py-2.5 px-4 font-mono text-[11px] text-fg-muted">
-                  {col.extra || "—"}
-                </td>
-                <td className="py-2.5 px-4 text-fg-muted text-xs">
-                  {col.comment || "—"}
-                </td>
-                <td className="py-2.5 px-3 text-center">
-                  <div className="flex items-center justify-center space-x-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onEditColumn(col)}
-                      title={t("structure.editColTitle")}
-                      className="p-1 rounded text-fg-muted hover:text-accent-text hover:bg-hover transition-colors"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteColumn(col.name)}
-                      title={t("structure.dropColTitle")}
-                      className="p-1 rounded text-fg-muted hover:text-danger hover:bg-hover transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="rounded-lg border border-line bg-surface overflow-x-auto" data-structure-table>
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="border-b border-line bg-raised text-[11px] text-fg-muted select-none whitespace-nowrap">
+              <th className="py-2 pl-3 pr-2 w-10 font-medium text-right">#</th>
+              <th className="py-2 px-3 font-medium">{t("structure.colName")}</th>
+              <th className="py-2 px-3 font-medium">{t("structure.colType")}</th>
+              <th className="py-2 px-3 font-medium">{t("structure.key")}</th>
+              <th className="py-2 px-3 font-medium">{t("structure.nullable")}</th>
+              <th className="py-2 px-3 font-medium">{t("structure.defaultVal")}</th>
+              <th className="py-2 px-3 w-20 sticky right-0 bg-raised border-l border-line">
+                <span className="sr-only">{t("structure.actions")}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {columns.map((col) => {
+              const keyLabel = KEY_LABELS[col.column_key as keyof typeof KEY_LABELS];
+              const hasDefault = col.column_default !== null && col.column_default !== undefined;
+              return (
+                <tr key={col.name} className="align-top hover:bg-hover transition-colors">
+                  <td className="py-2 pl-3 pr-2 text-right font-mono text-[11px] leading-4 text-fg-subtle">
+                    {col.ordinal_position}
+                  </td>
+                  <td className="py-2 px-3 min-w-[130px]">
+                    <div className="font-mono font-medium text-fg break-words">{col.name}</div>
+                    {col.comment && (
+                      <div className={secondLine} title={t("structure.comment")}>
+                        {col.comment}
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-2 px-3 min-w-[130px] max-w-[320px]">
+                    <div className="font-mono text-accent-text break-words">{col.column_type}</div>
+                    {(col.collation || col.character_set) && (
+                      <div
+                        className={`${secondLine} font-mono`}
+                        title={t(col.collation ? "structure.collation" : "structure.charset")}
+                      >
+                        {col.collation || col.character_set}
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-2 px-3 whitespace-nowrap text-fg">
+                    {keyLabel && (
+                      <span className="inline-flex items-center gap-1.5">
+                        {col.column_key === "PRI" && <Key className="w-3.5 h-3.5 text-warning shrink-0" />}
+                        {t(keyLabel)}
+                      </span>
+                    )}
+                  </td>
+                  <td className={`py-2 px-3 ${col.is_nullable ? "text-fg" : "text-fg-muted"}`}>
+                    {t(col.is_nullable ? "structure.yes" : "structure.no")}
+                  </td>
+                  <td className="py-2 px-3 min-w-[110px] max-w-[260px]">
+                    {hasDefault ? (
+                      <div className="font-mono text-fg break-words">{col.column_default}</div>
+                    ) : col.is_nullable ? (
+                      <div className="font-mono text-fg-muted italic">NULL</div>
+                    ) : (
+                      !col.extra && <div className="text-fg-muted">{t("structure.noDefault")}</div>
+                    )}
+                    {col.extra && (
+                      <div
+                        className={hasDefault || col.is_nullable ? `${secondLine} font-mono` : "font-mono text-fg-muted break-words"}
+                        title={t("structure.extra")}
+                      >
+                        {col.extra}
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-1 px-2 sticky right-0 bg-surface border-l border-line">
+                    <div className="flex items-center justify-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => onEditColumn(col)}
+                        title={t("structure.editColTitle")}
+                        aria-label={`${t("structure.editColTitle")}: ${col.name}`}
+                        className={iconBtn}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteColumn(col.name)}
+                        title={t("structure.dropColTitle")}
+                        aria-label={`${t("structure.dropColTitle")}: ${col.name}`}
+                        className={dangerGhostBtn}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
-    </div>
-  )
   );
 }

@@ -104,7 +104,7 @@
     "connected": "Conectado",
     "databasesCount_one": "· {{count}} base de datos en el explorador",
     "databasesCount_other": "· {{count}} bases de datos en el explorador",
-    "connectedSubtitle": "Abre una tabla desde el explorador lateral o empiece con una consulta.",
+    "connectedSubtitle": "Abre una tabla desde el explorador lateral o empieza con una consulta.",
     "newQuery": "Nueva consulta",
     "commandPalette": "Paleta de comandos",
     "commands": "Comandos",

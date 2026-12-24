@@ -157,6 +157,28 @@ pub fn mentions_identifier(sql: &str, identifier: &str) -> bool {
     false
 }
 
+/// `SHOW CREATE TRIGGER` returns the text as it was typed, so `db`.`trigger` and
+/// `db`.`table` would send the copy back to the original database when restoring
+/// into another one. Only the header (before FOR EACH ROW) is changed.
+pub fn unqualify_trigger_ddl(ddl: &str, database: &str) -> String {
+    let header_end = regex::Regex::new(r"(?i)\bFOR\s+EACH\s+ROW\b")
+        .ok()
+        .and_then(|re| re.find(ddl))
+        .map_or(ddl.len(), |m| m.start());
+    let (header, body) = ddl.split_at(header_end);
+    let name = format!(
+        "(?:{}|{})",
+        regex::escape(&quote_ident_mysql(database)),
+        regex::escape(database)
+    );
+    let pattern = format!(r"(?i)(\bTRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?|\bON\s+){name}\s*\.\s*");
+    let header = match regex::Regex::new(&pattern) {
+        Ok(re) => re.replace_all(header, "$1").into_owned(),
+        Err(_) => header.to_string(),
+    };
+    header + body
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,6 +219,22 @@ mod tests {
         );
         assert_eq!(qualify_table(None, "users").unwrap(), "`users`");
         assert_eq!(qualify_table(Some(""), "users").unwrap(), "`users`");
+    }
+
+    #[test]
+    fn trigger_copies_do_not_name_their_original_database() {
+        let ddl = "CREATE DEFINER=`root`@`%` TRIGGER `shop`.`t1`\nBEFORE INSERT ON `shop`.`orders`\nFOR EACH ROW\nBEGIN INSERT INTO log SELECT 1 FROM a JOIN b ON shop.x = 1; END";
+        assert_eq!(
+            unqualify_trigger_ddl(ddl, "shop"),
+            "CREATE DEFINER=`root`@`%` TRIGGER `t1`\nBEFORE INSERT ON `orders`\nFOR EACH ROW\nBEGIN INSERT INTO log SELECT 1 FROM a JOIN b ON shop.x = 1; END"
+        );
+        assert_eq!(
+            unqualify_trigger_ddl(
+                "CREATE TRIGGER t AFTER DELETE ON other.x FOR EACH ROW SET @a=1",
+                "shop"
+            ),
+            "CREATE TRIGGER t AFTER DELETE ON other.x FOR EACH ROW SET @a=1"
+        );
     }
 
     #[test]

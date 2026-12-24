@@ -1,49 +1,166 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import {
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  FolderOpen,
-  ShieldCheck,
-  Calendar,
-  Play,
-  Trash2,
-  Edit3,
-  Plus,
-  RefreshCw,
-} from "lucide-react";
-import type {
-  BackupCompressionFormat,
-} from "../../types/database";
-import {
-  primaryBtn,
-  secondaryBtn,
-  ghostBtn,
-  iconBtn,
-  inputClass,
-  selectClass,
-  fieldLabel,
-  cardClass,
-} from "../ui/styles";
+import { AlertCircle, Calendar, CheckCircle2, Edit3, Loader2, Play, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import type { BackupProfile } from "../../types/database";
+import { SelectControl, SettingGroup, SettingRow, Switch } from "../settings/controls";
+import { dangerGhostBtn, ghostBtn, iconBtn, inputClass, primaryBtn, secondaryBtn } from "../ui/styles";
 import { EmptyState, Spinner } from "../ui/Modal";
-
-
+import { uiLocale } from "../../i18n/format";
+import { PathRow } from "./parts";
 import type { BackupRestoreState } from "./useBackupRestore";
 
+/** Form of one profile. Save and Cancel are in the footer of the dialog. */
+const ProfileEditor: React.FC<{ state: BackupRestoreState; profile: BackupProfile }> = ({ state, profile }) => {
+  const { t } = useTranslation("backup");
+  const { databases, handlePickProfileBaseDir, handlePickProfileTargetDir, isPostgres, setEditingProfile } = state;
+  const update = (patch: Partial<BackupProfile>) => setEditingProfile({ ...profile, ...patch });
+  const inFolder = profile.backup_format === "directory";
+  const databaseLabel = t(isPostgres ? "profilesTab.schema" : "profilesTab.database");
+
+  return (
+    <div className="space-y-5" data-profile-editor>
+      <SettingGroup>
+        <SettingRow title={t("profilesTab.profileName")}>
+          <input
+            type="text"
+            className={`${inputClass} w-60`}
+            aria-label={t("profilesTab.profileName")}
+            value={profile.name}
+            placeholder={t("profilesTab.profileNamePlaceholder")}
+            onChange={(e) => update({ name: e.target.value })}
+          />
+        </SettingRow>
+        <SettingRow title={databaseLabel}>
+          <SelectControl
+            label={databaseLabel}
+            value={profile.database}
+            options={databases.map((db) => ({ value: db.name, label: db.name }))}
+            onChange={(database) => update({ database })}
+          />
+        </SettingRow>
+        <PathRow
+          title={t("profilesTab.targetDir")}
+          value={profile.target_dir}
+          onPick={() => void handlePickProfileTargetDir()}
+        />
+      </SettingGroup>
+
+      <SettingGroup title={t("profilesTab.groupSchedule")}>
+        <SettingRow title={t("profilesTab.schedulerEnabled")} description={t("profilesTab.schedulerEnabledDesc")}>
+          <Switch
+            label={t("profilesTab.schedulerEnabled")}
+            checked={profile.schedule_enabled}
+            onChange={(schedule_enabled) => update({ schedule_enabled })}
+          />
+        </SettingRow>
+        {profile.schedule_enabled && (
+          <SettingRow title={t("profilesTab.frequency")}>
+            <SelectControl
+              label={t("profilesTab.frequency")}
+              value={profile.schedule_interval_hours}
+              options={[
+                { value: 1, label: t("profilesTab.freqHourly") },
+                { value: 6, label: t("profilesTab.freq6h") },
+                { value: 12, label: t("profilesTab.freq12h") },
+                { value: 24, label: t("profilesTab.freqDaily") },
+                { value: 168, label: t("profilesTab.freqWeekly") },
+              ]}
+              onChange={(schedule_interval_hours) => update({ schedule_interval_hours })}
+            />
+          </SettingRow>
+        )}
+      </SettingGroup>
+
+      <SettingGroup title={t("backupTab.groupHow")}>
+        <SettingRow title={t("profilesTab.format")}>
+          <SelectControl
+            label={t("profilesTab.format")}
+            value={profile.backup_format}
+            options={[
+              ...(isPostgres ? [] : [{ value: "directory" as const, label: t("profilesTab.formatDir") }]),
+              { value: "sql" as const, label: t("profilesTab.formatSql") },
+            ]}
+            onChange={(backup_format) => update({ backup_format })}
+          />
+        </SettingRow>
+        {inFolder && (
+          <SettingRow title={t("profilesTab.compression")}>
+            <SelectControl
+              label={t("profilesTab.compression")}
+              value={profile.compression || "zstd"}
+              options={[
+                { value: "zstd", label: t("dirSettings.compZstd") },
+                { value: "gzip", label: t("dirSettings.compGzip") },
+                { value: "none", label: t("profilesTab.compNone") },
+              ]}
+              onChange={(compression) => update({ compression })}
+            />
+          </SettingRow>
+        )}
+        {inFolder && (
+          <SettingRow title={t("profilesTab.backupMode")}>
+            <SelectControl
+              label={t("profilesTab.backupMode")}
+              value={profile.structured_type || "full"}
+              options={[
+                { value: "full", label: t("profilesTab.modeFull") },
+                { value: "differential", label: t("profilesTab.modeDiff") },
+              ]}
+              onChange={(structured_type) => update({ structured_type })}
+            />
+          </SettingRow>
+        )}
+        {inFolder && profile.structured_type === "differential" && (
+          <PathRow
+            title={t("dirSettings.baseBackupDir")}
+            description={t("dirSettings.diffChecksumHint")}
+            value={profile.base_backup_dir ?? ""}
+            onPick={() => void handlePickProfileBaseDir()}
+          />
+        )}
+      </SettingGroup>
+
+      <SettingGroup
+        title={t("profilesTab.retentionTitle")}
+        description={t(inFolder ? "profilesTab.chainProtection" : "profilesTab.sqlRetention")}
+      >
+        <SettingRow title={t("profilesTab.keepLastN")}>
+          <input
+            type="number"
+            min={1}
+            max={100}
+            className={`${inputClass} w-24`}
+            aria-label={t("profilesTab.keepLastN")}
+            value={profile.retention_max_backups ?? 5}
+            onChange={(e) => update({ retention_max_backups: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+          />
+        </SettingRow>
+        <SettingRow title={t("profilesTab.maxAgeDays")} description={t("profilesTab.maxAgeDaysDesc")}>
+          <input
+            type="number"
+            min={0}
+            max={365}
+            className={`${inputClass} w-24`}
+            aria-label={t("profilesTab.maxAgeDays")}
+            value={profile.retention_max_days ?? 0}
+            onChange={(e) => update({ retention_max_days: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+          />
+        </SettingRow>
+      </SettingGroup>
+    </div>
+  );
+};
+
 export const ProfilesTab: React.FC<{ state: BackupRestoreState }> = ({ state }) => {
-  const { t, i18n } = useTranslation("backup");
+  const { t } = useTranslation("backup");
   const {
-    databases,
     editingProfile,
     enforcingRetentionId,
     handleDeleteProfile,
     handleEditProfile,
     handleEnforceRetention,
     handleNewProfile,
-    handlePickProfileTargetDir,
     handleRunProfile,
-    handleSaveProfile,
     isBusy,
     isLoadingProfiles,
     isPostgres,
@@ -52,472 +169,196 @@ export const ProfilesTab: React.FC<{ state: BackupRestoreState }> = ({ state }) 
     profileActionSuccess,
     profiles,
     runningProfileId,
-    setEditingProfile,
   } = state;
 
+  const frequency = (profile: BackupProfile) => {
+    if (!profile.schedule_enabled) return t("profilesTab.badgeOff");
+    if (profile.schedule_interval_hours === 1) return t("profilesTab.badgeHourly");
+    if (profile.schedule_interval_hours === 24) return t("profilesTab.badgeDaily");
+    if (profile.schedule_interval_hours === 168) return t("profilesTab.badgeWeekly");
+    return t("profilesTab.badgeEveryNh", { hours: profile.schedule_interval_hours });
+  };
+  const format = (profile: BackupProfile) =>
+    profile.backup_format === "directory"
+      ? [
+          `${t("profilesTab.formatStructuredShort")} (${(profile.compression || "zstd").toUpperCase()})`,
+          profile.structured_type === "differential" && t("profilesTab.badgeDifferential"),
+        ]
+      : ["SQL"];
+
   return (
-    <>
-      <div className="space-y-4">
-        {profileActionError && (
-          <div
-            role="alert"
-            aria-live="assertive"
-            className="sticky top-0 z-10 p-3 rounded-lg border border-danger/40 text-danger text-xs flex items-start space-x-2.5 bg-surface shadow-pop"
-          >
-            <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0 select-text">
-              <span className="font-semibold block mb-0.5">{t("profilesTab.errorHeader")}</span>
-              <span className="font-mono text-[11px] break-all">{profileActionError}</span>
-            </div>
+    <div className="space-y-4">
+      {profileActionError && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="sticky top-0 z-10 p-3.5 rounded-lg border border-danger/40 bg-surface shadow-pop text-danger text-xs flex items-start gap-2.5"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <div className="flex-1 min-w-0 select-text">
+            <span className="font-semibold block mb-0.5">{t("profilesTab.errorHeader")}</span>
+            <span className="text-[11px] text-fg break-words">{profileActionError}</span>
           </div>
-        )}
+        </div>
+      )}
+      {profileActionSuccess && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="sticky top-0 z-10 p-3 rounded-lg border border-line-strong bg-surface shadow-pop text-xs text-fg flex items-start gap-2.5"
+        >
+          <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
+          <span className="flex-1 min-w-0">
+            <span className="sr-only">{t("profilesTab.successHeader")}: </span>
+            {profileActionSuccess}
+          </span>
+        </div>
+      )}
 
-        {profileActionSuccess && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="sticky top-0 z-10 p-3 rounded-lg border border-line text-success text-xs flex items-start space-x-2.5 bg-surface shadow-pop"
-          >
-            <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0">
-              <span className="font-semibold block mb-0.5">{t("profilesTab.successHeader")}</span>
-              <span className="text-[11px]">{profileActionSuccess}</span>
-            </div>
-          </div>
-        )}
-
-        {editingProfile ? (
-          /* Profile Editor Form */
-          <div className={`${cardClass} p-5 space-y-4`}>
-            <div className="border-b border-line pb-3">
-              <h3 className="text-xs font-semibold text-fg">
-                {profiles.some((p) => p.id === editingProfile.id)
-                  ? t("profilesTab.editTitle")
-                  : t("profilesTab.newTitle")}
-              </h3>
-              <p className="text-[11px] text-fg-muted mt-0.5">
-                {t("profilesTab.editorSubtitle")}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className={fieldLabel}>{t("profilesTab.profileName")}</label>
-                <input
-                  type="text"
-                  value={editingProfile.name}
-                  onChange={(e) =>
-                    setEditingProfile({ ...editingProfile, name: e.target.value })
-                  }
-                  placeholder={t("profilesTab.profileNamePlaceholder")}
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label className={fieldLabel}>{isPostgres ? t("profilesTab.schema") : t("profilesTab.database")}</label>
-                <select
-                  value={editingProfile.database}
-                  onChange={(e) =>
-                    setEditingProfile({ ...editingProfile, database: e.target.value })
-                  }
-                  className={selectClass}
-                >
-                  {databases.map((db) => (
-                    <option key={db.name} value={db.name}>
-                      {db.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className={fieldLabel}>{t("profilesTab.targetDir")}</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={editingProfile.target_dir}
-                  onChange={(e) =>
-                    setEditingProfile({ ...editingProfile, target_dir: e.target.value })
-                  }
-                  placeholder={t("profilesTab.targetDirPlaceholder")}
-                  className={`${inputClass} flex-1 font-mono`}
-                />
-                <button
-                  type="button"
-                  onClick={handlePickProfileTargetDir}
-                  className={secondaryBtn}
-                >
-                  <FolderOpen className="w-4 h-4 mr-1.5" />
-                  {t("profilesTab.browse")}
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className={fieldLabel}>{t("profilesTab.frequency")}</label>
-                <select
-                  value={editingProfile.schedule_interval_hours}
-                  onChange={(e) =>
-                    setEditingProfile({
-                      ...editingProfile,
-                      schedule_interval_hours: parseInt(e.target.value, 10) || 24,
-                    })
-                  }
-                  className={selectClass}
-                >
-                  <option value={1}>{t("profilesTab.freqHourly")}</option>
-                  <option value={6}>{t("profilesTab.freq6h")}</option>
-                  <option value={12}>{t("profilesTab.freq12h")}</option>
-                  <option value={24}>{t("profilesTab.freqDaily")}</option>
-                  <option value={168}>{t("profilesTab.freqWeekly")}</option>
-                </select>
-              </div>
-
-              <div>
-                <label className={fieldLabel}>{t("profilesTab.schedulerStatus")}</label>
-                <label className="flex items-center gap-2 cursor-pointer pt-2">
-                  <input
-                    type="checkbox"
-                    checked={editingProfile.schedule_enabled}
-                    onChange={(e) =>
-                      setEditingProfile({ ...editingProfile, schedule_enabled: e.target.checked })
-                    }
-                    className="rounded border-line text-accent focus:ring-accent"
-                  />
-                  <span className="text-xs text-fg font-medium">{t("profilesTab.schedulerEnabled")}</span>
-                </label>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4">
-              <div>
-                <label className={fieldLabel}>{t("profilesTab.format")}</label>
-                <select
-                  value={editingProfile.backup_format}
-                  onChange={(e) =>
-                    setEditingProfile({
-                      ...editingProfile,
-                      backup_format: e.target.value as "directory" | "sql",
-                    })
-                  }
-                  className={selectClass}
-                >
-                  {!isPostgres && <option value="directory">{t("profilesTab.formatDir")}</option>}
-                  <option value="sql">{t("profilesTab.formatSql")}</option>
-                </select>
-              </div>
-
-              {editingProfile.backup_format === "directory" && (
-                <div>
-                  <label className={fieldLabel}>{t("profilesTab.compression")}</label>
-                  <select
-                    value={editingProfile.compression || "zstd"}
-                    onChange={(e) =>
-                      setEditingProfile({
-                        ...editingProfile,
-                        compression: e.target.value as BackupCompressionFormat,
-                      })
-                    }
-                    className={selectClass}
-                  >
-                    <option value="zstd">Zstandard (.zst)</option>
-                    <option value="gzip">Gzip (.gz)</option>
-                    <option value="none">{t("profilesTab.compNone")}</option>
-                  </select>
-                </div>
-              )}
-
-              {editingProfile.backup_format === "directory" && (
-                <div>
-                  <label className={fieldLabel}>{t("profilesTab.backupMode")}</label>
-                  <select
-                    value={editingProfile.structured_type || "full"}
-                    onChange={(e) =>
-                      setEditingProfile({
-                        ...editingProfile,
-                        structured_type: e.target.value as "full" | "differential",
-                      })
-                    }
-                    className={selectClass}
-                  >
-                    <option value="full">{t("profilesTab.modeFull")}</option>
-                    <option value="differential">{t("profilesTab.modeDiff")}</option>
-                  </select>
-                </div>
-              )}
-            </div>
-
-            {/* Retention Policy Section */}
-            <div className="p-3.5 rounded-lg border border-line bg-canvas space-y-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-accent-text" />
-                <span className="text-xs font-semibold text-fg">
-                  {t("profilesTab.retentionTitle")}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className={fieldLabel}>{t("profilesTab.keepLastN")}</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={editingProfile.retention_max_backups ?? 5}
-                    onChange={(e) =>
-                      setEditingProfile({
-                        ...editingProfile,
-                        retention_max_backups: Math.max(1, parseInt(e.target.value, 10) || 1),
-                      })
-                    }
-                    className={`${inputClass} font-mono`}
-                  />
-                </div>
-
-                <div>
-                  <label className={fieldLabel}>{t("profilesTab.maxAgeDays")}</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={365}
-                    value={editingProfile.retention_max_days ?? 0}
-                    onChange={(e) =>
-                      setEditingProfile({
-                        ...editingProfile,
-                        retention_max_days: Math.max(0, parseInt(e.target.value, 10) || 0),
-                      })
-                    }
-                    className={`${inputClass} font-mono`}
-                  />
-                </div>
-              </div>
-
-              <p className="text-[11px] text-fg-muted">
-                {editingProfile.backup_format === "sql" ? t("profilesTab.sqlRetention") : t("profilesTab.chainProtection")}
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-line">
-              <button
-                type="button"
-                onClick={() => setEditingProfile(null)}
-                className={secondaryBtn}
-              >
-                {t("profilesTab.cancel")}
+      {editingProfile ? (
+        <ProfileEditor state={state} profile={editingProfile} />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex-1 min-w-[220px] text-[11px] text-fg-muted">
+              {t(isPostgres ? "profilesTab.scheduleScopePg" : "profilesTab.scheduleScope")}
+            </p>
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => void loadProfiles()} disabled={isLoadingProfiles} className={ghostBtn}>
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingProfiles ? "animate-spin" : ""}`} />
+                {t("profilesTab.refresh")}
               </button>
-              <button
-                type="button"
-                onClick={handleSaveProfile}
-                className={primaryBtn}
-              >
-                {t("profilesTab.saveProfile")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          /* Profiles List */
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-xs font-semibold text-fg">
-                  {t("profilesTab.listTitle", { count: profiles.length })}
-                </h3>
-                <p className="text-[11px] text-fg-muted">
-                  {t("profilesTab.listSubtitle")} {isPostgres ? t("profilesTab.scheduleScopePg") : t("profilesTab.scheduleScope")}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={loadProfiles}
-                  disabled={isLoadingProfiles}
-                  className={secondaryBtn}
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isLoadingProfiles ? "animate-spin" : ""}`} />
-                  {t("profilesTab.refresh")}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNewProfile}
-                  className={primaryBtn}
-                >
-                  <Plus className="w-3.5 h-3.5 mr-1.5" />
+              {profiles.length > 0 && (
+                <button type="button" onClick={handleNewProfile} disabled={isBusy} className={primaryBtn}>
+                  <Plus className="w-3.5 h-3.5" />
                   {t("profilesTab.newProfile")}
                 </button>
-              </div>
+              )}
             </div>
-
-            {isLoadingProfiles ? (
-              <div className="py-12 flex justify-center">
-                <Spinner className="w-6 h-6" />
-              </div>
-            ) : profiles.length === 0 ? (
-              <EmptyState
-                icon={<Calendar className="w-8 h-8" />}
-                title={t("profilesTab.emptyTitle")}
-                description={t("profilesTab.emptyDesc")}
-                action={
-                  <button
-                    type="button"
-                    onClick={handleNewProfile}
-                    className={primaryBtn}
-                  >
-                    <Plus className="w-3.5 h-3.5 mr-1.5" />
-                    {t("profilesTab.createFirst")}
-                  </button>
-                }
-              />
-            ) : (
-              <div className="space-y-2.5">
-                {profiles.map((profile) => (
-                  <div
-                    key={profile.id}
-                    className={`${cardClass} p-3.5 space-y-2.5 hover:border-line transition-colors`}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`w-2 h-2 rounded-full shrink-0 ${
-                            profile.schedule_enabled ? "bg-success" : "bg-fg-muted/40"
-                          }`}
-                          title={profile.schedule_enabled ? t("profilesTab.schedulerActive") : t("profilesTab.schedulerInactive")}
-                        />
-                        <span className="font-semibold text-xs text-fg truncate">
-                          {profile.name}
-                        </span>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-canvas border border-line text-fg-muted shrink-0">
-                          {profile.schedule_enabled
-                            ? profile.schedule_interval_hours === 1
-                              ? t("profilesTab.badgeHourly")
-                              : profile.schedule_interval_hours === 24
-                              ? t("profilesTab.badgeDaily")
-                              : profile.schedule_interval_hours === 168
-                              ? t("profilesTab.badgeWeekly")
-                              : t("profilesTab.badgeEveryNh", { hours: profile.schedule_interval_hours })
-                            : t("profilesTab.badgeManual")}
-                        </span>
-                        {profile.backup_format === "directory" && profile.structured_type === "differential" && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-accent-soft text-accent-text border border-accent/20 shrink-0">
-                            {t("profilesTab.badgeDifferential")}
-                          </span>
-                        )}
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-canvas border border-line text-fg-muted shrink-0">
-                          {profile.backup_format === "directory" ? `${t("profilesTab.formatStructuredShort")} (${(profile.compression || "zstd").toUpperCase()})` : "SQL"}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleRunProfile(profile)}
-                          disabled={isBusy}
-                          className={secondaryBtn}
-                          title={t("profilesTab.runNowTitle")}
-                        >
-                          {runningProfileId === profile.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Play className="w-3.5 h-3.5 mr-1" />
-                          )}
-                          <span>{t("profilesTab.runBtn")}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleEnforceRetention(profile)}
-                          disabled={isBusy}
-                          className={ghostBtn}
-                          title={t("profilesTab.retentionTitleAttr")}
-                        >
-                          {enforcingRetentionId === profile.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <ShieldCheck className="w-3.5 h-3.5 mr-1" />
-                          )}
-                          <span>{t("profilesTab.retentionBtn")}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleEditProfile(profile)}
-                          disabled={isBusy}
-                          className={iconBtn}
-                          title={t("profilesTab.editProfileTitle")}
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProfile(profile)}
-                          disabled={isBusy}
-                          className={`${iconBtn} text-danger hover:text-danger`}
-                          title={t("profilesTab.deleteProfileTitle")}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2 text-[11px] pt-1 border-t border-line font-mono">
-                      <div>
-                        <span className="text-fg-muted font-sans mr-1">{t("profilesTab.dbLabel")}</span>
-                        <span className="text-fg font-medium">{profile.server_database ? `${profile.server_database}.${profile.database}` : profile.database}</span>
-                      </div>
-
-                      <div className="truncate">
-                        <span className="text-fg-muted font-sans mr-1">{t("profilesTab.destLabel")}</span>
-                        <span className="text-fg-muted" title={profile.target_dir}>
-                          {profile.target_dir}
-                        </span>
-                      </div>
-
-                      <div className="text-right">
-                        <span className="text-fg-muted font-sans mr-1">{t("profilesTab.retentionLabel")}</span>
-                        <span className="text-fg-subtle font-sans">
-                          {profile.retention_max_backups ? t("profilesTab.copiesCount", { count: profile.retention_max_backups }) : t("profilesTab.unlimited")}
-                          {profile.retention_max_days ? t("profilesTab.maxDaysSuffix", { days: profile.retention_max_days }) : ""}
-                        </span>
-                      </div>
-                    </div>
-
-                    {profile.last_run_at && (
-                      <div className="flex items-center justify-between text-[11px] pt-1 text-fg-muted">
-                        <div className="flex items-center gap-1.5">
-                          <span>{t("profilesTab.lastRun")}</span>
-                          <span className="font-mono text-fg">
-                            {new Date(profile.last_run_at).toLocaleString(i18n.language || "es")}
-                          </span>
-                        </div>
-
-                        <div>
-                          {profile.last_status === "success" ? (
-                            <span className="text-success flex items-center gap-1 font-medium">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> {t("profilesTab.statusSuccess")}
-                            </span>
-                          ) : profile.last_status === "failed" ? (
-                            <span className="text-danger flex items-center gap-1 font-medium">
-                              <AlertCircle className="w-3.5 h-3.5" /> {t("profilesTab.statusFailed")}
-                            </span>
-                          ) : (
-                            <span className="text-accent-text flex items-center gap-1 font-medium">
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t("profilesTab.statusRunning")}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
-        )}
-      </div>
-    </>
+
+          {isLoadingProfiles && profiles.length === 0 ? (
+            <div className="py-12 flex justify-center">
+              <Spinner className="w-6 h-6" />
+            </div>
+          ) : profiles.length === 0 ? (
+            <EmptyState
+              icon={<Calendar className="w-8 h-8" />}
+              title={t("profilesTab.emptyTitle")}
+              description={t("profilesTab.emptyDesc")}
+              action={
+                <button type="button" onClick={handleNewProfile} className={primaryBtn}>
+                  <Plus className="w-3.5 h-3.5" />
+                  {t("profilesTab.createFirst")}
+                </button>
+              }
+            />
+          ) : (
+            <ul className="rounded-lg border border-line bg-raised divide-y divide-line">
+              {profiles.map((profile) => (
+                <li key={profile.id} className="px-4 py-3 space-y-2" data-profile={profile.id}>
+                  <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                    <div className="flex-1 min-w-[220px]">
+                      <div className="flex items-center gap-2 text-xs font-medium text-fg">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${profile.schedule_enabled ? "bg-success" : "bg-fg-subtle"}`}
+                        />
+                        {profile.name}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-fg-muted">
+                        {[
+                          profile.server_database ? `${profile.server_database}.${profile.database}` : profile.database,
+                          frequency(profile),
+                          ...format(profile),
+                          profile.retention_max_backups &&
+                            t("profilesTab.copiesCount", { count: profile.retention_max_backups }),
+                          profile.retention_max_days && t("profilesTab.maxDaysSuffix", { days: profile.retention_max_days }),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                      <p className="mt-0.5 text-[11px] font-mono text-fg-muted break-all">{profile.target_dir}</p>
+                    </div>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleRunProfile(profile)}
+                        disabled={isBusy}
+                        className={`${secondaryBtn} mr-1`}
+                        title={t("profilesTab.runNowTitle")}
+                      >
+                        {runningProfileId === profile.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5" />
+                        )}
+                        {t("profilesTab.runBtn")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleEditProfile(profile)}
+                        disabled={isBusy}
+                        className={iconBtn}
+                        title={t("profilesTab.editProfileTitle")}
+                        aria-label={`${t("profilesTab.editProfileTitle")}: ${profile.name}`}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProfile(profile)}
+                        disabled={isBusy}
+                        className={`${dangerGhostBtn} disabled:opacity-40`}
+                        title={t("profilesTab.deleteProfileTitle")}
+                        aria-label={`${t("profilesTab.deleteProfileTitle")}: ${profile.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fg-muted">
+                    {profile.last_run_at ? (
+                      <span className="flex items-center gap-1.5">
+                        {profile.last_status === "success" ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-success" />
+                        ) : profile.last_status === "failed" ? (
+                          <AlertCircle className="w-3.5 h-3.5 text-danger" />
+                        ) : (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        )}
+                        {t("profilesTab.lastRun")}: {new Date(profile.last_run_at).toLocaleString(uiLocale())},{" "}
+                        {t(
+                          profile.last_status === "success"
+                            ? "profilesTab.statusSuccess"
+                            : profile.last_status === "failed"
+                              ? "profilesTab.statusFailed"
+                              : "profilesTab.statusRunning",
+                        )}
+                      </span>
+                    ) : (
+                      <span>{t("profilesTab.neverRun")}</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleEnforceRetention(profile)}
+                      disabled={isBusy}
+                      className={ghostBtn}
+                      title={t("profilesTab.retentionTitleAttr")}
+                    >
+                      {enforcingRetentionId === profile.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                      )}
+                      {t("profilesTab.retentionBtn")}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
   );
 };

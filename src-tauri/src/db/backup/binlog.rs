@@ -42,6 +42,9 @@ pub struct BinlogBackupOptions {
     pub base_backup_dir: PathBuf,
     pub output_dir: PathBuf,
     pub compression: CompressionFormat,
+    /// Set by the service for copies the user starts (see `BackupManifest::manual`).
+    #[serde(skip)]
+    pub manual: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -208,18 +211,18 @@ pub async fn check_binlog_requirements(
         suggestions.push(crate::tr!("db.backup.binlog.__1"));
     }
 
-    if binlog_format != "ROW" && binlog_format != "MIXED" {
-        suggestions.push(crate::tr!(
-            "db.backup.binlog.__2",
-            binlog_format = binlog_format
-        ));
+    // The incremental copy is refused in ROW format (see `execute_binlog_backup`).
+    let row_format = binlog_format.eq_ignore_ascii_case("ROW");
+    if row_format {
+        suggestions.push(crate::tr!("db.backup.binlog.__12"));
     }
 
     if !has_replication_client || !has_replication_slave {
         suggestions.push(crate::tr!("db.backup.binlog.__3"));
     }
 
-    let can_use_binlog = log_bin_enabled && has_replication_client && current_binlog_file.is_some();
+    let can_use_binlog =
+        log_bin_enabled && !row_format && has_replication_client && current_binlog_file.is_some();
 
     Ok(BinlogRequirements {
         log_bin_enabled,
@@ -367,6 +370,7 @@ pub async fn execute_binlog_backup(
         base_manifest.server_version.clone(),
         options.database.clone(),
     );
+    manifest.manual = options.manual;
     manifest.base_backup_id = Some(base_manifest.backup_id.clone());
     manifest.base_backup_dir = Some(options.base_backup_dir.to_string_lossy().to_string());
     manifest.status = BackupStatus::InProgress;
@@ -376,7 +380,11 @@ pub async fn execute_binlog_backup(
     let events_file_name = format!("binlog.{}", options.compression.extension());
     let events_file_path = events_dir.join(&events_file_name);
 
-    let mut encoder = super::engine::ChunkEncoder::create(&events_file_path, options.compression)?;
+    let mut encoder = super::engine::ChunkEncoder::create(
+        &events_file_path,
+        options.compression,
+        super::engine::DEFAULT_ZSTD_LEVEL,
+    )?;
     let mut total_events = 0;
     let mut total_uncompressed_bytes = 0u64;
 

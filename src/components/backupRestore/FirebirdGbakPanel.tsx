@@ -11,7 +11,8 @@ import type {
 } from "../../types/database";
 import { errorText } from "../../utils/errors";
 import { ConfirmModal } from "../ConfirmModal";
-import { cardClass, fieldLabel, inputClass, primaryBtn, secondaryBtn, selectClass } from "../ui/styles";
+import { Segmented, SelectControl, SettingGroup, SettingRow, Switch } from "../settings/controls";
+import { iconBtn, inputClass, primaryBtn, secondaryBtn } from "../ui/styles";
 import { formatBytes } from "./formatBytes";
 
 const GBAK_PATH_KEY = "pyro.firebird.gbakPath";
@@ -220,154 +221,129 @@ export const FirebirdGbakPanel: React.FC<{
 
   return (
     <div className="space-y-5">
-      {/* gbak executable */}
-      <div className={`${cardClass} p-4 space-y-3`}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h4 className="text-xs font-semibold text-fg">{t("firebird.gbakTitle")}</h4>
-            <p className="text-[11px] text-fg-muted">{t("firebird.gbakSubtitle")}</p>
-          </div>
-          {checking ? (
-            <Loader2 className="w-4 h-4 animate-spin text-fg-muted" />
-          ) : gbakReady ? (
-            <CheckCircle2 className="w-4 h-4 text-success" aria-label={t("firebird.gbakFound")} />
-          ) : (
-            <XCircle className="w-4 h-4 text-danger" aria-label={t("firebird.gbakMissing")} />
-          )}
-        </div>
-        {status && (
-          <p className="text-[11px] font-mono text-fg-muted break-all">
-            {gbakReady ? `${status.executable} · ${status.version}` : status.error}
-          </p>
-        )}
-        <div className="flex gap-2">
-          <input
-            className={inputClass}
-            value={gbakPath}
-            placeholder={t("firebird.gbakPathPlaceholder")}
-            aria-label={t("firebird.gbakPath")}
-            disabled={running}
-            onChange={(e) => saveGbakPath(e.target.value)}
-            onBlur={() => void checkGbak(gbakPath)}
-          />
-          <button type="button" className={secondaryBtn} onClick={() => void pickGbak()} disabled={running}>
-            <FolderOpen className="w-3.5 h-3.5" />
-            <span>{t("firebird.browse")}</span>
-          </button>
+      <SettingGroup title={t("firebird.gbakTitle")}>
+        <SettingRow
+          title={t("firebird.gbakPath")}
+          description={t("firebird.gbakSubtitle")}
+          below={
+            <>
+              {status && (
+                <p className="flex items-start gap-1.5 text-[11px] text-fg-muted break-all">
+                  {gbakReady ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" aria-label={t("firebird.gbakFound")} />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5 text-danger shrink-0" aria-label={t("firebird.gbakMissing")} />
+                  )}
+                  <span>{gbakReady ? `${status.executable} · ${status.version}` : status.error}</span>
+                </p>
+              )}
+              <div className="flex gap-2">
+                <input
+                  className={inputClass}
+                  value={gbakPath}
+                  placeholder={t("firebird.gbakPathPlaceholder")}
+                  aria-label={t("firebird.gbakPath")}
+                  disabled={running}
+                  onChange={(e) => saveGbakPath(e.target.value)}
+                  onBlur={() => void checkGbak(gbakPath)}
+                />
+                <button type="button" className={secondaryBtn} onClick={() => void pickGbak()} disabled={running}>
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  <span>{t("firebird.browse")}</span>
+                </button>
+              </div>
+            </>
+          }
+        >
           <button
             type="button"
-            className={secondaryBtn}
+            className={iconBtn}
             onClick={() => void checkGbak(gbakPath)}
             disabled={running || checking}
             aria-label={t("firebird.recheck")}
             title={t("firebird.recheck")}
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className={`w-3.5 h-3.5 ${checking ? "animate-spin" : ""}`} />
           </button>
-        </div>
-      </div>
+        </SettingRow>
+      </SettingGroup>
 
-      {/* Where the .fbk file lives */}
-      <div className="space-y-2">
-        <span className={fieldLabel}>{t("firebird.location")}</span>
-        <div className="grid grid-cols-2 gap-2">
-          {(["local", "server"] as const).map((value) => (
-            <label
-              key={value}
-              className={`p-3 rounded-lg border cursor-pointer text-xs ${
-                location === value ? "border-accent bg-accent-soft" : "border-line bg-surface"
-              }`}
-            >
-              <input
-                type="radio"
-                name="gbak-location"
-                className="mr-2"
-                checked={location === value}
-                disabled={running}
-                onChange={() => setLocation(value)}
-              />
-              <span className="font-semibold text-fg">{t(`firebird.locations.${value}`)}</span>
-              <span className="block text-[11px] text-fg-muted mt-1">{t(`firebird.locations.${value}Hint`)}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <label className={fieldLabel} htmlFor="gbak-file">
-          {tab === "backup" ? t("firebird.backupFile") : t("firebird.restoreFile")}
-        </label>
-        <div className="flex gap-2">
-          <input
-            id="gbak-file"
-            className={`${inputClass} font-mono`}
-            value={file}
-            disabled={running}
-            readOnly={location === "local"}
-            placeholder={
-              location === "local" ? t("firebird.chooseFile") : t("firebird.serverPathPlaceholder")
-            }
-            onChange={(e) => (tab === "backup" ? setBackupFile(e.target.value) : setRestoreFile(e.target.value))}
-          />
-          {location === "local" && (
-            <button type="button" className={secondaryBtn} onClick={() => void pickBackupFile()} disabled={running}>
-              <FolderOpen className="w-3.5 h-3.5" />
-              <span>{t("firebird.browse")}</span>
-            </button>
+      <fieldset disabled={running} className="space-y-5 min-w-0">
+        <SettingGroup title={tab === "backup" ? t("firebird.backupFile") : t("firebird.restoreFile")}>
+          {tab === "backup" && (
+            <SettingRow title={t("firebird.sourceDatabase")}>
+              <span className="font-mono text-xs text-fg break-all">{database}</span>
+            </SettingRow>
           )}
-        </div>
-      </div>
-
-      {tab === "backup" ? (
-        <div className="space-y-2">
-          <p className="text-[11px] text-fg-muted">
-            {t("firebird.sourceDatabase")} <span className="font-mono text-fg">{database}</span>
-          </p>
-          <label className="flex items-center gap-2 text-xs text-fg">
-            <input type="checkbox" checked={skipGc} disabled={running} onChange={(e) => setSkipGc(e.target.checked)} />
-            {t("firebird.skipGc")}
-          </label>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <label className={fieldLabel} htmlFor="gbak-target">
-              {t("firebird.targetDatabase")}
-            </label>
-            <input
-              id="gbak-target"
-              className={`${inputClass} font-mono`}
-              value={targetDatabase}
-              disabled={running}
-              placeholder={t("firebird.targetPlaceholder")}
-              onChange={(e) => setTargetDatabase(e.target.value)}
+          <SettingRow title={t("firebird.location")} description={t(`firebird.locations.${location}Hint`)}>
+            <Segmented
+              label={t("firebird.location")}
+              value={location}
+              options={[
+                { value: "local", label: t("firebird.locations.local") },
+                { value: "server", label: t("firebird.locations.server") },
+              ]}
+              onChange={setLocation}
             />
-            <p className="text-[11px] text-fg-muted">{t("firebird.targetHint")}</p>
+          </SettingRow>
+          <div className="px-4 py-3 flex gap-2">
+            <input
+              id="gbak-file"
+              className={`${inputClass} font-mono`}
+              value={file}
+              readOnly={location === "local"}
+              aria-label={tab === "backup" ? t("firebird.backupFile") : t("firebird.restoreFile")}
+              placeholder={location === "local" ? t("firebird.chooseFile") : t("firebird.serverPathPlaceholder")}
+              onChange={(e) => (tab === "backup" ? setBackupFile(e.target.value) : setRestoreFile(e.target.value))}
+            />
+            {location === "local" && (
+              <button type="button" className={secondaryBtn} onClick={() => void pickBackupFile()}>
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>{t("firebird.browse")}</span>
+              </button>
+            )}
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-xs text-fg">
-              <input type="checkbox" checked={replace} disabled={running} onChange={(e) => setReplace(e.target.checked)} />
-              {t("firebird.replace")}
-            </label>
-            <label className="flex items-center gap-2 text-xs text-fg">
-              {t("firebird.pageSize")}
-              <select
-                className={`${selectClass.replace("w-full", "w-auto")}`}
-                value={pageSize ?? ""}
-                disabled={running}
-                onChange={(e) => setPageSize(e.target.value ? Number(e.target.value) : null)}
-              >
-                <option value="">{t("firebird.pageSizeKeep")}</option>
-                {PAGE_SIZES.map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </div>
-      )}
+        </SettingGroup>
+
+        {tab === "backup" ? (
+          <SettingGroup title={t("firebird.groupOptions")}>
+            <SettingRow title={t("firebird.skipGc")} description={t("firebird.skipGcHint")}>
+              <Switch label={t("firebird.skipGc")} checked={skipGc} onChange={setSkipGc} />
+            </SettingRow>
+          </SettingGroup>
+        ) : (
+          <SettingGroup title={t("restoreTab.targetDbHeader")}>
+            <SettingRow
+              title={t("firebird.targetDatabase")}
+              description={t("firebird.targetHint")}
+              below={
+                <input
+                  id="gbak-target"
+                  className={`${inputClass} font-mono`}
+                  aria-label={t("firebird.targetDatabase")}
+                  value={targetDatabase}
+                  placeholder={t("firebird.targetPlaceholder")}
+                  onChange={(e) => setTargetDatabase(e.target.value)}
+                />
+              }
+            />
+            <SettingRow title={t("firebird.replace")} description={t("firebird.replaceHint")}>
+              <Switch label={t("firebird.replace")} checked={replace} onChange={setReplace} />
+            </SettingRow>
+            <SettingRow title={t("firebird.pageSize")}>
+              <SelectControl
+                label={t("firebird.pageSize")}
+                value={pageSize ?? 0}
+                options={[
+                  { value: 0, label: t("firebird.pageSizeKeep") },
+                  ...PAGE_SIZES.map((size) => ({ value: size, label: String(size) })),
+                ]}
+                onChange={(size) => setPageSize(size || null)}
+              />
+            </SettingRow>
+          </SettingGroup>
+        )}
+      </fieldset>
 
       <div className="flex items-center gap-2">
         <button

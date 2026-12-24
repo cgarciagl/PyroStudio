@@ -20,6 +20,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
     chunkSizeRows,
     compression,
     contentMode,
+    folderCopyType,
     includeCreateDb,
     includeReplicationCoords,
     includeRoutines,
@@ -48,11 +49,13 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
     setRestoreError,
     setRestoreIncrementalDirs,
     setSqliteBackupSuccessPath,
+    setVerifyBaseDir,
     setVerifyDir,
     setVerifyError,
     setVerifyResult,
     structuredBackupType,
     tables,
+    verifyBaseDir,
     verifyDir,
     zstdLevel,
   } = state;
@@ -76,6 +79,19 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
       const dir = await dbService.pickBackupDirectoryDialog(verifyDir || undefined);
       if (dir) {
         setVerifyDir(dir);
+        setVerifyError(null);
+        setVerifyResult(null);
+      }
+    } catch (err) {
+      reportError(i18n.t("errors:ui.folderPicker"), err);
+    }
+  };
+
+  const handlePickVerifyBaseDir = async () => {
+    try {
+      const dir = await dbService.pickBackupDirectoryDialog(verifyBaseDir || undefined);
+      if (dir) {
+        setVerifyBaseDir(dir);
         setVerifyError(null);
         setVerifyResult(null);
       }
@@ -234,7 +250,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
       return;
     }
 
-    if (backupScope === "tables" && selectedTables.length === 0) {
+    if (folderCopyType !== "incremental_binlog" && backupScope === "tables" && selectedTables.length === 0) {
       setBackupError(i18n.t("backup:runtime.selectTables"));
       return;
     }
@@ -289,29 +305,21 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
 
       setIsBackingUp(true);
       try {
+        const differential = structuredBackupType === "differential";
+        const wholeDatabase = backupScope === "database";
         const options: DirectoryBackupOptions = {
           database: backupDb,
-          target_dir: targetPath,
-          backup_type:
-            structuredBackupType === "differential"
-              ? "differential"
-              : contentMode === "structure_only"
-              ? "schema_only"
-              : contentMode === "data_only"
-              ? "data_only"
-              : "full",
-          base_backup_dir:
-            structuredBackupType === "differential" && baseBackupDir.trim()
-              ? baseBackupDir.trim()
-              : undefined,
+          output_dir: targetPath,
+          backup_type: differential ? "differential" : "full",
+          base_backup_dir: differential ? baseBackupDir.trim() : undefined,
           compression,
           chunk_size_rows: chunkSizeRows,
-          tables: backupScope === "tables" ? selectedTables : undefined,
-          include_views: includeViews && backupScope === "database",
-          include_routines: includeRoutines && backupScope === "database",
-          include_triggers: includeTriggers,
-          max_parallel_tables: 4,
           zstd_level: zstdLevel,
+          tables: wholeDatabase ? undefined : selectedTables,
+          structure_only: !differential && contentMode === "structure_only",
+          include_views: includeViews && wholeDatabase,
+          include_routines: includeRoutines && wholeDatabase,
+          include_triggers: includeTriggers,
           include_replication_coordinates: includeReplicationCoords,
         };
 
@@ -372,6 +380,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
   return {
     currentDbTables,
     handlePickBackupDir,
+    handlePickVerifyBaseDir,
     handlePickVerifyDir,
     handleCheckBinlogReq,
     handleVerifyChain,

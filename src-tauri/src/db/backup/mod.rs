@@ -14,7 +14,7 @@ pub use binlog::{
     parse_binlog_coordinates, verify_binlog_chain, BinlogBackupOptions, BinlogBackupSummary,
     BinlogChainCheck, BinlogRequirements, PointInTimeRestoreRequest, PointInTimeRestoreSummary,
 };
-pub use engine::{execute_backup, BackupOptions, BackupSummary};
+pub use engine::{execute_backup, new_copy_dir, BackupOptions, BackupSummary};
 pub use history::{append_history, clear_history, load_history, BackupExecutionRecord};
 pub use manifest::{
     BackupManifest, BackupStatus, BackupType, ChunkManifest, CompressionFormat, TableBackupManifest,

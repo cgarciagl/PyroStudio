@@ -70,6 +70,18 @@ export function useProfileActions(state: BackupRestoreBaseState) {
     }
   };
 
+  const handlePickProfileBaseDir = async () => {
+    if (!editingProfile) return;
+    try {
+      const dir = await dbService.pickBackupDirectoryDialog(editingProfile.base_backup_dir || undefined);
+      if (dir) {
+        setEditingProfile({ ...editingProfile, base_backup_dir: dir });
+      }
+    } catch (err) {
+      reportError(i18n.t("errors:ui.folderPicker"), err);
+    }
+  };
+
   const handleSaveProfile = async () => {
     if (!editingProfile) return;
     if (!editingProfile.name.trim()) {
@@ -84,11 +96,20 @@ export function useProfileActions(state: BackupRestoreBaseState) {
       setProfileActionError(i18n.t("backup:runtime.profileDirRequired"));
       return;
     }
+    // Without a base the backend would silently make full copies.
+    if (
+      editingProfile.backup_format === "directory" &&
+      editingProfile.structured_type === "differential" &&
+      !editingProfile.base_backup_dir
+    ) {
+      setProfileActionError(i18n.t("backup:runtime.selectBaseProfile"));
+      return;
+    }
 
     try {
       setProfileActionError(null);
       await dbService.saveBackupProfile(editingProfile);
-      setProfileActionSuccess(`Perfil "${editingProfile.name}" guardado correctamente.`);
+      setProfileActionSuccess(i18n.t("backup:runtime.profileSaved", { name: editingProfile.name }));
       setEditingProfile(null);
       await loadProfiles();
     } catch (err) {
@@ -108,7 +129,7 @@ export function useProfileActions(state: BackupRestoreBaseState) {
       onConfirm: async () => {
         try {
           await dbService.deleteBackupProfile(profile.id);
-          setProfileActionSuccess(`Perfil "${profile.name}" eliminado.`);
+          setProfileActionSuccess(i18n.t("backup:runtime.profileDeleted", { name: profile.name }));
           await loadProfiles();
         } catch (err) {
           console.error("Error deleting profile:", err);
@@ -181,6 +202,7 @@ export function useProfileActions(state: BackupRestoreBaseState) {
   return {
     handleNewProfile,
     handleEditProfile,
+    handlePickProfileBaseDir,
     handlePickProfileTargetDir,
     handleSaveProfile,
     handleDeleteProfile,

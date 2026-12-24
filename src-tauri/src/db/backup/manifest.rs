@@ -97,6 +97,9 @@ pub struct BackupManifest {
     pub error: Option<String>,
     pub non_transactional_tables: Vec<String>,
     pub warnings: Vec<String>,
+    /// Made by the user, not by a profile: retention never deletes it.
+    #[serde(default)]
+    pub manual: bool,
 }
 
 impl BackupManifest {
@@ -134,6 +137,7 @@ impl BackupManifest {
             error: None,
             non_transactional_tables: Vec::new(),
             warnings: Vec::new(),
+            manual: false,
         }
     }
 }

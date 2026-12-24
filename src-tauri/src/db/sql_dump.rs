@@ -1299,7 +1299,9 @@ async fn write_sql_dump_inner(
                 if let Some(row) = res.rows.first() {
                     if let Some(ddl_val) = row.get(2).and_then(|val| val.as_str()) {
                         writer.write_str("DELIMITER ;;\n").await?;
-                        writer.write_str(ddl_val).await?;
+                        writer
+                            .write_str(&super::sql_utils::unqualify_trigger_ddl(ddl_val, database))
+                            .await?;
                         writer.write_str(" ;;\nDELIMITER ;\n\n").await?;
                     }
                 }

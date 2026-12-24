@@ -1,13 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Archive,
-  RotateCcw,
-  FileCheck,
-  Calendar,
-  History as HistoryIcon,
-} from "lucide-react";
-import { Modal, } from "./ui/Modal";
+import { Archive, Calendar, FileCheck, History as HistoryIcon, RotateCcw, type LucideIcon } from "lucide-react";
+import { Modal } from "./ui/Modal";
 import { useBackupRestore } from "./backupRestore/useBackupRestore";
 import { BackupTab } from "./backupRestore/BackupTab";
 import { RestoreTab } from "./backupRestore/RestoreTab";
@@ -16,34 +10,86 @@ import { ProfilesTab } from "./backupRestore/ProfilesTab";
 import { HistoryTab } from "./backupRestore/HistoryTab";
 import { BackupRestoreFooter } from "./backupRestore/BackupRestoreFooter";
 import { FirebirdGbakPanel } from "./backupRestore/FirebirdGbakPanel";
+import type { TabMode } from "./backupRestore/types";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
-import { secondaryBtn } from "./ui/styles";
+import { modalFooter, secondaryBtn } from "./ui/styles";
 
-
+/** Backup, restore, scheduled profiles, history and verification: one section each, as in Settings. */
 export const BackupRestoreModal: React.FC = () => {
   const { t } = useTranslation("backup");
   const state = useBackupRestore();
   const isFirebird = useCapabilitiesStore((store) => store.capabilities?.engine === "firebird");
   const [firebirdBusy, setFirebirdBusy] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
   const {
     activeTab,
+    backupDb,
     closeBackupRestoreModal,
+    editingProfile,
+    hasScheduledBackups,
+    hasServerBackups,
     isBackupRestoreModalOpen,
     isBusy: sharedBusy,
-    isSqlite,
-    isPostgres,
     isOracle,
+    isPostgres,
     isSqlServer,
-    hasServerBackups,
-    hasScheduledBackups,
+    isSqlite,
     loadHistory,
     loadProfiles,
+    profiles,
     setActiveTab,
     setEditingProfile,
-    backupDb,
   } = state;
   const isBusy = sharedBusy || firebirdBusy;
+
+  // Results, progress and errors appear at the top: bring them into view.
+  useEffect(() => {
+    contentRef.current?.scrollTo?.({ top: 0 });
+  }, [
+    activeTab,
+    editingProfile?.id,
+    state.backupError,
+    state.backupSummary,
+    state.dirBackupSummary,
+    state.binlogBackupSummary,
+    state.isRestoring,
+    state.restoreError,
+    state.verifyError,
+    state.verifyResult,
+    state.profileActionError,
+  ]);
+
   if (!isBackupRestoreModalOpen) return null;
+
+  const sections: [TabMode, LucideIcon][] = [
+    ["backup", Archive],
+    ["restore", RotateCcw],
+    ...(hasScheduledBackups && !isFirebird
+      ? ([["profiles", Calendar], ["history", HistoryIcon]] as [TabMode, LucideIcon][])
+      : []),
+    ...(hasServerBackups ? ([["verify", FileCheck]] as [TabMode, LucideIcon][]) : []),
+  ];
+  const goTo = (tab: TabMode) => {
+    setActiveTab(tab);
+    setEditingProfile(null);
+    if (tab === "profiles") void loadProfiles();
+    if (tab === "history") void loadHistory();
+  };
+  const engineName = isSqlite
+    ? "SQLite"
+    : isFirebird
+      ? "Firebird"
+      : isPostgres
+        ? "PostgreSQL"
+        : isOracle
+          ? "Oracle"
+          : isSqlServer
+            ? "SQL Server"
+            : "MariaDB / MySQL";
+  const heading =
+    activeTab === "profiles" && editingProfile
+      ? t(profiles.some((p) => p.id === editingProfile.id) ? "profilesTab.editTitle" : "profilesTab.newTitle")
+      : t(`modal.tabs.${activeTab}`);
 
   return (
     <Modal
@@ -55,146 +101,59 @@ export const BackupRestoreModal: React.FC = () => {
       }}
       closeOnBackdrop={!isBusy}
       closeOnEscape={!isBusy}
-      title={<><span>{t("modal.title")}</span> <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-accent-soft text-accent-text border border-accent/30">{isSqlite ? "SQLite" : isFirebird ? "Firebird" : isPostgres ? "PostgreSQL" : isOracle ? "Oracle" : isSqlServer ? "SQL Server" : "MariaDB / MySQL"}</span></>}
-      subtitle={<>{isSqlite ? t("modal.subtitleSqlite") : isFirebird ? t("modal.subtitleFirebird") : t("modal.subtitleMysql")}</>}
-      icon={<Archive className="w-5 h-5" />}
+      title={t("modal.title")}
+      subtitle={engineName}
       size="lg"
-      bodyClassName="pyro-operation-modal flex flex-col overflow-hidden"
+      className="h-[min(720px,90vh)]"
+      bodyClassName="pyro-operation-modal flex flex-col flex-1 min-h-0 overflow-hidden"
     >
-      <div className="flex border-b border-line bg-raised px-6 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab("backup");
-            setEditingProfile(null);
-          }}
-          disabled={isBusy}
-          className={`flex items-center space-x-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all shrink-0 ${
-            activeTab === "backup"
-              ? "border-accent text-accent-text bg-accent-soft"
-              : "border-transparent text-fg-muted hover:text-fg hover:bg-hover"
-          }`}
+      <div className="pyro-backup-layout flex flex-1 min-h-0">
+        <nav
+          className="pyro-settings-side pyro-settings-nav pyro-backup-nav w-56 shrink-0 overflow-y-auto border-r border-line p-2.5"
+          aria-label={t("modal.navAria")}
         >
-          <Archive className="w-4 h-4" />
-          <span>{t("modal.tabs.backup")}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab("restore");
-            setEditingProfile(null);
-          }}
-          disabled={isBusy}
-          className={`flex items-center space-x-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all shrink-0 ${
-            activeTab === "restore"
-              ? "border-accent text-accent-text bg-accent-soft"
-              : "border-transparent text-fg-muted hover:text-fg hover:bg-hover"
-          }`}
-        >
-          <RotateCcw className="w-4 h-4" />
-          <span>{t("modal.tabs.restore")}</span>
-        </button>
-
-        {hasScheduledBackups && !isFirebird && (
-          <>
+          {sections.map(([id, Icon]) => (
             <button
+              key={id}
               type="button"
-              onClick={() => {
-                setActiveTab("profiles");
-                setEditingProfile(null);
-                void loadProfiles();
-              }}
+              data-section={id}
+              aria-current={activeTab === id ? "page" : undefined}
               disabled={isBusy}
-              className={`flex items-center space-x-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all shrink-0 ${
-                activeTab === "profiles"
-                  ? "border-accent text-accent-text bg-accent-soft"
+              onClick={() => goTo(id)}
+              className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs text-left border-l-2 transition-colors disabled:opacity-60 ${
+                activeTab === id
+                  ? "border-accent text-fg font-medium"
                   : "border-transparent text-fg-muted hover:text-fg hover:bg-hover"
               }`}
             >
-              <Calendar className="w-4 h-4" />
-              <span>{t("modal.tabs.profiles")}</span>
+              <Icon className="w-4 h-4 shrink-0" />
+              {t(`modal.tabs.${id}`)}
             </button>
+          ))}
+        </nav>
 
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("history");
-                setEditingProfile(null);
-                void loadHistory();
-              }}
-              disabled={isBusy}
-              className={`flex items-center space-x-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all shrink-0 ${
-                activeTab === "history"
-                  ? "border-accent text-accent-text bg-accent-soft"
-                  : "border-transparent text-fg-muted hover:text-fg hover:bg-hover"
-              }`}
-            >
-              <HistoryIcon className="w-4 h-4" />
-              <span>{t("modal.tabs.history")}</span>
-            </button>
-          </>
-        )}
-
-        {hasServerBackups && (
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("verify");
-              setEditingProfile(null);
-            }}
-            disabled={isBusy}
-            className={`flex items-center space-x-2 py-3 px-4 text-xs font-semibold border-b-2 transition-all shrink-0 ${
-              activeTab === "verify"
-                ? "border-accent text-accent-text bg-accent-soft"
-                : "border-transparent text-fg-muted hover:text-fg hover:bg-hover"
-            }`}
-          >
-            <FileCheck className="w-4 h-4" />
-            <span>{t("modal.tabs.verify")}</span>
-          </button>
-        )}
-      </div>
-<div className="p-6 space-y-5 max-h-[calc(85vh-160px)] overflow-y-auto">
-          {/* ========================================================================= */}
-          {/* TAB 1: BACKUP / RESPALDAR */}
-          {/* ========================================================================= */}
+        <div ref={contentRef} className="flex-1 min-w-0 overflow-y-auto px-6 py-4" data-backup-content>
+          <h3 className="text-[15px] font-semibold text-fg mb-3">{heading}</h3>
           {isFirebird && (activeTab === "backup" || activeTab === "restore") && (
             <FirebirdGbakPanel tab={activeTab} database={backupDb} onBusyChange={setFirebirdBusy} />
           )}
           {!isFirebird && activeTab === "backup" && <BackupTab state={state} />}
-
-          {/* ========================================================================= */}
-          {/* TAB 2: RESTORE / RESTAURAR */}
-          {/* ========================================================================= */}
           {!isFirebird && activeTab === "restore" && <RestoreTab state={state} />}
-
-          {/* ========================================================================= */}
-          {/* TAB 3: VERIFY INTEGRITY / VERIFICAR INTEGRIDAD */}
-          {/* ========================================================================= */}
           {activeTab === "verify" && <VerifyTab state={state} />}
-
-          {/* ========================================================================= */}
-          {/* TAB 4: PERFILES Y PROGRAMACIÓN AUTOMÁTICA */}
-          {/* ========================================================================= */}
           {activeTab === "profiles" && <ProfilesTab state={state} />}
-
-          {/* ========================================================================= */}
-          {/* TAB 5: HISTORIAL DE EJECUCIONES */}
-          {/* ========================================================================= */}
           {activeTab === "history" && <HistoryTab state={state} />}
         </div>
+      </div>
 
-        {/* Modal Footer */}
-        {isFirebird ? (
-          <div className="flex justify-end px-6 py-3 border-t border-line">
-            <button type="button" className={secondaryBtn} disabled={isBusy} onClick={closeBackupRestoreModal}>
-              {t("footer.close")}
-            </button>
-          </div>
-        ) : (
-          <BackupRestoreFooter state={state} />
-        )}
+      {isFirebird ? (
+        <div className={modalFooter}>
+          <button type="button" className={secondaryBtn} disabled={isBusy} onClick={closeBackupRestoreModal}>
+            {t("footer.close")}
+          </button>
+        </div>
+      ) : (
+        <BackupRestoreFooter state={state} />
+      )}
     </Modal>
   );
 };

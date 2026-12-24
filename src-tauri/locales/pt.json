@@ -732,7 +732,6 @@
   "db.oracle.users.__3": "O Oracle não suporta o privilégio '{bad}' neste escopo.",
   "db.oracle.users.__4": "O Oracle requer uma senha para criar um usuário.",
   "db.backup.binlog.__1": "O log binário (log_bin) está desativado. Ative-o no my.cnf / mariadb.cnf adicionando:\n[mysqld]\nlog_bin = /var/log/mysql/mysql-bin.log\nserver_id = 1",
-  "db.backup.binlog.__2": "O formato de binlog atual é '{binlog_format}'. Backups incrementais e recuperação consistente exigem binlog_format = ROW.",
   "db.backup.binlog.__3": "O usuário conectado não tem privilégios de replicação. Execute no servidor:\nGRANT REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO CURRENT_USER();\nFLUSH PRIVILEGES;",
   "db.backup.binlog.__4": "manifest.json não foi encontrado no diretório base '{base_backup_dir}'",
   "db.backup.binlog.__5": "Não foi possível ler o manifest do backup base: {e}",

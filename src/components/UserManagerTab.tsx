@@ -7,6 +7,7 @@ import { useUIStore } from "../stores/uiStore";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { Modal, Spinner, EmptyState } from "./ui/Modal";
 import { StagedChangesActionBar } from "./StagedChangesActionBar";
+import { SelectControl, SettingGroup, SettingRow, Switch } from "./settings/controls";
 import {
   cardClass,
   dangerGhostBtn,
@@ -37,8 +38,10 @@ import {
   removeScope,
   roleKey,
   hasNoHost,
+  initialScope,
   scopeKey,
   scopeLabel,
+  scopeSummary,
   setGrantOption,
   setScopePrivileges,
   toChangeRequest,
@@ -94,14 +97,17 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
     }
   }, []);
 
-  const loadUser = useCallback(async (user: string, host: string) => {
+  const loadUser = useCallback(async (user: string, host: string, keepScope = false) => {
     setLoadingUser(true);
     setUserError(null);
     try {
       const perms = await dbService.getUserPermissions(user, host);
       setOriginal(perms);
       setDraft(draftFrom(perms));
-      setScope({ kind: "global" });
+      // Stay on the scope being edited; otherwise open where the account can do something.
+      setScope((current) =>
+        keepScope && findGrant(perms.grants, current) ? current : initialScope(perms.grants),
+      );
     } catch (err) {
       setOriginal(null);
       setDraft(null);
@@ -152,7 +158,10 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
       setDraft(null);
       return;
     }
-    if (original) setDraft(draftFrom(original));
+    if (original) {
+      setDraft(draftFrom(original));
+      if (!findGrant(original.grants, scope)) setScope(initialScope(original.grants));
+    }
   };
 
   const update = (patch: Partial<UserDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
@@ -197,12 +206,12 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
       const user = draft.user.trim();
       const host = draft.host.trim();
       setSelected(accountId({ user, host }));
-      await Promise.all([loadUsers(), loadUser(user, host)]);
+      await Promise.all([loadUsers(), loadUser(user, host, true)]);
     } catch (err) {
       setPreview(null);
       useUIStore.getState().showAlert({ title: t("users.applyErrorTitle"), message: String(err), variant: "danger" });
       await loadUsers();
-      if (!draft.create) await loadUser(draft.user, draft.host);
+      if (!draft.create) await loadUser(draft.user, draft.host, true);
     } finally {
       setBusy(false);
     }
@@ -214,7 +223,7 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
     const sql = dropUserSql(user, host, engine);
     useUIStore.getState().showConfirm({
       title: t("users.deleteTitle"),
-      message: t("users.deleteMessage", { user, host }),
+      message: t("users.deleteMessage", { account: accountId(original) }),
       details: sql,
       variant: "danger",
       icon: "trash",
@@ -403,6 +412,8 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
   const attrs = draft.attributes;
   const [roleInput, setRoleInput] = useState("");
   const expiry = attrs.password_expiry;
+  const lockTitle = t(isPostgres ? "users.pgNoLogin" : isFirebird ? "users.fbInactive" : "users.accountLocked");
+  const lockHint = t(isPostgres ? "users.pgNoLoginHint" : isFirebird ? "users.fbInactiveHint" : "users.accountLockedHint");
 
   const addRole = () => {
     const role = parseRoleInput(roleInput);
@@ -412,7 +423,7 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto px-5 py-4 pb-24 space-y-4">
+    <div className="flex-1 overflow-y-auto px-5 py-4 pb-24 space-y-5">
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold truncate">
@@ -439,107 +450,174 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
         )}
       </header>
 
-      {/* Identity / authentication */}
-      <div className={`${cardClass} p-4 space-y-3`} data-section="authentication">
-        <h3 className={sectionLabel}>{t("users.authSection")}</h3>
-        {draft.create ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <label>
-              <span className={fieldLabel}>{t("users.userLabel")}</span>
-              <input className={inputClass} value={draft.user} onChange={(e) => update({ user: e.target.value })} autoFocus />
-            </label>
+      {draft.create && (
+        <div data-section="identity">
+          <SettingGroup title={t("users.newAccountSection")}>
+            <SettingRow title={t("users.userLabel")}>
+              <input
+                className={`${inputClass} w-60`}
+                aria-label={t("users.userLabel")}
+                value={draft.user}
+                onChange={(e) => update({ user: e.target.value })}
+                autoFocus
+              />
+            </SettingRow>
             {!noHost && (
-              <label>
-                <span className={fieldLabel}>{t("users.hostLabel")}</span>
+              <SettingRow title={t("users.hostLabel")} description={t("users.hostHint")}>
                 <input
-                  className={inputClass}
+                  className={`${inputClass} w-60`}
+                  aria-label={t("users.hostLabel")}
                   value={draft.host}
                   placeholder="%, localhost, 10.0.0.%"
                   onChange={(e) => update({ host: e.target.value })}
                 />
-              </label>
+              </SettingRow>
             )}
-            <label>
-              <span className={fieldLabel}>{t("users.passwordLabel")}</span>
+            <SettingRow title={t("users.passwordLabel")}>
               <input
                 type="password"
                 autoComplete="new-password"
-                className={inputClass}
+                className={`${inputClass} w-60`}
+                aria-label={t("users.passwordLabel")}
                 value={draft.create.password}
                 onChange={(e) => update({ create: { ...draft.create!, password: e.target.value } })}
               />
-            </label>
+            </SettingRow>
             {!noHost && (
-              <label>
-                <span className={fieldLabel}>{t("users.pluginLabel")}</span>
-                <select
-                  className={selectClass}
+              <SettingRow title={t("users.pluginLabel")}>
+                <SelectControl
+                  label={t("users.pluginLabel")}
                   value={draft.create.plugin}
-                  onChange={(e) => update({ create: { ...draft.create!, plugin: e.target.value } })}
-                >
-                  <option value="">{t("users.pluginServerDefault")}</option>
-                  <option value="caching_sha2_password">caching_sha2_password (MySQL 8)</option>
-                  <option value="mysql_native_password">mysql_native_password</option>
-                  <option value="ed25519">ed25519 (MariaDB)</option>
-                </select>
-              </label>
+                  options={[
+                    { value: "", label: t("users.pluginServerDefault") },
+                    { value: "caching_sha2_password", label: "caching_sha2_password (MySQL 8)" },
+                    { value: "mysql_native_password", label: "mysql_native_password" },
+                    { value: "ed25519", label: "ed25519 (MariaDB)" },
+                  ]}
+                  onChange={(plugin) => update({ create: { ...draft.create!, plugin } })}
+                />
+              </SettingRow>
             )}
-          </div>
-        ) : (
-          <label className="block max-w-sm">
-            <span className={fieldLabel}>{t("users.newPasswordLabel")}</span>
-            <input
-              type="password"
-              autoComplete="new-password"
-              className={inputClass}
-              value={draft.newPassword}
-              onChange={(e) => update({ newPassword: e.target.value })}
-            />
-          </label>
-        )}
+          </SettingGroup>
+        </div>
+      )}
+
+      <PrivilegeMatrix
+        draft={draft}
+        databases={databases}
+        defaultDatabase={defaultDatabase}
+        scope={scope}
+        onScope={onScope}
+        onGrants={(grants) => update({ grants })}
+      />
+
+      <div data-section="roles">
+        <SettingGroup title={t("users.rolesSection")}>
+          <SettingRow
+            title={draft.roles.length === 0 ? t("users.noRoles") : (
+              <ul className="flex flex-wrap gap-1.5">
+                {draft.roles.map((r) => (
+                  <li key={roleKey(r)} className="inline-flex items-center gap-1 pl-2 pr-0.5 rounded-md border border-line-strong">
+                    {roleKey(r)}
+                    <button
+                      type="button"
+                      className={dangerGhostBtn}
+                      aria-label={t("users.removeRoleAria", { role: roleKey(r) })}
+                      onClick={() => update({ roles: draft.roles.filter((x) => roleKey(x) !== roleKey(r)) })}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            description={t("users.rolesHint")}
+          >
+            <div className="flex items-center gap-2">
+              <input
+                className={`${inputClass} w-44`}
+                placeholder={t("users.rolePlaceholder")}
+                aria-label={t("users.rolePlaceholder")}
+                value={roleInput}
+                onChange={(e) => setRoleInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addRole()}
+              />
+              <button type="button" className={secondaryBtn} onClick={addRole} disabled={!roleInput.trim()}>
+                {t("users.assignRole")}
+              </button>
+            </div>
+          </SettingRow>
+        </SettingGroup>
       </div>
 
-      {/* Account policies */}
-      <div className={`${cardClass} p-4 space-y-3`} data-section="policies">
-        <h3 className={sectionLabel}>{t("users.policiesSection")}</h3>
-        {!noHost && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <label>
-              <span className={fieldLabel}>{t("users.expiryLabel")}</span>
-              <select
-                className={selectClass}
-                value={expiry.kind}
-                onChange={(e) => {
-                  const kind = e.target.value as typeof expiry.kind;
-                  updateAttrs({
-                    password_expiry: kind === "interval" ? { kind, days: 90 } : { kind },
-                  });
-                }}
-              >
-                <option value="default">{t("users.expiryDefault")}</option>
-                <option value="never">{t("users.expiryNever")}</option>
-                <option value="interval">{t("users.expiryInterval")}</option>
-              </select>
-            </label>
-            {expiry.kind === "interval" && (
-              <label>
-                <span className={fieldLabel}>{t("users.daysLabel")}</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={65535}
-                  className={inputClass}
-                  value={expiry.days}
-                  onChange={(e) =>
-                    updateAttrs({ password_expiry: { kind: "interval", days: Math.max(1, Number(e.target.value) || 1) } })
+      <div data-section="authentication">
+        <SettingGroup title={t("users.accessSection")}>
+          {!draft.create && (
+            <SettingRow title={t("users.newPasswordLabel")} description={t("users.newPasswordHint")}>
+              <input
+                type="password"
+                autoComplete="new-password"
+                className={`${inputClass} w-60`}
+                aria-label={t("users.newPasswordLabel")}
+                value={draft.newPassword}
+                onChange={(e) => update({ newPassword: e.target.value })}
+              />
+            </SettingRow>
+          )}
+          <SettingRow title={lockTitle} description={lockHint}>
+            <Switch
+              label={lockTitle}
+              checked={attrs.account_locked}
+              onChange={(account_locked) => updateAttrs({ account_locked })}
+            />
+          </SettingRow>
+          {!draft.create && !isPostgres && !isFirebird && (
+            <SettingRow title={t("users.expireNow")} description={t("users.expireNowTitle")}>
+              <Switch
+                label={t("users.expireNow")}
+                checked={attrs.password_expired}
+                disabled={original?.attributes.password_expired}
+                onChange={(password_expired) => updateAttrs({ password_expired })}
+              />
+            </SettingRow>
+          )}
+          {!noHost && (
+            <SettingRow title={t("users.expiryLabel")}>
+              <div className="flex items-center gap-2">
+                <SelectControl
+                  label={t("users.expiryLabel")}
+                  value={expiry.kind}
+                  options={[
+                    { value: "default", label: t("users.expiryDefault") },
+                    { value: "never", label: t("users.expiryNever") },
+                    { value: "interval", label: t("users.expiryInterval") },
+                  ]}
+                  onChange={(kind) =>
+                    updateAttrs({ password_expiry: kind === "interval" ? { kind, days: 90 } : { kind } })
                   }
                 />
-              </label>
-            )}
-            <label>
-              <span className={fieldLabel}>{t("users.tlsLabel")}</span>
+                {expiry.kind === "interval" && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={65535}
+                    className={`${inputClass} w-20`}
+                    aria-label={t("users.daysLabel")}
+                    title={t("users.daysLabel")}
+                    value={expiry.days}
+                    onChange={(e) =>
+                      updateAttrs({ password_expiry: { kind: "interval", days: Math.max(1, Number(e.target.value) || 1) } })
+                    }
+                  />
+                )}
+              </div>
+            </SettingRow>
+          )}
+          {!noHost && (
+            <SettingRow title={t("users.tlsLabel")}>
               <select
                 className={selectClass}
+                aria-label={t("users.tlsLabel")}
                 value={attrs.tls}
                 disabled={attrs.tls === "specified"}
                 onChange={(e) => updateAttrs({ tls: e.target.value as typeof attrs.tls })}
@@ -549,37 +627,18 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
                 <option value="x509">REQUIRE X509</option>
                 {attrs.tls === "specified" && <option value="specified">{t("users.tlsSpecified")}</option>}
               </select>
-            </label>
-          </div>
-        )}
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={attrs.account_locked}
-              onChange={(e) => updateAttrs({ account_locked: e.target.checked })}
-            />
-            {isPostgres ? t("users.pgNoLogin") : isFirebird ? t("users.fbInactive") : t("users.accountLocked")}
-          </label>
-          {!draft.create && !isPostgres && !isFirebird && (
-            <label className="flex items-center gap-2" title={t("users.expireNowTitle")}>
-              <input
-                type="checkbox"
-                checked={attrs.password_expired}
-                disabled={original?.attributes.password_expired}
-                onChange={(e) => updateAttrs({ password_expired: e.target.checked })}
-              />
-              {t("users.expireNow")}
-            </label>
+            </SettingRow>
           )}
-        </div>
-        {limitKeys.length > 0 && (
-          <div>
-            <span className={fieldLabel}>{t("users.resourceLimits")}</span>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        </SettingGroup>
+      </div>
+
+      {limitKeys.length > 0 && (
+        <div data-section="limits">
+          <SettingGroup title={t("users.resourceLimits")} description={t("users.resourceLimitsHint")}>
+            <div className="p-4 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
               {limitKeys.map((key) => (
                 <label key={key}>
-                  <span className="block text-[11px] text-fg-subtle mb-1">{t(`users.limits.${key}` as any)}</span>
+                  <span className={fieldLabel}>{t(`users.limits.${key}` as any)}</span>
                   <input
                     type="number"
                     min={0}
@@ -590,51 +649,9 @@ const AccountEditor: React.FC<AccountEditorProps> = ({
                 </label>
               ))}
             </div>
-          </div>
-        )}
-      </div>
-
-      {/* Roles */}
-      <div className={`${cardClass} p-4 space-y-2`} data-section="roles">
-        <h3 className={sectionLabel}>{t("users.rolesSection")}</h3>
-        {draft.roles.length === 0 && <p className={mutedText}>{t("users.noRoles")}</p>}
-        <ul className="flex flex-wrap gap-1.5">
-          {draft.roles.map((r) => (
-            <li key={roleKey(r)} className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md border border-line">
-              {roleKey(r)}
-              <button
-                type="button"
-                className={dangerGhostBtn}
-                aria-label={t("users.removeRoleAria", { role: roleKey(r) })}
-                onClick={() => update({ roles: draft.roles.filter((x) => roleKey(x) !== roleKey(r)) })}
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="flex items-center gap-2 max-w-sm">
-          <input
-            className={inputClass}
-            placeholder={t("users.rolePlaceholder")}
-            value={roleInput}
-            onChange={(e) => setRoleInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && addRole()}
-          />
-          <button type="button" className={ghostBtn} onClick={addRole} disabled={!roleInput.trim()}>
-            <Plus className="w-3.5 h-3.5" /> {t("users.assignRole")}
-          </button>
+          </SettingGroup>
         </div>
-      </div>
-
-      <PrivilegeMatrix
-        draft={draft}
-        databases={databases}
-        defaultDatabase={defaultDatabase}
-        scope={scope}
-        onScope={onScope}
-        onGrants={(grants) => update({ grants })}
-      />
+      )}
 
       {original && original.unmanaged_grants.length > 0 && (
         <div className={`${cardClass} p-4 space-y-2`} data-section="unmanaged-grants">
@@ -672,6 +689,7 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
   const engine = useCapabilitiesStore((state) => state.engine);
   const [newDb, setNewDb] = useState(defaultDatabase ?? "");
   const [newTable, setNewTable] = useState("");
+  const [adding, setAdding] = useState(false);
   const [tables, setTables] = useState<string[]>([]);
 
   useEffect(() => {
@@ -700,94 +718,135 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
     if (!findGrant(draft.grants, next)) onGrants(setScopePrivileges(draft.grants, next, []));
     onScope(next);
     setNewTable("");
+    setAdding(false);
+  };
+
+  const summaryOf = (s: PrivilegeScope) => {
+    const held = findGrant(draft.grants, s);
+    const { level, count, total, names } = scopeSummary(held, s.kind, engine);
+    const text =
+      level === "some"
+        ? count <= 4 ? names.join(", ") : t("users.summarySome", { count, total })
+        : t(level === "all" ? "users.summaryAll" : level === "readOnly" ? "users.summaryReadOnly" : "users.summaryNone");
+    return held?.with_grant_option ? `${text} · ${t("users.summaryGrantOption")}` : text;
   };
 
   return (
-    <div className={`${cardClass} p-4 space-y-3`} data-section="privileges">
-      <h3 className={sectionLabel}>{t("users.privilegesSection")}</h3>
-
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="min-w-[220px]">
-          <span className={fieldLabel}>{t("users.scopeLabel")}</span>
-          <select
-            className={selectClass}
-            value={scopeKey(scope)}
-            onChange={(e) => {
-              const next = scopes.find((s) => scopeKey(s) === e.target.value);
-              if (next) onScope(next);
-            }}
-          >
-            {scopes.map((s) => (
-              <option key={scopeKey(s)} value={scopeKey(s)}>
-                {scopeLabel(s, engine)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="flex items-end gap-2">
-          <label>
-            <span className={fieldLabel}>{t("users.databaseLabel")}</span>
-            <select className={selectClass} value={newDb} onChange={(e) => setNewDb(e.target.value)}>
-              <option value="">—</option>
-              {databases.map((d) => (
-                <option key={d.name} value={d.name}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className={fieldLabel}>{t("users.tableOptionalLabel")}</span>
-            <select className={selectClass} value={newTable} onChange={(e) => setNewTable(e.target.value)} disabled={!newDb}>
-              <option value="">{t("users.allDatabase")}</option>
-              {tables.map((tbl) => (
-                <option key={tbl} value={tbl}>
-                  {tbl}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className={ghostBtn} onClick={addScope} disabled={!newDb}>
-            <Plus className="w-3.5 h-3.5" /> {t("users.addScope")}
-          </button>
+    <section data-section="privileges">
+      <h3 className="text-xs font-medium text-fg-muted mb-1.5">{t("users.privilegesSection")}</h3>
+      <div className="rounded-lg border border-line bg-raised">
+        {/* Where: every scope with what it allows */}
+        <div className="p-2 border-b border-line">
+          <ul className="max-h-48 overflow-y-auto" aria-label={t("users.scopesAria")}>
+            {scopes.map((s) => {
+              const current = scopeKey(s) === scopeKey(scope);
+              return (
+                <li key={scopeKey(s)}>
+                  <button
+                    type="button"
+                    aria-pressed={current}
+                    data-scope={scopeKey(s)}
+                    onClick={() => onScope(s)}
+                    className={`w-full flex items-center justify-between gap-4 px-2.5 py-1.5 rounded-md text-left border-l-2 transition-colors ${
+                      current ? "border-accent bg-hover text-fg font-medium" : "border-transparent text-fg hover:bg-hover"
+                    }`}
+                  >
+                    <span className={`truncate ${s.kind === "global" ? "" : "font-mono"}`}>{scopeLabel(s, engine)}</span>
+                    <span className="shrink-0 text-[11px] font-normal text-fg-muted">{summaryOf(s)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {adding ? (
+            <div className="flex flex-wrap items-end gap-2 px-2.5 pt-2 pb-1" data-add-scope>
+              <label className="flex-1 min-w-[140px]">
+                <span className={fieldLabel}>{t("users.databaseLabel")}</span>
+                <select className={selectClass} value={newDb} onChange={(e) => setNewDb(e.target.value)}>
+                  <option value="">—</option>
+                  {databases.map((d) => (
+                    <option key={d.name} value={d.name}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex-1 min-w-[140px]">
+                <span className={fieldLabel}>{t("users.tableOptionalLabel")}</span>
+                <select className={selectClass} value={newTable} onChange={(e) => setNewTable(e.target.value)} disabled={!newDb}>
+                  <option value="">{t("users.allDatabase")}</option>
+                  {tables.map((tbl) => (
+                    <option key={tbl} value={tbl}>
+                      {tbl}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className={ghostBtn} onClick={() => setAdding(false)}>
+                {t("users.cancel")}
+              </button>
+              <button type="button" className={secondaryBtn} onClick={addScope} disabled={!newDb}>
+                {t("users.addScopeConfirm")}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className={`${ghostBtn} mt-1`} onClick={() => setAdding(true)}>
+              <Plus className="w-3.5 h-3.5" /> {t("users.addScope")}
+            </button>
+          )}
         </div>
-      </div>
 
-      <div className="flex flex-wrap items-center gap-1 border-y border-line py-1.5">
-        <button type="button" className={ghostBtn} onClick={() => onGrants(setScopePrivileges(draft.grants, scope, [ALL_PRIVILEGES]))}>
-          {t("users.selectAll")}
-        </button>
-        <button type="button" className={ghostBtn} onClick={() => onGrants(setScopePrivileges(draft.grants, scope, readOnlyPrivileges(scope.kind, engine)))}>
-          {t("users.readOnly")}
-        </button>
-        <button type="button" className={ghostBtn} onClick={() => onGrants(setScopePrivileges(draft.grants, scope, []))}>
-          {t("users.none")}
-        </button>
-        <label className="flex items-center gap-2 ml-auto pr-1">
-          <input
-            type="checkbox"
-            checked={grant?.with_grant_option ?? false}
-            onChange={(e) => onGrants(setGrantOption(draft.grants, scope, e.target.checked))}
-          />
-          WITH GRANT OPTION
-        </label>
-        {scope.kind !== "global" && (
-          <button
-            type="button"
-            className={`${ghostBtn} hover:text-danger`}
-            onClick={() => {
-              onGrants(removeScope(draft.grants, scope));
-              onScope({ kind: "global" });
-            }}
-          >
-            <Trash2 className="w-3.5 h-3.5" /> {t("users.removeScope")}
-          </button>
-        )}
-      </div>
+        {/* What: privileges on the selected scope */}
+        <div className="p-4 space-y-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="inline-flex rounded-md border border-line-strong bg-canvas p-0.5">
+              {([
+                ["all", "users.selectAll", [ALL_PRIVILEGES]],
+                ["readOnly", "users.readOnly", readOnlyPrivileges(scope.kind, engine)],
+                ["none", "users.none", []],
+              ] as const).map(([level, label, privileges]) => {
+                const active = scopeSummary(grant, scope.kind, engine).level === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onGrants(setScopePrivileges(draft.grants, scope, [...privileges]))}
+                    className={`px-2.5 py-1 rounded text-xs border transition-colors ${
+                      active ? "bg-elevated border-line-strong text-fg font-medium" : "border-transparent text-fg-muted hover:text-fg"
+                    }`}
+                  >
+                    {t(label)}
+                  </button>
+                );
+              })}
+            </div>
+            <label className="flex items-center gap-2" title="WITH GRANT OPTION">
+              <input
+                type="checkbox"
+                checked={grant?.with_grant_option ?? false}
+                onChange={(e) => onGrants(setGrantOption(draft.grants, scope, e.target.checked))}
+              />
+              {t("users.grantOption")}
+            </label>
+            {scope.kind !== "global" && (
+              <button
+                type="button"
+                className={`${ghostBtn} hover:text-danger ml-auto`}
+                onClick={() => {
+                  const rest = removeScope(draft.grants, scope);
+                  onGrants(rest);
+                  onScope(initialScope(rest));
+                }}
+              >
+                <Trash2 className="w-3.5 h-3.5" /> {t("users.removeScope")}
+              </button>
+            )}
+          </div>
 
       {hasAll && <p className={mutedText}>{t("users.hasAllPrivileges")}</p>}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4" role="group" aria-label={t("users.privilegesGroupAria", { scope: scopeLabel(scope, engine) })}>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-x-4 gap-y-3" role="group" aria-label={t("users.privilegesGroupAria", { scope: scopeLabel(scope, engine) })}>
         {privilegeCategories(engine).map((cat) => {
           const items = cat.privileges.filter((p) => p.scopes.includes(scope.kind));
           if (items.length === 0) return null;
@@ -827,6 +886,8 @@ const PrivilegeMatrix: React.FC<PrivilegeMatrixProps> = ({
           </fieldset>
         )}
       </div>
-    </div>
+        </div>
+      </div>
+    </section>
   );
 };

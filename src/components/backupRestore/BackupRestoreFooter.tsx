@@ -1,44 +1,30 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Archive,
-  RotateCcw,
-  Loader2,
-  FolderOpen,
-  Save,
-  FileCheck,
-  Plus,
-  RefreshCw,
-} from "lucide-react";
-import {
-  primaryBtn,
-  secondaryBtn,
-} from "../ui/styles";
-
-
-import type { BackupRestoreState } from "./useBackupRestore";
+import { Loader2 } from "lucide-react";
+import { modalFooter, primaryBtn, secondaryBtn } from "../ui/styles";
 import { useUIStore } from "../../stores/uiStore";
+import type { BackupRestoreState } from "./useBackupRestore";
 
+/** Action of the current section, with what is still missing to run it. */
 export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ state }) => {
   const { t } = useTranslation("backup");
   const {
     activeTab,
     backupDb,
-    backupFormat,
+    backupScope,
+    baseBackupDir,
     closeBackupRestoreModal,
     editingProfile,
-    handleNewProfile,
+    folderCopyType,
     handleSaveProfile,
     handleStartBackup,
     handleStartRestore,
     handleStartVerify,
     isBackingUp,
     isBusy,
-    isLoadingHistory,
     isRestoring,
     isSqlite,
     isVerifying,
-    loadHistory,
     newDatabaseName,
     openConnectModal,
     restoreBackupDir,
@@ -49,10 +35,12 @@ export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ s
     restoreStrategy,
     restoreTargetDb,
     restoreTargetType,
+    selectedTables,
     setEditingProfile,
-    structuredBackupType,
     verifyDir,
   } = state;
+
+  const target = (restoreTargetType === "new" ? newDatabaseName : restoreTargetDb).trim();
 
   // Restoring over an existing database overwrites it: always confirm first (#57).
   const requestRestore = () => {
@@ -62,7 +50,7 @@ export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ s
     }
     useUIStore.getState().showConfirm({
       title: t("footer.restoreConfirmTitle"),
-      message: t("footer.restoreConfirmMessage", { db: restoreTargetDb.trim() }),
+      message: t("footer.restoreConfirmMessage", { db: target }),
       variant: "danger",
       confirmText: t("footer.restoreConfirmAction"),
       cancelText: t("footer.cancel"),
@@ -72,166 +60,86 @@ export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ s
     });
   };
 
-  return (
-    <>
-      <div className="px-6 py-4 bg-raised border-t border-line flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={closeBackupRestoreModal}
-          disabled={isBusy}
-          className={secondaryBtn}
-        >
-          {t("footer.close")}
-        </button>
+  const missingForBackup = () => {
+    if (isSqlite) return null;
+    if (!backupDb) return t("runtime.selectDatabase");
+    if (folderCopyType !== "incremental_binlog" && backupScope === "tables" && selectedTables.length === 0) {
+      return t("footer.missing.tables");
+    }
+    if (folderCopyType && folderCopyType !== "full" && !baseBackupDir) return t("footer.missing.base");
+    return null;
+  };
+  const missingForRestore = () => {
+    if (restoreFormat === "file") {
+      if (!restoreFilePath) return t("footer.missing.file");
+    } else if (restoreStrategy === "point_in_time") {
+      if (!restoreBaseBackupDir) return t("footer.missing.base");
+      if (restoreIncrementalDirs.length === 0) return t("footer.missing.incremental");
+    } else if (!restoreBackupDir) return t("footer.missing.folder");
+    return target ? null : t("footer.missing.target");
+  };
 
-        {activeTab === "profiles" ? (
-          editingProfile ? (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingProfile(null)}
-                className={secondaryBtn}
-              >
-                {t("footer.cancel")}
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveProfile}
-                className={primaryBtn}
-              >
-                <Save className="w-4 h-4 mr-1.5" />
-                {t("footer.saveProfile")}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleNewProfile}
-              className={primaryBtn}
-            >
-              <Plus className="w-4 h-4 mr-1.5" />
-              {t("footer.newProfile")}
-            </button>
-          )
-        ) : activeTab === "history" ? (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={loadHistory}
-              disabled={isLoadingHistory}
-              className={secondaryBtn}
-            >
-              <RefreshCw className={`w-4 h-4 mr-1.5 ${isLoadingHistory ? "animate-spin" : ""}`} />
-              {t("footer.refresh")}
-            </button>
-          </div>
-        ) : activeTab === "verify" ? (
-          <button
-            type="button"
-            onClick={handleStartVerify}
-            disabled={isBusy || !verifyDir.trim()}
-            className={primaryBtn}
-          >
-            {isVerifying ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{t("footer.verifyingSha")}</span>
-              </>
-            ) : (
-              <>
-                <FileCheck className="w-4 h-4" />
-                <span>{t("footer.verifyBackup")}</span>
-              </>
-            )}
-          </button>
-        ) : activeTab === "backup" ? (
-          <button
-            type="button"
-            onClick={handleStartBackup}
-            disabled={isBusy || (!isSqlite && !backupDb)}
-            className={primaryBtn}
-          >
-            {isBackingUp ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>
-                  {isSqlite
-                    ? t("footer.creatingSqlite")
-                    : backupFormat === "directory"
-                    ? structuredBackupType === "incremental_binlog"
-                      ? t("footer.generatingIncremental")
-                      : t("footer.generatingStructured")
-                    : t("footer.generatingBackup")}
-                </span>
-              </>
-            ) : (
-              <>
-                <Archive className="w-4 h-4" />
-                <span>
-                  {isSqlite
-                    ? t("footer.createSqliteCopy")
-                    : backupFormat === "directory"
-                    ? structuredBackupType === "incremental_binlog"
-                      ? t("footer.startIncremental")
-                      : t("footer.startStructured")
-                    : t("footer.startSqlBackup")}
-                </span>
-              </>
-            )}
-          </button>
-        ) : isSqlite ? (
-          <button
-            type="button"
-            onClick={() => {
+  const action = (): { label: string; busy?: string; missing?: string | null; note?: string; run: () => void } | null => {
+    switch (activeTab) {
+      case "backup":
+        return {
+          label: t("footer.startBackup"),
+          busy: isBackingUp ? t("footer.generatingBackup") : undefined,
+          missing: missingForBackup(),
+          run: () => void handleStartBackup(),
+        };
+      case "restore":
+        if (isSqlite) {
+          return {
+            label: t("footer.manageSqlite"),
+            run: () => {
               closeBackupRestoreModal();
               openConnectModal();
-            }}
-            className={primaryBtn}
-          >
-            <FolderOpen className="w-4 h-4" />
-            <span>{t("footer.manageSqlite")}</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={requestRestore}
-            disabled={
-              isBusy ||
-              (restoreFormat === "file"
-                ? !restoreFilePath
-                : restoreStrategy === "point_in_time"
-                ? !restoreBaseBackupDir.trim() || restoreIncrementalDirs.length === 0
-                : !restoreBackupDir.trim()) ||
-              (restoreTargetType === "new" ? !newDatabaseName.trim() : !restoreTargetDb.trim())
-            }
-            className={primaryBtn}
-          >
-            {isRestoring ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>
-                  {restoreFormat === "directory"
-                    ? restoreStrategy === "point_in_time"
-                      ? t("footer.restoringPit")
-                      : t("footer.restoringStructured")
-                    : t("footer.restoringDb")}
-                </span>
-              </>
-            ) : (
-              <>
-                <RotateCcw className="w-4 h-4" />
-                <span>
-                  {restoreFormat === "directory"
-                    ? restoreStrategy === "point_in_time"
-                      ? t("footer.startPit")
-                      : t("footer.startStructuredRestore")
-                    : t("footer.startSqlRestore")}
-                </span>
-              </>
-            )}
-          </button>
-        )}
-      </div>
-    </>
+            },
+          };
+        }
+        return {
+          label: t("footer.startRestore"),
+          busy: isRestoring ? t("footer.restoringDb") : undefined,
+          missing: missingForRestore(),
+          note: t(restoreTargetType === "new" ? "footer.creates" : "footer.overwrites", { db: target }),
+          run: requestRestore,
+        };
+      case "verify":
+        return {
+          label: t("footer.startVerify"),
+          busy: isVerifying ? t("footer.verifyingSha") : undefined,
+          missing: verifyDir ? null : t("footer.missing.folder"),
+          run: () => void handleStartVerify(),
+        };
+      case "profiles":
+        return editingProfile ? { label: t("footer.saveProfile"), run: () => void handleSaveProfile() } : null;
+      default:
+        return null;
+    }
+  };
+  const current = action();
+  const editing = activeTab === "profiles" && editingProfile;
+
+  return (
+    <div className={modalFooter}>
+      <p className="flex-1 min-w-0 text-[11px] text-fg-muted" aria-live="polite" data-backup-hint>
+        {!isBusy && (current?.missing ?? current?.note)}
+      </p>
+      <button
+        type="button"
+        onClick={editing ? () => setEditingProfile(null) : closeBackupRestoreModal}
+        disabled={isBusy}
+        className={secondaryBtn}
+      >
+        {t(editing ? "footer.cancel" : "footer.close")}
+      </button>
+      {current && (
+        <button type="button" onClick={current.run} disabled={isBusy || Boolean(current.missing)} className={primaryBtn} data-backup-action>
+          {current.busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          {current.busy ?? current.label}
+        </button>
+      )}
+    </div>
   );
 };

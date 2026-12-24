@@ -379,6 +379,37 @@ export function listScopes(grants: readonly ScopeGrant[]): PrivilegeScope[] {
   return [{ kind: "global" }, ...others];
 }
 
+/** First scope where the account can do something, so its privileges are what opens. */
+export function initialScope(grants: readonly ScopeGrant[]): PrivilegeScope {
+  return (
+    listScopes(grants).find((s) => {
+      const grant = findGrant(grants, s);
+      return grant !== undefined && (grant.privileges.length > 0 || grant.with_grant_option);
+    }) ?? { kind: "global" }
+  );
+}
+
+/** What a scope allows, in a few words. */
+export function scopeSummary(
+  grant: ScopeGrant | undefined,
+  kind: ScopeKind,
+  engine: DbEngine | null = "mysql",
+): { level: "all" | "readOnly" | "none" | "some"; count: number; total: number; names: string[] } {
+  const held = effectivePrivileges(grant, kind, engine);
+  const catalogue = privilegesForScope(kind, engine);
+  const readOnly = readOnlyPrivileges(kind, engine);
+  const total = new Set([...catalogue, ...held]).size;
+  const level =
+    held.size === 0
+      ? "none"
+      : grant?.privileges.includes(ALL_PRIVILEGES) || catalogue.every((p) => held.has(p))
+        ? "all"
+        : held.has("SELECT") && [...held].every((p) => readOnly.includes(p))
+          ? "readOnly"
+          : "some";
+  return { level, count: held.size, total, names: [...held] };
+}
+
 export const roleKey = (r: RoleRef) => (r.host ? `${r.name}@${r.host}` : r.name);
 
 /** Parses `name` or `name@host` typed by the user. */

@@ -72,6 +72,7 @@ pub fn enforce_retention_for_database(
     }
 
     let mut discovered: Vec<DiscoveredBackup> = Vec::new();
+    let mut referenced_bases: HashSet<String> = HashSet::new();
 
     let entries = fs::read_dir(target_dir)
         .map_err(|e| PyroError::Io(crate::tr!("db.backup.retention._b1", e = e)))?;
@@ -96,6 +97,12 @@ pub fn enforce_retention_for_database(
                     if !manifest.database.eq_ignore_ascii_case(target_db) {
                         continue;
                     }
+                }
+                // Copies the user made by hand are not the profile's to delete,
+                // but the base they depend on still has to stay.
+                if manifest.manual {
+                    referenced_bases.extend(manifest.base_backup_id);
+                    continue;
                 }
                 let created_at = DateTime::parse_from_rfc3339(&manifest.created_at)
                     .map(|dt| dt.with_timezone(&Utc))
@@ -133,10 +140,7 @@ pub fn enforce_retention_for_database(
     }
 
     // Identify active base backup IDs that are referenced by any differential backup
-    let referenced_bases: HashSet<String> = discovered
-        .iter()
-        .filter_map(|b| b.base_backup_id.clone())
-        .collect();
+    referenced_bases.extend(discovered.iter().filter_map(|b| b.base_backup_id.clone()));
 
     // Sort newest first
     discovered.sort_by_key(|a| std::cmp::Reverse(a.created_at));
@@ -280,6 +284,19 @@ mod tests {
         )
         .unwrap();
 
+        // 4. A copy the user made by hand in the same folder is not the profile's to delete
+        let manual_dir = root.join("mydb_manual_20250101_000000");
+        fs::create_dir_all(&manual_dir).unwrap();
+        let mut manual_manifest = base_manifest.clone();
+        manual_manifest.backup_id = "manual-1".to_string();
+        manual_manifest.created_at = "2025-01-01T00:00:00Z".to_string();
+        manual_manifest.manual = true;
+        fs::write(
+            manual_dir.join("manifest.json"),
+            serde_json::to_string(&manual_manifest).unwrap(),
+        )
+        .unwrap();
+
         // Policy: max 1 backup for "mydb".
         let policy = RetentionPolicy {
             max_backups: Some(1),
@@ -291,6 +308,7 @@ mod tests {
         assert_eq!(result.protected_base_backups, 1);
         assert_eq!(result.deleted_backups, 0);
         assert!(base_dir.exists(), "Base dir must remain untouched");
+        assert!(manual_dir.exists(), "Manual copies must remain untouched");
         assert!(diff_dir.exists(), "Diff dir must remain untouched");
         assert!(
             in_progress_dir.exists(),

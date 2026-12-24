@@ -1,14 +1,8 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Database,
-  Save,
-  HardDrive,
-} from "lucide-react";
-
-
-import { BackupContentOptions } from "./BackupContentOptions";
-import { DirectoryBackupSettings } from "./DirectoryBackupSettings";
+import { Segmented, SelectControl, SettingGroup, SettingRow } from "../settings/controls";
+import { BackupAdvancedOptions, BackupContentRows } from "./BackupContentOptions";
+import { DirectoryBackupRows } from "./DirectoryBackupSettings";
 import { BackupResults } from "./BackupResults";
 import type { BackupRestoreState } from "./useBackupRestore";
 
@@ -20,6 +14,8 @@ export const BackupTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =>
     currentDbTables,
     databases,
     isBusy,
+    isPostgres,
+    isSqlServer,
     isSqlite,
     sqlDumpOnly,
     setBackupDb,
@@ -27,139 +23,80 @@ export const BackupTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =>
     setSelectedTables,
   } = state;
 
-  return (
-    <>
-          <div className="space-y-5">
-            <BackupResults state={state} />
-
-            {isSqlite ? (
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl border border-line bg-raised space-y-3">
-                  <div className="flex items-center space-x-2.5">
-                    <Database className="w-5 h-5 text-accent-text shrink-0" />
-                    <div>
-                      <h4 className="text-xs font-semibold text-fg">{t("backupTab.hotBackupTitle")}</h4>
-                      <p className="text-[11px] text-fg-muted">
-                        {t("backupTab.hotBackupSubtitle")}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-xs text-fg-muted space-y-2 border-t border-line pt-3 leading-relaxed">
-                    <p>
-                      {t("backupTab.vacuumIntro1")} <strong className="text-fg">VACUUM INTO</strong> {t("backupTab.vacuumIntro2")}
-                    </p>
-                    <ul className="list-disc list-inside space-y-1 text-[11px]">
-                      <li>{t("backupTab.vacuumBullet1")}</li>
-                      <li>{t("backupTab.vacuumBullet2", { count: currentDbTables.length })}</li>
-                      <li>{t("backupTab.vacuumBullet3")}</li>
-                    </ul>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-fg">{t("backupTab.sourceDb")}</label>
-                  <div className="p-3 bg-surface border border-line rounded-lg font-mono text-xs text-fg flex items-center justify-between">
-                    <span className="truncate">{backupDb || "main"}</span>
-                    <span className="text-[11px] text-fg-muted font-sans shrink-0 ml-2">
-                      {t("backupTab.tablesDetected", { count: currentDbTables.length })}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <>
-
-            {/* Source Database Picker */}
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-fg flex items-center justify-between">
-                <span>{t("backupTab.sourceDb")}</span>
-                <span className="text-[11px] text-fg-muted">
-                  {t("backupTab.totalAvailable", { count: databases.length })}
-                </span>
-              </label>
-              <select
-                value={backupDb}
-                onChange={(e) => {
-                  setBackupDb(e.target.value);
-                  setSelectedTables([]);
-                }}
-                disabled={isBusy}
-                className="w-full bg-raised border border-line rounded-lg px-3 py-2 text-xs text-fg font-mono focus:outline-none focus:border-accent"
-              >
-                {databases.map((db) => (
-                  <option key={db.name} value={db.name}>
-                    {db.name} {db.tables_count ? t("backupTab.tablesCount", { count: db.tables_count }) : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Backup Format: Single SQL File vs High-Performance Directory (MariaDB/MySQL) */}
-            {!sqlDumpOnly && (
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-fg">
-                {t("backupTab.backupFormat")}
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setBackupFormat("file")}
-                  disabled={isBusy}
-                  className={`p-3 rounded-lg border text-left flex items-start space-x-3 transition-all ${
-                    backupFormat === "file"
-                      ? "bg-accent-soft border-accent/60 text-fg shadow-sm ring-1 ring-accent/30"
-                      : "bg-raised border-line text-fg-muted hover:border-line-strong hover:text-fg"
-                  }`}
-                >
-                  <Save
-                    className={`w-5 h-5 shrink-0 mt-0.5 ${
-                      backupFormat === "file" ? "text-accent-text" : "text-fg-subtle"
-                    }`}
-                  />
-                  <div>
-                    <div className="font-semibold text-xs text-fg">
-                      {t("backupTab.singleSqlTitle")}
-                    </div>
-                    <div className="text-[11px] text-fg-muted mt-0.5">
-                      {t("backupTab.singleSqlDesc")}
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setBackupFormat("directory")}
-                  disabled={isBusy}
-                  className={`p-3 rounded-lg border text-left flex items-start space-x-3 transition-all ${
-                    backupFormat === "directory"
-                      ? "bg-accent-soft border-accent/60 text-fg shadow-sm ring-1 ring-accent/30"
-                      : "bg-raised border-line text-fg-muted hover:border-line-strong hover:text-fg"
-                  }`}
-                >
-                  <HardDrive
-                    className={`w-5 h-5 shrink-0 mt-0.5 ${
-                      backupFormat === "directory" ? "text-accent-text" : "text-fg-subtle"
-                    }`}
-                  />
-                  <div>
-                    <div className="font-semibold text-xs text-fg flex items-center gap-1.5">
-                      <span>{t("backupTab.structuredDirTitle")}</span>
-                    </div>
-                    <div className="text-[11px] text-fg-muted mt-0.5">
-                      {t("backupTab.structuredDirDesc")}
-                    </div>
-                  </div>
-                </button>
-              </div>
-            </div>
-            )}
-
-            {!sqlDumpOnly && <DirectoryBackupSettings state={state} />}
-
-            <BackupContentOptions state={state} />
-          </>
-        )}
+  if (isSqlite) {
+    return (
+      <div className="space-y-5">
+        <BackupResults state={state} />
+        <SettingGroup title={t("backupTab.hotBackupTitle")}>
+          <SettingRow title={t("backupTab.database")} description={t("backupTab.hotBackupSubtitle")}>
+            <span className="font-mono text-xs text-fg">{backupDb || "main"}</span>
+          </SettingRow>
+          <div className="px-4 py-3 text-[11px] text-fg-muted leading-relaxed space-y-2">
+            <p>
+              {t("backupTab.vacuumIntro1")} <code className="font-mono text-fg">VACUUM INTO</code>{" "}
+              {t("backupTab.vacuumIntro2")}
+            </p>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>{t("backupTab.vacuumBullet1")}</li>
+              <li>{t("backupTab.vacuumBullet2", { count: currentDbTables.length })}</li>
+              <li>{t("backupTab.vacuumBullet3")}</li>
+            </ul>
+          </div>
+        </SettingGroup>
       </div>
-    </>
+    );
+  }
+
+  const inFolder = backupFormat === "directory";
+  const databaseLabel = t(isPostgres || isSqlServer ? "backupTab.schema" : "backupTab.database");
+
+  return (
+    <div className="space-y-5">
+      <BackupResults state={state} />
+      <fieldset disabled={isBusy} className="space-y-5 min-w-0">
+        <SettingGroup title={t("backupTab.groupWhat")}>
+          <SettingRow title={databaseLabel}>
+            <SelectControl
+              label={databaseLabel}
+              value={backupDb}
+              options={databases.map((db) => ({
+                value: db.name,
+                label: db.tables_count ? `${db.name} ${t("backupTab.tablesCount", { count: db.tables_count })}` : db.name,
+              }))}
+              onChange={(name) => {
+                setBackupDb(name);
+                setSelectedTables([]);
+              }}
+            />
+          </SettingRow>
+          <BackupContentRows state={state} />
+        </SettingGroup>
+
+        {/* PostgreSQL, Oracle and SQL Server only have the SQL file. */}
+        <SettingGroup title={t("backupTab.groupHow")}>
+          <SettingRow
+            title={t("backupTab.backupFormat")}
+            description={t(inFolder ? "backupTab.structuredDirDesc" : "backupTab.singleSqlDesc")}
+          >
+            {sqlDumpOnly ? (
+              <span className="text-xs text-fg">{t("backupTab.singleSqlTitle")}</span>
+            ) : (
+              <Segmented
+                label={t("backupTab.backupFormat")}
+                value={backupFormat}
+                options={[
+                  { value: "file", label: t("backupTab.singleSqlTitle") },
+                  { value: "directory", label: t("backupTab.structuredDirTitle") },
+                ]}
+                onChange={setBackupFormat}
+              />
+            )}
+          </SettingRow>
+          {!sqlDumpOnly && inFolder && <DirectoryBackupRows state={state} />}
+        </SettingGroup>
+
+        <BackupAdvancedOptions state={state} />
+      </fieldset>
+    </div>
   );
 };

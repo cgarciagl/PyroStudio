@@ -732,7 +732,6 @@
  "db.oracle.users.__3": "Oracle no admite el privilegio '{bad}' en este ámbito.",
  "db.oracle.users.__4": "Oracle requiere una contraseña para crear un usuario.",
  "db.backup.binlog.__1": "El registro binario (log_bin) está desactivado. Actívalo en my.cnf / mariadb.cnf añadiendo:\n[mysqld]\nlog_bin = /var/log/mysql/mysql-bin.log\nserver_id = 1",
- "db.backup.binlog.__2": "El formato binlog actual es '{binlog_format}'. Para copias incrementales y recuperación consistente se requiere binlog_format = ROW.",
  "db.backup.binlog.__3": "El usuario conectado carece de privilegios de replicación. Ejecuta en el servidor:\nGRANT REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO CURRENT_USER();\nFLUSH PRIVILEGES;",
  "db.backup.binlog.__4": "No se encontró manifest.json en el directorio base '{base_backup_dir}'",
  "db.backup.binlog.__5": "No se pudo leer el manifest del backup base: {e}",

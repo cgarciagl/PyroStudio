@@ -12,7 +12,11 @@ pub struct BackupVerificationResult {
     pub valid: bool,
     pub total_files: usize,
     pub verified_files: usize,
+    /// Files whose content changed or cannot be read.
     pub corrupted_files: Vec<String>,
+    pub missing_files: Vec<String>,
+    pub decompression_errors: Vec<String>,
+    /// What happened with each file above, explained.
     pub errors: Vec<String>,
 }
 
@@ -127,6 +131,8 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
     let mut total_files = 0usize;
     let mut verified_files = 0usize;
     let mut corrupted_files = Vec::new();
+    let mut missing_files = Vec::new();
+    let mut decompression_errors = Vec::new();
     let mut errors = Vec::new();
 
     // 1. Verify schema files
@@ -147,7 +153,7 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
                     }
                 };
             if !schema_path.exists() {
-                corrupted_files.push(table.schema_file.clone());
+                missing_files.push(table.schema_file.clone());
                 errors.push(crate::tr!(
                     "db.backup.verify.__9",
                     schema_file = table.schema_file
@@ -231,7 +237,7 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
                     }
                 };
             if !chunk_path.exists() {
-                corrupted_files.push(chunk.file_name.clone());
+                missing_files.push(chunk.file_name.clone());
                 errors.push(crate::tr!(
                     "db.backup.verify.__12",
                     file_name = chunk.file_name
@@ -246,7 +252,7 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
                         match verify_chunk_decompression(&chunk_path, chunk_compression) {
                             Ok(_) => verified_files += 1,
                             Err(e) => {
-                                corrupted_files.push(chunk.file_name.clone());
+                                decompression_errors.push(chunk.file_name.clone());
                                 errors.push(crate::tr!(
                                     "db.backup.verify.__13",
                                     file_name = chunk.file_name,
@@ -277,10 +283,14 @@ pub fn verify_backup(backup_dir: &Path) -> Result<BackupVerificationResult, Pyro
     }
 
     Ok(BackupVerificationResult {
-        valid: corrupted_files.is_empty(),
+        valid: corrupted_files.is_empty()
+            && missing_files.is_empty()
+            && decompression_errors.is_empty(),
         total_files,
         verified_files,
         corrupted_files,
+        missing_files,
+        decompression_errors,
         errors,
     })
 }

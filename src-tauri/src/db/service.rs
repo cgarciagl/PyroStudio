@@ -795,10 +795,14 @@ pub async fn export_sql_dump(
 
 /// Executes a high-performance structured backup in directory format.
 pub async fn execute_directory_backup(
-    options: crate::db::backup::BackupOptions,
+    mut options: crate::db::backup::BackupOptions,
     state: &DbState,
 ) -> Result<crate::db::backup::BackupSummary, PyroError> {
     let session = get_session(state).await?;
+    options.manual = true;
+    options.output_dir =
+        crate::db::backup::new_copy_dir(&options.output_dir, &options.database, "manual");
+    crate::file_grants::grant(&options.output_dir);
     crate::db::backup::execute_backup(&session.backend, options).await
 }
 
@@ -1633,10 +1637,14 @@ pub async fn verify_binlog_chain(
 }
 
 pub async fn execute_binlog_backup(
-    options: crate::db::backup::BinlogBackupOptions,
+    mut options: crate::db::backup::BinlogBackupOptions,
     state: &DbState,
 ) -> Result<crate::db::backup::BinlogBackupSummary, PyroError> {
     let session = get_session(state).await?;
+    options.manual = true;
+    options.output_dir =
+        crate::db::backup::new_copy_dir(&options.output_dir, &options.database, "incremental");
+    crate::file_grants::grant(&options.output_dir);
     crate::db::backup::execute_binlog_backup(&session.backend, options).await
 }
 

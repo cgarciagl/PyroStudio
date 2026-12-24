@@ -1432,41 +1432,40 @@ export interface SqlRestoreSummary {
 // ─── Phase 4.1: High-Performance Structured Directory Backup Types ──────────
 
 export type BackupCompressionFormat = "none" | "gzip" | "zstd";
-export type StructuredBackupType = "full" | "schema_only" | "data_only" | "differential";
-export type StructuredBackupStatus = "in_progress" | "completed" | "failed" | "cancelled";
-
+/** Same names as `BackupOptions` in `src-tauri/src/db/backup/engine.rs`. */
 export interface DirectoryBackupOptions {
   database: string;
-  target_dir: string;
-  backup_type?: StructuredBackupType;
-  compression?: BackupCompressionFormat;
+  /** Folder chosen by the user; each copy gets its own subfolder. */
+  output_dir: string;
+  backup_type: "full" | "differential";
+  compression: BackupCompressionFormat;
   chunk_size_rows?: number;
-  tables?: string[];
-  include_views?: boolean;
-  include_routines?: boolean;
-  include_triggers?: boolean;
-  max_parallel_tables?: number;
   zstd_level?: number;
+  tables?: string[];
+  structure_only?: boolean;
+  include_views: boolean;
+  include_routines: boolean;
+  include_triggers: boolean;
   base_backup_dir?: string;
   include_replication_coordinates?: boolean;
 }
 
+/** `BackupSummary` in `src-tauri/src/db/backup/engine.rs`. */
 export interface DirectoryBackupSummary {
-  manifest_id: string;
+  backup_id: string;
+  directory: string;
+  base_backup_dir?: string | null;
   database: string;
-  target_dir: string;
-  backup_type: StructuredBackupType;
   compression: BackupCompressionFormat;
-  server_version: string;
   total_tables: number;
+  total_views: number;
   total_chunks: number;
   total_rows: number;
-  total_bytes: number;
+  total_compressed_bytes: number;
   total_uncompressed_bytes: number;
-  compression_ratio: number;
   duration_ms: number;
   consistent_snapshot: boolean;
-  binlog_coordinates?: string;
+  binlog_coordinates?: string | null;
   non_transactional_tables: string[];
   warnings: string[];
 }

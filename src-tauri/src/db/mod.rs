@@ -917,14 +917,20 @@ pub async fn save_backup_profile(
     profile: crate::db::backup::BackupProfile,
     state: State<'_, DbState>,
 ) -> Result<(), PyroError> {
-    let granted = crate::file_grants::require(&profile.target_dir).is_ok();
-    if !granted {
-        // Allow editing an existing profile whose target_dir has not changed.
-        let existing_same_dir = service::get_backup_profiles()
+    let granted = |dir: &str| crate::file_grants::require(dir).is_ok();
+    let base_dir = profile.base_backup_dir.as_deref().unwrap_or("");
+    if !granted(&profile.target_dir) || !(base_dir.is_empty() || granted(base_dir)) {
+        // Allow editing an existing profile whose folders have not changed.
+        let saved = service::get_backup_profiles()
             .unwrap_or_default()
             .into_iter()
-            .any(|p| p.id == profile.id && p.target_dir == profile.target_dir);
-        if !existing_same_dir {
+            .find(|p| p.id == profile.id);
+        let known = |dir: &str, pick: fn(&crate::db::backup::BackupProfile) -> Option<&str>| {
+            granted(dir) || saved.as_ref().and_then(pick) == Some(dir)
+        };
+        if !known(&profile.target_dir, |p| Some(p.target_dir.as_str()))
+            || !(base_dir.is_empty() || known(base_dir, |p| p.base_backup_dir.as_deref()))
+        {
             return Err(PyroError::InvalidOperation(crate::tr!("db.__1").into()));
         }
     }
