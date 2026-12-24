@@ -12,7 +12,7 @@ import { BackupRestoreFooter } from "./backupRestore/BackupRestoreFooter";
 import { FirebirdGbakPanel } from "./backupRestore/FirebirdGbakPanel";
 import type { TabMode } from "./backupRestore/types";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
-import { modalFooter, secondaryBtn } from "./ui/styles";
+import { modalFooter } from "./ui/styles";
 
 /** Backup, restore, scheduled profiles, history and verification: one section each, as in Settings. */
 export const BackupRestoreModal: React.FC = () => {
@@ -20,6 +20,7 @@ export const BackupRestoreModal: React.FC = () => {
   const state = useBackupRestore();
   const isFirebird = useCapabilitiesStore((store) => store.capabilities?.engine === "firebird");
   const [firebirdBusy, setFirebirdBusy] = useState(false);
+  const [firebirdFooter, setFirebirdFooter] = useState<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const {
     activeTab,
@@ -135,7 +136,13 @@ export const BackupRestoreModal: React.FC = () => {
         <div ref={contentRef} className="flex-1 min-w-0 overflow-y-auto px-6 py-4" data-backup-content>
           <h3 className="text-[15px] font-semibold text-fg mb-3">{heading}</h3>
           {isFirebird && (activeTab === "backup" || activeTab === "restore") && (
-            <FirebirdGbakPanel tab={activeTab} database={backupDb} onBusyChange={setFirebirdBusy} />
+            <FirebirdGbakPanel
+              tab={activeTab}
+              database={backupDb}
+              onBusyChange={setFirebirdBusy}
+              footer={firebirdFooter}
+              onClose={closeBackupRestoreModal}
+            />
           )}
           {!isFirebird && activeTab === "backup" && <BackupTab state={state} />}
           {!isFirebird && activeTab === "restore" && <RestoreTab state={state} />}
@@ -146,11 +153,7 @@ export const BackupRestoreModal: React.FC = () => {
       </div>
 
       {isFirebird ? (
-        <div className={modalFooter}>
-          <button type="button" className={secondaryBtn} disabled={isBusy} onClick={closeBackupRestoreModal}>
-            {t("footer.close")}
-          </button>
-        </div>
+        <div className={modalFooter} ref={setFirebirdFooter} />
       ) : (
         <BackupRestoreFooter state={state} />
       )}

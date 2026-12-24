@@ -25,13 +25,14 @@ const found = { found: true, executable: "/opt/firebird/bin/gbak", version: "gba
 describe("FirebirdGbakPanel", () => {
   let container: HTMLDivElement;
   let root: Root;
+  let footer: HTMLDivElement;
 
   const render = (tab: "backup" | "restore") =>
     act(async () => {
-      root.render(<FirebirdGbakPanel tab={tab} database="pyro" onBusyChange={() => {}} />);
+      root.render(<FirebirdGbakPanel tab={tab} database="pyro" onBusyChange={() => {}} footer={footer} onClose={() => {}} />);
     });
   const button = (label: RegExp) =>
-    [...container.querySelectorAll<HTMLButtonElement>("button")].find((el) => label.test(el.textContent ?? ""))!;
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find((el) => label.test(el.textContent ?? ""))!;
   const setInput = async (input: HTMLInputElement, value: string) => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
     await act(async () => {
@@ -44,13 +45,15 @@ describe("FirebirdGbakPanel", () => {
     localStorage.clear();
     vi.mocked(dbService.firebirdGbakStatus).mockResolvedValue(found);
     container = document.createElement("div");
-    document.body.appendChild(container);
+    footer = document.createElement("div");
+    document.body.append(container, footer);
     root = createRoot(container);
   });
 
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    footer.remove();
     vi.clearAllMocks();
   });
 
@@ -63,7 +66,7 @@ describe("FirebirdGbakPanel", () => {
     });
     await render("backup");
     expect(container.textContent).toContain("No se encontró gbak.");
-    expect(button(/Respaldar|Back up/).disabled).toBe(true);
+    expect(button(/^Crear respaldo$|^Create backup$/).disabled).toBe(true);
   });
 
   it("runs a client-mode backup with the chosen file", async () => {
@@ -85,11 +88,37 @@ describe("FirebirdGbakPanel", () => {
       /Examinar|Browse/.test(el.textContent ?? ""),
     );
     await act(async () => browse[1].click());
-    await act(async () => button(/Respaldar|Back up/).click());
+    await act(async () => button(/^Crear respaldo$|^Create backup$/).click());
     expect(dbService.firebirdGbakBackup).toHaveBeenCalledWith(
       expect.objectContaining({ filePath: "/tmp/pyro.fbk", location: "local", skipGarbageCollection: false }),
     );
     expect(container.textContent).toMatch(/1\.2 s/);
+    // Above the form, not below the fold.
+    expect(container.textContent!.indexOf("1.2 s")).toBeLessThan(container.textContent!.indexOf("gbak"));
+  });
+
+  it("says what is missing, and points to the setting when the target exists", async () => {
+    vi.mocked(dbService.firebirdGbakRestore).mockResolvedValue({
+      success: false,
+      cancelled: false,
+      exitCode: 1,
+      durationMs: 50,
+      fileSize: null,
+      error: "gbak: ERROR:database /data/copy.fdb already exists. To replace it, use the -REP switch",
+      log: [],
+      gbakVersion: "5.0",
+    });
+    await render("restore");
+    const hint = () => footer.querySelector("[data-backup-hint]")!.textContent;
+    expect(hint()).toMatch(/Elige el archivo|Choose the file/);
+    await act(async () => button(/servidor|server/i).click());
+    expect(hint()).toMatch(/en el servidor|on the server/);
+    await setInput(container.querySelector<HTMLInputElement>("#gbak-file")!, "/srv/pyro.fbk");
+    await setInput(container.querySelector<HTMLInputElement>("#gbak-target")!, "/data/copy.fdb");
+    expect(hint()).toBe("");
+    await act(async () => button(/^Restaurar$|^Restore$/).click());
+    expect(container.textContent).toMatch(/\/data\/copy\.fdb (ya existe|already exists)\. (Activa|Turn on)/);
+    expect(container.textContent).not.toContain("-REP");
   });
 
   it("asks before replacing an existing database", async () => {

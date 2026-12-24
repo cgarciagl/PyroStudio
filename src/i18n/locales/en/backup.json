@@ -349,8 +349,6 @@
     "replace": "Replace if it already exists",
     "pageSize": "Page size",
     "pageSizeKeep": "Same as the backup",
-    "startBackup": "Back up",
-    "startRestore": "Restore",
     "cancel": "Cancel",
     "log": "gbak output",
     "success": "Finished in {{seconds}} s",
@@ -359,7 +357,13 @@
     "replaceMessage": "The current content of {{target}} will be erased and replaced with the backup. This cannot be undone.",
     "groupOptions": "Options",
     "skipGcHint": "Faster on busy databases (-g).",
-    "replaceHint": "Deletes the current contents of the target (-rep)."
+    "replaceHint": "Deletes the current contents of the target (-rep).",
+    "missing": {
+      "gbak": "gbak is missing: install Firebird or set its path.",
+      "serverPath": "Type the path of the file on the server.",
+      "destination": "Choose where to save the backup."
+    },
+    "targetExists": "{{target}} already exists. Turn on “Replace if it already exists” to overwrite it, or type another name."
   },
   "runtime": {
     "binlogRequirements": "Could not check the binlog requirements",
