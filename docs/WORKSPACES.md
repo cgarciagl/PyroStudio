@@ -12,7 +12,7 @@ habitual (solo en este equipo), exactamente como antes.
 
 ## Crear un workspace
 
-1. Abra **Configuración → Workspace**.
+1. Abra **Configuración → Espacio de trabajo**.
 2. Escriba un nombre visible (opcional) y pulse **Elegir carpeta y crear**.
 3. Seleccione una carpeta vacía. PyroStudio crea:
 
@@ -43,7 +43,7 @@ habitual (solo en este equipo), exactamente como antes.
 ## Abrirlo en otra computadora
 
 1. Espere a que Drive termine de sincronizar la carpeta.
-2. En PyroStudio: **Configuración → Workspace → Abrir workspace…** y elija la carpeta
+2. En PyroStudio: **Configuración → Espacio de trabajo → Abrir workspace…** y elija la carpeta
    (puede tener otra ruta absoluta, p. ej. `G:\Mi unidad\PyroStudio` en Windows y
    `~/Library/CloudStorage/GoogleDrive-…/Mi unidad/PyroStudio` en macOS).
 3. Las conexiones aparecen con **«Credenciales pendientes en este equipo»**: edite la
@@ -231,7 +231,7 @@ guarda nada en otro sitio y no se crea un workspace vacío. Opciones:
 
 ## Migración desde el almacenamiento local
 
-**Configuración → Workspace → Importar al workspace** (también se ofrece al crear uno):
+**Configuración → Espacio de trabajo → Importar al workspace** (también se ofrece al crear uno):
 
 1. Lee `pyro_saved_connections_v1` y `pyro_sql_favorites_v1` sin modificarlos.
 2. Excluye secretos y las consultas predefinidas que no se hayan editado.
@@ -276,7 +276,7 @@ mensaje y **no se reescribe**.
 
 ## Exportar e importar (`.pyrows`)
 
-**Configuración → Workspace → Exportar .pyrows…** guarda en un solo archivo las conexiones,
+**Configuración → Espacio de trabajo → Exportar .pyrows…** guarda en un solo archivo las conexiones,
 consultas, carpetas, snippets y variables, **sin contraseñas** ni log de auditoría.
 **Importar .pyrows…** pide el paquete y una carpeta sin workspace; crea allí una copia con
 identificador nuevo y la abre. Las conexiones aparecen con credenciales pendientes.

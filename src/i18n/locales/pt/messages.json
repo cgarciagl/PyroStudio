@@ -15,7 +15,7 @@
     "applyFailedDetails": "A aba continua aberta com suas alterações pendentes."
   },
   "export": {
-    "overExcelMax": "A tabela tem {{rows}} linhas: o Excel aceita {{maxRows}} por planilha, então o arquivo terá cerca de {{sheets}} planilhas e será lento para gerar e abrir. Para esse volume, recomenda-se CSV.gz (compactado) ou CSV em partes (Preferências → Banco de dados).",
+    "overExcelMax": "A tabela tem {{rows}} linhas: o Excel aceita {{maxRows}} por planilha, então o arquivo terá cerca de {{sheets}} planilhas e será lento para gerar e abrir. Para esse volume, recomenda-se CSV.gz (compactado) ou CSV em partes (Configurações → Grade e exportação).",
     "largeExcel": "A tabela tem {{rows}} linhas: um Excel desse tamanho demora para ser gerado e aberto. Para esse volume, recomenda-se CSV ou CSV.gz.",
     "etaSeconds": "~{{seconds}} s",
     "etaMinutes": "~{{minutes}} min",

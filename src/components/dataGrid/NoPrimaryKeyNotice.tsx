@@ -33,7 +33,7 @@ export const NoPrimaryKeyNotice: React.FC<{ noPrimaryKeyMode: string }> = ({ noP
 
     <button
       type="button"
-      onClick={() => useUIStore.getState().openSettingsModal("database")}
+      onClick={() => useUIStore.getState().openSettingsModal("safety")}
       title={t("noPkNotice.configureTooltip")}
       className="flex items-center space-x-1.5 px-2.5 py-1 rounded text-[11px] text-fg hover:text-fg bg-raised hover:bg-hover border border-line-strong transition-colors shrink-0 font-medium"
     >

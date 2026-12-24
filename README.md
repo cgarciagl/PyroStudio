@@ -53,7 +53,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 - **Performance diagnostics suite:** visual EXPLAIN, heuristic Index Advisor, `slow_log` / `pg_stat_statements` viewer, and interactive session termination.
 - **Project Workspaces:** share connections and SQL favorites per folder/team without ever exposing secrets (see [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Ragnos dataset generator:** right-click a table to produce a [Ragnos](https://github.com/cgarciagl/Ragnos) dataset spec (see [With Ragnos](#-with-ragnos)).
-- **Full UI & AI responses in three languages (English / Español / Português):** switch languages anytime from the initial tour or Preferences → Appearance.
+- **Full UI & AI responses in three languages (English / Español / Português):** switch languages anytime from the initial tour or Settings → Appearance and language.
 
 ---
 

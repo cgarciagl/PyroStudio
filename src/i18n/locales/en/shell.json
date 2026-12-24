@@ -283,7 +283,7 @@
       "manageConnectionsSubtitle": "Add a server or open a SQLite file",
       "aiSettingsTitle": "Artificial Intelligence (AI) Settings",
       "aiSettingsSubtitle": "Configure API keys, models, and Privacy Mode",
-      "settingsTitle": "System Settings & Preferences",
+      "settingsTitle": "Settings",
       "settingsSubtitle": "Customize no-PK mode, Safe Mode, fonts, and pagination",
       "closeTabTitle": "Close Active Tab",
       "closeTabSubtitle": "Close the currently visible tab",

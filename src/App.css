@@ -1352,11 +1352,7 @@ html, body {
     box-shadow: var(--pyro-shadow-modal, 0 24px 64px rgb(0 0 0 / 28%));
   }
 
-  .pyro-settings-modal {
-    min-width: min( min(100%, 680px), 92vw );
-  }
-
-  .pyro-settings-nav {
+  .pyro-settings-side {
     background: var(--pyro-raised, var(--pyro-surface));
   }
 
@@ -1430,33 +1426,35 @@ html, body {
 
 @media (max-width: 760px) {
   .pyro-settings-modal {
-    width: 100%;
-    max-height: calc(100dvh - 16px);
+    height: calc(100dvh - 32px);
+    flex-direction: column;
   }
 
-  .pyro-settings-modal [data-settings-layout] {
-    flex-direction: column;
-    overflow-y: auto;
+  .pyro-settings-side {
+    width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--pyro-line);
   }
 
   .pyro-settings-nav {
-    width: 100%;
     display: flex;
+    flex: 0 0 auto;
     overflow-x: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--pyro-line);
-    padding: 8px;
+  }
+
+  .pyro-settings-nav-group {
+    display: contents;
+  }
+
+  .pyro-settings-nav-group > div,
+  .pyro-settings-note {
+    display: none;
   }
 
   .pyro-settings-nav button {
     flex: 0 0 auto;
     width: auto;
     white-space: nowrap;
-  }
-
-  .pyro-settings-content {
-    min-height: 0;
-    padding: 16px;
   }
 
   .pyro-connection-modal {

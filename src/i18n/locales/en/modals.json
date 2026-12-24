@@ -43,7 +43,7 @@
     "criticalTitle": "Safe Mode: Critical Operation Detected",
     "warningTitle": "Safe Mode: Modification Warning",
     "operationLabel": "Operation:",
-    "hint": "Safe Mode blocks risky statements (DROP, TRUNCATE, DELETE, or UPDATE without WHERE) and asks for confirmation before sending them. You can disable it in Preferences.",
+    "hint": "Safe Mode blocks risky statements (DROP, TRUNCATE, DELETE, or UPDATE without WHERE) and asks for confirmation before sending them. You can turn it off in Settings → Safety.",
     "prodTitle": "Production environment.",
     "prodDescription": "This query will execute directly against the production database. Any schema alteration or row deletion is immediate.",
     "dryRunTitle": "Estimated Impact (Dry Run)",

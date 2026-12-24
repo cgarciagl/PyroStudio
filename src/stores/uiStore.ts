@@ -23,6 +23,12 @@ export interface DialogOptions {
   defaultAction?: "confirm" | "cancel";
 }
 
+/** Sections of the Settings dialog, in no particular order. */
+export type SettingsSection =
+  | "appearance" | "shortcuts" | "about"
+  | "editor" | "grid" | "safety"
+  | "workspace" | "ai" | "tunnel";
+
 interface UIState {
   tabs: OpenTab[];
   activeTabId: string | null;
@@ -49,7 +55,7 @@ interface UIState {
   backupRestoreInitialTab: "backup" | "restore";
   backupRestoreTargetDatabase: string | null;
   isSettingsModalOpen: boolean;
-  settingsModalInitialTab: "appearance" | "database" | "workspace" | "editor" | "ai" | "shortcuts" | "about";
+  settingsModalInitialTab: SettingsSection;
 
   // Global Dialog (Alert / Confirm)
   activeDialog: DialogOptions | null;
@@ -132,7 +138,7 @@ interface UIState {
   }) => void;
   closeBackupRestoreModal: () => void;
 
-  openSettingsModal: (tab?: "appearance" | "database" | "workspace" | "editor" | "ai" | "shortcuts" | "about") => void;
+  openSettingsModal: (tab?: SettingsSection) => void;
   closeSettingsModal: () => void;
 
   showAlert: (options: {

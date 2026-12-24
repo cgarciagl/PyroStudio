@@ -51,7 +51,6 @@ const ExcelImportModal = React.lazy(() => import("./components/ExcelImportModal"
 const DataMaskingModal = React.lazy(() => import("./components/DataMaskingModal").then(m => ({ default: m.DataMaskingModal })));
 const SqlExportModal = React.lazy(() => import("./components/SqlExportModal").then(m => ({ default: m.SqlExportModal })));
 const BackupRestoreModal = React.lazy(() => import("./components/BackupRestoreModal").then(m => ({ default: m.BackupRestoreModal })));
-const AiSettingsModal = React.lazy(() => import("./components/AiSettingsModal").then(m => ({ default: m.AiSettingsModal })));
 const SmartSearchModal = React.lazy(() => import("./components/SmartSearchModal").then(m => ({ default: m.SmartSearchModal })));
 const DatabaseReportsModal = React.lazy(() => import("./components/DatabaseReportsModal").then(m => ({ default: m.DatabaseReportsModal })));
 const AuditLogModal = React.lazy(() => import("./components/AuditLogModal").then(m => ({ default: m.AuditLogModal })));
@@ -199,11 +198,9 @@ export const App: React.FC = () => {
 
   // AI store
   const {
-    isAiSettingsOpen,
     isSmartSearchOpen,
     isReportsModalOpen,
     openAiSettings,
-    closeAiSettings,
     closeSmartSearch,
     toggleSmartSearch,
     openReportsModal,
@@ -1457,12 +1454,6 @@ export const App: React.FC = () => {
 
         {/* Backup and Restore Database Modal */}
         <BackupRestoreModal />
-
-        {/* AI Settings Modal */}
-        <AiSettingsModal
-          isOpen={isAiSettingsOpen}
-          onClose={closeAiSettings}
-        />
 
         {/* Smart Search Modal */}
         <SmartSearchModal

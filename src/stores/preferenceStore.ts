@@ -162,6 +162,32 @@ export const CSV_PART_ROWS = [0, 500_000, 1_000_000, 5_000_000];
 /** Query editor time limits offered in the run menu (seconds); 0 = no limit. */
 export const QUERY_TIMEOUT_OPTIONS = [5, 10, 30, 60, 120, 300, 600, 0];
 
+/** Rows per page offered in the grid and in Settings. */
+export const PAGE_SIZE_OPTIONS = [50, 100, 250, 500, 1000, 5000];
+
+/** Original values: what a fresh install uses and what Settings resets to. */
+export const DEFAULT_PREFERENCES = {
+  theme: "dark" as AppTheme,
+  uiScale: DEFAULT_UI_SCALE,
+  // Safe mode OFF by default: the user opts in.
+  safeModeEnabled: false,
+  confirmProductionActions: true,
+  // Full row identification mode.
+  noPrimaryKeyMode: "use_all_columns" as NoPrimaryKeyMode,
+  longTransactionMinutes: 5,
+  defaultPageSize: 100,
+  gridDensity: "normal" as GridDensity,
+  gridFontSize: DEFAULT_GRID_FONT_SIZE,
+  infiniteScroll: false,
+  csvPartRows: 0,
+  editorFontSize: DEFAULT_EDITOR_FONT_SIZE,
+  editorLineNumbers: true,
+  editorAutocomplete: true,
+  queryTimeoutSec: 0,
+  autoCheckUpdates: true,
+  logLevel: "info" as LogLevel,
+};
+
 const PREF_STORAGE_KEY = "pyro_preferences_v1";
 
 interface StoredPreferences {
@@ -205,7 +231,7 @@ const getInitialTheme = (): AppTheme => {
   if (saved.theme === "light" || saved.theme === "dark" || saved.theme === "system") {
     return saved.theme;
   }
-  return "dark"; // Default is dark
+  return DEFAULT_PREFERENCES.theme;
 };
 
 const getInitialLanguage = (): AppLanguage => {
@@ -222,7 +248,7 @@ const getInitialSafeMode = (): boolean => {
   if (typeof saved.safeModeEnabled === "boolean") {
     return saved.safeModeEnabled;
   }
-  return false; // Safe mode OFF by default: the user opts in
+  return DEFAULT_PREFERENCES.safeModeEnabled;
 };
 
 const getInitialNoPrimaryKeyMode = (): NoPrimaryKeyMode => {
@@ -230,7 +256,7 @@ const getInitialNoPrimaryKeyMode = (): NoPrimaryKeyMode => {
   if (saved.noPrimaryKeyMode === "block" || saved.noPrimaryKeyMode === "use_all_columns") {
     return saved.noPrimaryKeyMode;
   }
-  return "use_all_columns"; // Default: full row identification mode
+  return DEFAULT_PREFERENCES.noPrimaryKeyMode;
 };
 
 const savePreferences = (patch: Partial<StoredPreferences>) => {
@@ -311,9 +337,9 @@ export const usePreferenceStore = create<PreferenceState>((set, get) => {
     safeModeEnabled: getInitialSafeMode(),
     requireConfirmationOnCritical: true,
     noPrimaryKeyMode: getInitialNoPrimaryKeyMode(),
-    defaultPageSize: saved.defaultPageSize ?? 100,
+    defaultPageSize: saved.defaultPageSize ?? DEFAULT_PREFERENCES.defaultPageSize,
     gridDensity:
-      saved.gridDensity && saved.gridDensity in GRID_DENSITY_METRICS ? saved.gridDensity : "normal",
+      saved.gridDensity && saved.gridDensity in GRID_DENSITY_METRICS ? saved.gridDensity : DEFAULT_PREFERENCES.gridDensity,
     editorFontSize:
       typeof saved.editorFontSize === "number" ? clampFontSize(saved.editorFontSize) : DEFAULT_EDITOR_FONT_SIZE,
     uiScale: typeof saved.uiScale === "number" ? clampUiScale(saved.uiScale) : DEFAULT_UI_SCALE,
@@ -325,18 +351,18 @@ export const usePreferenceStore = create<PreferenceState>((set, get) => {
           ? saved.editorFontSize
           : DEFAULT_GRID_FONT_SIZE,
     ),
-    editorLineNumbers: saved.editorLineNumbers ?? true,
-    editorAutocomplete: saved.editorAutocomplete ?? true,
-    confirmProductionActions: saved.confirmProductionActions ?? true,
+    editorLineNumbers: saved.editorLineNumbers ?? DEFAULT_PREFERENCES.editorLineNumbers,
+    editorAutocomplete: saved.editorAutocomplete ?? DEFAULT_PREFERENCES.editorAutocomplete,
+    confirmProductionActions: saved.confirmProductionActions ?? DEFAULT_PREFERENCES.confirmProductionActions,
     sqlFormat: { ...DEFAULT_SQL_FORMAT, ...saved.sqlFormat },
-    logLevel: saved.logLevel && LOG_LEVELS.includes(saved.logLevel) ? saved.logLevel : "info",
+    logLevel: saved.logLevel && LOG_LEVELS.includes(saved.logLevel) ? saved.logLevel : DEFAULT_PREFERENCES.logLevel,
 
     longTransactionMinutes:
       saved.longTransactionMinutes && LONG_TRANSACTION_MINUTES.includes(saved.longTransactionMinutes)
         ? saved.longTransactionMinutes
-        : 5,
+        : DEFAULT_PREFERENCES.longTransactionMinutes,
 
-    csvPartRows: saved.csvPartRows && CSV_PART_ROWS.includes(saved.csvPartRows) ? saved.csvPartRows : 0,
+    csvPartRows: saved.csvPartRows && CSV_PART_ROWS.includes(saved.csvPartRows) ? saved.csvPartRows : DEFAULT_PREFERENCES.csvPartRows,
 
     seenHints: Array.isArray(saved.seenHints) ? saved.seenHints : [],
 
@@ -355,14 +381,14 @@ export const usePreferenceStore = create<PreferenceState>((set, get) => {
       set({ onboardingCompleted: completed });
     },
 
-    infiniteScroll: saved.infiniteScroll ?? false,
+    infiniteScroll: saved.infiniteScroll ?? DEFAULT_PREFERENCES.infiniteScroll,
 
     setInfiniteScroll: (enabled: boolean) => {
       savePreferences({ infiniteScroll: enabled });
       set({ infiniteScroll: enabled });
     },
 
-    autoCheckUpdates: saved.autoCheckUpdates ?? true,
+    autoCheckUpdates: saved.autoCheckUpdates ?? DEFAULT_PREFERENCES.autoCheckUpdates,
 
     setAutoCheckUpdates: (enabled: boolean) => {
       savePreferences({ autoCheckUpdates: enabled });
@@ -372,7 +398,7 @@ export const usePreferenceStore = create<PreferenceState>((set, get) => {
     queryTimeoutSec:
       typeof saved.queryTimeoutSec === "number" && QUERY_TIMEOUT_OPTIONS.includes(saved.queryTimeoutSec)
         ? saved.queryTimeoutSec
-        : 0,
+        : DEFAULT_PREFERENCES.queryTimeoutSec,
 
     setQueryTimeoutSec: (seconds: number) => {
       const next = QUERY_TIMEOUT_OPTIONS.includes(seconds) ? seconds : 0;

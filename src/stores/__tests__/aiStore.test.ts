@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useAiStore } from "../aiStore";
+import { useUIStore } from "../uiStore";
 
 describe("aiStore", () => {
   beforeEach(() => {
@@ -14,7 +15,6 @@ describe("aiStore", () => {
         max_tokens: 2048,
         privacy_mode: true,
       },
-      isAiSettingsOpen: false,
       isSmartSearchOpen: false,
       isReportsModalOpen: false,
       isAuditLogOpen: false,
@@ -56,12 +56,14 @@ describe("aiStore", () => {
     expect(useAiStore.getState().config.privacy_mode).toBe(true);
   });
 
-  it("should open and close modals", () => {
+  it("should open Settings on the AI section, as the only dialog", async () => {
     useAiStore.getState().openAiSettings();
-    expect(useAiStore.getState().isAiSettingsOpen).toBe(true);
-    useAiStore.getState().closeAiSettings();
-    expect(useAiStore.getState().isAiSettingsOpen).toBe(false);
+    await vi.waitFor(() => expect(useUIStore.getState().isSettingsModalOpen).toBe(true));
+    expect(useUIStore.getState().settingsModalInitialTab).toBe("ai");
+    useUIStore.getState().closeSettingsModal();
+  });
 
+  it("should open and close modals", () => {
     useAiStore.getState().openSmartSearch();
     expect(useAiStore.getState().isSmartSearchOpen).toBe(true);
     useAiStore.getState().closeSmartSearch();

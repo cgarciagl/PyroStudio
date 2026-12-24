@@ -1285,7 +1285,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
             scriptProgress={scriptProgress}
           />
           <button
-            onClick={() => useUIStore.getState().openSettingsModal("database")}
+            onClick={() => useUIStore.getState().openSettingsModal("safety")}
             title={t("editor.safeModeTooltip", {
               state: safeModeEnabled ? t("editor.safeModeOn") : t("editor.safeModeOff"),
             })}

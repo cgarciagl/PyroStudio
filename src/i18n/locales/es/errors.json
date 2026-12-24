@@ -34,7 +34,7 @@
   },
   "aiReadiness": {
     "disabledTitle": "La IA está desactivada",
-    "disabledMessage": "Actívela en los ajustes de IA para usar el agente.",
+    "disabledMessage": "Actívala en los ajustes de IA para usar el agente.",
     "privacyTitle": "El modo privado solo permite modelos locales",
     "privacyMessage": "Configura Ollama o desactiva el modo privado en los ajustes de IA para usar un proveedor en la nube."
   },

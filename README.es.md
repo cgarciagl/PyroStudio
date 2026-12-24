@@ -53,7 +53,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 - **Herramientas de diagnóstico de rendimiento:** EXPLAIN visual, Asesor de Índices heurístico, visor de `slow_log` / `pg_stat_statements` y terminación interactiva de sesiones.
 - **Workspaces por proyecto:** organiza y comparte conexiones y favoritos SQL por carpeta/equipo sin exponer contraseñas (ver [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Generador de datasets de Ragnos:** clic derecho sobre una tabla para producir la spec de un dataset de [Ragnos](https://github.com/cgarciagl/Ragnos) (ver [Con Ragnos](#-con-ragnos)).
-- **Interfaz y respuestas de IA en tres idiomas (Español / English / Português):** cambia de idioma en cualquier momento desde el recorrido inicial o en Preferencias → Apariencia.
+- **Interfaz y respuestas de IA en tres idiomas (Español / English / Português):** cambia de idioma en cualquier momento desde el recorrido inicial o en Configuración → Apariencia e idioma.
 
 ---
 

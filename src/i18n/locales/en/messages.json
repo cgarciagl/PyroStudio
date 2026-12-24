@@ -15,7 +15,7 @@
     "applyFailedDetails": "The tab remains open with its pending changes."
   },
   "export": {
-    "overExcelMax": "The table has {{rows}} rows: Excel supports {{maxRows}} per sheet, so the file will span about {{sheets}} sheets and will be slow to generate and open. For this volume, CSV.gz (compressed) or split CSV (Settings → Database) is recommended.",
+    "overExcelMax": "The table has {{rows}} rows: Excel supports {{maxRows}} per sheet, so the file will span about {{sheets}} sheets and will be slow to generate and open. For this volume, CSV.gz (compressed) or split CSV (Settings → Grid and export) is recommended.",
     "largeExcel": "The table has {{rows}} rows: an Excel file of that size takes a long time to generate and open. For this volume, CSV or CSV.gz is recommended.",
     "etaSeconds": "~{{seconds}} s",
     "etaMinutes": "~{{minutes}} min",

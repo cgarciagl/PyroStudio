@@ -31,8 +31,8 @@ describe("visibilidad de avisos y errores en contenedores desplazables", () => {
     expect(welcome).toContain('role="alert"');
   });
 
-  it("fija los resultados de prueba y guardado de AiSettingsModal encima del pie", () => {
-    const ai = readComponent("AiSettingsModal.tsx");
+  it("fija los resultados de prueba de AiSettingsForm encima del pie", () => {
+    const ai = readComponent("AiSettingsForm.tsx");
     expect(ai).toContain("data-ai-feedback");
     expect(ai.indexOf("data-ai-feedback")).toBeLessThan(ai.indexOf("{/* Footer */}"));
   });

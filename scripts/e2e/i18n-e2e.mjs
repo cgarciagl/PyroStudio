@@ -389,7 +389,7 @@ try {
   await closeDialogs();
   await clickButton(RE.settings);
   await sleep(1000);
-  const settingsTabs = (await visibleButtons("[role=dialog]")).filter((t) => !/^(Done|Concluído|Pronto|Listo|Cerrar|Close|Fechar)$/i.test(t));
+  const settingsTabs = await visibleButtons("[data-settings-navigation]");
   for (const tab of settingsTabs) {
     if (/^(Español|English|Português)/.test(tab)) continue;
     await step(`settings ${tab}`, async () => {

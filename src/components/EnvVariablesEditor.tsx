@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useImperativeHandle, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2 } from "lucide-react";
 import { useEnvVariablesStore } from "../stores/envVariablesStore";
 import { useWorkspaceStore } from "../stores/workspaceStore";
 import { useUIStore } from "../stores/uiStore";
 import { formatVariableLines, parseVariableLines, type Environments } from "../utils/envVariables";
+import type { PendingFormProps } from "./settings/pendingForm";
 import { dangerGhostBtn, ghostBtn, inputClass, primaryBtn } from "./ui/styles";
 
 interface Draft {
@@ -16,7 +17,7 @@ const toDrafts = (envs: Environments): Draft[] =>
   Object.entries(envs).map(([name, vars]) => ({ name, text: formatVariableLines(vars) }));
 
 /** Edits the environments (dev, staging, prod…) and their `${variable}` values. */
-export const EnvVariablesEditor: React.FC = () => {
+export const EnvVariablesEditor: React.FC<PendingFormProps> = ({ ref, onDirtyChange }) => {
   const { t } = useTranslation("favorites");
   const environments = useEnvVariablesStore((s) => s.environments);
   const isFolderMode = useWorkspaceStore((s) => s.isFolderMode());
@@ -25,10 +26,16 @@ export const EnvVariablesEditor: React.FC = () => {
 
   useEffect(() => setDrafts(toDrafts(environments)), [environments]);
 
+  const dirty = useMemo(
+    () => JSON.stringify(drafts) !== JSON.stringify(toDrafts(environments)),
+    [drafts, environments],
+  );
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+
   const update = (index: number, patch: Partial<Draft>) =>
     setDrafts((list) => list.map((d, i) => (i === index ? { ...d, ...patch } : d)));
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     const result: Environments = {};
     for (const draft of drafts) {
       const name = draft.name.trim();
@@ -37,6 +44,7 @@ export const EnvVariablesEditor: React.FC = () => {
     setSaving(true);
     try {
       await useEnvVariablesStore.getState().save(result);
+      return true;
     } catch (e) {
       useUIStore.getState().showAlert({
         title: t("envVars.saveError"),
@@ -44,10 +52,13 @@ export const EnvVariablesEditor: React.FC = () => {
         variant: "danger",
         icon: "alert",
       });
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  useImperativeHandle(ref, () => ({ save }));
 
   return (
     <div className="p-4 rounded-lg bg-raised border border-line space-y-3">
@@ -94,7 +105,7 @@ export const EnvVariablesEditor: React.FC = () => {
         <button type="button" className={ghostBtn} onClick={() => setDrafts((list) => [...list, { name: "", text: "" }])}>
           <Plus className="w-3.5 h-3.5" /> {t("envVars.addEnv")}
         </button>
-        <button type="button" className={primaryBtn} disabled={saving} onClick={save}>
+        <button type="button" className={primaryBtn} disabled={saving || !dirty} onClick={() => void save()}>
           {saving ? t("envVars.saving") : t("envVars.save")}
         </button>
       </div>

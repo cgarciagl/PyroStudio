@@ -21,6 +21,7 @@ import { useWorkspaceStore } from "../stores/workspaceStore";
 import { useUIStore } from "../stores/uiStore";
 import { connectionStorage } from "../services/connectionStorage";
 import { favoritesStorage } from "../services/favoritesStorage";
+import type { PendingFormProps } from "./settings/pendingForm";
 import type { MigrationReport, WorkspaceAvailability } from "../types/workspace";
 
 const MIGRATED_KEY_PREFIX = "pyro_workspace_migrated_v1_";
@@ -43,7 +44,7 @@ function wasMigrated(workspaceId: string | null): boolean {
 }
 
 /** Workspace management panel shown inside Settings. */
-export const WorkspaceSettings: React.FC = () => {
+export const WorkspaceSettings: React.FC<PendingFormProps> = ({ ref, onDirtyChange }) => {
   const { t } = useTranslation("settings");
   const { status, loadState, connections, queries, fileErrors, error } = useWorkspaceStore();
   const store = useWorkspaceStore.getState;
@@ -129,10 +130,7 @@ export const WorkspaceSettings: React.FC = () => {
   return (
     <div className="pyro-workspace-settings space-y-6 animate-in fade-in duration-150" data-workspace-settings>
       <div>
-        <h3 className="text-sm font-semibold text-fg flex items-center gap-2">
-          <FolderOpen className="w-4 h-4 text-fg-muted" /> {t("workspaceSettings.title")}
-        </h3>
-        <p className="text-xs text-fg-muted mt-1">
+        <p className="text-xs text-fg-muted">
           {t("workspaceSettings.subtitle")}
         </p>
       </div>
@@ -257,7 +255,7 @@ export const WorkspaceSettings: React.FC = () => {
         </div>
       </div>
 
-      <EnvVariablesEditor />
+      <EnvVariablesEditor ref={ref} onDirtyChange={onDirtyChange} />
 
       {/* Create */}
       <div className="p-4 rounded-lg bg-raised border border-line space-y-3">

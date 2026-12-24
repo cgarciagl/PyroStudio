@@ -1,4 +1,6 @@
 import React, { useState, useMemo } from "react";
+import { SettingGroup, SettingRow } from "./settings/controls";
+import { matchesQuery } from "./settings/searchText";
 import { useTranslation } from "react-i18next";
 import {
   Keyboard,
@@ -22,9 +24,9 @@ interface ShortcutItem {
 const isMac = typeof navigator !== "undefined" && /macintosh|mac os x/i.test(navigator.userAgent);
 const modKey = isMac ? "⌘" : "Ctrl";
 
-export const ShortcutsList: React.FC = () => {
+/** Every shortcut with its texts, optionally filtered by `search`. */
+export function useShortcuts(search: string): ShortcutItem[] {
   const { t } = useTranslation("settings");
-  const [search, setSearch] = useState("");
 
   const shortcutRegistry: ShortcutItem[] = useMemo(() => {
     const generalCat = t("shortcuts.categories.general");
@@ -130,21 +132,49 @@ export const ShortcutsList: React.FC = () => {
     ];
   }, [t]);
 
-  const filteredShortcuts = useMemo(() => {
-    if (!search.trim()) return shortcutRegistry;
-    const q = search.toLowerCase();
-    return shortcutRegistry.filter(
-      (s) =>
-        s.action.toLowerCase().includes(q) ||
-        s.description.toLowerCase().includes(q) ||
-        s.keys.some((k) => k.toLowerCase().includes(q)),
-    );
-  }, [search, shortcutRegistry]);
+  return useMemo(
+    () =>
+      search.trim()
+        ? shortcutRegistry.filter((s) => matchesQuery(search, s.action, s.description, s.keys.join(" + "), s.keys.join("+")))
+        : shortcutRegistry,
+    [search, shortcutRegistry],
+  );
+}
 
-  const categories = useMemo(() => {
-    const set = new Set(filteredShortcuts.map((s) => s.category));
-    return Array.from(set);
-  }, [filteredShortcuts]);
+/** Shortcuts by category. Plain list: whoever shows it provides the search. */
+export const ShortcutsTable: React.FC<{ shortcuts: ShortcutItem[] }> = ({ shortcuts }) => {
+  const categories = Array.from(new Set(shortcuts.map((s) => s.category)));
+  return (
+    <>
+      {categories.map((category) => (
+        <SettingGroup key={category} title={category}>
+          {shortcuts
+            .filter((s) => s.category === category)
+            .map((item) => (
+              <SettingRow key={`${item.action}-${item.keys.join("+")}`} title={item.action} description={item.description}>
+                <div className="flex items-center gap-1">
+                  {item.keys.map((k, i) => (
+                    <React.Fragment key={k}>
+                      {i > 0 && <span className="text-[11px] text-fg-subtle font-mono">+</span>}
+                      <kbd className="px-2 py-1 text-[11px] font-mono font-semibold text-fg bg-surface border border-line-strong rounded">
+                        {k}
+                      </kbd>
+                    </React.Fragment>
+                  ))}
+                </div>
+              </SettingRow>
+            ))}
+        </SettingGroup>
+      ))}
+    </>
+  );
+};
+
+/** Shortcuts with their own search box, for the F1 dialog. */
+export const ShortcutsList: React.FC = () => {
+  const { t } = useTranslation("settings");
+  const [search, setSearch] = useState("");
+  const shortcuts = useShortcuts(search);
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -164,53 +194,12 @@ export const ShortcutsList: React.FC = () => {
 
       {/* Body / Categorized List */}
       <div className="flex-1 overflow-y-auto p-6 space-y-6">
-        {categories.length === 0 ? (
+        {shortcuts.length === 0 ? (
           <div className="text-center py-8 text-fg-subtle text-xs">
             {t("shortcuts.emptySearch", { query: search })}
           </div>
         ) : (
-          categories.map((category) => (
-            <div key={category} className="space-y-2.5">
-              <h3 className="text-[11px] font-medium text-accent-text/90 font-mono">
-                {category}
-              </h3>
-
-              <div className="space-y-1.5">
-                {filteredShortcuts
-                  .filter((s) => s.category === category)
-                  .map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between p-2.5 rounded-lg bg-raised border border-line hover:border-line-strong transition-colors"
-                    >
-                      <div className="space-y-0.5 max-w-sm">
-                        <div className="text-xs font-semibold text-fg">
-                          {item.action}
-                        </div>
-                        <div className="text-[11px] text-fg-muted leading-snug">
-                          {item.description}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center space-x-1 shrink-0 ml-3">
-                        {item.keys.map((k, kIdx) => (
-                          <React.Fragment key={kIdx}>
-                            <kbd className="px-2 py-1 text-[11px] font-mono font-semibold text-fg bg-surface border border-line-strong rounded shadow-xs">
-                              {k}
-                            </kbd>
-                            {kIdx < item.keys.length - 1 && (
-                              <span className="text-[11px] text-fg-subtle font-mono">
-                                +
-                              </span>
-                            )}
-                          </React.Fragment>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </div>
-          ))
+          <ShortcutsTable shortcuts={shortcuts} />
         )}
       </div>
     </div>

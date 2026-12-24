@@ -6,7 +6,7 @@ export type AiReadiness =
   | { ready: false; reason: "disabled" | "privacy"; title: string; message: string };
 
 /** Providers that run on this machine: allowed while privacy mode is on. */
-const LOCAL_PROVIDERS = new Set(["ollama", "mock"]);
+export const LOCAL_PROVIDERS = new Set(["ollama", "mock"]);
 
 /**
  * Whether the AI features can answer with the current settings, and why not. Shared so

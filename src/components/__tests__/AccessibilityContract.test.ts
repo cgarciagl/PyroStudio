@@ -46,7 +46,7 @@ describe("contratos de accesibilidad de componentes críticos", () => {
     expect(source).toContain("aria-labelledby={titleId}");
     expect(source).toContain("aria-describedby={descriptionId}");
     expect(source).toContain('aria-label={t("settings:navAriaLabel")}');
-    expect(source).toContain('aria-current={activeTab === "appearance" ? "page" : undefined}');
+    expect(source).toContain('aria-current={isCurrent ? "page" : undefined}');
     expect(source).toContain("previousFocusRef.current?.isConnected");
     expect(source).toContain('e.key !== "Tab"');
     expect(source).toContain('e.key === "Escape"');

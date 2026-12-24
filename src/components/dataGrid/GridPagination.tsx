@@ -2,8 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, Pin } from "lucide-react";
 import { uiLocale } from "../../i18n/format";
-
-const PAGE_SIZES = [50, 100, 250, 500, 1000, 5000];
+import { PAGE_SIZE_OPTIONS } from "../../stores/preferenceStore";
 
 export interface GridRowStatusProps {
   isExternal: boolean;
@@ -134,7 +133,7 @@ export const GridPagination: React.FC<GridPaginationProps> = ({
         aria-label={t("pagination.pageSizeTooltip")}
         className="px-1.5 py-0.5 bg-surface rounded text-fg-muted hover:text-fg text-[11px] focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
       >
-        {PAGE_SIZES.map((size) => (
+        {PAGE_SIZE_OPTIONS.map((size) => (
           <option key={size} value={size}>
             {t("pagination.pageSizeOption", { count: size.toLocaleString(uiLocale()) as unknown as number })}
           </option>

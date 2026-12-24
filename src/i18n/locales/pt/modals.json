@@ -43,7 +43,7 @@
     "criticalTitle": "Modo Seguro: operação crítica detectada",
     "warningTitle": "Modo Seguro: aviso de modificação",
     "operationLabel": "Operação:",
-    "hint": "O Modo Seguro interrompe as instruções de risco (DROP, TRUNCATE, DELETE ou UPDATE sem WHERE) e pede sua confirmação antes de enviá-las. Você pode desativá-lo em Preferências.",
+    "hint": "O Modo Seguro interrompe as instruções de risco (DROP, TRUNCATE, DELETE ou UPDATE sem WHERE) e pede sua confirmação antes de enviá-las. Você pode desativá-lo em Configurações → Segurança.",
     "prodTitle": "Ambiente de produção.",
     "prodDescription": "Esta consulta será executada diretamente no banco de dados de produção. Qualquer alteração de esquema ou exclusão de registros é imediata.",
     "dryRunTitle": "Impacto calculado (Dry Run)",

@@ -14,7 +14,6 @@ interface AiMetrics {
 
 interface AiState {
   config: AiConfig;
-  isAiSettingsOpen: boolean;
   isSmartSearchOpen: boolean;
   isReportsModalOpen: boolean;
   isAuditLogOpen: boolean;
@@ -24,8 +23,8 @@ interface AiState {
   // Actions
   saveConfig: (config: Partial<AiConfig>) => void;
   setPrivacyMode: (enabled: boolean) => void;
+  /** Opens Settings on the AI section. */
   openAiSettings: () => void;
-  closeAiSettings: () => void;
   openSmartSearch: () => void;
   closeSmartSearch: () => void;
   toggleSmartSearch: () => void;
@@ -139,7 +138,6 @@ const getInitialAuditLogs = (): AgentAuditEntry[] => {
 
 export const useAiStore = create<AiState>((set, get) => ({
   config: getInitialConfig(),
-  isAiSettingsOpen: false,
   isSmartSearchOpen: false,
   isReportsModalOpen: false,
   isAuditLogOpen: false,
@@ -172,9 +170,7 @@ export const useAiStore = create<AiState>((set, get) => ({
 
   openAiSettings: () => {
     import("./uiStore").then((m) => m.useUIStore.getState().openSettingsModal("ai"));
-    set({ isAiSettingsOpen: true });
   },
-  closeAiSettings: () => set({ isAiSettingsOpen: false }),
 
   openSmartSearch: () => set({ isSmartSearchOpen: true }),
   closeSmartSearch: () => set({ isSmartSearchOpen: false }),
