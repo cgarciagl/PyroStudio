@@ -692,17 +692,39 @@ mod tests {
         );
     }
 
+    /// A process that another test is starting holds a copy of the listener just
+    /// closed until its `exec`, so the port may take a moment to be free.
+    #[cfg(unix)]
+    fn bind_again(port: u16) -> TcpListener {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            match TcpListener::bind(("127.0.0.1", port)) {
+                Ok(listener) => return listener,
+                Err(error) if Instant::now() >= deadline => panic!("port {port}: {error}"),
+                Err(_) => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+    }
+
     /// Tunnel whose "ssh" is a sleeping process and whose port is opened by the
     /// test, which can take the listener to close it.
     #[cfg(unix)]
     async fn fake_tunnel() -> (SshTunnel, Arc<Mutex<Option<TcpListener>>>, Arc<AtomicU64>) {
-        let port = reserve_local_port().unwrap();
+        // Kept from the start: a port that is let go can be taken by any other
+        // connection of the machine before the "ssh" binds it.
+        let reserved = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = reserved.local_addr().unwrap().port();
+        let first = Mutex::new(Some(reserved));
         let listener = Arc::new(Mutex::new(None));
         let starts = Arc::new(AtomicU64::new(0));
         let (slot, count) = (listener.clone(), starts.clone());
         let spawn = move || {
+            let opened = match first.lock().unwrap().take() {
+                Some(reserved) => reserved,
+                None => bind_again(port),
+            };
             count.fetch_add(1, Ordering::SeqCst);
-            *slot.lock().unwrap() = Some(TcpListener::bind(("127.0.0.1", port)).unwrap());
+            *slot.lock().unwrap() = Some(opened);
             Ok(Command::new("sleep").arg("60").spawn().unwrap())
         };
         let tunnel = SshTunnel::start(port, "gw".into(), Box::new(spawn))
