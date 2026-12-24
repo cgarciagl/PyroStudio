@@ -1,19 +1,19 @@
 {
   "repo": "cgarciagl/PyroStudio",
   "repoUrl": "https://github.com/cgarciagl/PyroStudio",
-  "updatedAt": "2026-12-24T11:43:43.477Z",
+  "updatedAt": "2026-12-24T21:21:32.511Z",
   "historyDays": 26,
   "firstDate": "2026-11-27",
   "lastDate": "2026-12-24",
   "totals": {
-    "downloads": 83,
+    "downloads": 84,
     "platforms": {
       "windows": 46,
-      "macos": 13,
+      "macos": 14,
       "linux": 24,
       "other": 0
     },
-    "updaterChecks": 247,
+    "updaterChecks": 251,
     "checksumDownloads": 106,
     "releasesCount": 6
   },
@@ -335,29 +335,29 @@
   "deltas": {
     "lastDay": {
       "fromDate": "2026-12-23",
-      "total": 0,
+      "total": 1,
       "windows": 0,
-      "macos": 0,
+      "macos": 1,
       "linux": 0,
-      "updaterChecks": 9,
+      "updaterChecks": 13,
       "stars": 0
     },
     "last7d": {
       "fromDate": "2026-12-17",
-      "total": 9,
+      "total": 10,
       "windows": 9,
-      "macos": 0,
+      "macos": 1,
       "linux": 0,
-      "updaterChecks": 177,
+      "updaterChecks": 181,
       "stars": 0
     },
     "last30d": {
       "fromDate": "2026-11-27",
-      "total": 41,
+      "total": 42,
       "windows": 27,
-      "macos": 6,
+      "macos": 7,
       "linux": 8,
-      "updaterChecks": 230,
+      "updaterChecks": 234,
       "stars": 0
     }
   },
@@ -366,22 +366,22 @@
     "name": "Pyro Studio v1.6.0",
     "publishedAt": "2026-12-04T20:10:33Z",
     "ageDays": 20,
-    "downloadsPerDay": 0.85,
+    "downloadsPerDay": 0.9,
     "prerelease": false,
     "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.6.0",
-    "total": 17,
+    "total": 18,
     "platforms": {
       "windows": 12,
-      "macos": 2,
+      "macos": 3,
       "linux": 3,
       "other": 0
     },
-    "updaterChecks": 210,
+    "updaterChecks": 214,
     "checksumDownloads": 16,
     "assets": [
       {
         "name": "latest.json",
-        "downloads": 210,
+        "downloads": 214,
         "size": 7879,
         "kind": "updater",
         "platform": "updater",
@@ -501,7 +501,7 @@
       },
       {
         "name": "Pyro.Studio_universal.app.tar.gz",
-        "downloads": 1,
+        "downloads": 2,
         "size": 29475568,
         "kind": "binary",
         "platform": "macos",
@@ -572,7 +572,7 @@
     },
     {
       "format": "macOS Updater (.app.tar.gz)",
-      "downloads": 6
+      "downloads": 7
     }
   ],
   "releases": [
@@ -581,22 +581,22 @@
       "name": "Pyro Studio v1.6.0",
       "publishedAt": "2026-12-04T20:10:33Z",
       "ageDays": 20,
-      "downloadsPerDay": 0.85,
+      "downloadsPerDay": 0.9,
       "prerelease": false,
       "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.6.0",
-      "total": 17,
+      "total": 18,
       "platforms": {
         "windows": 12,
-        "macos": 2,
+        "macos": 3,
         "linux": 3,
         "other": 0
       },
-      "updaterChecks": 210,
+      "updaterChecks": 214,
       "checksumDownloads": 16,
       "assets": [
         {
           "name": "latest.json",
-          "downloads": 210,
+          "downloads": 214,
           "size": 7879,
           "kind": "updater",
           "platform": "updater",
@@ -716,7 +716,7 @@
         },
         {
           "name": "Pyro.Studio_universal.app.tar.gz",
-          "downloads": 1,
+          "downloads": 2,
           "size": 29475568,
           "kind": "binary",
           "platform": "macos",
@@ -760,8 +760,8 @@
       "tag": "v1.5.0",
       "name": "Pyro Studio v1.5.0",
       "publishedAt": "2026-11-29T05:52:32Z",
-      "ageDays": 25,
-      "downloadsPerDay": 0.6,
+      "ageDays": 26,
+      "downloadsPerDay": 0.58,
       "prerelease": false,
       "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.5.0",
       "total": 15,
@@ -940,8 +940,8 @@
       "tag": "v1.4.0",
       "name": "Pyro Studio v1.4.0",
       "publishedAt": "2026-11-27T00:28:51Z",
-      "ageDays": 27,
-      "downloadsPerDay": 0.48,
+      "ageDays": 28,
+      "downloadsPerDay": 0.46,
       "prerelease": false,
       "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.4.0",
       "total": 13,
@@ -1480,8 +1480,8 @@
       "tag": "v1.1.0",
       "name": "Pyro Studio v1.1.0",
       "publishedAt": "2026-11-20T00:15:45Z",
-      "ageDays": 34,
-      "downloadsPerDay": 0.47,
+      "ageDays": 35,
+      "downloadsPerDay": 0.46,
       "prerelease": false,
       "htmlUrl": "https://github.com/cgarciagl/PyroStudio/releases/tag/v1.1.0",
       "total": 16,
