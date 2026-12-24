@@ -1,0 +1,86 @@
+name: Windows walkthrough
+on:
+  push:
+    branches: [ claude/project-thread-atez9k ]
+    paths: [ 'wintest/**', '.github/workflows/win-walk.yml' ]
+permissions: { contents: read, actions: read }
+jobs:
+  walk:
+    name: ${{ matrix.engine }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { engine: [ maria, sqlite, postgres, sqlserver, firebird ] }
+    env: { ENGINE: "${{ matrix.engine }}", GH_TOKEN: "${{ github.token }}" }
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the app with its installer
+        run: |
+          $id = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=windows-installer&per_page=1" --jq '.artifacts[0].workflow_run.id'
+          gh run download $id -n windows-installer -D installer
+          $i = (Get-ChildItem installer -Recurse -Filter *.exe)[0]; "$i $($i.Length)"
+          Start-Process $i.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Pyro Studio", "$env:ProgramFiles\Pyro Studio" -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -notmatch 'uninstall' | Select-Object -First 1
+          "installed: $($exe.FullName)"; "PYRO_BIN=$($exe.FullName)" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force C:\pt | Out-Null; Copy-Item wintest\data\tienda.sqlite3 C:\pt\
+      - name: MariaDB
+        if: matrix.engine == 'maria'
+        run: |
+          curl.exe -sSfL -o m.zip https://archive.mariadb.org/mariadb-11.8.3/winx64-packages/mariadb-11.8.3-winx64.zip
+          7z x m.zip -oC:\ -y | Out-Null; Rename-Item C:\mariadb-11.8.3-winx64 C:\mariadb
+          C:\mariadb\bin\mariadb-install-db.exe --datadir=C:\mdata --password=pyro --port=3306 --service=MariaDBT | Select-Object -Last 3
+          Add-Content C:\mdata\my.ini "`nperformance_schema=ON`nlog_bin=binlog`nserver_id=1"
+          Start-Service MariaDBT; Start-Sleep 4
+          cmd /c "C:\mariadb\bin\mariadb.exe -uroot -ppyro --default-character-set=utf8mb4 < wintest\data\maria.sql" | Out-Null
+          C:\mariadb\bin\mariadb.exe -uroot -ppyro -e "SELECT VERSION(), COUNT(*) FROM tienda.pedidos"
+      - name: PostgreSQL
+        if: matrix.engine == 'postgres'
+        run: |
+          $s = (Get-Service postgresql*)[0].Name; Set-Service $s -StartupType Manual; Start-Service $s; Start-Sleep 4
+          $env:PGUSER='postgres'; $env:PGPASSWORD='root'; $p="$env:PGBIN\psql.exe"
+          & $p -d postgres -c "ALTER SYSTEM SET shared_preload_libraries='pg_stat_statements'"; Restart-Service $s -Force; Start-Sleep 4
+          & $p -d postgres -c "CREATE ROLE pyro SUPERUSER LOGIN PASSWORD 'pyro'"; & $p -d postgres -c "CREATE DATABASE pyrodemo OWNER pyro ENCODING 'UTF8' TEMPLATE template0"
+          $env:PGUSER='pyro'; $env:PGPASSWORD='pyro'; $env:PGCLIENTENCODING='UTF8'
+          & $p -q -d pyrodemo -v ON_ERROR_STOP=1 -f docs\demo\postgres\init.sql; & $p -d pyrodemo -c "select version(), (select count(*) from shop.orders)"
+      - name: SQL Server
+        if: matrix.engine == 'sqlserver'
+        run: |
+          curl.exe -sSfL -o sql.exe "https://go.microsoft.com/fwlink/?linkid=2216019"
+          Start-Process .\sql.exe -ArgumentList '/ACTION=Download','/MEDIAPATH=C:\sqlm','/MEDIATYPE=Core','/QUIET' -Wait
+          $c = (Get-ChildItem C:\sqlm -Filter *.exe)[0].FullName; Start-Process $c -ArgumentList '/q','/x:C:\sqlx' -Wait
+          $r = Start-Process C:\sqlx\setup.exe -PassThru -Wait -ArgumentList '/Q','/IACCEPTSQLSERVERLICENSETERMS','/ACTION=Install','/FEATURES=SQLEngine','/INSTANCENAME=MSSQLSERVER','/SECURITYMODE=SQL','/SAPWD=PyroPass1!','/TCPENABLED=1','/SQLSYSADMINACCOUNTS=BUILTIN\Administrators','/UPDATEENABLED=0'
+          "setup: $($r.ExitCode)"
+          $q = (Get-Command sqlcmd -ErrorAction SilentlyContinue).Source; if (-not $q) { choco install sqlcmd -y --no-progress | Out-Null; $q = (Get-ChildItem 'C:\Program Files','C:\ProgramData\chocolatey' -Recurse -Filter sqlcmd.exe -ErrorAction SilentlyContinue)[0].FullName }
+          & $q -S 127.0.0.1 -U sa -P 'PyroPass1!' -C -i wintest\data\mssql.sql | Select-Object -Last 2
+          & $q -S 127.0.0.1 -U sa -P 'PyroPass1!' -C -d ragnos -Q "select @@version, count(*) from customers"
+      - name: Firebird
+        if: matrix.engine == 'firebird'
+        run: |
+          curl.exe -sSfL -o fb.exe https://github.com/FirebirdSQL/firebird/releases/download/v5.0.3/Firebird-5.0.3.1683-0-windows-x64.exe
+          Start-Process .\fb.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SYSDBAPASSWORD=masterkey','/TASKS=UseSuperServerTask,UseServiceTask,AutoStartTask' -Wait
+          $b = 'C:\Program Files\Firebird\Firebird_5_0'; Get-Service Firebird* | Format-Table; New-Item -ItemType Directory C:\fbdata -Force | Out-Null
+          "CREATE DATABASE 'localhost:C:\fbdata\pyro.fdb' USER 'SYSDBA' PASSWORD 'masterkey' DEFAULT CHARACTER SET UTF8;`n" + (Get-Content docs\demo\firebird\init.sql -Raw) | Set-Content init.sql -Encoding utf8NoBOM
+          & "$b\isql.exe" -q -i init.sql | Select-Object -Last 5
+          "select count(*) from orders;" | & "$b\isql.exe" -q -user SYSDBA -password masterkey 'localhost:C:\fbdata\pyro.fdb'
+      - name: Walk
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "resolution: $_" }
+          $files = "C:\pt\Respaldos de prueba\$env:ENGINE"; $out = "C:\pt\out\$env:ENGINE"; New-Item -ItemType Directory -Force $files, $out | Out-Null
+          $d = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput C:\pt\dialogs.log -RedirectStandardError C:\pt\dialogs.err -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$pwd\wintest\dialogs.ps1",'-Files',"`"$files`"",'-Answer',"C:\pt\answer-$env:ENGINE.txt",'-Out',$out
+          node wintest\walk.mjs $env:ENGINE; $code = $LASTEXITCODE
+          "--- dialogs"; Get-Content C:\pt\dialogs.log, C:\pt\dialogs.err; Stop-Process $d; exit $code
+      - name: Check the restored data outside the app
+        if: always()
+        run: |
+          switch ($env:ENGINE) {
+            'maria' { foreach ($b in 'tienda','copia_win','copia_carpeta') { C:\mariadb\bin\mariadb.exe -uroot -ppyro -N -e "SELECT '$b',(SELECT COUNT(*) FROM $b.pedidos),(SELECT SUM(total) FROM $b.pedidos),(SELECT MD5(GROUP_CONCAT(nombre,ciudad ORDER BY id)) FROM $b.clientes)" } }
+            'postgres' { $env:PGPASSWORD='pyro'; foreach ($b in 'shop','copia_win') { & "$env:PGBIN\psql.exe" -U pyro -d pyrodemo -At -c "select '$b',count(*),sum(total) from $b.orders" } }
+            'firebird' { foreach ($b in 'pyro','copia') { "select '$b', count(*), sum(total) from orders;" | & 'C:\Program Files\Firebird\Firebird_5_0\isql.exe' -q -user SYSDBA -password masterkey "localhost:C:\fbdata\$b.fdb" }; Get-ChildItem C:\fbdata }
+          }
+          Get-ChildItem 'C:\pt\Respaldos de prueba' -Recurse -File | Select-Object -First 30 | Format-Table Length, FullName -AutoSize | Out-String -Width 220
+          exit 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "walk-${{ matrix.engine }}", path: C:\pt\out, retention-days: 7 }
