@@ -97,6 +97,7 @@ const C = {
   postgres: ["PostgreSQL", { port: 5432, user: "pyro", pass: "pyro", db: "pyrodemo" }, "shop", "orders", "SELECT statuss FROM shop.orders"],
   sqlserver: ["SQL Server", { port: 1433, user: "sa", pass: "PyroPass1!", db: "ragnos" }, "dbo", "customers", "SELECT nombre FROM customers"],
   firebird: ["Firebird", { port: 3050, user: "SYSDBA", pass: "masterkey", fdb: FB }, null, "CUSTOMERS", "SELECT NOMBRE FROM CUSTOMERS"],
+  oracle: ["Oracle", { port: 1521, user: "system", pass: "pyroadmin", db: "FREEPDB1" }, "PYRO", "CUSTOMERS", "SELECT NOMBRE FROM CUSTOMERS"],
 }[ENG];
 
 const connect = async (o) => {
@@ -105,8 +106,8 @@ const connect = async (o) => {
   if (o.file) await fill("input[data-sqlite-file]", o.file);
   else {
     await fill("input[placeholder='127.0.0.1']", "127.0.0.1"); await fill(D + " input[type=number]", String(o.port));
-    await fill(["root", "SYSDBA", "postgres", "sa"].map((x) => `input[placeholder='${x}']`).join(","), o.user); await fill(D + " input[type=password]", o.pass);
-    if (o.fdb) await fill("input[placeholder*='fdb'],input[placeholder*='employee']", o.fdb); else if (o.db) await label("Base de datos", o.db);
+    await fill(["root", "SYSDBA", "postgres", "sa", "system", "SYSTEM"].map((x) => `input[placeholder='${x}']`).join(","), o.user); await fill(D + " input[type=password]", o.pass);
+    if (o.fdb) await fill("input[placeholder*='fdb'],input[placeholder*='employee']", o.fdb); else if (o.db) await label("Base de datos|Servicio|Service", o.db);
   }
   await look("formulario-conexion", 500);
   await click("^Guardar y conectar$", D, true);
@@ -129,7 +130,8 @@ try {
   await part("tabla", async () => { await obj(C[3]); await look("tabla", 2500); await click("^Estructura", "main"); await look("estructura", 2500); });
   await part("error", async () => { await click("^Nueva consulta$"); await sleep(1000); await sql(C[4]); await sleep(300); await click("^Ejecutar", "main"); await look("error-sql", 2500);
     await sql(`SELECT * FROM ${ENG === "postgres" ? "shop." : ""}${C[3]}`); await click("^Ejecutar", "main"); await text("\\d+ filas?", "rows", 20000, "main"); await look("consulta", 700); });
-  await part("crear", async () => { await palette("Crear nueva tabla"); await sleep(700); await fill("input[placeholder^='ej. clientes']", ENG === "firebird" ? "PRUEBA_WIN" : "prueba_win"); await look("crear-tabla", 500); await click("^Ver el SQL", D); await look("crear-tabla-sql", 700); await click("^Crear tabla$", D, true); await waitFor(async () => !(await js(VIS + "return [...document.querySelectorAll('[role=dialog]')].filter(vis).length")), "table created", 15000); await look("crear-tabla-lista", 1800); if (!/prueba_win/i.test(await body("aside"))) bad("the new table is not in the explorer"); });
+  await part("crear", async () => { await palette("Crear nueva tabla"); await sleep(700); await fill("input[placeholder^='ej. clientes']", ["firebird", "oracle"].includes(ENG) ? "PRUEBA_WIN" : "prueba_win"); await look("crear-tabla", 500); await click("^Ver el SQL", D); await look("crear-tabla-sql", 700); await click("^Crear tabla$", D, true); await waitFor(async () => !(await js(VIS + "return [...document.querySelectorAll('[role=dialog]')].filter(vis).length")), "table created", 15000); await look("crear-tabla-lista", 1800); if (!/prueba_win/i.test(await body("aside"))) bad("the new table is not in the explorer");
+    await click("^Estructura", "main"); await sleep(800); await click("^Columna$", "main"); await sleep(600); await label("^Nombre", ["firebird", "oracle"].includes(ENG) ? "NOTA" : "nota"); await label("^Comentario", "Nota libre").catch(() => say("  no comment field")); await look("agregar-columna", 400); await js(VIS + "const f=[...document.querySelectorAll('[role=dialog] form')].filter(vis).pop();f.requestSubmit()"); await waitFor(async () => !(await js(VIS + "return [...document.querySelectorAll('[role=dialog]')].filter(vis).length")), "column added", 10000); await look("columna-agregada", 1500); if (!/nota/i.test(await body("main"))) bad("the new column is not listed"); });
   for (const [k, l] of Object.entries({ panel: "Panel de control", salud: "Monitor de salud", bloqueos: "Inspector de bloqueos", lentas: "Consultas lentas", indices: "Asesor de índices", mantenimiento: "Operaciones y mantenimiento" }))
     if (has(l)) await part(k, async () => { await tool(l); await look(k, k === "panel" ? 5000 : 3500); }); else say("  n/a", k);
   if (has("Usuarios y privilegios")) await part("usuarios", async () => { await tool("Usuarios y privilegios"); await look("usuarios", 3000); await close(); });
@@ -177,7 +179,7 @@ try {
   }
 
   if (ENG === "maria" || ENG === "sqlite") await part("configuracion", async () => {
-    await press(",", true); await waitFor(() => js("return document.querySelector('[data-settings-navigation]')"), "settings");
+    await press(",", true); await waitFor(() => js("return Boolean(document.querySelector('[data-settings-navigation]'))"), "settings");
     for (const id of ["appearance", "editor", "grid", "safety", "workspace", "ai", "tunnel", "shortcuts", "about"]) { await tab(id); await look("config-" + id, 500); }
     await fill("input[aria-label^='Buscar un ajuste']", "csv"); await look("config-buscar", 500); await fill("input[aria-label^='Buscar un ajuste']", ""); await sleep(200); await tab("appearance"); await sleep(300); await click("^Claro$", D); await look("config-claro", 700); await close();
     for (const [l, n] of [["Panel de control", "claro-panel"], ["Respaldar / restaurar", "claro-respaldar"]]) if (has(l)) { await tool(l); await look(n, 3500); await close(); } });

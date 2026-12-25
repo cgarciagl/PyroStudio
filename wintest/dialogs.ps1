@@ -1,6 +1,6 @@
 # Answers the app's native file dialogs: takes a picture of the desktop, types the path and accepts.
 param([string]$Files, [string]$Answer, [string]$Out)
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
 public static class W {
@@ -10,11 +10,22 @@ public static class W {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, P p, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  static string Class(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
+  public static string Text(IntPtr h) { var s = new StringBuilder(1024); SendMessage(h, 0x0D, (IntPtr)1024, s); return s.ToString(); }
+  public static void SetText(IntPtr h, string t) { SendMessage(h, 0x0C, IntPtr.Zero, t); }
+  static List<IntPtr> Children(IntPtr h) { var r = new List<IntPtr>(); EnumChildWindows(h, (c, l) => { r.Add(c); return true; }, IntPtr.Zero); return r; }
+  public static string Describe(IntPtr h) { var s = ""; foreach (var c in Children(h)) if (IsWindowVisible(c)) s += Class(c) + "#" + GetDlgCtrlID(c) + " "; return s; }
+  // The file name box: an Edit whose own id, or that of a combo around it, is the known one.
+  public static Tuple<IntPtr, int> NameField(IntPtr h) { foreach (var c in Children(h)) { if (Class(c) != "Edit" || !IsWindowVisible(c)) continue; var p = c;
+    for (int i = 0; i < 4 && p != IntPtr.Zero && p != h; i++) { int id = GetDlgCtrlID(p); if (id == 1001 || id == 1148 || id == 1152) return Tuple.Create(c, id); p = GetParent(p); } } return null; }
   public static List<IntPtr> Dialogs(uint[] pids) { var r = new List<IntPtr>(); EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p);
     if (IsWindowVisible(h) && Array.IndexOf(pids, p) >= 0) { var s = new StringBuilder(64); GetClassName(h, s, 64); if (s.ToString() == "#32770") r.Add(h); } return true; }, IntPtr.Zero); return r; } }
 "@
-$A = [System.Windows.Automation.AutomationElement]; $scope = [System.Windows.Automation.TreeScope]::Descendants
-function ById($root, $id) { $root.FindAll($scope, (New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id))) }
 function Shot($name) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object System.Drawing.Bitmap($b.Width, $b.Height); $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save("$Out\$name.png"); $g.Dispose(); $bmp.Dispose() }
 "ready"; $n = 0
 while ($true) {
@@ -24,21 +35,17 @@ while ($true) {
   foreach ($h in [W]::Dialogs([uint32[]]$pids)) {
     try {
       Start-Sleep -Milliseconds 900
-      $d = $A::FromHandle($h); $n++; $edit = $null; $kind = $null
-      foreach ($k in @(@('1001', 'save'), @('1152', 'folder'), @('1148', 'open'))) {
-        foreach ($e in (ById $d $k[0])) { if ($e.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit') { $edit = $e; $kind = $k[1]; break } }
-        if ($edit) { break }
-      }
-      if (-not $edit) { "no edit in '$($d.Current.Name)'"; Shot "dialogo-$n-sin-campo"; continue }
-      $vp = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $suggested = $vp.Current.Value
+      $n++; $title = [W]::Text($h); $f = [W]::NameField($h)
+      if (-not $f) { "no edit in '$title' : $([W]::Describe($h))"; Shot "dialogo-$n-sin-campo"; Start-Sleep 5; continue }
+      $edit = $f.Item1; $kind = @{ 1001 = 'save'; 1152 = 'folder'; 1148 = 'open' }[$f.Item2]; $suggested = [W]::Text($edit)
       $path = $null
       if ($kind -ne 'save' -and (Test-Path -LiteralPath $Answer)) { $path = (Get-Content -LiteralPath $Answer -Raw -Encoding UTF8).Trim() }
       elseif ($kind -eq 'save') { $path = Join-Path $Files $suggested }
       elseif ($kind -eq 'folder') { $path = $Files }
       else { $path = (Get-ChildItem -LiteralPath $Files -File | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
-      "$kind | '$($d.Current.Name)' | suggested '$suggested' | $path"
+      "$kind | '$title' | suggested '$suggested' | $path"
       Shot "dialogo-$n-$kind"
-      $vp.SetValue($path); Start-Sleep -Milliseconds 400
+      [W]::SetText($edit, $path); Start-Sleep -Milliseconds 400
       [void][W]::PostMessage($h, 0x111, [IntPtr]1, [IntPtr]::Zero); Start-Sleep -Milliseconds 1500
     } catch { "dialog error: $_"; Start-Sleep -Milliseconds 500 }
   }
