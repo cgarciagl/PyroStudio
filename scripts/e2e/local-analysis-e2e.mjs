@@ -232,6 +232,39 @@ ORDER BY importe DESC;`,
     if (!file || fs.readFileSync(path.join(FILES, file)).subarray(0, 4).toString() !== "PAR1") throw new Error("no Parquet file");
   });
 
+  const names = () => fs.readdirSync(FILES).map((n) => `${n} [${fs.readFileSync(path.join(FILES, n)).subarray(0, 4).toString("latin1").replace(/[^ -~]/g, ".")}]`).join(" | ");
+  const soft = async (name, fn) => {
+    try { await step(name, fn); } catch (error) { console.log(`[E2E] PROBLEM ${name}: ${error.message}`); await shot(`zz-${name.replace(/\W+/g, "-")}`); }
+    console.log("      files:", names());
+  };
+  const plan = (value) => fs.writeFileSync(process.env.PYRO_PLAN, value);
+  for (const [label, value] of [["no extension", "resumen sin extensión"], ["typed csv", "resumen escrito.csv"], ["chosen csv type", "type:CSV"]]) {
+    await soft(`analysis export: ${label}`, async () => {
+      const before = fs.readdirSync(FILES).length;
+      plan(value);
+      await click("^Exportar$", ANALYSIS);
+      await waitFor(() => fs.readdirSync(FILES).filter((n) => !n.endsWith(".partial")).length > before, "a new file");
+    });
+  }
+  await soft("open the table", async () => {
+    await js(`const e = [...document.querySelectorAll('aside *')].find((e) => e.children.length === 0 && e.textContent.trim() === 'clientes'); e.click(); e.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));`);
+    await waitText("Importar / Exportar");
+  });
+  for (const [label, value] of [["typed parquet", "clientes escrito.parquet"], ["chosen parquet type", "type:Parquet"], ["typed gz", "clientes escrito.csv.gz"]]) {
+    await soft(`table export: ${label}`, async () => {
+      const before = fs.readdirSync(FILES).length;
+      plan(value);
+      await click("Importar / Exportar");
+      await sleep(400);
+      if (!(await press("^Exportar \\(Excel, CSV o Parquet"))) throw new Error("no export entry");
+      await waitFor(() => fs.readdirSync(FILES).filter((n) => !n.endsWith(".partial")).length > before, "a new file");
+      await sleep(800);
+      await shot(`tabla-${label.replace(/ /g, "-")}`);
+    });
+  }
+  await js(`[...document.querySelectorAll('body *')].find((e) => e.children.length === 0 && e.textContent.trim() === 'Análisis local' && e.getClientRects().length)?.click()`);
+  await sleep(500);
+
   await step("show an error and block the writes", async () => {
     await run("SELECT nada FROM clientes");
     await waitText("nada", `${ANALYSIS} [role=alert]`);

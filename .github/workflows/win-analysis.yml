@@ -1,0 +1,53 @@
+name: Windows local analysis
+on:
+  push:
+    branches: [ claude/project-thread-0osekt ]
+    paths: [ 'wintest/**', 'scripts/e2e/**', '.github/workflows/win-analysis.yml' ]
+permissions: { contents: read }
+jobs:
+  walk:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            src-tauri/target/
+          key: windows-latest-cargo-analysis-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            windows-latest-cargo-
+      - run: pnpm run tauri:build --debug --no-bundle
+      - name: MariaDB
+        run: |
+          curl.exe -sSfL -o m.zip https://archive.mariadb.org/mariadb-11.8.3/winx64-packages/mariadb-11.8.3-winx64.zip
+          7z x m.zip -oC:\ -y | Out-Null; Rename-Item C:\mariadb-11.8.3-winx64 C:\mariadb
+          C:\mariadb\bin\mariadb-install-db.exe --datadir=C:\mdata --password=pyro --port=3306 --service=MariaDBT | Select-Object -Last 3
+          Start-Service MariaDBT; Start-Sleep 4
+          cmd /c "C:\mariadb\bin\mariadb.exe -uroot -ppyro --default-character-set=utf8mb4 < wintest\data\shop.sql" | Out-Null
+          C:\mariadb\bin\mariadb.exe -uroot -ppyro -e "SELECT VERSION(), COUNT(*) FROM tienda.clientes"
+      - name: Walk
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "resolution: $_" }
+          $files = "C:\la\Análisis de ventas"; $out = "C:\la\out"; New-Item -ItemType Directory -Force $files, $out | Out-Null
+          Copy-Item wintest\data\ventas_2026.csv $files
+          foreach ($h in 'HKLM','HKCU') { reg add "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" /v pyro-studio.exe /t REG_SZ /d "--remote-debugging-port=9333" /f }
+          $d = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput C:\la\dialogs.log -RedirectStandardError C:\la\dialogs.err -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$pwd\wintest\dialogs.ps1",'-Files',"`"$files`"",'-Answer','C:\la\answer.txt','-Out',$out
+          $env:PYRO_BIN = "$pwd\src-tauri\target\debug\pyro-studio.exe"; $env:PYRO_PLAN = 'C:\la\name.txt'
+          $env:PYRO_E2E_FILES = $files; $env:PYRO_E2E_CONN = 'root/pyro@127.0.0.1:3306/tienda'; $env:PYRO_E2E_SHOTS = $out
+          $c = Start-Process node -PassThru -NoNewWindow -ArgumentList 'wintest\cdp-driver.mjs'; Start-Sleep 2
+          node scripts\e2e\local-analysis-e2e.mjs; "walk exit code: $LASTEXITCODE"
+          Stop-Process $c, $d -ErrorAction SilentlyContinue
+          "--- dialogs"; Get-Content C:\la\dialogs.log, C:\la\dialogs.err -Encoding UTF8; Get-ChildItem $files | Format-Table Length, Name; Copy-Item "$files\*" $out; exit 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: win-analysis, path: C:\la\out, retention-days: 7 }
