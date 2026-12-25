@@ -17,7 +17,9 @@ public static class W {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
   static string Class(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
   public static string Text(IntPtr h) { var s = new StringBuilder(1024); SendMessage(h, 0x0D, (IntPtr)1024, s); return s.ToString(); }
-  public static void SetText(IntPtr h, string t) { SendMessage(h, 0x0C, IntPtr.Zero, t); }
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  // Typed key by key: the dialog ignores a text that is only set.
+  public static void SetText(IntPtr h, string t) { SendMessage(h, 0xB1, IntPtr.Zero, (IntPtr)(-1)); foreach (var c in t) SendMessage(h, 0x102, (IntPtr)c, (IntPtr)1); }
   static List<IntPtr> Children(IntPtr h) { var r = new List<IntPtr>(); EnumChildWindows(h, (c, l) => { r.Add(c); return true; }, IntPtr.Zero); return r; }
   public static string Describe(IntPtr h) { var s = ""; foreach (var c in Children(h)) if (IsWindowVisible(c)) s += Class(c) + "#" + GetDlgCtrlID(c) + " "; return s; }
   // The file name box: an Edit whose own id, or that of a combo around it, is the known one.
@@ -45,7 +47,7 @@ while ($true) {
       else { $path = (Get-ChildItem -LiteralPath $Files -File | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
       "$kind | '$title' | suggested '$suggested' | $path"
       Shot "dialogo-$n-$kind"
-      [W]::SetText($edit, $path); Start-Sleep -Milliseconds 400
+      [W]::SetText($edit, $path); Start-Sleep -Milliseconds 500; if ([W]::Text($edit) -ne $path) { "  typed: '$([W]::Text($edit))'" }; if ($n -le 12) { Shot "dialogo-$n-$kind-escrito" }
       [void][W]::PostMessage($h, 0x111, [IntPtr]1, [IntPtr]::Zero); Start-Sleep -Milliseconds 1500
     } catch { "dialog error: $_"; Start-Sleep -Milliseconds 500 }
   }
