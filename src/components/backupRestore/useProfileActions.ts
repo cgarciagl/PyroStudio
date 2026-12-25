@@ -58,12 +58,16 @@ export function useProfileActions(state: BackupRestoreBaseState) {
     setProfileActionSuccess(null);
   };
 
+  // The window stays usable while the folder dialog is open: the profile may have been changed, saved or closed.
+  const applyPickedDir = (patch: Partial<BackupProfile>) =>
+    setEditingProfile((current) => (current && current.id === editingProfile?.id ? { ...current, ...patch } : current));
+
   const handlePickProfileTargetDir = async () => {
     if (!editingProfile) return;
     try {
       const dir = await dbService.pickBackupDirectoryDialog(editingProfile.target_dir || undefined);
       if (dir) {
-        setEditingProfile({ ...editingProfile, target_dir: dir });
+        applyPickedDir({ target_dir: dir });
       }
     } catch (err) {
       reportError(i18n.t("errors:ui.folderPicker"), err);
@@ -75,7 +79,7 @@ export function useProfileActions(state: BackupRestoreBaseState) {
     try {
       const dir = await dbService.pickBackupDirectoryDialog(editingProfile.base_backup_dir || undefined);
       if (dir) {
-        setEditingProfile({ ...editingProfile, base_backup_dir: dir });
+        applyPickedDir({ base_backup_dir: dir });
       }
     } catch (err) {
       reportError(i18n.t("errors:ui.folderPicker"), err);

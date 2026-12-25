@@ -259,4 +259,35 @@ describe("BackupRestoreModal", () => {
     has(NAMES.base);
     expect([...container.querySelectorAll("button")].filter((b) => /Guardar|Save/.test(b.textContent ?? ""))).toHaveLength(1);
   });
+
+  it("does not lose changes, nor reopen a saved profile, when the folder dialog answers late", async () => {
+    await open("mysql");
+    await click($("[data-section=profiles]"));
+    await click(button(/primer perfil|first profile/i));
+    const type = async (value: string) => {
+      const input = $<HTMLInputElement>("[data-profile-editor] input");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    const pick = async () => {
+      let answer!: (dir: string) => void;
+      vi.mocked(dbService.pickBackupDirectoryDialog).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await click(button(/^(Elegir|Choose|Browse)/));
+      return (dir: string) => act(async () => answer(dir));
+    };
+
+    const first = await pick();
+    await type("Nightly");
+    await first("/first");
+    expect($<HTMLInputElement>("[data-profile-editor] input").value).toBe("Nightly");
+    expect($("[data-profile-editor]").textContent).toContain("/first");
+
+    const second = await pick();
+    await click(button(/^(Guardar perfil|Save profile)$/));
+    expect(dbService.saveBackupProfile).toHaveBeenCalled();
+    await second("/second");
+    expect($("[data-profile-editor]")).toBeNull();
+  });
 });
