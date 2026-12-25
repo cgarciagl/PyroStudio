@@ -25,6 +25,8 @@ public static class W {
   // The file name box: an Edit whose own id, or that of a combo around it, is the known one.
   public static Tuple<IntPtr, int> NameField(IntPtr h) { foreach (var c in Children(h)) { if (Class(c) != "Edit" || !IsWindowVisible(c)) continue; var p = c;
     for (int i = 0; i < 4 && p != IntPtr.Zero && p != h; i++) { int id = GetDlgCtrlID(p); if (id == 1001 || id == 1148 || id == 1152) return Tuple.Create(c, id); p = GetParent(p); } } return null; }
+  // Clicks the default button, as a person would; the folder picker does not answer to IDOK.
+  public static void Accept(IntPtr h) { foreach (var c in Children(h)) if (Class(c) == "Button" && GetDlgCtrlID(c) == 1) { PostMessage(c, 0xF5, IntPtr.Zero, IntPtr.Zero); return; } PostMessage(h, 0x111, (IntPtr)1, IntPtr.Zero); }
   public static List<IntPtr> Dialogs(uint[] pids) { var r = new List<IntPtr>(); EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p);
     if (IsWindowVisible(h) && Array.IndexOf(pids, p) >= 0) { var s = new StringBuilder(64); GetClassName(h, s, 64); if (s.ToString() == "#32770") r.Add(h); } return true; }, IntPtr.Zero); return r; } }
 "@
@@ -48,7 +50,7 @@ while ($true) {
       "$kind | '$title' | suggested '$suggested' | $path"
       Shot "dialogo-$n-$kind"
       [W]::SetText($edit, $path); Start-Sleep -Milliseconds 500; if ([W]::Text($edit) -ne $path) { "  typed: '$([W]::Text($edit))'" }; if ($n -le 12) { Shot "dialogo-$n-$kind-escrito" }
-      [void][W]::PostMessage($h, 0x111, [IntPtr]1, [IntPtr]::Zero); Start-Sleep -Milliseconds 1500
+      [W]::Accept($h); Start-Sleep -Milliseconds 1500
     } catch { "dialog error: $_"; Start-Sleep -Milliseconds 500 }
   }
 }
