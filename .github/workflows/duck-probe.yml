@@ -10,12 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         duck: [true, false]
-        name: [windows, mac-arm, mac-intel, linux]
+        name: [mac-intel]
         include:
-          - { name: windows, os: windows-latest, target: x86_64-pc-windows-msvc }
-          - { name: mac-arm, os: macos-latest, target: aarch64-apple-darwin }
           - { name: mac-intel, os: macos-latest, target: x86_64-apple-darwin }
-          - { name: linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+    env: { MACOSX_DEPLOYMENT_TARGET: '10.15' }
     steps:
       - uses: actions/checkout@v7
       - if: matrix.name == 'linux'
@@ -48,3 +46,17 @@ jobs:
           exe=pyro-studio; [ -f $exe.exe ] && exe=$exe.exe
           PYRO_DUCK_PROBE=probe.txt ./$exe || echo "PROBE exit $?"
           sed 's/^/PROBE /' probe.txt
+
+  # Same command release.yml uses, on untouched main, without publishing.
+  release-mac-main:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: 'aarch64-apple-darwin,x86_64-apple-darwin' }
+      - run: pnpm install --frozen-lockfile && pnpm run version:sync
+      - run: pnpm tauri build --target universal-apple-darwin --no-bundle
