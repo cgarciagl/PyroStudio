@@ -53,6 +53,7 @@ const calls = {
     if (actions[0].type === "key") {
       const named = { "\uE007": ["Enter", 13, "\r"], "\uE00C": ["Escape", 27] };
       for (const a of actions[0].actions) {
+        if (!named[a.value]) { if (a.type === "keyDown") await cdp("Input.insertText", { text: a.value }); continue; }
         const [key, code, text] = named[a.value] ?? [a.value, 0, a.value];
         await cdp("Input.dispatchKeyEvent", a.type === "keyDown"
           ? { type: text ? "keyDown" : "rawKeyDown", key, code: named[a.value] ? key : "", windowsVirtualKeyCode: code, ...(text ? { text } : {}) }
