@@ -3,7 +3,7 @@ import type { ECharts } from "echarts/core";
 import { useTranslation } from "react-i18next";
 import { EChart, axisStyle, baseOption } from "./EChart";
 import { buildSeries, MAX_CHART_POINTS, numericColumns, suggestChart } from "../../utils/chartData";
-import { inferColumns, suggestExplore, type ExploreKind } from "../../utils/exploreChart";
+import { inferColumns, suggestExplore, type ExploreKind, type ExploreSelection } from "../../utils/exploreChart";
 import { ChartKindButtons, type ChartKind } from "../explore/ChartKindButtons";
 import { ChartImageButtons } from "../explore/ChartImageButtons";
 import { ExploreChart } from "../explore/ExploreChart";
@@ -19,6 +19,12 @@ interface ResultChartProps {
   picked?: string[];
   /** Suggested name of the exported image. */
   name?: string;
+  /** Chart to open with, instead of the suggested one. */
+  initial?: ExploreSelection | null;
+  /** Primary key, when the query reads one table. */
+  keys?: string[];
+  /** Goes to a row of the result; receives the chart, to come back to it. */
+  onOpenRow?: (row: number, chart: ExploreSelection) => void;
 }
 
 const NOTHING_PICKED: string[] = [];
@@ -27,14 +33,15 @@ const NOTHING_PICKED: string[] = [];
  * Quick chart for a query result: a label column with up to 3 measures, or the
  * histogram, scatter and violin of its rows.
  */
-const ResultChart: React.FC<ResultChartProps> = ({ columns, rows, picked = NOTHING_PICKED, name = "" }) => {
+const ResultChart: React.FC<ResultChartProps> = ({ columns, rows, picked = NOTHING_PICKED, name = "", initial, keys, onOpenRow }) => {
   const { t } = useTranslation("tableViewer");
+  const { t: tx } = useTranslation("explore");
   const suggestion = useMemo(() => suggestChart(columns, rows), [columns, rows]);
   const numeric = useMemo(() => numericColumns(columns, rows), [columns, rows]);
   const explored = useMemo(() => inferColumns(columns, rows), [columns, rows]);
-  const [selection, setSelection] = useState(() => suggestExplore(explored, picked));
+  const [selection, setSelection] = useState(() => initial ?? suggestExplore(explored, picked));
   const data = useMemo(() => ({ columns, rows }), [columns, rows]);
-  const [kind, setKind] = useState<ChartKind>(picked.length ? selection.kind : "bar");
+  const [kind, setKind] = useState<ChartKind>(initial || picked.length ? selection.kind : "bar");
   const kinds = (
     <ChartKindButtons
       kinds={KINDS}
@@ -96,6 +103,9 @@ const ResultChart: React.FC<ResultChartProps> = ({ columns, rows, picked = NOTHI
         columns={explored}
         selection={selection}
         name={name}
+        keys={keys}
+        numberRows
+        onOpenRow={onOpenRow && { open: (row) => onOpenRow(row, selection), hint: tx("chart.clickPointResult") }}
         onChange={(change) => {
           // A cell of the correlation map opens its scatter plot.
           if (change.kind) setKind(change.kind);

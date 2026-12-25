@@ -462,6 +462,8 @@ export const TableViewer: React.FC<TableViewerProps> = ({
               table={table.name}
               columns={columns}
               picked={chartRequest.columns}
+              engine={engine}
+              onShowRows={showRows}
             />
           </React.Suspense>
         </div>

@@ -20,6 +20,8 @@
  *   PYRO_E2E_DATE      its date column; without it the chart over time is skipped
  *   PYRO_E2E_SECRET    text of a personal value that must never reach the AI, such as "@example.com";
  *                      the query must have a column with it, which is masked in its notebook
+ *   PYRO_E2E_AI_URL, PYRO_E2E_AI_MODEL
+ *                      a real Ollama, such as http://127.0.0.1:11434, and its model
  *   PYRO_E2E_QUERY     query whose result is profiled, default those columns
  *   PYRO_E2E_FULL=1    also profiles the whole table
  *   PYRO_E2E_LANG      es (default) or en
@@ -63,6 +65,7 @@ const TABLE = process.env.PYRO_E2E_TABLE || "orders";
 const X = process.env.PYRO_E2E_X || "id";
 const Y = process.env.PYRO_E2E_Y || "total";
 const GROUP = process.env.PYRO_E2E_GROUP || "status";
+const AI_URL = process.env.PYRO_E2E_AI_URL;
 const DATE = process.env.PYRO_E2E_DATE;
 fs.mkdirSync(SHOTS, { recursive: true });
 
@@ -86,20 +89,28 @@ const session = await wd("POST", "/session", {
 const sid = session.sessionId;
 const js = (script, ...args) => wd("POST", `/session/${sid}/execute/sync`, { script, args });
 
-// Stand-in for Ollama: answers something fixed and keeps every request.
+// Stand-in for Ollama: answers something fixed, or what a real one says, and keeps every request.
 const aiRequests = [];
 const ai = http.createServer((req, res) => {
   let body = "";
   req.on("data", (part) => (body += part));
-  req.on("end", () => {
+  req.on("end", async () => {
     aiRequests.push(body);
     res.setHeader("Content-Type", "application/json");
+    if (AI_URL) {
+      const answer = await fetch(AI_URL + req.url, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+      const text = await answer.text();
+      console.log(`[E2E] AI answer: ${text}`);
+      res.statusCode = answer.status;
+      res.end(text);
+      return;
+    }
     const content = "### What stands out\n- **descuento** is empty in 70% of the rows.\n- **total** has outliers: check them with `ORDER BY total DESC`.";
     res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }] }));
   });
 });
 await new Promise((resolve) => ai.listen(0, "127.0.0.1", resolve));
-const aiConfig = { enabled: true, provider: "ollama", model: "test", custom_endpoint: `http://127.0.0.1:${ai.address().port}`, privacy_mode: true };
+const aiConfig = { enabled: true, provider: "ollama", model: process.env.PYRO_E2E_AI_MODEL || "test", custom_endpoint: `http://127.0.0.1:${ai.address().port}`, privacy_mode: true };
 await js(`localStorage.setItem("pyro_ai_config_v2", arguments[0])`, JSON.stringify(aiConfig));
 // The walkthrough matches the interface in PYRO_E2E_LANG. A first run follows the OS
 // language, so pick that language explicitly (as a user would) and reload first.
@@ -286,6 +297,41 @@ try {
   const scatter = [["^(Horizontal)", X], ["^(Vertical)", Y], ["^(Color)", GROUP]];
   const violin = [["^(Columna|Column)", Y], ["^(Comparar|Compare)", GROUP]];
   await chart("^(Dispersión|Scatter)", scatter, "04 scatter");
+  /** Looks for a point with the mouse, reads its tooltip and clicks it. */
+  const openPoint = async (name, arrived) => {
+    await step(name, async () => {
+      const box = await js(
+        `const c = [...document.querySelectorAll('[data-explore-chart] canvas')].find((e) => e.getClientRects().length);
+         const b = c.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height };`);
+      const pointer = (x, y, press) => wd("POST", `/session/${sid}/actions`, { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [
+        { type: "pointerMove", duration: 20, x, y },
+        ...(press ? [{ type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] : [])] }] });
+      const tooltip = () => js(
+        `const c = [...document.querySelectorAll('[data-explore-chart] canvas')].find((e) => e.getClientRects().length);
+         const tip = [...c.parentElement.parentElement.children].find((e) => e !== c.parentElement && getComputedStyle(e).visibility !== 'hidden' && e.innerText);
+         return tip ? tip.innerText : '';`);
+      let text = "";
+      let at;
+      search: for (let fy = 0.45; fy < 0.9; fy += 0.07) {
+        for (let x = Math.round(box.x + box.w * 0.08); x < box.x + box.w * 0.6; x += 5) {
+          at = [x, Math.round(box.y + box.h * fy)];
+          await pointer(...at);
+          text = await tooltip();
+          if (text) break search;
+        }
+      }
+      if (!text) throw new Error("no point showed its values");
+      console.log(`[E2E] point: ${text.replace(/\n/g, " | ")}`);
+      await shot(`${name.replace(/ /g, "-")}-tooltip`);
+      await pointer(...at, true);
+      await waitFor(arrived, "row of the point", 60_000);
+      await sleep(800);
+      await shot(name.replace(/ /g, "-"));
+    });
+  };
+  const visibleGrid = () => js("return [...document.querySelectorAll('canvas')].some((c) => c.getClientRects().length && c.textContent.length > 50)");
+  await openPoint("04 open point", visibleGrid);
+  await clickButton("^(Gráfica|Chart)$");
   await chart("^(Violín|Violin)", violin, "05 violin");
   await chart("^(Histograma|Histogram)$", violin, "06 stacked histogram");
   const timeline = [["^(Fecha|Date)", DATE], ["^(Medir|Measure)", Y]];
@@ -331,7 +377,7 @@ try {
       await shot(`${name.replace(/ /g, "-")}-sent`);
       const summary = await js("return document.querySelector('[data-explain-profile] pre').textContent");
       await clickButton("^(Enviar y explicar|Send and explain)$");
-      await waitFor(() => js("return Boolean(document.querySelector('[data-explain-profile] strong'))"), "answer");
+      await waitFor(() => js(`return [...document.querySelectorAll('[role=dialog] button')].some((b) => /^(Volver a preguntar|Ask again)$/.test(b.textContent))`), "answer", AI_URL ? 600_000 : 20_000);
       const sent = aiRequests.slice(before).join("");
       if (!sent.includes(JSON.stringify(summary.split("\n")[1]).slice(1, -1))) throw new Error("the summary shown is not the one sent");
       if (process.env.PYRO_E2E_SECRET && sent.includes(process.env.PYRO_E2E_SECRET)) throw new Error("a personal value reached the AI");
@@ -393,6 +439,10 @@ try {
     if (!(await clickButton("^(Graficar esta columna|Chart this column)$"))) throw new Error("chart option of the header menu not found");
   });
   await chart("^(Violín|Violin)", violin, "10 query violin");
+  await chart("^(Dispersión|Scatter)", scatter, "10 query scatter");
+  await openPoint("10 query open point", visibleGrid);
+  await clickButton("^(Gráfica|Chart)$", true);
+  await waitFor(async () => /Horizontal/.test(await pageText("[data-explore-chart]")), "the same chart again");
   if (DATE) await chart(overTime, timeline, "11 query over time");
   await openPair("12 query");
   await clickButton("^(Perfil|Profile)$", true);

@@ -48,5 +48,37 @@ pub async fn explain_profile(
         temperature: Some(0.2),
         max_tokens: Some(2048),
     };
-    Ok(provider.complete(&request).await?.content)
+    Ok(without_fence(&provider.complete(&request).await?.content))
+}
+
+/// Small models wrap the whole answer in a code block, which would show it as code.
+fn without_fence(answer: &str) -> String {
+    let text = answer.trim();
+    let inner = ["```markdown\n", "```md\n", "```\n"]
+        .iter()
+        .find_map(|start| text.strip_prefix(start))
+        .and_then(|rest| rest.strip_suffix("```"));
+    // An answer that starts and ends with blocks of its own is left as it is.
+    match inner {
+        Some(inner) if inner.matches("```").count() % 2 == 0 => inner.trim().to_string(),
+        _ => text.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_fence;
+
+    #[test]
+    fn unwraps_an_answer_sent_as_a_code_block() {
+        assert_eq!(without_fence("```markdown\n# A\n- b\n```\n"), "# A\n- b");
+        assert_eq!(
+            without_fence("```markdown\nA\n```sql\nSELECT 1\n```\nB\n```"),
+            "A\n```sql\nSELECT 1\n```\nB"
+        );
+        assert_eq!(
+            without_fence("A\n```sql\nSELECT 1\n```"),
+            "A\n```sql\nSELECT 1\n```"
+        );
+    }
 }

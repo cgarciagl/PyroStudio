@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  CompactSelection,
   GridCellKind,
   GridColumn,
   EditableGridCell,
@@ -85,6 +86,8 @@ export interface DataGridCanvasProps {
   initialServerFilter?: string;
   /** Opens a chart of these columns (column header menu). */
   onChartColumns?: (columns: string[]) => void;
+  /** Row selected and brought into view at first (a point of a chart). */
+  focusRow?: number | null;
 }
 
 /** The selected columns when the menu was opened on one of them; otherwise that one. */
@@ -113,6 +116,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
   extraToolbarActions,
   initialServerFilter,
   onChartColumns,
+  focusRow = null,
 }) => {
   const { t } = useTranslation("dataGrid");
   const {
@@ -243,6 +247,13 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
       clearSelection();
     }
   }, [externalData, clearSelection]);
+
+  useEffect(() => {
+    if (focusRow === null) return;
+    setSelectedRowIndex(focusRow);
+    setSelectedCell({ col: 0, row: focusRow });
+    setGridSelection({ ...emptyGridSelection(), rows: CompactSelection.fromSingleSelection(focusRow) });
+  }, [focusRow, externalData]);
 
   // Close context menus on outside click or scroll
   const closeMenus = useCallback(() => {
@@ -842,6 +853,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
         fkByColumn={fkByColumn}
         handleForeignKeyJump={handleForeignKeyJump}
         gridSelection={gridSelection}
+        focusRow={focusRow}
         setGridSelection={setGridSelection}
         handlePaste={handlePaste}
         handleDelete={handleDelete}

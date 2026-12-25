@@ -75,6 +75,10 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   histograma, dos números una dispersión con su correlación, y un número con una etiqueta
   un violín por etiqueta. Se pueden ocultar los atípicos y separar el histograma por otra
   columna.
+- **De un punto a su registro:** en la dispersión, al pasar el ratón se ven la llave
+  primaria y los valores del punto, y un clic abre ese registro en **Datos**. Sin llave
+  primaria filtra las filas con esos mismos valores; en una consulta va a la fila en
+  **Resultados**.
 - **En el tiempo:** elige una fecha y un valor para verlos por día, semana, mes, trimestre
   o año. El servidor suma todas las filas de la tabla, así que los totales son exactos;
   Cancelar lo detiene.

@@ -89,8 +89,8 @@ interface EChartProps {
   style?: React.CSSProperties;
   /** The chart, to export its image; null when it goes away. */
   chartRef?: React.MutableRefObject<echarts.ECharts | null>;
-  /** Position of the clicked item in its series. */
-  onItemClick?: (dataIndex: number) => void;
+  /** Position of the clicked item in its series, and of the series. */
+  onItemClick?: (dataIndex: number, seriesIndex: number) => void;
 }
 
 /** Minimal ECharts host: creates the instance once, updates options, resizes with its container. */
@@ -106,7 +106,7 @@ export const EChart: React.FC<EChartProps> = ({ option, className, style, chartR
     if (!ref.current) return;
     const chart = echarts.init(ref.current, undefined, { renderer: "canvas" });
     chartRef.current = chart;
-    chart.on("click", (item) => onClickRef.current?.(item.dataIndex));
+    chart.on("click", (item) => onClickRef.current?.(item.dataIndex, item.seriesIndex ?? 0));
     const ro = new ResizeObserver(() => chart.resize());
     ro.observe(ref.current);
     return () => {

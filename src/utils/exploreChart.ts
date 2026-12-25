@@ -67,6 +67,12 @@ export function inferColumns(columns: string[], rows: unknown[][]): ExploreColum
   });
 }
 
+// "NUM" is what SQLite declares in CREATE TABLE … AS SELECT.
+const NUMBER = /int|serial|dec|\bnum|float|double|real|money|^year/i;
+/** "point" and "interval" contain "int". */
+export const isNumericType = (type: string) => NUMBER.test(type) && !/^(point|interval)/i.test(type);
+export const isDateType = (type: string) => /^(date|timestamp|smalldatetime)/i.test(type);
+
 export const looksLikeKey = (name: string) => /(^|_)(id|uuid|guid)$|^id_|[a-z]Id$/i.test(name);
 
 /**
