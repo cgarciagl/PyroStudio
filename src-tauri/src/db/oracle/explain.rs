@@ -6,7 +6,7 @@
 //! plan and reverting any DML) before being released.
 
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -32,6 +32,11 @@ fn is_large_sort(operation: &str, options: &str, cardinality: i64) -> bool {
 /// Statements `analyze_execution` accepts: queries and plain DML.
 const ANALYZABLE_STATEMENTS: &[&str] = &["SELECT", "WITH", "INSERT", "UPDATE", "DELETE", "MERGE"];
 
+/// Runs of a statement whose statistics are lost before reading them. A slow
+/// one is not repeated.
+const ANALYZE_ATTEMPTS: u32 = 3;
+const ANALYZE_RETRY_LIMIT: Duration = Duration::from_secs(5);
+
 pub async fn analyze_query(
     backend: &dyn DatabaseBackend,
     database: Option<&str>,
@@ -56,8 +61,18 @@ pub async fn analyze_execution(
 ) -> Result<AnalyzeExecutionResult, PyroError> {
     let lead = validate_single_analyzable(trimmed)?;
     let mut session = backend.open_pinned_session().await?;
-    let result = analyze_execution_on(session.as_mut(), database, sql, trimmed, &lead).await;
-    let _ = session.query("ROLLBACK", database).await;
+    let mut attempt = 1;
+    let result = loop {
+        let start = Instant::now();
+        let result = analyze_execution_on(session.as_mut(), database, sql, trimmed, &lead).await;
+        let _ = session.query("ROLLBACK", database).await;
+        // The server can evict the cursor, and its statistics, before they are read.
+        let lost = matches!(&result, Ok(done) if done.node_telemetry.is_empty());
+        if !lost || attempt == ANALYZE_ATTEMPTS || start.elapsed() > ANALYZE_RETRY_LIMIT {
+            break result;
+        }
+        attempt += 1;
+    };
     session.release().await;
     result
 }
