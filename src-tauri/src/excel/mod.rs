@@ -6,6 +6,8 @@ pub mod source;
 
 use crate::db::DbState;
 pub use models::*;
+
+use crate::db::backend::{json_export_cell, RowStream, RowStreamItem};
 use tauri::{AppHandle, State};
 
 #[tauri::command]
@@ -131,19 +133,63 @@ fn log_outcome(operation: &str, result: Result<usize, &String>) {
     }
 }
 
+/// Rows the interface can hand over: a pivot table with all its subtotals.
+const MAX_DATASET_ROWS: usize = 150_000;
+
+fn dataset_stream(columns: Vec<String>, rows: Vec<Vec<serde_json::Value>>) -> RowStream {
+    let header = std::iter::once(Ok(RowStreamItem::Columns(columns)));
+    let rows = rows.into_iter().map(|row| {
+        Ok(RowStreamItem::Row(
+            row.iter().map(json_export_cell).collect(),
+        ))
+    });
+    futures_util::StreamExt::boxed(futures_util::stream::iter(header.chain(rows)))
+}
+
+/// Saves a table made by the interface as Excel or, by its extension, CSV.
 #[tauri::command]
 pub async fn export_dataset_file(
     columns: Vec<String>,
     rows: Vec<Vec<serde_json::Value>>,
     file_path: String,
 ) -> Result<ExportSummary, String> {
-    if rows.len() > crate::db::query::DEFAULT_MAX_INTERACTIVE_ROWS {
-        return Err(crate::tr!("excel.__3").into());
+    if rows.len() > MAX_DATASET_ROWS {
+        return Err(crate::tr!("excel.__3", limit = MAX_DATASET_ROWS));
     }
     if columns.len() > 16_384 {
         return Err(crate::tr!("excel.__4").into());
     }
     crate::file_grants::require(&file_path)?;
     let start = std::time::Instant::now();
-    exporter::export_dataset_to_excel(columns, rows, file_path, start)
+    if let Some(gzip) = exporter::csv_target(file_path.as_ref()) {
+        CANCEL_EXCEL_OPERATION.store(false, Ordering::Relaxed);
+        let stream = dataset_stream(columns, rows);
+        return csv_export::export_csv(stream, file_path.as_ref(), gzip, None, None, start).await;
+    }
+    tokio::task::spawn_blocking(move || {
+        exporter::export_dataset_to_excel(columns, rows, file_path, start)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_table_of_the_interface_is_saved_as_csv() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tabla.csv");
+        let rows = vec![vec!["a, b".into(), 1.5.into(), serde_json::Value::Null]];
+        let stream = dataset_stream(vec!["x".into(), "y".into(), "z".into()], rows);
+        csv_export::export_csv(stream, &path, false, None, None, std::time::Instant::now())
+            .await
+            .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            text.trim_start_matches('\u{feff}'),
+            "x,y,z\r\n\"a, b\",1.5,\r\n"
+        );
+    }
 }

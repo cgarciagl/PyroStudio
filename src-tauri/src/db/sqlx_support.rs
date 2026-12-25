@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 use super::backend::{EngineError, ExportCell, RowStream, RowStreamItem};
 use super::error::PyroError;
 use super::models::QueryExecutionResult;
-use super::query::DEFAULT_MAX_INTERACTIVE_ROWS;
+use super::query::{max_rows, DEFAULT_MAX_INTERACTIVE_ROWS};
 
 /// Rows buffered between the export reader task and its consumer.
 const ROW_STREAM_BUFFER: usize = 256;
@@ -32,6 +32,7 @@ pub async fn collect_first_result_set<DB: Database>(
     mut row_to_json: impl FnMut(&<DB as Database>::Row) -> Vec<Value>,
     start: Instant,
 ) -> Result<QueryExecutionResult, PyroError> {
+    let limit = max_rows();
     let mut rows = Vec::with_capacity(64);
     let mut columns = Vec::new();
     let mut truncated = false;
@@ -50,12 +51,12 @@ pub async fn collect_first_result_set<DB: Database>(
                 if columns.is_empty() {
                     columns = column_names::<DB>(&row);
                 }
-                if rows.len() >= DEFAULT_MAX_INTERACTIVE_ROWS {
+                if rows.len() >= limit {
                     truncated = true;
                     break;
                 }
-                if rows.len() == rows.capacity() && rows.capacity() < DEFAULT_MAX_INTERACTIVE_ROWS {
-                    let next_cap = (rows.capacity() * 2).min(DEFAULT_MAX_INTERACTIVE_ROWS);
+                if rows.len() == rows.capacity() && rows.capacity() < limit {
+                    let next_cap = (rows.capacity() * 2).min(limit);
                     rows.reserve(next_cap - rows.capacity());
                 }
                 rows.push(row_to_json(&row));

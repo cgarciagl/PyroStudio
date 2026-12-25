@@ -57,7 +57,7 @@ on CodeIgniter 4 by the same author.
 - No connection data (host, user, password, tunnel) is ever written to a spec.
 - Guide: [docs/RAGNOS.md](https://github.com/cgarciagl/PyroStudio/blob/main/docs/RAGNOS.md).
 
-## Explore your data: profile, charts and Python
+## Explore your data: profile, charts, pivot table and Python
 
 - **Profile**, a new tab in every table and query result: for each column, its
   distribution, nulls, distinct values, range, quartiles, outliers and most
@@ -76,6 +76,14 @@ on CodeIgniter 4 by the same author.
 - **Correlations:** a map of the numeric columns that move together. Clicking a cell opens
   the scatter plot of that pair.
 - **Copy or save any chart** as a PNG image.
+- **Pivot table**, a new tab in every table and query result: drag columns to **Rows**,
+  **Columns** and **Values**, as in Excel, without writing SQL. Sum, average, count,
+  minimum or maximum; dates by year, quarter, month, day or day of the week; subtotals
+  that collapse, and sorting by any column. Clicking a figure shows the rows behind it.
+  Copy it, or save it to Excel or CSV.
+- On a table, the server adds up **every** row, and changing from sum to average or
+  swapping the table does not read it again. On a query it uses the rows loaded in the
+  result. The limit is 50,000 combinations (4,999 through the HTTP tunnel).
 - **Explain with AI** reads the profile and points out what is odd and what to check. It
   shows the exact text before sending it: totals and shares per column, without rows,
   minimum or maximum values, or values of columns that look personal.

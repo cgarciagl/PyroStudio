@@ -4,6 +4,7 @@
 //! the time does not depend on its size; reading it whole is always an explicit
 //! choice, with progress and cancellation. The answer says which rows were read.
 
+pub mod pivot;
 pub mod sample;
 pub mod stats;
 pub mod timeline;

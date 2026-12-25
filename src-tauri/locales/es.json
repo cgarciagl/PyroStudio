@@ -909,7 +909,7 @@
  "excel.importer.__61": "Iniciando importación de {total_rows_count} filas...",
  "excel.importer.__62": "Valor de clave coincidente vacío o nulo",
  "excel.__1": "Seleccionar archivo para importar (Excel, CSV o JSON)",
- "excel.__3": "La exportación de datos entregados por React está limitada a 5.000 filas; usa exportación SQL del lado de Rust para conjuntos mayores.",
+ "excel.__3": "Una tabla de la pantalla se puede guardar con hasta {limit} filas.",
  "excel.__4": "El archivo Excel excede el máximo de 16.384 columnas.",
  "excel.source.__2": "El JSON debe ser una lista de objetos.",
  "excel.source.__3": "JSON no válido: {whole_error} (tampoco es JSON Lines: línea {v0})",

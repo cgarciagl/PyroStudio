@@ -48,6 +48,7 @@ import { uiLocale } from "../i18n/format";
 const ResultChart = React.lazy(() => import("./charts/ResultChart"));
 const PythonNotebookModal = React.lazy(() => import("./explore/PythonNotebookModal").then(m => ({ default: m.PythonNotebookModal })));
 
+import { ResultPivotView } from "./explore/ResultPivotView";
 import { ResultProfileView } from "./explore/ResultProfileView";
 import type { NotebookOrigin } from "./explore/PythonNotebookModal";
 import { inferColumns, type ExploreSelection } from "../utils/exploreChart";
@@ -943,6 +944,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
     id: 0,
     columns: [],
   });
+  const [isPivotOpen, setIsPivotOpen] = useState(false);
   // Row of the result opened from a point of the chart.
   const [focusRow, setFocusRow] = useState<number | null>(null);
   const openChartRow = (row: number, initial: ExploreSelection) => {
@@ -1442,6 +1444,15 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
                 <button onClick={() => setActiveSubTab("chart")} className={tabClass(activeSubTab === "chart")}>
                   {t("editor.chartTab")}
                 </button>
+                <button
+                  onClick={() => {
+                    setIsPivotOpen(true);
+                    setActiveSubTab("pivot");
+                  }}
+                  className={tabClass(activeSubTab === "pivot")}
+                >
+                  {t("explore:pivot.tab")}
+                </button>
               </>
             )}
 
@@ -1529,7 +1540,18 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
             onFixWithAi={() => openCopilot("fix")}
           />
         )}
-        {activeSubTab === "messages" && scriptResults && (!error || scriptResults.length > 1) ? (
+        {/* Kept mounted once opened: going to the rows and back keeps the table. */}
+        {isPivotOpen && !error && result && result.rows.length > 0 && (
+          <div className={activeSubTab === "pivot" ? "flex-1 min-h-0 flex flex-col" : "hidden"}>
+            <ResultPivotView
+              key={result.columns.join("|")}
+              columns={result.columns}
+              rows={result.rows}
+              name={queryName}
+            />
+          </div>
+        )}
+        {activeSubTab === "pivot" && !error && result && result.rows.length > 0 ? null : activeSubTab === "messages" && scriptResults && (!error || scriptResults.length > 1) ? (
           <ScriptMessagesPanel scriptResults={scriptResults} elapsedMs={elapsedMs} onOpenResult={showResultSet} />
         ) : error && (!scriptResults || scriptResults.length <= 1) ? null : activeSubTab === "chart" && result ? (
           <React.Suspense fallback={<div className="h-40 flex items-center justify-center text-[11px] text-fg-muted">{t("editor.loadingChart")}</div>}>

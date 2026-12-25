@@ -485,7 +485,7 @@ pub async fn export_to_excel(
 }
 
 /// `Some(gzip)` when the chosen file is a CSV (`.csv`) or compressed CSV (`.gz`).
-fn csv_target(path: &std::path::Path) -> Option<bool> {
+pub(super) fn csv_target(path: &std::path::Path) -> Option<bool> {
     match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "csv" => Some(false),
         "gz" => Some(true),

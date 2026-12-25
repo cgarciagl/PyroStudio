@@ -14,6 +14,7 @@ export type InspectorTab =
   | "data"
   | "profile"
   | "chart"
+  | "pivot"
   | "structure"
   | "indexes"
   | "advisor"

@@ -99,3 +99,24 @@ export interface NotebookSummary {
   notebook_path: string;
   data: ExportSummary | null;
 }
+
+/** How the dates of a pivot field are grouped; as in `src-tauri/src/db/profile/pivot.rs`. */
+export type PivotUnit = "year" | "quarter" | "month" | "day" | "month_of_year" | "weekday";
+
+export interface PivotField {
+  column: string;
+  unit?: PivotUnit;
+}
+
+/** Values of the fields, number of rows, and `[count, sum, min, max]` of each measure. */
+export type PivotGroup = [keys: unknown[], rows: number, measures: (number | null)[][]];
+
+export interface PivotData {
+  groups: PivotGroup[];
+  /** SQL of each field, to find the rows behind a figure. */
+  expressions: string[];
+  /** More combinations than `limit`: there are no groups. */
+  too_many: boolean;
+  limit: number;
+  execution_time_ms: number;
+}

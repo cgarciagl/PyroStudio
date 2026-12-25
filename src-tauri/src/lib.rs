@@ -224,6 +224,7 @@ pub fn run() {
             db::sample_chart_rows,
             db::cancel_profile,
             db::table_timeline,
+            db::table_pivot,
             db::explain_profile_ai,
             chart_image::copy_chart_image,
             chart_image::save_chart_image,

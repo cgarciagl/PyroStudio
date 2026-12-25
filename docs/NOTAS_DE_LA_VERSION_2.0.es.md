@@ -63,7 +63,7 @@ declarativo sobre CodeIgniter 4 del mismo autor.
 - La spec nunca lleva datos de conexión (host, usuario, contraseña, túnel).
 - Guía: [docs/RAGNOS.es.md](https://github.com/cgarciagl/PyroStudio/blob/main/docs/RAGNOS.es.md).
 
-## Explora tus datos: perfil, gráficas y Python
+## Explora tus datos: perfil, gráficas, tabla dinámica y Python
 
 - **Perfil**, una pestaña nueva en cada tabla y en los resultados de consulta: muestra de
   cada columna su distribución, nulos, valores distintos, rango, cuartiles, atípicos y
@@ -85,6 +85,14 @@ declarativo sobre CodeIgniter 4 del mismo autor.
 - **Correlaciones:** un mapa de las columnas con números que se mueven juntas. Un clic en
   un cruce abre la dispersión de esa pareja.
 - **Copiar o guardar cualquier gráfica** como imagen PNG.
+- **Tabla dinámica**, una pestaña nueva en cada tabla y en los resultados de consulta:
+  arrastra columnas a **Filas**, **Columnas** y **Valores**, como en Excel, sin escribir
+  SQL. Suma, promedio, conteo, mínimo o máximo; fechas por año, trimestre, mes, día o día
+  de la semana; subtotales que se pliegan y orden por cualquier columna. Un clic en una
+  cifra muestra las filas que la forman. Se copia o se guarda en Excel o CSV.
+- En una tabla, el servidor suma **todas** las filas, y cambiar de suma a promedio o girar
+  la tabla no vuelve a leerla. En una consulta usa las filas cargadas en el resultado. El
+  límite es de 50 000 combinaciones (4 999 por túnel HTTP).
 - **Explicar con IA** lee el perfil y señala qué es raro y qué conviene comprobar. Muestra
   el texto exacto antes de enviarlo: totales y porcentajes por columna, sin filas, sin
   valores mínimos ni máximos y sin valores de columnas que parecen personales.

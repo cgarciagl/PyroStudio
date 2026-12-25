@@ -37,7 +37,7 @@ use crate::db::models::{
     ScriptStatementResult, ServerInfo,
 };
 use crate::db::param_query::ParamQuery;
-use crate::db::query::DEFAULT_MAX_INTERACTIVE_ROWS;
+use crate::db::query::{max_rows, DEFAULT_MAX_INTERACTIVE_ROWS};
 use crate::db::sqlx_support::{result_set_message, statement_result};
 
 pub const DEFAULT_MAX_POOL_CONNECTIONS: usize = 8;
@@ -428,13 +428,7 @@ impl DatabaseBackend for SqlServerBackend {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
         async move {
             let mut lease = self.checkout().await?;
-            let result = Self::run_on_lease(
-                &mut lease,
-                sql_text,
-                query_id,
-                Some(DEFAULT_MAX_INTERACTIVE_ROWS),
-            )
-            .await;
+            let result = Self::run_on_lease(&mut lease, sql_text, query_id, Some(max_rows())).await;
             lease.release().await;
             result
         }

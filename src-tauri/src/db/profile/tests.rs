@@ -180,3 +180,90 @@ async fn the_timeline_adds_up_every_row_by_day() {
     request.date_column = "otra".into();
     assert!(timeline::timeline(&backend, &request).await.is_err());
 }
+
+fn pivot_request(fields: &[(&str, Option<pivot::PivotUnit>)]) -> pivot::PivotRequest {
+    pivot::PivotRequest {
+        operation_id: "pivot".into(),
+        database: "main".into(),
+        table: "t".into(),
+        fields: fields
+            .iter()
+            .map(|(column, unit)| pivot::PivotField {
+                column: column.to_string(),
+                unit: *unit,
+            })
+            .collect(),
+        measures: vec!["total".into()],
+    }
+}
+
+#[tokio::test]
+async fn the_pivot_groups_every_row() {
+    use pivot::PivotUnit::*;
+    let (_dir, backend) = sqlite_table(
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, estado TEXT, fecha TEXT, total REAL)",
+        "INSERT INTO t VALUES (1, 'a', '2026-08-16 08:00:00', 10), (2, 'a', '2026-08-16', NULL), \
+         (3, 'b', '2025-12-31', 2.5), (4, NULL, NULL, 99)",
+    )
+    .await;
+    let request = pivot_request(&[("estado", None), ("fecha", Some(Year))]);
+    let mut data = pivot::pivot(&backend, &request).await.unwrap();
+    data.groups.sort_by_key(|(keys, ..)| keys[0].to_string());
+    let all = |n: f64| Some(n);
+    assert_eq!(
+        data.groups,
+        [
+            (
+                vec![Value::from("a"), Value::from(2026)],
+                2,
+                vec![[all(1.0), all(10.0), all(10.0), all(10.0)]]
+            ),
+            (
+                vec![Value::from("b"), Value::from(2025)],
+                1,
+                vec![[all(1.0), all(2.5), all(2.5), all(2.5)]]
+            ),
+            (
+                vec![Value::Null, Value::Null],
+                1,
+                vec![[all(1.0), all(99.0), all(99.0), all(99.0)]]
+            ),
+        ]
+    );
+
+    // A Sunday, in every unit.
+    let units = [Year, Quarter, Month, Day, MonthOfYear, Weekday];
+    let request = pivot_request(&units.map(|unit| ("fecha", Some(unit))));
+    let data = pivot::pivot(&backend, &request).await.unwrap();
+    let sunday = data.groups.iter().find(|(_, rows, _)| *rows == 2).unwrap();
+    assert_eq!(
+        sunday.0,
+        [2026, 20263, 202608, 20260816, 8, 7].map(Value::from)
+    );
+
+    let total = pivot::pivot(&backend, &pivot_request(&[])).await.unwrap();
+    assert_eq!((total.groups.len(), total.groups[0].1), (1, 4));
+    assert!(pivot::pivot(&backend, &pivot_request(&[("otra", None)]))
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn a_pivot_with_too_many_groups_says_so_and_one_past_the_grid_limit_works() {
+    let (_dir, backend) = sqlite_table(
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, medio INTEGER, total INTEGER)",
+        &series(60_000, "i, i / 2, 1"),
+    )
+    .await;
+    let data = pivot::pivot(&backend, &pivot_request(&[("medio", None)]))
+        .await
+        .unwrap();
+    assert_eq!((data.groups.len(), data.too_many), (30_001, false));
+    let data = pivot::pivot(&backend, &pivot_request(&[("id", None)]))
+        .await
+        .unwrap();
+    assert_eq!((data.groups.len(), data.too_many), (0, true));
+    // Other queries keep their limit.
+    let rows = backend.execute_query("SELECT id FROM t", None).await;
+    assert_eq!(rows.unwrap().rows.len(), DEFAULT_MAX_INTERACTIVE_ROWS);
+}

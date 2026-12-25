@@ -50,7 +50,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 - **Defense-in-depth Safe Mode** with syntactic analysis of potentially destructive statements.
 - **Hardware-accelerated Canvas Data Grid (60 FPS)** for browsing millions of cells with inline editing.
 - **Streaming Excel (`.xlsx`) & CSV import/export** directly to disk without interactive row limits, plus **schema diff, data compare, and cross-engine transfers**.
-- **Data exploration:** a profile of every column (distribution, nulls, outliers), one-click histogram, scatter, violin, over-time and correlation charts on tables and query results (copy or save them as images), an AI reading of the profile that never sends rows, and **Open in Python** (a Jupyter notebook with the data ready in pandas). Big tables are read by sampling.
+- **Data exploration:** a profile of every column (distribution, nulls, outliers), one-click histogram, scatter, violin, over-time and correlation charts on tables and query results (copy or save them as images), a **pivot table** built by dragging columns, an AI reading of the profile that never sends rows, and **Open in Python** (a Jupyter notebook with the data ready in pandas). Big tables are read by sampling; pivot tables add up every row.
 - **Backup and restore:** `.sql` files or compressed folders that can be verified, with differential and incremental copies (MariaDB/MySQL), and scheduled backups with retention (MariaDB/MySQL and PostgreSQL). SQLite and Firebird use their native formats.
 - **Performance diagnostics suite:** visual EXPLAIN, heuristic Index Advisor, `slow_log` / `pg_stat_statements` viewer, and interactive session termination.
 - **Project Workspaces:** share connections and SQL favorites per folder/team without ever exposing secrets (see [docs/WORKSPACES.md](docs/WORKSPACES.md)).
@@ -113,6 +113,12 @@ Unlike generic database clients, PyroStudio natively integrates:
   <tr>
     <td><b>Over Time</b> — totals per day, week, month, quarter, or year, added up by the server from every row.</td>
     <td><b>Open in Python</b> — a Jupyter notebook with the data ready in pandas; personal data can be masked first.</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/en/tabla-dinamica.png" alt="Pivot table of sales by category, city and year" /></td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Pivot Table</b> — drag columns to rows, columns, and values, as in Excel, without writing SQL; the server adds up every row, and a click on a figure shows the rows behind it.</td>
   </tr>
 </table>
 
@@ -242,7 +248,7 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 | Cross-engine transfer & data compare | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Schema diff | ✅ | ✅ | ✅ | ✅ | — | — |
 | Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Data profile, charts & Open in Python | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Data profile, charts, pivot table & Open in Python | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(by permission)* | ✅ *(V$ privileges)* | — | ✅ *(MON$)* |
 | ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 

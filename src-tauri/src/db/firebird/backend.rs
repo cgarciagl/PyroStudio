@@ -37,7 +37,7 @@ use crate::db::models::{
     ScriptStatementResult, ServerInfo,
 };
 use crate::db::param_query::{ParamQuery, SqlParam};
-use crate::db::query::DEFAULT_MAX_INTERACTIVE_ROWS;
+use crate::db::query::{max_rows, DEFAULT_MAX_INTERACTIVE_ROWS};
 use crate::db::row_filter::{cell_update_query_with, row_delete_query_with};
 use crate::db::sqlx_support::{result_set_message, statement_result};
 
@@ -796,10 +796,8 @@ impl DatabaseBackend for FirebirdBackend {
             let mut lease = self.acquire().await?;
             self.register_cancel(&mut lease, query_id);
             let sql = sql.to_string();
-            let result = blocking(move || {
-                run_statement(&mut lease, &sql, Some(DEFAULT_MAX_INTERACTIVE_ROWS), true)
-            })
-            .await;
+            let limit = max_rows();
+            let result = blocking(move || run_statement(&mut lease, &sql, Some(limit), true)).await;
             self.unregister_cancel(query_id);
             result
         }

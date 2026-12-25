@@ -113,6 +113,8 @@ import type {
   NotebookPreview,
   NotebookRequest,
   NotebookSummary,
+  PivotData,
+  PivotField,
   Timeline,
 } from "../types/dataProfile";
 import i18n from "../i18n";
@@ -710,6 +712,17 @@ export const dbService = {
     valueColumn?: string;
   }): Promise<Timeline> {
     return await safeInvoke<Timeline>("table_timeline", { request });
+  },
+
+  /** Groups of a pivot table; `cancelQuery` with the same id stops it. */
+  async tablePivot(request: {
+    operationId: string;
+    database: string;
+    table: string;
+    fields: PivotField[];
+    measures: string[];
+  }): Promise<PivotData> {
+    return await safeInvoke<PivotData>("table_pivot", { request });
   },
 
   async copyChartImage(pngBase64: string): Promise<void> {

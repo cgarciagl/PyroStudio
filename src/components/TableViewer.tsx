@@ -48,6 +48,7 @@ import { formatGeneratedSql } from "../services/generatedSql";
 import { formatDecimal, uiLocale } from "../i18n/format";
 
 const PythonNotebookModal = React.lazy(() => import("./explore/PythonNotebookModal").then(m => ({ default: m.PythonNotebookModal })));
+const TablePivotView = React.lazy(() => import("./explore/TablePivotView").then(m => ({ default: m.TablePivotView })));
 const TableChartView = React.lazy(() => import("./explore/TableChartView").then(m => ({ default: m.TableChartView })));
 const ExcelImportModal = React.lazy(() => import("./ExcelImportModal").then(m => ({ default: m.ExcelImportModal })));
 const TestDataModal = React.lazy(() => import("./TestDataModal").then(m => ({ default: m.TestDataModal })));
@@ -94,6 +95,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   // Columns to chart; `id` restarts the chart when others are asked for.
   const [chartRequest, setChartRequest] = useState<{ id: number; columns: string[] } | null>(null);
+  const [isPivotOpen, setIsPivotOpen] = useState(false);
   const [isPythonOpen, setIsPythonOpen] = useState(false);
   const [isAddColumnOpen, setIsAddColumnOpen] = useState(false);
   // SQLite cannot add a primary key with ALTER TABLE, so the 1-click offer is MySQL-only.
@@ -177,6 +179,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
 
   const openTabPanel = (tab: InspectorTab) => {
     if (tab === "profile") setIsProfileOpen(true);
+    if (tab === "pivot") setIsPivotOpen(true);
     if (tab === "chart") setChartRequest((current) => current ?? { id: 0, columns: [] });
     setActiveTab(tab);
   };
@@ -205,6 +208,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
     { id: "data", label: t("viewer.tabs.data") },
     { id: "profile", label: t("explore:profile.tab") },
     { id: "chart", label: t("explore:chart.tab") },
+    { id: "pivot", label: t("explore:pivot.tab") },
     { id: "structure", label: t("viewer.tabs.structure", { count: columns.length }) },
     { id: "indexes", label: t("viewer.tabs.indexes") },
     {
@@ -468,6 +472,20 @@ export const TableViewer: React.FC<TableViewerProps> = ({
           </React.Suspense>
         </div>
       )}
+      {isPivotOpen && columns.length > 0 && (
+        <div className={activeTab === "pivot" ? "flex-1 min-h-0 flex flex-col" : "hidden"}>
+          <React.Suspense fallback={null}>
+            <TablePivotView
+              database={database}
+              table={table.name}
+              columns={columns}
+              engine={engine}
+              version={refreshToken}
+              onShowRows={showRows}
+            />
+          </React.Suspense>
+        </div>
+      )}
       {isPythonOpen && (
         <React.Suspense fallback={null}>
           <PythonNotebookModal
@@ -478,7 +496,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
       )}
 
       {/* Main Content Pane */}
-      {activeTab === "profile" || activeTab === "chart" ? null : activeTab === "data" ? (
+      {activeTab === "profile" || activeTab === "chart" || activeTab === "pivot" ? null : activeTab === "data" ? (
         <div className="flex-1 min-h-0 relative overflow-hidden">
           <DataGridCanvas
             key={`${gridVersion}-${refreshToken}`}

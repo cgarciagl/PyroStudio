@@ -1953,6 +1953,16 @@ pub async fn sample_chart_rows(
     .await
 }
 
+/// Groups of a pivot table. `cancel_query` with its operation id stops it.
+#[tauri::command]
+pub async fn table_pivot(
+    request: profile::pivot::PivotRequest,
+    state: State<'_, DbState>,
+) -> Result<profile::pivot::PivotData, PyroError> {
+    let session = service::get_session(&state).await?;
+    profile::pivot::pivot(&session.backend, &request).await
+}
+
 /// Totals per day of a table, for its chart over time.
 #[tauri::command]
 pub async fn table_timeline(

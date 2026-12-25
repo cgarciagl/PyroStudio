@@ -76,6 +76,20 @@ function sameValue(engine: DbEngine, column: ColumnMetadata, value: unknown): st
   return `${name} = ${rules.stringLiteral(text)}`;
 }
 
+/** Condition for the rows behind a figure of a pivot table. */
+export function groupFilter(
+  engine: DbEngine,
+  columns: ColumnMetadata[],
+  parts: { column: string; hasUnit: boolean; expression: string; key: unknown }[],
+): string | null {
+  const conditions = parts.map(({ column, hasUnit, expression, key }) => {
+    if (hasUnit) return key === null ? `(${expression}) IS NULL` : `(${expression}) = ${Number(key)}`;
+    const known = columns.find((c) => c.name === column);
+    return known ? sameValue(engine, known, key) : null;
+  });
+  return conditions.length && conditions.every(Boolean) ? conditions.join(" AND ") : null;
+}
+
 /** Condition that finds the row of a chart: `names` are the columns that identify it. */
 export function recordFilter(
   engine: DbEngine,

@@ -823,7 +823,7 @@ mod tests {
     #[ignore]
     async fn measures_a_real_table() {
         use crate::db::profile::{
-            chart_rows, profile_table,
+            chart_rows, pivot, profile_table,
             timeline::{timeline, TimelineRequest},
             ChartRowsRequest, TableProfileRequest,
         };
@@ -883,6 +883,28 @@ mod tests {
                 timeline.days.first(),
                 timeline.days.last(),
                 timeline.days.iter().map(|day| day.sum).sum::<f64>()
+            );
+            let field = |column: &String, unit| pivot::PivotField {
+                column: column.clone(),
+                unit,
+            };
+            let request = pivot::PivotRequest {
+                operation_id: "measure".into(),
+                database: database.clone(),
+                table: table.clone(),
+                fields: vec![
+                    field(&rows.columns[0], None),
+                    field(&request.date_column, Some(pivot::PivotUnit::Year)),
+                ],
+                measures: request.value_column.into_iter().collect(),
+            };
+            let pivot = pivot::pivot(&session.backend, &request).await.unwrap();
+            println!(
+                "pivot: {} groups in {} ms, {} rows, first {:?}",
+                pivot.groups.len(),
+                pivot.execution_time_ms,
+                pivot.groups.iter().map(|g| g.1).sum::<u64>(),
+                pivot.groups.first()
             );
         }
 

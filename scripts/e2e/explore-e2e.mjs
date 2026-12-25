@@ -23,6 +23,9 @@
  *   PYRO_E2E_AI_URL, PYRO_E2E_AI_MODEL
  *                      a real Ollama, such as http://127.0.0.1:11434, and its model
  *   PYRO_E2E_QUERY     query whose result is profiled, default those columns
+ *   PYRO_E2E_ONLY=pivot
+ *                      only the pivot table, of the table and of the query
+ *   PYRO_E2E_CHECK     module whose default function gets the helpers, to check more in that case
  *   PYRO_E2E_FULL=1    also profiles the whole table
  *   PYRO_E2E_LANG      es (default) or en
  *   PYRO_E2E_WIDTH     window width, default the one of the app
@@ -209,6 +212,9 @@ async function step(name, fn) {
   console.log(`[E2E][${ENGINE}] ok  ${name}`);
 }
 
+/** Ends the journey, from wherever it is asked to. */
+class Finished extends Error {}
+
 const setSql = (sql) => js(
   `const ed = [...document.querySelectorAll('.cm-content')].find((e) => e.getClientRects().length > 0);
    ed.focus(); document.execCommand('selectAll');
@@ -235,7 +241,7 @@ try {
     await sleep(1000);
     await clickButton(ENGINE === "pg" ? "^PostgreSQL$" : ENGINE === "my" ? "^MariaDB / MySQL$" : ENGINE === "lite" ? "^SQLite$" : ENGINE === "ora" ? "^Oracle$" : ENGINE === "fb" ? "^Firebird$" : "^SQL Server$");
     await sleep(500);
-    if (ENGINE === "lite") { await fill("input[placeholder^='Selecciona un archivo']", SQLITE_FILE); } else {
+    if (ENGINE === "lite") { await fill("input[placeholder*='.sqlite3']", SQLITE_FILE); } else {
     await fill("input[placeholder='127.0.0.1']", HOST);
     await fill("input[type=number]", PORT);
     await fill("input[placeholder='root'], input[placeholder='SYSDBA']", USER);
@@ -256,6 +262,93 @@ try {
   const panel = "[data-table-profile]";
   const idle = (scope) => waitFor(async () => !(await js(
     "return [...document.querySelectorAll(arguments[0] + ' .animate-spin, ' + arguments[0] + ' [role=status]')].some((e) => e.getClientRects().length && !e.closest('[data-chart-image]'))", scope)), `${scope} to finish`, 600_000);
+  const pivotTable = async (name, isTable) => {
+    const pivotButton = "^(Tabla dinámica|Pivot table)$";
+    const cells = () => js(
+      `const grid = [...document.querySelectorAll('[data-pivot-grid]')].find((e) => e.getClientRects().length);
+       return grid ? [...grid.querySelectorAll('tr')].map((r) => [...r.cells].map((c) => c.innerText.trim())) : null;`);
+    /** Takes a column with the mouse and leaves it in an area. */
+    const dragTo = async (column, zone) => {
+      const [from, to] = await waitFor(() => js(
+        `const see = (s) => [...document.querySelectorAll(s)].find((e) => e.getClientRects().length);
+         const field = see('[data-pivot-field="' + arguments[0] + '"]'); field?.scrollIntoView({ block: 'center' });
+         const box = [field, see('[data-pivot-zone="' + arguments[1] + '"]')].map((e) => e && e.getBoundingClientRect());
+         return box.every(Boolean) && box.map((b) => ({ x: Math.round(b.x + 40), y: Math.round(b.y + Math.min(b.height - 4, 30) / 1.5) }));`, column, zone), `${column} and ${zone}`);
+      await wd("POST", `/session/${sid}/actions`, { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [
+        { type: "pointerMove", duration: 30, ...from }, { type: "pointerDown", button: 0 },
+        { type: "pointerMove", duration: 100, x: from.x + 5, y: from.y + 10 }, { type: "pointerMove", duration: 200, ...to }] }] });
+      if (zone === "values") await shot(`${name} drag`.replace(/ /g, "-"));
+      await wd("POST", `/session/${sid}/actions`, { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [
+        { type: "pointerUp", button: 0 }] }] });
+      const isThere = await waitFor(() => js(
+        `return [...document.querySelectorAll('[data-pivot-zone="' + arguments[1] + '"] [data-pivot-chip="' + arguments[0] + '"]')].some((e) => e.getClientRects().length)`, column, zone), `${column} in ${zone}`);
+      if (!isThere) throw new Error(`${column} was not left in ${zone}`);
+    };
+    await step(name, async () => {
+      await waitFor(() => clickButton(pivotButton, !isTable), "pivot tab");
+      await dragTo(GROUP, "rows");
+      if (DATE) await dragTo(DATE, "columns");
+      await dragTo(Y, "values");
+      const started = Date.now();
+      await sleep(400);
+      await waitFor(async () => !(await js("return [...document.querySelectorAll('[data-pivot] .animate-spin')].some((e) => e.getClientRects().length)")), "every row added up", 600_000);
+      const table = await waitFor(cells, "pivot table", 120_000);
+      console.log(`[E2E] pivot read in ${Date.now() - started} ms: ${(await pageText("[data-pivot] > div")).split("\n")[0]}`);
+      console.log(`[E2E] ${table.slice(0, 2).concat(table.slice(-1)).map((r) => r.join(" | ")).join("\n[E2E] ")}`);
+    });
+    await shot(name.replace(/ /g, "-"));
+    await step(`${name} average`, async () => {
+      const before = JSON.stringify(await cells());
+      const started = Date.now();
+      await js(`[...document.querySelectorAll('[data-pivot-zone=values] [data-pivot-chip] button')].find((e) => e.getClientRects().length).click()`);
+      await sleep(200);
+      await shot(`${name} menu`.replace(/ /g, "-"));
+      await js(`[...document.querySelectorAll('[data-pivot-menu] [role=menuitemradio]')].find((e) => /^(Promedio|Average)$/.test(e.textContent)).click()`);
+      await waitFor(async () => JSON.stringify(await cells()) !== before, "averages");
+      if (Date.now() - started > 5000) throw new Error("changing the operation read the table again");
+    });
+    await shot(`${name} average`.replace(/ /g, "-"));
+    await step(`${name} copy`, async () => {
+      // The clipboard asks for a click of the user, not of a script.
+      const at = await js(
+        `const b = [...document.querySelectorAll('[data-pivot] button')].find((e) => e.getClientRects().length && /^(Copiar tabla|Copy table)$/.test(e.getAttribute('aria-label')));
+         const box = b.getBoundingClientRect(); return { x: Math.round(box.x + 8), y: Math.round(box.y + 8) };`);
+      await wd("POST", `/session/${sid}/actions`, { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [
+        { type: "pointerMove", duration: 20, ...at }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
+      await waitText("Tabla copiada|Table copied", "copied notice");
+    });
+    if (process.env.PYRO_E2E_NOTEBOOK) {
+      await step(`${name} save`, async () => {
+        await clickButton("^(Guardar en Excel|Save to Excel)$");
+        await waitText("Tabla guardada en|Table saved to", "saved notice");
+      });
+    }
+    if (!isTable) return;
+    await step(`${name} rows of a figure`, async () => {
+      await js(`[...document.querySelectorAll('[data-pivot-grid] tbody td')].find((e) => e.getClientRects().length && e.innerText.trim()).click()`);
+      await waitFor(() => js("return [...document.querySelectorAll('canvas')].some((c) => c.getClientRects().length && c.textContent.length > 50)"), "filtered grid", 120_000);
+      await sleep(800);
+      await shot(`${name} rows`.replace(/ /g, "-"));
+      await clickButton(pivotButton);
+      if (!(await waitFor(cells, "the same table"))) throw new Error("the pivot table was lost");
+    });
+  };
+  const runQuery = async () => {
+    await clickButton("^(Nueva consulta|New query)$");
+    await waitFor(() => js("return [...document.querySelectorAll('.cm-content')].some((e) => e.getClientRects().length > 0)"), "editor");
+    await setSql(process.env.PYRO_E2E_QUERY || `SELECT ${X}, ${Y}, ${GROUP}${DATE ? `, ${DATE}` : ""} FROM ${TABLE}`);
+    await sleep(400);
+    await clickButton("^(Ejecutar|Run)");
+    await waitFor(() => clickButton("^(Perfil|Profile)$", true), "result tabs", 60_000);
+  };
+  await pivotTable("02 pivot", true);
+  if (process.env.PYRO_E2E_ONLY === "pivot") {
+    if (process.env.PYRO_E2E_CHECK) await (await import(path.resolve(process.env.PYRO_E2E_CHECK))).default({ js, wd, sid, sleep, shot, step, waitFor, clickButton, clickText, pageText, DATABASE, ENGINE });
+    await step("query result", runQuery);
+    await pivotTable("15 query pivot", false);
+    throw new Finished();
+  }
+  await clickButton("^(Perfil|Profile)$");
   await step("table profile", async () => {
     await waitFor(() => js("return Boolean(document.querySelector('[data-profile-panel]'))"), "profile", 120_000);
   });
@@ -416,12 +509,7 @@ try {
     await clickButton("^(Cerrar|Close)$", true);
   }
   await step("query result", async () => {
-    await clickButton("^(Nueva consulta|New query)$");
-    await waitFor(() => js("return [...document.querySelectorAll('.cm-content')].some((e) => e.getClientRects().length > 0)"), "editor");
-    await setSql(process.env.PYRO_E2E_QUERY || `SELECT ${X}, ${Y}, ${GROUP} FROM ${TABLE}`);
-    await sleep(400);
-    await clickButton("^(Ejecutar|Run)");
-    await waitFor(() => clickButton("^(Perfil|Profile)$", true), "result tabs", 60_000);
+    await runQuery();
     await waitFor(() => js("return [...document.querySelectorAll('[data-profile-panel]')].some((e) => e.getClientRects().length)"), "result profile");
     await shot("09-query-profile");
     // The column header menu leads to the chart of that column.
@@ -461,11 +549,15 @@ try {
       await shot("14-query-python-done");
     }
   });
-  console.log(`PASS ${steps.join(", ")}`);
+  throw new Finished();
 } catch (e) {
-  console.error("FAIL", e.message);
-  process.exitCode = 1;
-  try { await shot("zz-failure"); } catch {}
+  if (e instanceof Finished) {
+    console.log(`PASS ${steps.join(", ")}`);
+  } else {
+    console.error("FAIL", e.message);
+    process.exitCode = 1;
+    try { await shot("zz-failure"); } catch {}
+  }
 } finally {
   ai.close();
   await wd("DELETE", `/session/${sid}`).catch(() => {});

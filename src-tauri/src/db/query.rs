@@ -2,6 +2,24 @@ use super::sql_utils::escape_sql_string;
 
 pub const DEFAULT_MAX_INTERACTIVE_ROWS: usize = 5000;
 
+tokio::task_local! {
+    static MAX_ROWS: usize;
+}
+
+/// Rows a query keeps: the interactive limit, unless [`with_max_rows`] runs it.
+/// Read it before moving to a blocking thread.
+pub fn max_rows() -> usize {
+    MAX_ROWS
+        .try_with(|limit| *limit)
+        .unwrap_or(DEFAULT_MAX_INTERACTIVE_ROWS)
+}
+
+/// Runs `work` with another limit. Only for results that are not shown as rows and
+/// have a known size, such as the groups of a pivot table.
+pub async fn with_max_rows<T>(limit: usize, work: impl std::future::Future<Output = T>) -> T {
+    MAX_ROWS.scope(limit, work).await
+}
+
 /// Binary values are shown as text when they are valid UTF-8 and as a `0x…`
 /// hexadecimal literal otherwise, the same for every engine.
 pub fn display_bytes(bytes: &[u8]) -> String {
