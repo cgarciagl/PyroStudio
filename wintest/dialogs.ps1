@@ -50,6 +50,7 @@ while ($true) {
       if ($kind -ne 'save' -and (Test-Path -LiteralPath $Answer)) { $path = (Get-Content -LiteralPath $Answer -Raw -Encoding UTF8).Trim() }
       elseif ($kind -eq 'save') { $path = Join-Path $Files $suggested }
       elseif ($kind -eq 'folder') { $path = $Files }
+      elseif (Get-ChildItem -LiteralPath $Files -Filter *.sql) { $path = (Get-ChildItem -LiteralPath $Files -Filter *.sql | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
       else { $path = (Get-ChildItem -LiteralPath $Files -File | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
       $plan = Join-Path (Split-Path $Answer) 'name.txt'
       if ($kind -eq 'save' -and (Test-Path -LiteralPath $plan)) {

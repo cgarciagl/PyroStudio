@@ -1,4 +1,4 @@
-name: Windows local analysis
+name: Windows DuckDB engine
 on:
   push:
     branches: [ claude/project-thread-0osekt ]
@@ -39,15 +39,18 @@ jobs:
         run: |
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "resolution: $_" }
           $files = "C:\la\Análisis de ventas"; $out = "C:\la\out"; New-Item -ItemType Directory -Force $files, $out | Out-Null
-          Copy-Item wintest\data\ventas_2026.csv $files
-          foreach ($h in 'HKLM','HKCU') { reg add "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" /v pyro-studio.exe /t REG_SZ /d "--remote-debugging-port=9333" /f }
+          pip install -q duckdb==2.0.1; Set-Content C:\la\hold.py "import duckdb,time`nc=duckdb.connect(r'C:\la\ocupado.duckdb'); c.execute('create table t(a int)'); print('held',flush=True); time.sleep(3000)"
+          $h = Start-Process python -PassThru -NoNewWindow -ArgumentList 'C:\la\hold.py'; Start-Sleep 5
+          C:\mariadb\bin\mariadb.exe -uroot -ppyro -e "CREATE DATABASE destino_duck"
+          foreach ($k in 'HKLM','HKCU') { reg add "$k\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" /v pyro-studio.exe /t REG_SZ /d "--remote-debugging-port=9333" /f }
           $d = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput C:\la\dialogs.log -RedirectStandardError C:\la\dialogs.err -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$pwd\wintest\dialogs.ps1",'-Files',"`"$files`"",'-Answer','C:\la\answer.txt','-Out',$out
           $env:PYRO_BIN = "$pwd\src-tauri\target\debug\pyro-studio.exe"; $env:PYRO_PLAN = 'C:\la\name.txt'
-          $env:PYRO_E2E_FILES = $files; $env:PYRO_E2E_CONN = 'root/pyro@127.0.0.1:3306/tienda'; $env:PYRO_E2E_SHOTS = $out
+          $env:PYRO_E2E_FILES = $files; $env:PYRO_E2E_CONN = 'root/pyro@127.0.0.1:3306/destino_duck'; $env:PYRO_E2E_LOCKED = 'C:\la\ocupado.duckdb'; $env:PYRO_E2E_SHOTS = $out
           $c = Start-Process node -PassThru -NoNewWindow -ArgumentList 'wintest\cdp-driver.mjs'; Start-Sleep 2
-          node scripts\e2e\local-analysis-e2e.mjs; "walk exit code: $LASTEXITCODE"
-          Stop-Process $c, $d -ErrorAction SilentlyContinue
+          node scripts\e2e\duckdb-e2e.mjs; "walk exit code: $LASTEXITCODE"
+          Stop-Process $c, $d, $h -ErrorAction SilentlyContinue
+          "tables in MariaDB"; C:\mariadb\bin\mariadb.exe -uroot -ppyro -e "SELECT (SELECT COUNT(*) FROM destino_duck.clientes) c, (SELECT COUNT(*) FROM destino_duck.ventas) v"
           "--- dialogs"; Get-Content C:\la\dialogs.log, C:\la\dialogs.err -Encoding UTF8; Get-ChildItem $files | Format-Table Length, Name; Copy-Item "$files\*" $out; exit 0
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: win-analysis, path: C:\la\out, retention-days: 7 }
+        with: { name: win-duckdb, path: C:\la\out, retention-days: 7 }

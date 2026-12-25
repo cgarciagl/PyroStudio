@@ -237,6 +237,26 @@ CREATE VIEW ventas_por_ciudad AS
     await shot("03-script");
   });
 
+  await step("close the file and open it again", async () => {
+    // A schema with the name of the file makes the app attach it under another name.
+    await run("CREATE SCHEMA nueva");
+    await sleep(1500);
+    await js("document.querySelector('[data-connection-switcher] button').click()");
+    await click("^Desconectar$");
+    await waitText("Desconectado");
+    await click("^Reanudar$");
+    await waitText("5,000", "aside", 30_000);
+    await click("^Nueva consulta$");
+    await waitFor(() => js("return Boolean(document.querySelector('.cm-content'))"), "SQL editor");
+    await run("SELECT current_database(), schema_name FROM duckdb_schemas() WHERE database_name = 'nueva_db' AND schema_name = 'nueva'");
+    await waitText("Resultados \\(1\\)");
+    await shot("03b-reabierto");
+    await run("DROP SCHEMA nueva CASCADE");
+    await sleep(800);
+    await press("^Ejecutar", "[role=dialog]");
+    await sleep(1000);
+  });
+
   await step("show lists and structs", async () => {
     await openTable("clientes");
     await sleep(1500);

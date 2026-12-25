@@ -50,6 +50,17 @@ const calls = {
     return r.result.value ?? null;
   },
   async actions({ actions }) {
+    if (actions[0].type === "key") {
+      const named = { "\uE007": ["Enter", 13, "\r"], "\uE00C": ["Escape", 27] };
+      for (const a of actions[0].actions) {
+        const [key, code, text] = named[a.value] ?? [a.value, 0, a.value];
+        await cdp("Input.dispatchKeyEvent", a.type === "keyDown"
+          ? { type: text ? "keyDown" : "rawKeyDown", key, code: named[a.value] ? key : "", windowsVirtualKeyCode: code, ...(text ? { text } : {}) }
+          : { type: "keyUp", key, windowsVirtualKeyCode: code });
+      }
+      return null;
+    }
+    let clicks = 0;
     if (process.env.PYRO_MOUSE === "os") {
       if (!mouse) await startMouse();
       const ratio = (await cdp("Runtime.evaluate", { expression: "devicePixelRatio", returnByValue: true })).result.value;
@@ -60,9 +71,10 @@ const calls = {
       return null;
     }
     for (const a of actions[0].actions) {
+      if (a.type === "pointerDown") clicks++;
       if (a.type === "pointerMove") [x, y] = [a.x, a.y];
       const type = { pointerMove: "mouseMoved", pointerDown: "mousePressed", pointerUp: "mouseReleased" }[a.type];
-      await cdp("Input.dispatchMouseEvent", { type, x, y, ...(a.type === "pointerMove" ? {} : { button: "left", clickCount: 1 }), buttons: a.type === "pointerDown" || (a.type === "pointerMove" && pressed) ? 1 : 0 });
+      await cdp("Input.dispatchMouseEvent", { type, x, y, ...(a.type === "pointerMove" ? {} : { button: "left", clickCount: clicks }), buttons: a.type === "pointerDown" || (a.type === "pointerMove" && pressed) ? 1 : 0 });
       if (a.type !== "pointerMove") pressed = a.type === "pointerDown";
     }
     return null;
