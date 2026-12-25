@@ -23,7 +23,7 @@ import {
   defaultLengthFor,
 } from "../services/ddl";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
-import { dbService } from "../services/tauriDb";
+import { runConfirmedDdl } from "../services/ddl/runDdl";
 import {
   dangerGhostBtn,
   fieldLabel,
@@ -86,22 +86,24 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
   const [columns, setColumns] = useState<ColumnDefinition[]>(() => {
     const plain = { isPrimaryKey: false, isAutoIncrement: false, isNullable: false, isUnique: false };
     const types = starterColumnTypes(ddl.engine);
+    // Names are quoted: in lower case these engines would ask for the quotes in every query.
+    const named = (name: string) => (ddl.engine === "oracle" || ddl.engine === "firebird" ? name.toUpperCase() : name);
     return [
       {
         ...plain,
         id: "col-1",
-        name: "id",
+        name: named("id"),
         ...types.id,
         isPrimaryKey: true,
         isAutoIncrement: true,
         defaultValue: "",
         comment: t("createTable.defaultIdComment"),
       },
-      { ...plain, id: "col-2", name: t("createTable.defaultNameColumn"), ...types.name, defaultValue: "", comment: "" },
+      { ...plain, id: "col-2", name: named(t("createTable.defaultNameColumn")), ...types.name, defaultValue: "", comment: "" },
       {
         ...plain,
         id: "col-3",
-        name: t("createTable.defaultStatusColumn"),
+        name: named(t("createTable.defaultStatusColumn")),
         ...types.status,
         defaultValue: "1",
         comment: t("createTable.defaultStatusComment"),
@@ -109,7 +111,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
       {
         ...plain,
         id: "col-4",
-        name: t("createTable.defaultCreatedColumn"),
+        name: named(t("createTable.defaultCreatedColumn")),
         ...types.created,
         defaultValue: "CURRENT_TIMESTAMP",
         comment: t("createTable.defaultCreatedComment"),
@@ -221,7 +223,7 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({
     const createSql = buildSql();
 
     try {
-      await dbService.executeConfirmedQuery(createSql, database);
+      await runConfirmedDdl(ddl.engine, createSql, database);
       onTableCreated(database, tableName.trim());
       onClose();
     } catch (err: unknown) {

@@ -1274,6 +1274,7 @@ pub async fn save_firebird_backup_dialog(
     let file = rfd::AsyncFileDialog::new()
         .add_filter("Firebird backup (*.fbk)", &["fbk", "gbk"])
         .set_file_name(default_filename.unwrap_or_else(|| "backup.fbk".into()))
+        .set_title(crate::tr!("db.gbakSaveTitle"))
         .save_file()
         .await;
     Ok(file.map(|f| crate::file_grants::grant(f.path())))
@@ -1283,6 +1284,7 @@ pub async fn save_firebird_backup_dialog(
 pub async fn open_firebird_backup_dialog() -> Result<Option<String>, String> {
     let file = rfd::AsyncFileDialog::new()
         .add_filter("Firebird backup (*.fbk)", &["fbk", "gbk"])
+        .set_title(crate::tr!("db.gbakOpenTitle"))
         .pick_file()
         .await;
     Ok(file.map(|f| crate::file_grants::grant(f.path())))
@@ -1290,7 +1292,10 @@ pub async fn open_firebird_backup_dialog() -> Result<Option<String>, String> {
 
 #[tauri::command]
 pub async fn pick_gbak_executable_dialog() -> Result<Option<String>, String> {
-    let file = rfd::AsyncFileDialog::new().pick_file().await;
+    let file = rfd::AsyncFileDialog::new()
+        .set_title(crate::tr!("db.gbakPickTitle"))
+        .pick_file()
+        .await;
     Ok(file.map(|f| f.path().to_string_lossy().to_string()))
 }
 
