@@ -25,14 +25,14 @@ vi.mock("../../charts/EChart", () => ({
   EChart: ({ option, chartRef, onItemClick }: {
     option: { series: { type: string; data: unknown[] }[] };
     chartRef?: { current: unknown };
-    onItemClick?: (index: number) => void;
+    onItemClick?: (index: number, series: number) => void;
   }) => {
     if (chartRef) chartRef.current = {};
     return (
       <button
         data-chart={option.series[0].type}
         data-points={JSON.stringify(option.series[0].data)}
-        onClick={() => onItemClick?.(0)}
+        onClick={() => onItemClick?.(0, 0)}
       />
     );
   },
@@ -93,7 +93,7 @@ describe("TableChartView", () => {
       columns: names,
       rows: Array.from({ length: 50 }, (_, i) => names.map(() => i)),
     }));
-    await render(<TableChartView database="shop" table="orders" columns={columns} picked={["total"]} />);
+    await render(<TableChartView database="shop" table="orders" engine="mysql" onShowRows={vi.fn()} columns={columns} picked={["total"]} />);
     expect(vi.mocked(dbService.sampleChartRows).mock.calls[0][0].columns).toEqual(["total"]);
     expect(chart()).toBe("bar");
     expect(host.textContent).toContain("Muestra de 50 filas");
@@ -106,6 +106,36 @@ describe("TableChartView", () => {
   });
 });
 
+describe("points of the scatter plot", () => {
+  const rows = [[1.5, 10, 7], [2.5, 20, 8]];
+
+  it("opens the record of a table by its primary key", async () => {
+    const columns = [{ ...meta("id", "int"), column_key: "PRI" }, meta("x", "decimal(10,2)"), meta("y", "int")];
+    vi.mocked(dbService.sampleChartRows).mockResolvedValue({ scope: "sample", columns: ["x", "y", "id"], rows });
+    const onShowRows = vi.fn();
+    await render(<TableChartView database="shop" table="orders" engine="mysql" columns={columns} picked={["x", "y"]} onShowRows={onShowRows} />);
+    expect(vi.mocked(dbService.sampleChartRows).mock.calls[0][0].columns).toEqual(["x", "y", "id"]);
+    await click(host.querySelector("[data-chart]"));
+    expect(onShowRows).toHaveBeenCalledWith("`id` = 7");
+  });
+
+  it("without a primary key, shows the rows with the same values", async () => {
+    const columns = [meta("x", "decimal(10,2)"), meta("y", "int")];
+    vi.mocked(dbService.sampleChartRows).mockResolvedValue({ scope: "sample", columns: ["x", "y"], rows });
+    const onShowRows = vi.fn();
+    await render(<TableChartView database="shop" table="orders" engine="mysql" columns={columns} picked={["x", "y"]} onShowRows={onShowRows} />);
+    await click(host.querySelector("[data-chart]"));
+    expect(onShowRows).toHaveBeenCalledWith("`x` = 1.5 AND `y` = 10");
+  });
+
+  it("goes to the row of a query, counting the rows without a point", async () => {
+    const onOpenRow = vi.fn();
+    await render(<ResultChart columns={["x", "y"]} rows={[[null, 1], [1.5, 10], [2, 20]]} picked={["x", "y"]} onOpenRow={onOpenRow} />);
+    await click(host.querySelector("[data-chart]"));
+    expect(onOpenRow).toHaveBeenCalledWith(1, expect.objectContaining({ kind: "scatter", x: "x", y: "y" }));
+  });
+});
+
 describe("chart over time of a table", () => {
   const columns = [meta("id", "int"), meta("sold", "datetime"), meta("total", "decimal(10,2)")];
   const day = (text: string, rows: number, sum: number) => ({ day: text, rows, values: rows, sum });
@@ -115,7 +145,7 @@ describe("chart over time of a table", () => {
       days: [day("2026-01-01", 2, 10), day("2026-01-03", 1, 5)],
       truncated: false,
     });
-    await render(<TableChartView database="shop" table="orders" columns={columns} picked={["sold", "total"]} />);
+    await render(<TableChartView database="shop" table="orders" engine="mysql" onShowRows={vi.fn()} columns={columns} picked={["sold", "total"]} />);
     expect(dbService.sampleChartRows).not.toHaveBeenCalled();
     expect(vi.mocked(dbService.tableTimeline).mock.calls[0][0]).toMatchObject({ dateColumn: "sold", valueColumn: "total" });
     // The day without sales is a zero.
@@ -126,7 +156,7 @@ describe("chart over time of a table", () => {
 
   it("can be cancelled and read again", async () => {
     vi.mocked(dbService.tableTimeline).mockReturnValue(new Promise(() => {}));
-    await render(<TableChartView database="shop" table="orders" columns={columns} picked={["sold"]} />);
+    await render(<TableChartView database="shop" table="orders" engine="mysql" onShowRows={vi.fn()} columns={columns} picked={["sold"]} />);
     await click(button("Cancelar"));
     expect(dbService.cancelProfile).toHaveBeenCalled();
     expect(host.textContent).toContain("Se canceló la lectura.");

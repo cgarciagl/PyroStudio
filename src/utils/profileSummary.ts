@@ -48,7 +48,7 @@ function describe(column: ColumnProfile, rows: number, table: string, now: numbe
     if (column.kind === "number" && typeof column.min === "number" && column.min < 0) parts.push("has negative values");
     const [first, last] = [toTime(column.min), toTime(column.max)];
     if (first !== null && first < Date.UTC(1900, 0, 1)) parts.push("has dates before 1900");
-    if (last !== null && last > now) parts.push("has dates in the future");
+    if (last !== null) parts.push(last > now ? "has dates in the future" : "no dates in the future");
     if (column.outliers) parts.push(`outliers ${share(column.outliers.count, present)} (${column.outliers.count} rows)`);
   } else {
     const list = labels(column, present);
@@ -66,6 +66,7 @@ export function profileSummary(profile: DataProfile, name: string, now = Date.no
   }[profile.scope];
   const total = profile.estimated_rows ? `, out of about ${profile.estimated_rows}` : "";
   return [
+    `Today: ${new Date(now).toISOString().slice(0, 10)}`,
     `Data: ${name}`,
     `Rows analyzed: ${profile.rows}${profile.scope === "full" ? "" : total} (${scope})`,
     "Columns:",

@@ -93,7 +93,8 @@ pub fn declared_kind(column: &ColumnMetadata) -> DeclaredKind {
     {
         return DeclaredKind::Number;
     }
-    if base.is_empty() {
+    // "NUM" is what SQLite declares in CREATE TABLE … AS SELECT, also for dates.
+    if base.is_empty() || base.trim() == "num" {
         return DeclaredKind::Unknown;
     }
     DeclaredKind::Text

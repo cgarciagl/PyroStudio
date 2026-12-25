@@ -40,6 +40,8 @@ export interface ExploreResult {
   comparedColumns?: number;
   /** Columns of each cell of the correlation map, by its position. */
   pairs?: [string, string][];
+  /** Row of `data` of each point of the scatter plot, by series. */
+  pointRows?: number[][];
 }
 
 interface ExploreInput {
@@ -47,6 +49,10 @@ interface ExploreInput {
   columns: ExploreColumn[];
   data: { columns: string[]; rows: unknown[][] };
   hideOutliers: boolean;
+  /** Columns that identify a row, shown first on its point. */
+  keys?: string[];
+  /** Shows the position of the row in the result. */
+  numberRows?: boolean;
   /** Totals per day of the whole table; without them, `data` is added up. */
   days?: TimelineDay[];
   t: TFunction<"explore">;
@@ -64,11 +70,16 @@ function axisNumber(value: number, kind: ExploreColumnKind, withTime = false): s
   return new Intl.NumberFormat(uiLocale(), { maximumFractionDigits: Math.abs(value) < 1 ? 4 : 2 }).format(value);
 }
 
+const shortText = (value: unknown) => {
+  const text = String(value ?? "");
+  return text.length > 60 ? `${text.slice(0, 60)}…` : text;
+};
+
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export function buildExplore(input: ExploreInput): ExploreResult {
-  const { selection, columns, data, hideOutliers, t } = input;
+  const { selection, columns, data, hideOutliers, keys = [], numberRows, t } = input;
   if (selection.kind === "timeline") return timelineChart(input);
   if (selection.kind === "correlation") return correlationMap(input);
   const kindOf = (name: string) => columns.find((c) => c.name === name)?.kind ?? "text";
@@ -89,16 +100,16 @@ export function buildExplore(input: ExploreInput): ExploreResult {
       return { option: null, problem: "needsTwo", hiddenOutliers: 0 };
     }
     const [xs, ys] = [valuesOf(selection.x), valuesOf(selection.y)];
-    let points = xs.flatMap((x, i): [number, number, string][] => {
+    let points = xs.flatMap((x, i): [number, number, string, number][] => {
       const [px, py] = [readValue(x, xKind), readValue(ys[i], yKind)];
-      return px === null || py === null ? [] : [[px, py, groups?.of[i] ?? ""]];
+      return px === null || py === null ? [] : [[px, py, groups?.of[i] ?? "", i]];
     });
     if (!points.length) return { option: null, problem: "empty", hiddenOutliers: 0 };
     const all = points.length;
     if (hideOutliers) {
       const inside = [0, 1].map((axisIndex) => {
         const fences = outlierFences(points.map((p) => p[axisIndex] as number));
-        return (p: [number, number, string]) =>
+        return (p: [number, number, string, number]) =>
           !fences || ((p[axisIndex] as number) >= fences[0] && (p[axisIndex] as number) <= fences[1]);
       });
       points = points.filter((p) => inside.every((test) => test(p)));
@@ -112,7 +123,12 @@ export function buildExplore(input: ExploreInput): ExploreResult {
       ...axis,
       axisLabel: { ...axis.axisLabel, hideOverlap: true, formatter: (v: number) => axisNumber(v, kind) },
     });
+    const names = groups?.names ?? [""];
+    const drawn = names.map((name) => points.filter((p) => p[2] === name));
+    const pointRows = drawn.map((series) => series.map((p) => p[3]));
+    const keyColumns = keys.map((key) => [key, data.columns.indexOf(key)] as const).filter(([, index]) => index >= 0);
     return {
+      pointRows,
       hiddenOutliers: all - points.length,
       correlation: correlation(points.map(([x, y]) => [x, y])),
       option: {
@@ -123,21 +139,27 @@ export function buildExplore(input: ExploreInput): ExploreResult {
         tooltip: {
           ...(base.tooltip as object),
           trigger: "item",
-          formatter: (p: { value: [number, number]; seriesName: string }) =>
-            [
-              groups ? `<b>${escapeHtml(p.seriesName)}</b>` : "",
+          formatter: (p: { value: [number, number]; seriesName: string; seriesIndex: number; dataIndex: number }) => {
+            const row = pointRows[p.seriesIndex]?.[p.dataIndex];
+            return [
+              ...(row === undefined
+                ? []
+                : keyColumns.map(([key, index]) => `<b>${escapeHtml(key)}: ${escapeHtml(shortText(data.rows[row][index]))}</b>`)),
+              numberRows && row !== undefined ? t("chart.rowNumber", { row: row + 1 }) : "",
+              groups ? `${escapeHtml(selection.group)}: ${escapeHtml(p.seriesName)}` : "",
               `${escapeHtml(selection.x)}: ${axisNumber(p.value[0], xKind, true)}`,
               `${escapeHtml(selection.y)}: ${axisNumber(p.value[1], yKind, true)}`,
             ]
               .filter(Boolean)
-              .join("<br/>"),
+              .join("<br/>");
+          },
         },
         xAxis: axisFor(selection.x, xKind, 28),
         yAxis: { ...axisFor(selection.y, yKind, 12), nameLocation: "end", nameTextStyle: { ...named.nameTextStyle, align: "left" } },
-        series: (groups?.names ?? [""]).map((name) => ({
+        series: names.map((name, i) => ({
           type: "scatter",
           name: label(name),
-          data: points.filter((p) => p[2] === name).map(([x, y]) => [x, y]),
+          data: drawn[i].map(([x, y]) => [x, y]),
           symbolSize: points.length > 5_000 ? 3 : 5,
           large: true,
           largeThreshold: ANIMATED_POINTS,

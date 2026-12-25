@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import DataEditor, {
+  DataEditorRef,
   CellClickedEventArgs,
   EditableGridCell,
   GridCell,
@@ -39,6 +40,7 @@ export interface GridViewportProps {
   fkByColumn: Map<string, unknown>;
   handleForeignKeyJump: (col: number, row: number) => void;
   gridSelection: GridSelection | undefined;
+  focusRow?: number | null;
   setGridSelection: (selection: GridSelection | undefined) => void;
   handlePaste: (target: Item, values: readonly (readonly string[])[]) => boolean;
   handleDelete: (selection: GridSelection) => boolean;
@@ -76,6 +78,7 @@ export const GridViewport: React.FC<GridViewportProps> = ({
   fkByColumn,
   handleForeignKeyJump,
   gridSelection,
+  focusRow = null,
   setGridSelection,
   handlePaste,
   handleDelete,
@@ -93,6 +96,15 @@ export const GridViewport: React.FC<GridViewportProps> = ({
 }) => {
   const { t } = useTranslation("dataGrid");
 
+  const gridRef = useRef<DataEditorRef>(null);
+  const hasGrid = columns.length > 0;
+  useEffect(() => {
+    if (focusRow === null || !hasGrid) return;
+    // The grid measures itself after its first frame.
+    const timer = setTimeout(() => gridRef.current?.scrollTo(0, focusRow, "vertical", 0, 0, { vAlign: "center" }), 100);
+    return () => clearTimeout(timer);
+  }, [focusRow, hasGrid]);
+
   return (
   <div className="flex-1 min-h-0 w-full relative overflow-hidden bg-surface">
     {isLoading && !dataResult && (
@@ -104,6 +116,7 @@ export const GridViewport: React.FC<GridViewportProps> = ({
 
     {columns.length > 0 ? (
       <DataEditor
+        ref={gridRef}
         width="100%"
         height="100%"
         columns={columns}

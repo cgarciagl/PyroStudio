@@ -50,7 +50,7 @@ const PythonNotebookModal = React.lazy(() => import("./explore/PythonNotebookMod
 
 import { ResultProfileView } from "./explore/ResultProfileView";
 import type { NotebookOrigin } from "./explore/PythonNotebookModal";
-import { inferColumns } from "../utils/exploreChart";
+import { inferColumns, type ExploreSelection } from "../utils/exploreChart";
 import { suggestRulesForResult } from "../utils/maskingInference";
 import { dbService } from "../services/tauriDb";
 import { explainCache } from "../services/explainCache";
@@ -939,14 +939,25 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
   }, [query, database, t]);
 
   // Columns to chart, chosen in the grid or in the profile; `id` restarts the chart.
-  const [chartRequest, setChartRequest] = useState<{ id: number; columns: string[] }>({ id: 0, columns: [] });
+  const [chartRequest, setChartRequest] = useState<{ id: number; columns: string[]; initial?: ExploreSelection }>({
+    id: 0,
+    columns: [],
+  });
+  // Row of the result opened from a point of the chart.
+  const [focusRow, setFocusRow] = useState<number | null>(null);
+  const openChartRow = (row: number, initial: ExploreSelection) => {
+    setFocusRow(row);
+    setChartRequest((current) => ({ id: current.id + 1, columns: [], initial }));
+    setActiveSubTab("results");
+  };
   const chartColumns = (columns: string[]) => {
     setChartRequest((current) => ({ id: current.id + 1, columns }));
     setActiveSubTab("chart");
   };
   // A new result starts with the suggested chart again.
   useEffect(() => {
-    setChartRequest((current) => (current.columns.length ? { id: current.id + 1, columns: [] } : current));
+    setChartRequest((current) => (current.columns.length || current.initial ? { id: current.id + 1, columns: [] } : current));
+    setFocusRow(null);
   }, [result]);
 
   const queryName = t("explore:python.defaultQueryName");
@@ -1528,6 +1539,9 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
               rows={result.rows}
               picked={chartRequest.columns}
               name={queryName}
+              initial={chartRequest.initial}
+              keys={activePkColumns}
+              onOpenRow={openChartRow}
             />
           </React.Suspense>
         ) : activeSubTab === "profile" && result ? (
@@ -1590,6 +1604,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
                     if (resultSql) void handleRunQuery(undefined, resultSql);
                   }}
                   onChartColumns={chartColumns}
+                  focusRow={focusRow}
                 />
               </div>
             </div>

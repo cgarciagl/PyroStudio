@@ -1,8 +1,9 @@
 /** WHERE conditions that show the rows behind a figure of the data profile. */
 
-import type { DbEngine } from "../types/database";
+import type { ColumnMetadata, DbEngine } from "../types/database";
 import type { ColumnProfile, FrequentValue, HistogramBin, ProfileValue } from "../types/dataProfile";
 import { SQL_LITERALS } from "../services/sqlLiterals";
+import { isDateType, isNumericType } from "./exploreChart";
 
 function literal(engine: DbEngine, value: ProfileValue): string {
   if (typeof value !== "string") return String(value);
@@ -44,4 +45,47 @@ export function valueFilter(engine: DbEngine, column: ColumnProfile, item: Frequ
 
 export function nullFilter(engine: DbEngine, column: ColumnProfile): string {
   return `${quoted(engine, column)} IS NULL`;
+}
+
+const FLOATING = /float|real|double/i;
+
+/** Condition that finds a value of a chart; `null` when it cannot be written. */
+function sameValue(engine: DbEngine, column: ColumnMetadata, value: unknown): string | null {
+  const rules = SQL_LITERALS[engine];
+  const name = rules.quoteIdentifier(column.name);
+  const type = column.column_type || column.data_type;
+  if (value === null || value === undefined) return `${name} IS NULL`;
+  if (typeof value === "boolean") return `${name} = ${rules.booleanLiteral?.(value) ?? (value ? "1" : "0")}`;
+  // Large integers, and every decimal of the tunnel, arrive as text.
+  const number = typeof value === "number" ? value : /^-?\d+(\.\d+)?$/.test(String(value)) && isNumericType(type) ? String(value) : null;
+  if (number !== null) {
+    // The value shown of a floating point column may be rounded.
+    if (!FLOATING.test(type) || Number.isInteger(Number(number))) return `${name} = ${number}`;
+    const [exact, margin] = [Number(number), Math.abs(Number(number)) * 1e-6];
+    return `${name} BETWEEN ${exact - margin} AND ${exact + margin}`;
+  }
+  const text = String(value);
+  const date = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(\.\d+)?$/.exec(text);
+  if (date && engine !== "sqlite" && isDateType(type)) {
+    // The whole second: the fraction shown may be rounded.
+    const from = `${date[1]} ${date[2]}`;
+    const to = new Date(Date.parse(`${date[1]}T${date[2]}Z`) + 1000).toISOString().slice(0, 19).replace("T", " ");
+    return `${name} >= ${literal(engine, from)} AND ${name} < ${literal(engine, to)}`;
+  }
+  if (/^\d{4}-\d\d-\d\d$/.test(text) && isDateType(type)) return `${name} = ${literal(engine, text)}`;
+  return `${name} = ${rules.stringLiteral(text)}`;
+}
+
+/** Condition that finds the row of a chart: `names` are the columns that identify it. */
+export function recordFilter(
+  engine: DbEngine,
+  columns: ColumnMetadata[],
+  names: string[],
+  valueOf: (name: string) => unknown,
+): string | null {
+  const parts = names.map((name) => {
+    const column = columns.find((c) => c.name === name);
+    return column ? sameValue(engine, column, valueOf(name)) : null;
+  });
+  return parts.length && parts.every(Boolean) ? parts.join(" AND ") : null;
 }

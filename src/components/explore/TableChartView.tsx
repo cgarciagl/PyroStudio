@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ColumnMetadata } from "../../types/database";
+import type { ColumnMetadata, DbEngine } from "../../types/database";
 import type { ChartRows, Timeline } from "../../types/dataProfile";
 import { dbService } from "../../services/tauriDb";
+import { recordFilter } from "../../utils/profileFilters";
 import { errorText } from "../../utils/errors";
 import { uid } from "../../utils/uid";
 import { secondaryBtn } from "../ui/styles";
 import {
   inferColumns,
+  isDateType,
+  isNumericType,
   neededColumns,
   suggestExplore,
   type ExploreColumn,
@@ -20,8 +23,6 @@ import { formatCount } from "./profileFormat";
 
 const KINDS: ExploreKind[] = ["histogram", "scatter", "violin", "timeline", "correlation"];
 const BINARY = /blob|binary(?!_)|bytea|^raw|^long raw|image|geometry|geography|json|xml|clob|\(max\)|sdo_/i;
-const NUMBER = /int|serial|dec|numeric|number|float|double|real|money|^year/i;
-const DATE = /^(date|timestamp|smalldatetime)/i;
 
 /** What each column can be used for, from its declared type. */
 export function chartColumns(columns: ColumnMetadata[]): ExploreColumn[] {
@@ -29,9 +30,7 @@ export function chartColumns(columns: ColumnMetadata[]): ExploreColumn[] {
     .filter((c) => !BINARY.test(c.column_type || c.data_type))
     .map((c) => {
       const type = c.column_type || c.data_type;
-      // "point" and "interval" contain "int".
-      const isNumber = NUMBER.test(type) && !/^(point|interval)/i.test(type);
-      return { name: c.name, kind: DATE.test(type) ? "date" : isNumber ? "number" : "text" };
+      return { name: c.name, kind: isDateType(type) ? "date" : isNumericType(type) ? "number" : "text" };
     });
 }
 
@@ -40,16 +39,19 @@ const NO_ROWS = { columns: [], rows: [] };
 interface TableChartViewProps {
   database: string;
   table: string;
+  engine: DbEngine;
   columns: ColumnMetadata[];
   /** Columns to draw at first; empty lets the chart choose. */
   picked: string[];
+  /** Opens the "Data" tab with the rows of this condition. */
+  onShowRows: (filter: string) => void;
 }
 
 /**
  * "Chart" tab of a table. It draws a sample, so it takes the same on any size; only
  * the chart over time reads the whole table, because the server adds it up.
  */
-export function TableChartView({ database, table, columns, picked }: TableChartViewProps) {
+export function TableChartView({ database, table, engine, columns, picked, onShowRows }: TableChartViewProps) {
   const { t } = useTranslation("explore");
   const declared = useMemo(() => chartColumns(columns), [columns]);
   const [selection, setSelection] = useState<ExploreSelection>(() => suggestExplore(declared, picked));
@@ -59,7 +61,12 @@ export function TableChartView({ database, table, columns, picked }: TableChartV
 
   const isTimeline = selection.kind === "timeline";
   const needed = isTimeline ? [] : neededColumns(selection, declared);
-  const key = JSON.stringify(needed);
+  // The primary key tells which row a point is; binary keys cannot be written.
+  const keys = useMemo(() => {
+    const primary = columns.filter((c) => c.column_key === "PRI").map((c) => c.name);
+    return primary.every((name) => declared.some((c) => c.name === name)) ? primary : [];
+  }, [columns, declared]);
+  const key = JSON.stringify(selection.kind === "scatter" ? [...new Set([...needed, ...keys])] : needed);
   useEffect(() => {
     const names: string[] = JSON.parse(key);
     if (!names.length) return;
@@ -104,12 +111,12 @@ export function TableChartView({ database, table, columns, picked }: TableChartV
     return stop;
   }, [database, table, isTimeline, date, measure, timelineKey, hasTimeline, attempt]);
 
-  // SQLite keeps dates in text columns: the values say what they are.
+  // SQLite may declare its dates as text or numbers: the values say what they are.
   const known = useMemo(() => {
     if (!data) return declared;
     const seen = inferColumns(data.columns, data.rows);
     return declared.map((c) =>
-      c.kind === "text" && seen.find((s) => s.name === c.name)?.kind === "date" ? { ...c, kind: "date" as const } : c,
+      c.kind !== "date" && seen.find((s) => s.name === c.name)?.kind === "date" ? { ...c, kind: "date" as const } : c,
     );
   }, [declared, data]);
 
@@ -125,9 +132,18 @@ export function TableChartView({ database, table, columns, picked }: TableChartV
         ? t("chart.firstRowsUsed", { rows })
         : t("chart.rowsUsed", { rows });
 
+  const openRow = (index: number) => {
+    if (!data) return;
+    const valueOf = (name: string) => data.rows[index][data.columns.indexOf(name)];
+    const filter = recordFilter(engine, columns, keys.length ? keys : needed, valueOf);
+    if (filter) onShowRows(filter);
+  };
+
   return (
     <ExploreChart
       name={table}
+      keys={keys}
+      onOpenRow={{ open: openRow, hint: t(keys.length ? "chart.clickPoint" : "chart.clickPointValues") }}
       days={isTimeline && hasTimeline ? timeline.result.days : undefined}
       loadingText={isTimeline ? (isCancelled ? t("chart.cancelled") : t("chart.readingAll")) : undefined}
       action={

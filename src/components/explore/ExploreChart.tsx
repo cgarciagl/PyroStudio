@@ -28,6 +28,11 @@ interface ExploreChartProps {
   loadingText?: string;
   /** Name of the table or query, for the image file. */
   name: string;
+  /** Columns that identify a row, shown first on its point. */
+  keys?: string[];
+  numberRows?: boolean;
+  /** Opens the row of a point of the scatter plot; `hint` says so. */
+  onOpenRow?: { open: (row: number) => void; hint: string };
 }
 
 const UNITS: TimeUnit[] = ["auto", "day", "week", "month", "quarter", "year"];
@@ -48,15 +53,18 @@ export function ExploreChart({
   action,
   loadingText,
   name,
+  keys,
+  numberRows,
+  onOpenRow,
 }: ExploreChartProps) {
   const { t } = useTranslation("explore");
   const theme = usePreferenceStore((s) => s.theme);
   const [hideOutliers, setHideOutliers] = useState(true);
   const result = useMemo(
-    () => (data ? buildExplore({ selection, columns, data, hideOutliers, days, t }) : null),
+    () => (data ? buildExplore({ selection, columns, data, hideOutliers, days, keys, numberRows, t }) : null),
     // The colors of the option come from the theme.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, selection, columns, hideOutliers, days, t, theme],
+    [data, selection, columns, hideOutliers, days, keys, numberRows, t, theme],
   );
   const measures = columns.filter((c) => c.kind !== "text");
   const chartRef = useRef<ECharts | null>(null);
@@ -65,6 +73,7 @@ export function ExploreChart({
   const isMap = selection.kind === "correlation";
   const dates = columns.filter((c) => c.kind === "date");
   const pairs = result?.pairs;
+  const pointRows = result?.pointRows;
   const isText = !isScatter && !isMap && columns.find((c) => c.name === selection.value)?.kind === "text";
   const hasGroup = !isTimeline && !isMap && !isText;
 
@@ -77,8 +86,8 @@ export function ExploreChart({
             <ColumnSelect
               label={t("chart.date")}
               value={selection.date}
-              // SQLite may declare its dates as text.
-              columns={dates.length ? dates : columns.filter((c) => c.kind === "text")}
+              // SQLite may declare its dates as text or numbers.
+              columns={dates.length ? dates : columns}
               onChange={(date) => onChange({ date })}
             />
             <ColumnSelect
@@ -154,6 +163,7 @@ export function ExploreChart({
             <span className="text-fg">{t("chart.correlationValue", { value: formatCorrelation(result.correlation) })}</span>
           )}
           {result?.shownLabels && <span>{t("chart.hiddenLabels", { shown: result.shownLabels })}</span>}
+          {pointRows && onOpenRow && <span>{onOpenRow.hint}</span>}
           {pairs && <span>{t("chart.clickPair")}</span>}
           {result?.comparedColumns && <span>{t("chart.firstColumns", { count: result.comparedColumns })}</span>}
           {isLoading && data && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-label={t("chart.loading")} />}
@@ -180,11 +190,14 @@ export function ExploreChart({
             option={result.option}
             chartRef={chartRef}
             onItemClick={
-              pairs &&
-              ((index) => {
-                const pair = pairs[index];
-                if (pair) onChange({ kind: "scatter", x: pair[0], y: pair[1], group: "" });
-              })
+              pairs || (pointRows && onOpenRow)
+                ? (index, series) => {
+                    const pair = pairs?.[index];
+                    if (pair) onChange({ kind: "scatter", x: pair[0], y: pair[1], group: "" });
+                    const row = pointRows?.[series]?.[index];
+                    if (row !== undefined) onOpenRow?.open(row);
+                  }
+                : undefined
             }
           />
         ) : (

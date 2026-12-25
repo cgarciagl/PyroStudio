@@ -68,6 +68,9 @@ on CodeIgniter 4 by the same author.
   The chart is ready without configuring anything: one number draws its histogram, two
   numbers a scatter plot with its correlation, and a number with a label a violin per
   label. Outliers can be hidden, and histograms can be split by another column.
+- **From a point to its record:** on a scatter plot, the mouse shows the primary key and
+  the values of a point, and a click opens that record in **Data**. Without a primary key
+  it filters the rows with the same values; in a query it goes to the row in **Results**.
 - **Over time:** choose a date and a value to see them per day, week, month, quarter or
   year. The server adds up every row of the table, so the totals are exact; Cancel stops it.
 - **Correlations:** a map of the numeric columns that move together. Clicking a cell opens
