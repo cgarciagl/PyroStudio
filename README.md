@@ -122,6 +122,12 @@ Unlike generic database clients, PyroStudio natively integrates:
   <tr>
     <td colspan="2"><b>Pivot Table</b> — drag columns to rows, columns, and values, as in Excel, without writing SQL; the server adds up every row, and a click on a figure shows the rows behind it.</td>
   </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/en/analisis-local.png" alt="SQL joining a CSV file with a MariaDB table" /></td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Local Analysis</b> — join CSV, Parquet, and JSON files with tables from any connection, using SQL on your own computer; save it all as a copy that works offline.</td>
+  </tr>
 </table>
 
 ### 🤖 AI Assistants
@@ -399,6 +405,19 @@ Connect with host `localhost`, port `1521`, user `pyro`, password `pyro` and ser
 - **Editing and design:** grid edits (`rowid` for tables without a key), lists, structs and maps as text, and a schema designer that rebuilds the tables DuckDB cannot alter, in one transaction and with the SQL in view.
 - **Backup, restore and transfer:** `.sql` dumps that restore into any schema, copies of the whole file, and transfers with the other engines.
 - **Busy files:** DuckDB lets a single program write to a file; if a Python notebook has it open, PyroStudio says so and explains what to do.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/en/duckdb-rejilla.png" alt="DuckDB grid with list and struct columns" /></td>
+    <td width="33%"><img src="docs/screenshots/en/duckdb-plan.png" alt="DuckDB plan as a tree, with rows per step" /></td>
+    <td width="33%"><img src="docs/screenshots/en/duckdb-respaldo.png" alt="DuckDB backup: SQL file or copy of the whole file" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Lists and structs, shown and edited as text</sub></td>
+    <td align="center"><sub>Visual plan, step by step</sub></td>
+    <td align="center"><sub>Back up to <code>.sql</code> or copy the whole file</sub></td>
+  </tr>
+</table>
 
 ### DuckDB Limitations
 - Relations have no cascade actions. In a row that other tables reference, DuckDB does not allow changing lists or unique columns.

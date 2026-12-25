@@ -122,6 +122,12 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
   <tr>
     <td colspan="2"><b>Tabla dinámica</b> — arrastra columnas a filas, columnas y valores, como en Excel, sin escribir SQL; el servidor suma todas las filas y un clic en una cifra muestra las filas que la forman.</td>
   </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/analisis-local.png" alt="SQL que cruza un archivo CSV con una tabla de MariaDB" /></td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Análisis local</b> — cruza archivos CSV, Parquet y JSON con tablas de cualquier conexión, con SQL y en tu computadora; guárdalo todo como una copia que funciona sin conexión.</td>
+  </tr>
 </table>
 
 ### 🤖 Asistentes de Inteligencia Artificial
@@ -399,6 +405,19 @@ Conéctate con host `localhost`, puerto `1521`, usuario `pyro`, contraseña `pyr
 - **Edición y diseño:** edición en la rejilla (`rowid` en las tablas sin llave), listas, estructuras y mapas como texto, y un diseñador que reconstruye las tablas que DuckDB no puede alterar, en una sola transacción y con el SQL a la vista.
 - **Respaldo, restauración y transferencia:** volcados `.sql` que se restauran en cualquier esquema, copias del archivo completo y transferencias con los demás motores.
 - **Archivos ocupados:** DuckDB solo deja que un programa a la vez escriba en un archivo; si un cuaderno de Python lo tiene abierto, PyroStudio lo dice y explica qué hacer.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/duckdb-rejilla.png" alt="Rejilla de DuckDB con columnas de listas y estructuras" /></td>
+    <td width="33%"><img src="docs/screenshots/duckdb-plan.png" alt="Plan de DuckDB como árbol, con las filas de cada paso" /></td>
+    <td width="33%"><img src="docs/screenshots/duckdb-respaldo.png" alt="Respaldo de DuckDB: archivo SQL o copia del archivo completo" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Listas y estructuras, que se ven y se editan como texto</sub></td>
+    <td align="center"><sub>Plan visual, paso a paso</sub></td>
+    <td align="center"><sub>Respalda en <code>.sql</code> o copia el archivo completo</sub></td>
+  </tr>
+</table>
 
 ### Limitaciones de DuckDB
 - Las relaciones no tienen acciones en cascada. En una fila a la que otras tablas apuntan, DuckDB no permite cambiar listas ni columnas únicas.

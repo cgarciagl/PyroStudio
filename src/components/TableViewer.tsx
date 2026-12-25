@@ -275,7 +275,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
         </h1>
 
         <div data-inspector-tabs className="order-last basis-full xl:order-none xl:basis-0 grow flex items-center gap-1 min-w-0">
-          <div className="flex items-center gap-1 overflow-x-auto scrollbar-none min-w-0">
+          <div className="flex items-center gap-1 xl:max-2xl:gap-0 overflow-x-auto scrollbar-none min-w-0">
           {primaryTabs.map((t) => (
             <button key={t.id} onClick={() => openTabPanel(t.id)} className={tabClass(activeTab === t.id)}>
               {t.label}
