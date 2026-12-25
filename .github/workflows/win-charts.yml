@@ -1,0 +1,51 @@
+name: Windows chart images
+on:
+  push:
+    branches: [ claude/project-thread-glvrho ]
+    paths: [ 'wintest/**', '.github/workflows/win-charts.yml' ]
+permissions: { contents: read }
+jobs:
+  charts:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            src-tauri/target/
+          key: windows-latest-cargo-charts-${{ hashFiles('src-tauri/**') }}
+          restore-keys: |
+            windows-latest-cargo-charts-
+            windows-latest-cargo-
+      - run: pnpm run tauri:build --debug --no-bundle
+      - name: Walk
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "resolution: $_" }
+          $files = "C:\pt\Gráficas de prueba"; $out = "C:\pt\out"; New-Item -ItemType Directory -Force $files, $out | Out-Null
+          node wintest\seed.mjs C:\pt\ventas.sqlite
+          foreach ($h in 'HKLM','HKCU') { reg add "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" /v pyro-studio.exe /t REG_SZ /d "--remote-debugging-port=9333" /f }
+          $d = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput C:\pt\dialogs.log -RedirectStandardError C:\pt\dialogs.err -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$pwd\wintest\dialogs.ps1",'-Files',"`"$files`"",'-Answer','C:\pt\answer.txt','-Out',$out
+          $env:PYRO_BIN = "$pwd\src-tauri\target\debug\pyro-studio.exe"
+          $c = Start-Process node -PassThru -NoNewWindow -ArgumentList 'wintest\cdp-driver.mjs'; Start-Sleep 2
+          $env:PYRO_E2E_ENGINE='sqlite'; $env:PYRO_E2E_SQLITE='C:\pt\ventas.sqlite'; $env:PYRO_E2E_TABLE='ventas'; $env:PYRO_E2E_X='piezas'; $env:PYRO_E2E_Y='total'; $env:PYRO_E2E_GROUP='tienda'; $env:PYRO_E2E_DATE='fecha'
+          $env:PYRO_E2E_SECRET='@example.com'; $env:PYRO_E2E_NOTEBOOK='query'; $env:PYRO_E2E_SHOTS=$out
+          $env:PYRO_E2E_QUERY='SELECT piezas, total, descuento, tienda, fecha, correo AS contacto FROM ventas WHERE id <= 3000'
+          node scripts\e2e\explore-e2e.mjs; "walk exit code: $LASTEXITCODE"
+          "--- clipboard, read by another program after the app ended"
+          powershell -NoProfile -STA -Command "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; [System.Windows.Forms.Clipboard]::GetDataObject().GetFormats() -join ', '; `$i=[System.Windows.Forms.Clipboard]::GetImage(); if (`$i) { `$i.Save('$out\portapapeles.png'); `$i.Size } else { 'no image' }"
+          "--- dialogs"; Get-Content C:\pt\dialogs.log, C:\pt\dialogs.err; Get-ChildItem $files | Format-Table Length, Name; Copy-Item "$files\*" $out
+          Stop-Process $d, $c -ErrorAction SilentlyContinue; exit 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: win-charts, path: C:\pt\out, retention-days: 7 }
