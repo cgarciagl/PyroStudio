@@ -9,7 +9,7 @@ import {
   Key,
 } from "lucide-react";
 import type { ColumnMetadata } from "../types/database";
-import { dbService } from "../services/tauriDb";
+import { runConfirmedDdl } from "../services/ddl/runDdl";
 import {
   useDdlBuilder,
   defaultLengthFor,
@@ -213,7 +213,7 @@ export const AddColumnModal: React.FC<AddColumnModalProps> = ({
     setError(null);
 
     try {
-      await dbService.executeConfirmedQuery(buildSql(), database);
+      await runConfirmedDdl(ddl.engine, buildSql(), database);
       onColumnAdded();
       onClose();
     } catch (err: unknown) {

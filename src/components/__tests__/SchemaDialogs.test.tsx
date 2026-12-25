@@ -8,6 +8,7 @@ import { DatabaseReportsModal } from "../DatabaseReportsModal";
 import { ExcelImportModal } from "../ExcelImportModal";
 import { SqlExportModal } from "../SqlExportModal";
 import { dbService } from "../../services/tauriDb";
+import { useConnectionStore } from "../../stores/connectionStore";
 import { useCapabilitiesStore } from "../../stores/capabilitiesStore";
 import { usePreferenceStore } from "../../stores/preferenceStore";
 import { useSchemaStore } from "../../stores/schemaStore";
@@ -182,6 +183,27 @@ describe("schema dialogs", () => {
       expect(sql).toContain("`invoices`");
       await act(async () => $("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
       expect(dbService.executeConfirmedQuery).toHaveBeenCalledWith(sql.trim(), "shop");
+    });
+
+    it("runs the table and its comments one by one where the driver needs it", async () => {
+      vi.mocked(dbService.confirmSqlExecution).mockResolvedValue("token");
+      vi.mocked(dbService.executeScript).mockResolvedValue({ success: false, error: "no permission", statements: [], total_time_ms: 1 });
+      const connection = useConnectionStore.getState().connectionStatus;
+      useConnectionStore.setState({ connectionStatus: { ...connection, config: { engine: "firebird" } as never } });
+      const submit = () => act(async () => $("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+      await render("firebird", modal, all);
+      await type($<HTMLInputElement>("input[required]"), "INVOICES");
+      await submit();
+      expect(dbService.executeConfirmedQuery).not.toHaveBeenCalled();
+      expect(vi.mocked(dbService.executeScript).mock.calls[0]).toEqual([
+        expect.stringMatching(/CREATE TABLE "INVOICES"[\s\S]*"ID" BIGINT[\s\S]*COMMENT ON COLUMN "INVOICES"\."ID"/), "shop", undefined, { confirmationToken: "token" },
+      ]);
+      expect(container.textContent).toContain("no permission");
+      expect(onClose).not.toHaveBeenCalled();
+      vi.mocked(dbService.executeScript).mockResolvedValue({ success: true, statements: [], total_time_ms: 1 });
+      await submit();
+      expect(onClose).toHaveBeenCalled();
+      useConnectionStore.setState({ connectionStatus: connection });
     });
 
     it("closes the key templates before the dialog", async () => {
