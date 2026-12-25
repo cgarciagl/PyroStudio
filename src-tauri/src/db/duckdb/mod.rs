@@ -2,6 +2,7 @@
 
 mod append;
 pub mod backend;
+mod cancel;
 pub mod connect;
 mod copy;
 pub mod design;

@@ -156,6 +156,7 @@
   "db.dialect.__9": "O Firebird não tem RENAME TABLE: para renomear, duplique a tabela com o novo nome (estrutura e dados) e depois exclua a original.",
   "db.dialect.__10": "Tipo de índice '{other}' não suportado no SQL Server.",
   "db.dialect.__11": "É preciso especificar pelo menos uma coluna para o índice.",
+  "db.duckdb.cancelled": "A consulta foi cancelada.",
   "db.duckdb.closed": "A conexão com o arquivo já foi fechada. Conecte-se novamente.",
   "db.duckdb.design.bringBack": "Trazer as linhas de volta para `{name}`",
   "db.duckdb.design.constraintDropped": "{name}: uma restrição CHECK ou UNIQUE que usa a coluna removida `{column}` será omitida.",

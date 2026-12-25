@@ -156,6 +156,7 @@
   "db.dialect.__9": "Firebird has no RENAME TABLE: to rename it, duplicate the table with the new name (structure and data) and then drop the original.",
   "db.dialect.__10": "Index type '{other}' is not supported in SQL Server.",
   "db.dialect.__11": "You must specify at least one column for the index.",
+  "db.duckdb.cancelled": "The query was cancelled.",
   "db.duckdb.closed": "The connection to the file is already closed. Connect again.",
   "db.duckdb.design.bringBack": "Bring the rows back to `{name}`",
   "db.duckdb.design.constraintDropped": "{name}: a CHECK or UNIQUE constraint that uses the dropped column `{column}` will be left out.",

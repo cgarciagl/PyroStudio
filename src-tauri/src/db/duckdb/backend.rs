@@ -3,17 +3,17 @@
 //! the explorer read while a long query of the editor is running.
 
 use ::duckdb::types::Value as Cell;
-use ::duckdb::{Connection, InterruptHandle};
+use ::duckdb::Connection;
 use futures_util::future::BoxFuture;
 use futures_util::stream::{self, StreamExt};
 use futures_util::FutureExt;
 use serde_json::Value;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 
 use super::append::append_rows;
+use super::cancel::Running;
 use super::connect::Database;
 use super::read::{export_cells, for_each_row, typed_query};
 use super::value::{error_text, first_word, quote_ident, quote_text, read_rows, skip_comments};
@@ -77,8 +77,7 @@ struct Shared {
     idle: Mutex<Vec<Idle>>,
     slots: Arc<Semaphore>,
     background: Arc<Semaphore>,
-    /// Query id -> the connection that runs it.
-    running: Mutex<HashMap<String, Arc<InterruptHandle>>>,
+    running: Running,
 }
 
 struct Idle {
@@ -183,7 +182,7 @@ impl DuckDbBackend {
                 idle: Mutex::default(),
                 slots: Arc::new(Semaphore::new(MAX_CONNECTIONS)),
                 background: Arc::new(Semaphore::new(BACKGROUND_SLOTS)),
-                running: Mutex::default(),
+                running: Running::default(),
             }),
         }
     }
@@ -230,16 +229,21 @@ impl DuckDbBackend {
         query_id: Option<&str>,
         work: impl FnOnce(&mut Lease) -> Result<T, PyroError> + Send + 'static,
     ) -> Result<T, PyroError> {
+        let running = query_id.map(|id| self.shared.running.register(id));
         let mut lease = self.acquire(database).await?;
-        if let Some(query_id) = query_id {
-            lock(&self.shared.running)
-                .insert(query_id.to_string(), lease.conn().interrupt_handle());
-        }
-        let result = blocking(move || work(&mut lease)).await;
-        if let Some(query_id) = query_id {
-            lock(&self.shared.running).remove(query_id);
-        }
-        result
+        blocking(move || {
+            if running
+                .as_ref()
+                .is_some_and(|query| !query.start(lease.conn()))
+            {
+                return Err(PyroError::Database(crate::tr!("db.duckdb.cancelled")));
+            }
+            let result = work(&mut lease);
+            // Before the connection goes back, so nobody else gets the interruption.
+            drop(running);
+            result
+        })
+        .await
     }
 
     /// `schema` matters to the triggers of the table, which look for the tables they
@@ -532,11 +536,7 @@ impl DatabaseBackend for DuckDbBackend {
     }
 
     fn cancel_query<'a>(&'a self, query_id: &'a str) -> BoxFuture<'a, Result<bool, PyroError>> {
-        async move {
-            let handle = lock(&self.shared.running).get(query_id).cloned();
-            Ok(handle.map(|handle| handle.interrupt()).is_some())
-        }
-        .boxed()
+        async move { Ok(self.shared.running.cancel(query_id)) }.boxed()
     }
 
     fn update_cell<'a>(
@@ -775,9 +775,7 @@ impl DatabaseBackend for DuckDbBackend {
             self.shared.slots.close();
             self.shared.background.close();
             let database = lock(&self.shared.database).take();
-            for handle in lock(&self.shared.running).values() {
-                handle.interrupt();
-            }
+            self.shared.running.cancel_all();
             let idle = std::mem::take(&mut *lock(&self.shared.idle));
             // Closing writes the pending changes to the file.
             let _ = tokio::task::spawn_blocking(move || {

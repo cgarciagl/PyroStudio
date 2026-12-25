@@ -39,7 +39,8 @@ fn open_files() -> MutexGuard<'static, HashMap<PathBuf, Holder>> {
     OPEN_FILES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The same path for every way of writing it.
+/// The same path for every way of writing it. Only to compare: on Windows it starts
+/// with `\\?\`, and DuckDB cuts a path at the `?` to name its write-ahead log.
 fn canonical(path: &Path) -> PathBuf {
     if let Ok(path) = path.canonicalize() {
         return path;
@@ -63,9 +64,9 @@ impl Drop for FileClaim {
 
 /// Reserves `path` for "Local analysis"; fails when a connection has it open.
 pub fn claim_file(path: &Path) -> Result<FileClaim, String> {
-    let path = canonical(path);
+    let key = canonical(path);
     let mut files = open_files();
-    let taken = match files.get(&path) {
+    let taken = match files.get(&key) {
         Some(Holder::Connection(database)) => database.strong_count() > 0,
         Some(Holder::Analysis) => true,
         None => false,
@@ -73,8 +74,8 @@ pub fn claim_file(path: &Path) -> Result<FileClaim, String> {
     if taken {
         return Err(crate::tr!("db.duckdb.openInApp", file = path.display()));
     }
-    files.insert(path.clone(), Holder::Analysis);
-    Ok(FileClaim(path))
+    files.insert(key.clone(), Holder::Analysis);
+    Ok(FileClaim(key))
 }
 
 /// An open file. Its connections share one instance of DuckDB.
@@ -109,16 +110,17 @@ pub fn open_database(
             "common.db_connection___6"
         )));
     }
-    let path = canonical(Path::new(file_path));
+    let path = Path::new(file_path);
+    let key = canonical(path);
     if !create {
-        check_header(&path)?;
+        check_header(path)?;
     }
     let mut files = open_files();
     files.retain(|_, holder| match holder {
         Holder::Connection(database) => database.strong_count() > 0,
         Holder::Analysis => true,
     });
-    match files.get(&path) {
+    match files.get(&key) {
         Some(Holder::Analysis) => {
             return Err(PyroError::Connection(crate::tr!(
                 "db.duckdb.openInAnalysis",
@@ -138,8 +140,9 @@ pub fn open_database(
         }
         None => {}
     }
-    let database = Arc::new(open_file(&path, read_only).map_err(|error| open_error(&path, error))?);
-    files.insert(path, Holder::Connection(Arc::downgrade(&database)));
+    let database = open_file(path, read_only).map_err(|error| open_error(path, error))?;
+    let database = Arc::new(database);
+    files.insert(key, Holder::Connection(Arc::downgrade(&database)));
     Ok(database)
 }
 
