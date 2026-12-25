@@ -1,0 +1,50 @@
+name: DuckDB probe (throwaway)
+on:
+  push:
+    branches: ['claude/project-thread-0osekt']
+jobs:
+  build:
+    name: ${{ matrix.name }} ${{ matrix.duck && 'con DuckDB' || 'sin DuckDB' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        duck: [true, false]
+        name: [windows, mac-arm, mac-intel, linux]
+        include:
+          - { name: windows, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: mac-arm, os: macos-latest, target: aarch64-apple-darwin }
+          - { name: mac-intel, os: macos-latest, target: x86_64-apple-darwin }
+          - { name: linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+    steps:
+      - uses: actions/checkout@v7
+      - if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev build-essential
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: '${{ matrix.target }}' }
+      - name: Without DuckDB
+        if: ${{ !matrix.duck }}
+        shell: bash
+        run: |
+          grep -v '^duckdb = ' src-tauri/Cargo.toml > t && mv t src-tauri/Cargo.toml
+          printf 'pub fn smoke() -> Result<String, String> { Ok("none".into()) }\n' > src-tauri/src/duck_probe.rs
+      - name: Build
+        shell: bash
+        run: |
+          mkdir -p dist && echo '<html></html>' > dist/index.html
+          SECONDS=0
+          cargo build --release --target ${{ matrix.target }} --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
+          echo "PROBE build seconds $SECONDS"
+          cd src-tauri/target/${{ matrix.target }}/release
+          exe=pyro-studio; [ -f $exe.exe ] && exe=$exe.exe
+          echo "PROBE binary bytes $(wc -c < $exe)"
+          gzip -9 -c $exe | wc -c | sed 's/^/PROBE gzip bytes /'
+      - name: Run
+        shell: bash
+        run: |
+          cd src-tauri/target/${{ matrix.target }}/release
+          exe=pyro-studio; [ -f $exe.exe ] && exe=$exe.exe
+          PYRO_DUCK_PROBE=probe.txt ./$exe || echo "PROBE exit $?"
+          sed 's/^/PROBE /' probe.txt

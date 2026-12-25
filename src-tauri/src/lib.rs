@@ -1,4 +1,5 @@
 mod chart_image;
+pub mod duck_probe;
 pub mod db;
 pub mod diagnostics;
 pub mod excel;
@@ -36,6 +37,11 @@ fn show_main_window(window: tauri::WebviewWindow) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if let Ok(out) = std::env::var("PYRO_DUCK_PROBE") {
+        let text = match duck_probe::smoke() { Ok(t) => t, Err(e) => format!("ERROR {e}") };
+        std::fs::write(out, text).unwrap();
+        return;
+    }
     logging::init();
     updater::cleanup_old_portable_exe();
     let db_state = DbState::new();
