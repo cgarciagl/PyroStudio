@@ -845,7 +845,6 @@
   "excel.exporter.__2": "Falha de conexão após {max_chunk_retries} tentativas na exportação por keyset: {err}",
   "excel.exporter.__3": "Falta a coluna auxiliar {alias} para a chave binária.",
   "excel.exporter.__4": "A exportação de consultas só permite consultas que retornam linhas (SELECT, WITH, SHOW, DESCRIBE, EXPLAIN).",
-  "excel.exporter.__5": "O mascaramento só está disponível ao exportar uma tabela completa.",
   "excel.exporter.__7": "Não foi possível consultar o arquivo Excel salvo: {error}",
   "excel.exporter.__8": "A planilha Excel excede o máximo de 16.384 colunas.",
   "excel.importer.__1": "Planilha Excel vazia, sem linha de cabeçalho.",
@@ -1336,5 +1335,12 @@
   "notebook.distributions": "Distribuições",
   "notebook.correlations": "Correlações",
   "notebook.askToken": "Token do túnel: ",
-  "notebook.askPassword": "Senha do banco de dados: "
+  "notebook.askPassword": "Senha do banco de dados: ",
+  "db.profile.notADate": "A coluna {column} não é uma data.",
+  "db.profile.tunnelNeedsKey": "Pelo túnel só é possível ler por completo uma tabela com chave primária ou de até {limit} linhas. O perfil por amostra funciona.",
+  "db.masking.unknownColumn": "Nada foi salvo: a coluna {column}, que seria mascarada, não está no resultado.",
+  "chart_image.invalid": "A imagem do gráfico não é válida.",
+  "chart_image.copyError": "Não foi possível copiar a imagem: {error}",
+  "chart_image.saveError": "Não foi possível salvar a imagem: {error}",
+  "chart_image.saveTitle": "Salvar gráfico"
 }

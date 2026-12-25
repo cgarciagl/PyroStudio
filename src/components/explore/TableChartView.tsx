@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ColumnMetadata } from "../../types/database";
-import type { ChartRows } from "../../types/dataProfile";
+import type { ChartRows, Timeline } from "../../types/dataProfile";
 import { dbService } from "../../services/tauriDb";
 import { errorText } from "../../utils/errors";
 import { uid } from "../../utils/uid";
+import { secondaryBtn } from "../ui/styles";
 import {
   inferColumns,
   neededColumns,
@@ -17,7 +18,7 @@ import { ChartKindButtons } from "./ChartKindButtons";
 import { ExploreChart } from "./ExploreChart";
 import { formatCount } from "./profileFormat";
 
-const KINDS: ExploreKind[] = ["histogram", "scatter", "violin"];
+const KINDS: ExploreKind[] = ["histogram", "scatter", "violin", "timeline", "correlation"];
 const BINARY = /blob|binary(?!_)|bytea|^raw|^long raw|image|geometry|geography|json|xml|clob|\(max\)|sdo_/i;
 const NUMBER = /int|serial|dec|numeric|number|float|double|real|money|^year/i;
 const DATE = /^(date|timestamp|smalldatetime)/i;
@@ -34,6 +35,8 @@ export function chartColumns(columns: ColumnMetadata[]): ExploreColumn[] {
     });
 }
 
+const NO_ROWS = { columns: [], rows: [] };
+
 interface TableChartViewProps {
   database: string;
   table: string;
@@ -42,7 +45,10 @@ interface TableChartViewProps {
   picked: string[];
 }
 
-/** "Chart" tab of a table: draws a sample, so it takes the same on any size. */
+/**
+ * "Chart" tab of a table. It draws a sample, so it takes the same on any size; only
+ * the chart over time reads the whole table, because the server adds it up.
+ */
 export function TableChartView({ database, table, columns, picked }: TableChartViewProps) {
   const { t } = useTranslation("explore");
   const declared = useMemo(() => chartColumns(columns), [columns]);
@@ -51,7 +57,8 @@ export function TableChartView({ database, table, columns, picked }: TableChartV
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const needed = neededColumns(selection);
+  const isTimeline = selection.kind === "timeline";
+  const needed = isTimeline ? [] : neededColumns(selection, declared);
   const key = JSON.stringify(needed);
   useEffect(() => {
     const names: string[] = JSON.parse(key);
@@ -71,6 +78,32 @@ export function TableChartView({ database, table, columns, picked }: TableChartV
     };
   }, [database, table, key]);
 
+  const { date, measure } = selection;
+  const [timeline, setTimeline] = useState<{ key: string; result: Timeline } | null>(null);
+  // Changes to read again after cancelling.
+  const [attempt, setAttempt] = useState(0);
+  const [isCancelled, setIsCancelled] = useState(false);
+  const stopTimeline = useRef<(() => void) | null>(null);
+  const timelineKey = JSON.stringify([date, measure]);
+  const hasTimeline = timeline?.key === timelineKey;
+  useEffect(() => {
+    if (!isTimeline || !date || hasTimeline) return;
+    const operationId = `timeline-${uid()}`;
+    let active = true;
+    setError(null);
+    setIsCancelled(false);
+    dbService
+      .tableTimeline({ operationId, database, table, dateColumn: date, valueColumn: measure || undefined })
+      .then((result) => active && setTimeline({ key: timelineKey, result }))
+      .catch((err) => active && setError(errorText(err)));
+    const stop = () => {
+      active = false;
+      void dbService.cancelProfile(operationId).catch(() => {});
+    };
+    stopTimeline.current = stop;
+    return stop;
+  }, [database, table, isTimeline, date, measure, timelineKey, hasTimeline, attempt]);
+
   // SQLite keeps dates in text columns: the values say what they are.
   const known = useMemo(() => {
     if (!data) return declared;
@@ -81,6 +114,8 @@ export function TableChartView({ database, table, columns, picked }: TableChartV
   }, [declared, data]);
 
   const isReady = data !== null && needed.every((name) => data.columns.includes(name));
+  // Without a date there is nothing to read: the chart says so.
+  const totals = !date ? NO_ROWS : hasTimeline ? NO_ROWS : null;
   const rows = data ? formatCount(data.rows.length) : "";
   const scope = !data
     ? ""
@@ -92,6 +127,27 @@ export function TableChartView({ database, table, columns, picked }: TableChartV
 
   return (
     <ExploreChart
+      name={table}
+      days={isTimeline && hasTimeline ? timeline.result.days : undefined}
+      loadingText={isTimeline ? (isCancelled ? t("chart.cancelled") : t("chart.readingAll")) : undefined}
+      action={
+        isTimeline && (
+          <button
+            type="button"
+            className={secondaryBtn}
+            onClick={() => {
+              if (isCancelled) {
+                setAttempt((n) => n + 1);
+              } else {
+                stopTimeline.current?.();
+                setIsCancelled(true);
+              }
+            }}
+          >
+            {isCancelled ? t("chart.retry") : t("chart.cancelRead")}
+          </button>
+        )
+      }
       kinds={
         <ChartKindButtons
           kinds={KINDS}
@@ -102,10 +158,16 @@ export function TableChartView({ database, table, columns, picked }: TableChartV
       columns={known}
       selection={selection}
       onChange={(change) => setSelection((s) => ({ ...s, ...change }))}
-      data={isReady ? data : null}
-      isLoading={isLoading}
+      data={isTimeline ? totals : isReady ? data : null}
+      isLoading={isLoading && !isTimeline}
       error={error}
-      scope={scope}
+      scope={
+        !isTimeline
+          ? scope
+          : timeline?.result.truncated
+            ? t("chart.latestDays", { count: timeline.result.days.length })
+            : ""
+      }
     />
   );
 }
@@ -115,10 +177,10 @@ export function withKind(selection: ExploreSelection, kind: ExploreKind, columns
   const isMeasure = (name: string) => columns.some((c) => c.name === name && c.kind !== "text");
   const next = { ...selection, kind };
   if (kind === "violin" && !isMeasure(next.value)) next.value = selection.x;
-  if (kind === "scatter" && isMeasure(selection.value) && selection.kind !== "scatter") {
+  if (kind === "scatter" && isMeasure(selection.value) && ["histogram", "violin"].includes(selection.kind)) {
     if (selection.value === next.y) next.y = next.x;
     next.x = selection.value;
   }
-  if (kind !== "scatter" && selection.kind === "scatter" && isMeasure(selection.x)) next.value = selection.x;
+  if ((kind === "histogram" || kind === "violin") && selection.kind === "scatter" && isMeasure(selection.x)) next.value = selection.x;
   return next;
 }

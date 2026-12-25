@@ -155,7 +155,11 @@ async fn write_notebook(
             crate::excel::CANCEL_EXCEL_OPERATION.store(false, std::sync::atomic::Ordering::Relaxed);
             let export = ExportRequest {
                 database: request.database.clone(),
-                table: request.table.clone().unwrap_or_default(),
+                // For a query it only names the masking rules.
+                table: request
+                    .table
+                    .clone()
+                    .unwrap_or_else(|| request.name.clone()),
                 file_path: Some(data_path.to_string_lossy().to_string()),
                 query: request.query.clone(),
                 csv_part_rows: None,
@@ -763,6 +767,39 @@ mod tests {
             assert!(serde_json::from_str::<Value>(&text).unwrap()["cells"].is_array());
         }
 
+        // A query is masked by the columns of its result…
+        let mut masked = NotebookRequest {
+            name: "consulta".into(),
+            table: None,
+            query: Some("SELECT id, nota AS apunte FROM pedidos".into()),
+            ..request.clone()
+        };
+        let rule = |column: &str| MaskingRequest {
+            rules: vec![MaskingRule {
+                table: "consulta".into(),
+                column: column.into(),
+                strategy: MaskingStrategy::Hash,
+                shift_days: None,
+                fixed_value: None,
+            }],
+            ..Default::default()
+        };
+        masked.masking = Some(rule("apunte"));
+        let summary = write_notebook(&masked, dir.path(), &state, None, None)
+            .await
+            .unwrap();
+        let file = std::fs::File::open(summary.data.unwrap().file_path).unwrap();
+        let mut csv = String::new();
+        std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(file), &mut csv).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert!(lines[1].starts_with("1,") && !lines[1].ends_with(",a"));
+        // …and nothing is written when one of them is missing.
+        masked.masking = Some(rule("nota"));
+        assert!(write_notebook(&masked, dir.path(), &state, None, None)
+            .await
+            .is_err());
+
         // A read that fails on its second row leaves nothing behind.
         let files = || std::fs::read_dir(dir.path()).unwrap().count();
         let before = files();
@@ -779,13 +816,16 @@ mod tests {
 
     /// Times the profile, the chart and the notebook on a real table of any engine:
     /// `PYRO_TEST_EXPLORE_CONN` (connection as JSON), `_DB`, `_TABLE`, `_COLUMNS`
-    /// (comma separated) and `_OUT` (folder of the notebook; omitted, none is written). `_LIVE` makes the
+    /// (comma separated), `_DATE` and `_VALUE` (chart over time) and `_OUT` (folder of the notebook;
+    /// omitted, none is written). `_LIVE` makes the
     /// notebook read through the HTTP tunnel of the connection.
     #[tokio::test]
     #[ignore]
     async fn measures_a_real_table() {
         use crate::db::profile::{
-            chart_rows, profile_table, ChartRowsRequest, TableProfileRequest,
+            chart_rows, profile_table,
+            timeline::{timeline, TimelineRequest},
+            ChartRowsRequest, TableProfileRequest,
         };
         let var = |name: &str| std::env::var(format!("PYRO_TEST_EXPLORE_{name}"));
         let state = DbState::new();
@@ -826,6 +866,25 @@ mod tests {
         };
         let rows = chart_rows(&session.backend, &request).await.unwrap();
         println!("chart: {} rows in {:?}", rows.rows.len(), start.elapsed());
+        if let Ok(date_column) = var("DATE") {
+            let start = std::time::Instant::now();
+            let request = TimelineRequest {
+                operation_id: "measure".into(),
+                database: database.clone(),
+                table: table.clone(),
+                date_column,
+                value_column: var("VALUE").ok(),
+            };
+            let timeline = timeline(&session.backend, &request).await.unwrap();
+            println!(
+                "timeline: {} days in {:?}, first {:?}, last {:?}, total {}",
+                timeline.days.len(),
+                start.elapsed(),
+                timeline.days.first(),
+                timeline.days.last(),
+                timeline.days.iter().map(|day| day.sum).sum::<f64>()
+            );
+        }
 
         if let Ok(folder) = var("OUT") {
             let source = if var("LIVE").is_ok() {

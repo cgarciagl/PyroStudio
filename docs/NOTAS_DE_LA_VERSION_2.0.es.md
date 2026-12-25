@@ -75,17 +75,26 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   histograma, dos números una dispersión con su correlación, y un número con una etiqueta
   un violín por etiqueta. Se pueden ocultar los atípicos y separar el histograma por otra
   columna.
+- **En el tiempo:** elige una fecha y un valor para verlos por día, semana, mes, trimestre
+  o año. El servidor suma todas las filas de la tabla, así que los totales son exactos;
+  Cancelar lo detiene.
+- **Correlaciones:** un mapa de las columnas con números que se mueven juntas. Un clic en
+  un cruce abre la dispersión de esa pareja.
+- **Copiar o guardar cualquier gráfica** como imagen PNG.
+- **Explicar con IA** lee el perfil y señala qué es raro y qué conviene comprobar. Muestra
+  el texto exacto antes de enviarlo: totales y porcentajes por columna, sin filas, sin
+  valores mínimos ni máximos y sin valores de columnas que parecen personales.
 - **Rápido en tablas grandes:** el perfil y las gráficas leen una muestra de hasta 50 000
   filas tomadas de toda la tabla, y lo indican. **Analizar toda la tabla** lee todas las
   filas, con avance y Cancelar. Con
   10 millones de filas en un MariaDB o PostgreSQL local, el perfil tardó 0.6 s y cada
   gráfica cerca de 1 s; la tabla completa, de 44 a 52 s; un cuaderno con
-  todas sus filas, cerca de 1 minuto (245 MB).
+  todas sus filas, cerca de 1 minuto (245 MB); sus totales en el tiempo, de 4 a 6 s.
 - **Abrir en Python**, para tablas y resultados de consulta: crea un cuaderno de Jupyter
   con los datos listos en pandas, en un CSV comprimido junto a él, y un primer análisis
   opcional. Las conexiones por túnel HTTP pueden leer datos en vivo con
   [`tunnel_db`](https://github.com/cgarciagl/Tunel-For-Python). Los datos personales se
-  pueden enmascarar antes de guardar, y el cuaderno nunca lleva contraseñas ni tokens.
+  pueden enmascarar antes de guardar, eligiendo las columnas, también en consultas, y el cuaderno nunca lleva contraseñas ni tokens.
   PyroStudio no necesita Python; para abrir el cuaderno hace falta Python con Jupyter.
 - Funciona en todos los motores, con conexión directa, SSH y túnel HTTP.
 

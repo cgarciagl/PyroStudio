@@ -51,6 +51,7 @@ const PythonNotebookModal = React.lazy(() => import("./explore/PythonNotebookMod
 import { ResultProfileView } from "./explore/ResultProfileView";
 import type { NotebookOrigin } from "./explore/PythonNotebookModal";
 import { inferColumns } from "../utils/exploreChart";
+import { suggestRulesForResult } from "../utils/maskingInference";
 import { dbService } from "../services/tauriDb";
 import { explainCache } from "../services/explainCache";
 import { queryHistoryStorage } from "../services/queryHistoryStorage";
@@ -948,6 +949,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
     setChartRequest((current) => (current.columns.length ? { id: current.id + 1, columns: [] } : current));
   }, [result]);
 
+  const queryName = t("explore:python.defaultQueryName");
   const [notebookOrigin, setNotebookOrigin] = useState<NotebookOrigin | null>(null);
   const openInPython = () => {
     if (!result || !resultSql) return;
@@ -955,10 +957,12 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
     const named = (kind: string) => kinds.filter((c) => c.kind === kind).map((c) => c.name);
     setNotebookOrigin({
       database,
-      name: t("explore:python.defaultQueryName"),
+      name: queryName,
       query: resultSql,
       dateColumns: named("date"),
       textColumns: named("text"),
+      resultColumns: result.columns,
+      resultRules: suggestRulesForResult(queryName, resultSql, result.columns, result.rows),
     });
   };
 
@@ -1523,6 +1527,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
               columns={result.columns}
               rows={result.rows}
               picked={chartRequest.columns}
+              name={queryName}
             />
           </React.Suspense>
         ) : activeSubTab === "profile" && result ? (
@@ -1530,6 +1535,8 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
             columns={result.columns}
             rows={result.rows}
             engine={dialect.engine}
+            name={queryName}
+            onOpenPython={resultSql ? openInPython : undefined}
             onChart={(column) => chartColumns([column])}
           />
         ) : activeSubTab === "plan" && (explainResult || explainAnalysis) ? (

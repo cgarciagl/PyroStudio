@@ -113,6 +113,7 @@ import type {
   NotebookPreview,
   NotebookRequest,
   NotebookSummary,
+  Timeline,
 } from "../types/dataProfile";
 import i18n from "../i18n";
 
@@ -698,6 +699,26 @@ export const dbService = {
     columns: string[];
   }): Promise<ChartRows> {
     return await safeInvoke<ChartRows>("sample_chart_rows", { request });
+  },
+
+  /** Totals per day of a whole table, added up by the server. */
+  async tableTimeline(request: {
+    operationId: string;
+    database: string;
+    table: string;
+    dateColumn: string;
+    valueColumn?: string;
+  }): Promise<Timeline> {
+    return await safeInvoke<Timeline>("table_timeline", { request });
+  },
+
+  async copyChartImage(pngBase64: string): Promise<void> {
+    await safeInvoke<void>("copy_chart_image", { pngBase64 });
+  },
+
+  /** Asks where to save the image; null when cancelled. */
+  async saveChartImage(pngBase64: string, fileName: string): Promise<string | null> {
+    return await safeInvoke<string | null>("save_chart_image", { pngBase64, fileName });
   },
 
   async cancelProfile(operationId: string): Promise<boolean> {

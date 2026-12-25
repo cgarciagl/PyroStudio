@@ -845,7 +845,6 @@
  "excel.exporter.__2": "Fallo de conexión tras {max_chunk_retries} reintentos en exportación keyset: {err}",
  "excel.exporter.__3": "Falta la columna auxiliar {alias} para la clave binaria.",
  "excel.exporter.__4": "La exportación de consultas solo permite consultas que devuelven filas (SELECT, WITH, SHOW, DESCRIBE, EXPLAIN).",
- "excel.exporter.__5": "El enmascaramiento solo está disponible al exportar una tabla completa.",
  "excel.exporter.__7": "No se pudo consultar el archivo Excel guardado: {error}",
  "excel.exporter.__8": "La hoja Excel excede el máximo de 16.384 columnas.",
  "excel.importer.__1": "Hoja Excel vacía sin fila de encabezados.",
@@ -1336,5 +1335,12 @@
  "notebook.distributions": "Distribuciones",
  "notebook.correlations": "Correlaciones",
  "notebook.askToken": "Token del túnel: ",
- "notebook.askPassword": "Contraseña de la base de datos: "
+ "notebook.askPassword": "Contraseña de la base de datos: ",
+ "db.profile.notADate": "La columna {column} no es una fecha.",
+ "db.profile.tunnelNeedsKey": "Por el túnel solo se puede leer completa una tabla con llave primaria, o de hasta {limit} filas. El perfil por muestra sí funciona.",
+ "db.masking.unknownColumn": "No se guardó nada: la columna {column}, que se iba a enmascarar, no está en el resultado.",
+ "chart_image.invalid": "La imagen de la gráfica no es válida.",
+ "chart_image.copyError": "No se pudo copiar la imagen: {error}",
+ "chart_image.saveError": "No se pudo guardar la imagen: {error}",
+ "chart_image.saveTitle": "Guardar gráfica"
 }

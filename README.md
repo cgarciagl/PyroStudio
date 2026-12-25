@@ -50,7 +50,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 - **Defense-in-depth Safe Mode** with syntactic analysis of potentially destructive statements.
 - **Hardware-accelerated Canvas Data Grid (60 FPS)** for browsing millions of cells with inline editing.
 - **Streaming Excel (`.xlsx`) & CSV import/export** directly to disk without interactive row limits, plus **schema diff, data compare, and cross-engine transfers**.
-- **Data exploration:** a profile of every column (distribution, nulls, outliers), one-click histogram, scatter and violin charts on tables and query results, and **Open in Python** (a Jupyter notebook with the data ready in pandas). Big tables are read by sampling.
+- **Data exploration:** a profile of every column (distribution, nulls, outliers), one-click histogram, scatter, violin, over-time and correlation charts on tables and query results (copy or save them as images), an AI reading of the profile that never sends rows, and **Open in Python** (a Jupyter notebook with the data ready in pandas). Big tables are read by sampling.
 - **Performance diagnostics suite:** visual EXPLAIN, heuristic Index Advisor, `slow_log` / `pg_stat_statements` viewer, and interactive session termination.
 - **Project Workspaces:** share connections and SQL favorites per folder/team without ever exposing secrets (see [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Ragnos dataset generator:** right-click a table to produce a [Ragnos](https://github.com/cgarciagl/Ragnos) dataset spec (see [With Ragnos](#-with-ragnos)).

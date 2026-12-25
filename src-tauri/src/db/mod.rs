@@ -1953,6 +1953,29 @@ pub async fn sample_chart_rows(
     .await
 }
 
+/// Totals per day of a table, for its chart over time.
+#[tauri::command]
+pub async fn table_timeline(
+    request: profile::timeline::TimelineRequest,
+    state: State<'_, DbState>,
+) -> Result<profile::timeline::Timeline, PyroError> {
+    let session = service::get_session(&state).await?;
+    profile::cancellable(
+        &request.operation_id,
+        profile::timeline::timeline(&session.backend, &request),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn explain_profile_ai(
+    summary: String,
+    config: ai::AiConfig,
+    state: State<'_, DbState>,
+) -> Result<String, PyroError> {
+    service::explain_profile_ai(summary, config, &state).await
+}
+
 #[tauri::command]
 pub fn cancel_profile(operation_id: String) -> bool {
     profile::cancel(&operation_id)

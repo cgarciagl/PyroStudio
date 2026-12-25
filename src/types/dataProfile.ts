@@ -63,6 +63,20 @@ export interface ChartRows {
   rows: unknown[][];
 }
 
+/** Totals of one day of a table: `src-tauri/src/db/profile/timeline.rs`. */
+export interface TimelineDay {
+  day: string;
+  rows: number;
+  /** Rows with a value, to compute averages. */
+  values: number;
+  sum: number;
+}
+
+export interface Timeline {
+  days: TimelineDay[];
+  truncated: boolean;
+}
+
 export interface NotebookRequest {
   source: "file" | "tunnel";
   database: string;

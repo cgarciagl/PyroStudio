@@ -863,6 +863,47 @@ pub fn mask_row_stream(
     .boxed()
 }
 
+/// Masks a query result: its rules name the columns of the result, under `label`.
+/// A rule whose column is not in the result is an error, so that personal data is
+/// never written because of a renamed column.
+pub async fn mask_query_stream(
+    mut rows: RowStream,
+    mut masker: Masker,
+    label: String,
+) -> Result<(RowStream, Vec<String>), PyroError> {
+    let mut waiting = Vec::new();
+    let mut names = Vec::new();
+    while let Some(item) = rows.next().await {
+        let item = item.map_err(|e| PyroError::Database(e.to_string()))?;
+        let is_header = matches!(item, RowStreamItem::Columns(_));
+        if let RowStreamItem::Columns(columns) = &item {
+            names = columns.clone();
+        }
+        waiting.push(Ok(item));
+        if is_header {
+            break;
+        }
+    }
+    let missing = masker.rules.keys().find(|(table, column)| {
+        *table != label.trim().to_lowercase()
+            || !names.iter().any(|name| key_of("", name).1 == *column)
+    });
+    if let Some((_, column)) = missing {
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.masking.unknownColumn",
+            column = column
+        )));
+    }
+    let untyped: Vec<(String, String)> = names
+        .iter()
+        .map(|name| (name.clone(), String::new()))
+        .collect();
+    let plan = masker.column_plan(&label, &untyped, &[]);
+    let notes = masker.notes.clone();
+    let all = futures_util::stream::iter(waiting).chain(rows).boxed();
+    Ok((mask_row_stream(all, masker, label, names, plan), notes))
+}
+
 /// Deterministic digits for one value, extended with a counter when long.
 struct DigitStream<'a> {
     masker: &'a Masker,

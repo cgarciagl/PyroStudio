@@ -68,17 +68,25 @@ on CodeIgniter 4 by the same author.
   The chart is ready without configuring anything: one number draws its histogram, two
   numbers a scatter plot with its correlation, and a number with a label a violin per
   label. Outliers can be hidden, and histograms can be split by another column.
+- **Over time:** choose a date and a value to see them per day, week, month, quarter or
+  year. The server adds up every row of the table, so the totals are exact; Cancel stops it.
+- **Correlations:** a map of the numeric columns that move together. Clicking a cell opens
+  the scatter plot of that pair.
+- **Copy or save any chart** as a PNG image.
+- **Explain with AI** reads the profile and points out what is odd and what to check. It
+  shows the exact text before sending it: totals and shares per column, without rows,
+  minimum or maximum values, or values of columns that look personal.
 - **Fast on big tables:** the profile and the charts read a sample of up to 50,000 rows
   taken from the whole table, and say so. **Analyze the whole table** reads every row,
   with progress and Cancel. On a
   10-million-row table in a local MariaDB or PostgreSQL, the profile took 0.6 s and each
   chart about 1 s; the whole table, 44 to 52 s; a notebook with
-  all its rows, about 1 minute (245 MB).
+  all its rows, about 1 minute (245 MB); its totals over time, 4 to 6 s.
 - **Open in Python**, for tables and query results: creates a Jupyter notebook with the
   data ready in pandas, in a compressed CSV next to it, and an optional first analysis.
   Connections through the HTTP tunnel can read live data instead, with
   [`tunnel_db`](https://github.com/cgarciagl/Tunel-For-Python). Personal data can be
-  masked before it is written, and the notebook never holds passwords or tokens.
+  masked before it is written, choosing the columns, also in queries, and the notebook never holds passwords or tokens.
   PyroStudio does not need Python; opening the notebook needs Python with Jupyter.
 - Works on every engine, over direct connections, SSH and the HTTP tunnel.
 

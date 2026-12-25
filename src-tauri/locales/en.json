@@ -845,7 +845,6 @@
   "excel.exporter.__2": "Connection failure after {max_chunk_retries} retries in the keyset export: {err}",
   "excel.exporter.__3": "The helper column {alias} for the binary key is missing.",
   "excel.exporter.__4": "Query export only allows queries that return rows (SELECT, WITH, SHOW, DESCRIBE, EXPLAIN).",
-  "excel.exporter.__5": "Masking is only available when exporting a whole table.",
   "excel.exporter.__7": "Could not check the saved Excel file: {error}",
   "excel.exporter.__8": "The Excel sheet exceeds the maximum of 16,384 columns.",
   "excel.importer.__1": "Empty Excel sheet with no header row.",
@@ -1336,5 +1335,12 @@
   "notebook.distributions": "Distributions",
   "notebook.correlations": "Correlations",
   "notebook.askToken": "Tunnel token: ",
-  "notebook.askPassword": "Database password: "
+  "notebook.askPassword": "Database password: ",
+  "db.profile.notADate": "Column {column} is not a date.",
+  "db.profile.tunnelNeedsKey": "Through the tunnel, only a table with a primary key, or with up to {limit} rows, can be read whole. The profile by sample does work.",
+  "db.masking.unknownColumn": "Nothing was saved: column {column}, which was going to be masked, is not in the result.",
+  "chart_image.invalid": "The chart image is not valid.",
+  "chart_image.copyError": "The image could not be copied: {error}",
+  "chart_image.saveError": "The image could not be saved: {error}",
+  "chart_image.saveTitle": "Save chart"
 }

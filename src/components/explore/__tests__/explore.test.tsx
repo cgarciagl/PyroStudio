@@ -9,6 +9,9 @@ import type { ColumnProfile, DataProfile } from "../../../types/dataProfile";
 vi.mock("../../../services/tauriDb", () => ({
   dbService: {
     sampleChartRows: vi.fn(),
+    tableTimeline: vi.fn(),
+    copyChartImage: vi.fn(() => Promise.resolve()),
+    saveChartImage: vi.fn(),
     cancelProfile: vi.fn(() => Promise.resolve()),
     previewNotebook: vi.fn(),
     pickNotebookFolder: vi.fn(),
@@ -16,19 +19,35 @@ vi.mock("../../../services/tauriDb", () => ({
     cancelExcelOperation: vi.fn(() => Promise.resolve()),
   },
 }));
+vi.mock("../../../services/aiService", () => ({ aiService: { explainProfileAi: vi.fn() } }));
 vi.mock("../../charts/EChart", () => ({
-  EChart: ({ option }: { option: { series: { type: string }[] } }) => (
-    <div data-chart={option.series[0].type} data-series={option.series.length} />
-  ),
+  chartPng: () => "data:image/png;base64,UE5H",
+  EChart: ({ option, chartRef, onItemClick }: {
+    option: { series: { type: string; data: unknown[] }[] };
+    chartRef?: { current: unknown };
+    onItemClick?: (index: number) => void;
+  }) => {
+    if (chartRef) chartRef.current = {};
+    return (
+      <button
+        data-chart={option.series[0].type}
+        data-points={JSON.stringify(option.series[0].data)}
+        onClick={() => onItemClick?.(0)}
+      />
+    );
+  },
   baseOption: () => ({}),
   axisStyle: () => ({}),
   chartColors: () => ({ palette: ["#000"], muted: "", fg: "", surface: "" }),
 }));
 
+import { aiService } from "../../../services/aiService";
 import { dbService } from "../../../services/tauriDb";
+import { useAiStore } from "../../../stores/aiStore";
 import ResultChart from "../../charts/ResultChart";
 import { columnsToChart } from "../../DataGridCanvas";
 import { CompactSelection } from "@glideapps/glide-data-grid";
+import { ExplainProfileModal } from "../ExplainProfileModal";
 import { DataProfilePanel } from "../DataProfilePanel";
 import { PythonNotebookModal } from "../PythonNotebookModal";
 import { chartColumns, TableChartView } from "../TableChartView";
@@ -87,6 +106,35 @@ describe("TableChartView", () => {
   });
 });
 
+describe("chart over time of a table", () => {
+  const columns = [meta("id", "int"), meta("sold", "datetime"), meta("total", "decimal(10,2)")];
+  const day = (text: string, rows: number, sum: number) => ({ day: text, rows, values: rows, sum });
+
+  it("adds up the whole table on the server, once per column", async () => {
+    vi.mocked(dbService.tableTimeline).mockResolvedValue({
+      days: [day("2026-01-01", 2, 10), day("2026-01-03", 1, 5)],
+      truncated: false,
+    });
+    await render(<TableChartView database="shop" table="orders" columns={columns} picked={["sold", "total"]} />);
+    expect(dbService.sampleChartRows).not.toHaveBeenCalled();
+    expect(vi.mocked(dbService.tableTimeline).mock.calls[0][0]).toMatchObject({ dateColumn: "sold", valueColumn: "total" });
+    // The day without sales is a zero.
+    expect(host.querySelector("[data-chart]")?.getAttribute("data-points")).toBe("[10,0,5]");
+    expect(host.textContent).toContain("3 filas con fecha");
+    expect(dbService.tableTimeline).toHaveBeenCalledTimes(1);
+  });
+
+  it("can be cancelled and read again", async () => {
+    vi.mocked(dbService.tableTimeline).mockReturnValue(new Promise(() => {}));
+    await render(<TableChartView database="shop" table="orders" columns={columns} picked={["sold"]} />);
+    await click(button("Cancelar"));
+    expect(dbService.cancelProfile).toHaveBeenCalled();
+    expect(host.textContent).toContain("Se canceló la lectura.");
+    await click(button("Volver a leer"));
+    expect(dbService.tableTimeline).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("ResultChart", () => {
   const rows = Array.from({ length: 20 }, (_, i) => [i % 2 ? "a" : "b", i, i * 2]);
 
@@ -97,6 +145,26 @@ describe("ResultChart", () => {
     expect(chart()).toBe("custom");
     await click(button("Líneas"));
     expect(chart()).toBe("line");
+  });
+
+  it("goes from the correlation map to the scatter plot of a pair", async () => {
+    await render(<ResultChart columns={["kind", "x", "y"]} rows={rows} />);
+    await click(button("Correlaciones"));
+    expect(chart()).toBe("custom");
+    await click(host.querySelector("[data-chart]"));
+    expect(chart()).toBe("scatter");
+    expect(host.textContent).toContain("Correlación: 1.00");
+  });
+
+  it("copies the chart and saves it with the name of the query", async () => {
+    vi.mocked(dbService.saveChartImage).mockResolvedValue("/tmp/chart.png");
+    await render(<ResultChart columns={["kind", "x", "y"]} rows={rows} picked={["x"]} name="Ventas" />);
+    await click(host.querySelector('[aria-label="Copiar imagen"]'));
+    expect(dbService.copyChartImage).toHaveBeenCalledWith("UE5H");
+    expect(host.textContent).toContain("Imagen copiada");
+    await click(host.querySelector('[aria-label="Guardar imagen"]'));
+    expect(dbService.saveChartImage).toHaveBeenCalledWith("UE5H", "Ventas Histograma");
+    expect(host.textContent).toContain("/tmp/chart.png");
   });
 
   it("offers the histogram even without numbers", async () => {
@@ -141,6 +209,28 @@ describe("DataProfilePanel", () => {
   });
 });
 
+describe("ExplainProfileModal", () => {
+  const profile: DataProfile = { scope: "full", rows: 0, estimated_rows: 0, execution_time_ms: 1, columns: [] };
+
+  it("shows what it sends, and sends only that", async () => {
+    useAiStore.setState((s) => ({ config: { ...s.config, enabled: true, provider: "mock" } }));
+    vi.mocked(aiService.explainProfileAi).mockResolvedValue("**Todo** en orden");
+    await render(<ExplainProfileModal profile={profile} name="orders" onClose={vi.fn()} />);
+    const shown = document.querySelector("[data-explain-profile] pre")?.textContent;
+    expect(aiService.explainProfileAi).not.toHaveBeenCalled();
+    await click(button("Enviar y explicar"));
+    expect(vi.mocked(aiService.explainProfileAi).mock.calls[0][0]).toBe(shown);
+    expect(document.querySelector("[data-explain-profile] strong")?.textContent).toBe("Todo");
+  });
+
+  it("asks to set up the AI when it is off", async () => {
+    useAiStore.setState((s) => ({ config: { ...s.config, enabled: false } }));
+    await render(<ExplainProfileModal profile={profile} name="orders" onClose={vi.fn()} />);
+    expect(button("Enviar y explicar")).toBeUndefined();
+    expect(button("Abrir ajustes de IA")).toBeTruthy();
+  });
+});
+
 describe("PythonNotebookModal", () => {
   const origin = { database: "shop", name: "customers", table: "customers", columns: [meta("id", "int"), meta("email", "varchar(90)")] };
   beforeEach(() => {
@@ -172,5 +262,20 @@ describe("PythonNotebookModal", () => {
     await render(<PythonNotebookModal origin={origin} onClose={vi.fn()} />);
     await click(button("Elegir carpeta y crear"));
     expect(dbService.createNotebook).not.toHaveBeenCalled();
+  });
+
+  it("masks the chosen columns of a query", async () => {
+    vi.mocked(dbService.pickNotebookFolder).mockResolvedValue("/tmp/out");
+    vi.mocked(dbService.createNotebook).mockResolvedValue({ notebook_path: "/tmp/out/q.ipynb", data: null });
+    const query = { database: "shop", name: "Consulta", query: "SELECT 1", resultColumns: ["id", "contacto"], resultRules: [] };
+    await render(<PythonNotebookModal origin={query} onClose={vi.fn()} />);
+    await click([...document.querySelectorAll("label")].find((l) => l.textContent?.includes("Enmascarar"))?.querySelector("input"));
+    // Asking to mask without choosing anything must not write the data as it is.
+    expect((button("Elegir carpeta y crear") as HTMLButtonElement).disabled).toBe(true);
+    await click(button("contacto"));
+    await click(button("Elegir carpeta y crear"));
+    expect(vi.mocked(dbService.createNotebook).mock.calls[0][0].masking?.rules).toEqual([
+      { table: "Consulta", column: "contacto", strategy: "hash" },
+    ]);
   });
 });

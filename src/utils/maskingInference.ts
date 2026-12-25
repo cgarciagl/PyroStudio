@@ -234,3 +234,30 @@ export function validateMaskingProfile(
 export function effectiveRules(rules: MaskingRule[]): MaskingRule[] {
   return rules.filter((r) => r.strategy !== "keep");
 }
+
+const EMAIL_VALUE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_VALUE = /^\+?[\d\s().-]{10,20}$/;
+
+/**
+ * Rules suggested for the columns of a query result. Aliases hide the original names,
+ * so the values are looked at too, and any table named in the SQL gives context.
+ */
+export function suggestRulesForResult(label: string, sql: string, columns: string[], rows: unknown[][]): MaskingRule[] {
+  const sample = rows.slice(0, 200);
+  return columns.flatMap((column, i) => {
+    const values = sample.map((row) => row[i]).filter((v): v is string => typeof v === "string" && v.trim() !== "");
+    const most = (test: (v: string) => boolean) => values.length > 0 && values.filter(test).length >= values.length / 2;
+    const named = inferMaskingStrategy(column, "", sql);
+    const strategy: MaskingStrategy | null =
+      named?.strategy ??
+      (most((v) => EMAIL_VALUE.test(v.trim()))
+        ? "email_synthetic"
+        : most((v) => PHONE_VALUE.test(v.trim()) && v.replace(/\D/g, "").length >= 10 && !/^\d{4}-\d{2}-\d{2}/.test(v))
+          ? "phone_digits"
+          : null);
+    if (!strategy) return [];
+    const rule: MaskingRule = { table: label, column, strategy };
+    if (named?.fixedValue) rule.fixedValue = named.fixedValue;
+    return [rule];
+  });
+}

@@ -1,20 +1,24 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef } from "react";
+import type { ECharts } from "echarts/core";
 import { useTranslation } from "react-i18next";
 import { EChart, axisStyle, baseOption } from "./EChart";
 import { buildSeries, MAX_CHART_POINTS, numericColumns, suggestChart } from "../../utils/chartData";
 import { inferColumns, suggestExplore, type ExploreKind } from "../../utils/exploreChart";
 import { ChartKindButtons, type ChartKind } from "../explore/ChartKindButtons";
+import { ChartImageButtons } from "../explore/ChartImageButtons";
 import { ExploreChart } from "../explore/ExploreChart";
 import { withKind } from "../explore/TableChartView";
 
-const KINDS: ChartKind[] = ["bar", "line", "pie", "histogram", "scatter", "violin"];
-const EXPLORE_KINDS: ChartKind[] = ["histogram", "scatter", "violin"];
+const KINDS: ChartKind[] = ["bar", "line", "pie", "histogram", "scatter", "violin", "timeline", "correlation"];
+const EXPLORE_KINDS: ChartKind[] = ["histogram", "scatter", "violin", "timeline", "correlation"];
 
 interface ResultChartProps {
   columns: string[];
   rows: unknown[][];
   /** Columns chosen in the grid or the profile; empty lets the chart choose. */
   picked?: string[];
+  /** Suggested name of the exported image. */
+  name?: string;
 }
 
 const NOTHING_PICKED: string[] = [];
@@ -23,7 +27,7 @@ const NOTHING_PICKED: string[] = [];
  * Quick chart for a query result: a label column with up to 3 measures, or the
  * histogram, scatter and violin of its rows.
  */
-const ResultChart: React.FC<ResultChartProps> = ({ columns, rows, picked = NOTHING_PICKED }) => {
+const ResultChart: React.FC<ResultChartProps> = ({ columns, rows, picked = NOTHING_PICKED, name = "" }) => {
   const { t } = useTranslation("tableViewer");
   const suggestion = useMemo(() => suggestChart(columns, rows), [columns, rows]);
   const numeric = useMemo(() => numericColumns(columns, rows), [columns, rows]);
@@ -41,6 +45,7 @@ const ResultChart: React.FC<ResultChartProps> = ({ columns, rows, picked = NOTHI
       }}
     />
   );
+  const chartRef = useRef<ECharts | null>(null);
   const [labelIndex, setLabelIndex] = useState(suggestion?.labelIndex ?? 0);
   const [valueIndexes, setValueIndexes] = useState<number[]>(suggestion?.valueIndexes ?? []);
 
@@ -90,7 +95,12 @@ const ResultChart: React.FC<ResultChartProps> = ({ columns, rows, picked = NOTHI
         kinds={kinds}
         columns={explored}
         selection={selection}
-        onChange={(change) => setSelection((s) => ({ ...s, ...change }))}
+        name={name}
+        onChange={(change) => {
+          // A cell of the correlation map opens its scatter plot.
+          if (change.kind) setKind(change.kind);
+          setSelection((s) => ({ ...s, ...change }));
+        }}
         data={data}
       />
     );
@@ -148,9 +158,12 @@ const ResultChart: React.FC<ResultChartProps> = ({ columns, rows, picked = NOTHI
             ))}
         </div>
         {bars.truncated && <span>{t("charts.firstPoints", { count: MAX_CHART_POINTS })}</span>}
+        <span className="ml-auto">
+          <ChartImageButtons chartRef={chartRef} name={name} />
+        </span>
       </div>
       <div className="flex-1 min-h-0 p-3">
-        <EChart option={option} />
+        <EChart option={option} chartRef={chartRef} />
       </div>
     </div>
   );

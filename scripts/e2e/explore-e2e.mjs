@@ -4,7 +4,8 @@
  * compiled PyroStudio binary (tauri-driver + Xvfb, see run-tauri-driver.sh).
  *
  * Opens a table, waits for its profile, follows the rows behind a figure, draws the
- * three charts of the table and of a query result, and previews the notebook. Prints
+ * charts of the table and of a query result, asks the AI (a stand-in for Ollama that
+ * keeps what it receives) and previews the notebook. Prints
  * how long each read takes, so it also measures tables of millions of rows.
  *
  * Environment:
@@ -16,13 +17,17 @@
  *   PYRO_E2E_TABLE     table with numbers and labels, default orders
  *   PYRO_E2E_X, PYRO_E2E_Y, PYRO_E2E_GROUP
  *                      its columns to chart, default id, total and status
+ *   PYRO_E2E_DATE      its date column; without it the chart over time is skipped
+ *   PYRO_E2E_SECRET    text of a personal value that must never reach the AI, such as "@example.com";
+ *                      the query must have a column with it, which is masked in its notebook
  *   PYRO_E2E_QUERY     query whose result is profiled, default those columns
  *   PYRO_E2E_FULL=1    also profiles the whole table
  *   PYRO_E2E_LANG      es (default) or en
  *   PYRO_E2E_WIDTH     window width, default the one of the app
  *   PYRO_E2E_NOTEBOOK=1
- *                      also creates the notebook; the folder dialog needs someone, or a
+ *                      also creates the notebook and saves a chart; the dialogs need someone, or a
  *                      stand-in for the desktop portal, to answer it
+ *                      PYRO_E2E_NOTEBOOK=query does it only for the query, not for the table
  *   PYRO_E2E_THEME     light or dark (default)
  *   PYRO_E2E_SHOTS     folder for screenshots, default e2e-shots-explore
  *
@@ -31,6 +36,7 @@
  */
 
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 
 const DRIVER = process.env.TAURI_DRIVER_URL || "http://127.0.0.1:4444";
@@ -57,6 +63,7 @@ const TABLE = process.env.PYRO_E2E_TABLE || "orders";
 const X = process.env.PYRO_E2E_X || "id";
 const Y = process.env.PYRO_E2E_Y || "total";
 const GROUP = process.env.PYRO_E2E_GROUP || "status";
+const DATE = process.env.PYRO_E2E_DATE;
 fs.mkdirSync(SHOTS, { recursive: true });
 
 async function wd(method, endpoint, body) {
@@ -78,12 +85,28 @@ const session = await wd("POST", "/session", {
 });
 const sid = session.sessionId;
 const js = (script, ...args) => wd("POST", `/session/${sid}/execute/sync`, { script, args });
+
+// Stand-in for Ollama: answers something fixed and keeps every request.
+const aiRequests = [];
+const ai = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (part) => (body += part));
+  req.on("end", () => {
+    aiRequests.push(body);
+    res.setHeader("Content-Type", "application/json");
+    const content = "### What stands out\n- **descuento** is empty in 70% of the rows.\n- **total** has outliers: check them with `ORDER BY total DESC`.";
+    res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }] }));
+  });
+});
+await new Promise((resolve) => ai.listen(0, "127.0.0.1", resolve));
+const aiConfig = { enabled: true, provider: "ollama", model: "test", custom_endpoint: `http://127.0.0.1:${ai.address().port}`, privacy_mode: true };
+await js(`localStorage.setItem("pyro_ai_config_v2", arguments[0])`, JSON.stringify(aiConfig));
 // The walkthrough matches the interface in PYRO_E2E_LANG. A first run follows the OS
 // language, so pick that language explicitly (as a user would) and reload first.
 await js(
   `const key = "pyro_preferences_v1";
   const prefs = JSON.parse(localStorage.getItem(key) || "{}");
-  if (prefs.language !== arguments[0] || prefs.theme !== arguments[1]) { localStorage.setItem(key, JSON.stringify({ ...prefs, language: arguments[0], theme: arguments[1] })); location.reload(); }`,
+  { localStorage.setItem(key, JSON.stringify({ ...prefs, language: arguments[0], theme: arguments[1] })); location.reload(); }`,
   LANG,
   process.env.PYRO_E2E_THEME || "dark",
 );
@@ -221,7 +244,7 @@ try {
   });
   const panel = "[data-table-profile]";
   const idle = (scope) => waitFor(async () => !(await js(
-    "return Boolean(document.querySelector(arguments[0] + ' .animate-spin, ' + arguments[0] + ' [role=status]'))", scope)), `${scope} to finish`, 600_000);
+    "return [...document.querySelectorAll(arguments[0] + ' .animate-spin, ' + arguments[0] + ' [role=status]')].some((e) => e.getClientRects().length && !e.closest('[data-chart-image]'))", scope)), `${scope} to finish`, 600_000);
   await step("table profile", async () => {
     await waitFor(() => js("return Boolean(document.querySelector('[data-profile-panel]'))"), "profile", 120_000);
   });
@@ -265,6 +288,60 @@ try {
   await chart("^(Dispersión|Scatter)", scatter, "04 scatter");
   await chart("^(Violín|Violin)", violin, "05 violin");
   await chart("^(Histograma|Histogram)$", violin, "06 stacked histogram");
+  const timeline = [["^(Fecha|Date)", DATE], ["^(Medir|Measure)", Y]];
+  const map = "^(Correlaciones|Correlations)$";
+  const overTime = "^(En el tiempo|Over time)$";
+  if (DATE) await chart(overTime, timeline, "06 over time");
+  const openPair = async (name) => {
+    await chart(map, [], `${name} correlations`);
+    await step(`${name} pair of the map`, async () => {
+      const box = await js(
+        `const c = [...document.querySelectorAll('[data-explore-chart] canvas')].find((e) => e.getClientRects().length);
+         const b = c.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height };`);
+      const isScatter = () => js(
+        `return [...document.querySelectorAll('[data-explore-chart] label')].some((l) => l.getClientRects().length && /^(Horizontal)/.test(l.textContent))`);
+      for (const fy of [0.3, 0.5, 0.7]) for (const fx of [0.4, 0.55, 0.7]) {
+        await wd("POST", `/session/${sid}/actions`, { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [
+          { type: "pointerMove", duration: 50, x: Math.round(box.x + box.w * fx), y: Math.round(box.y + box.h * fy) },
+          { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
+        await sleep(200);
+        if (await isScatter()) return;
+      }
+      throw new Error("no cell of the map opened its scatter plot");
+    });
+    await shot(`${name.replace(/ /g, "-")}-pair`);
+  };
+  await openPair("06");
+  await step("copy the chart", async () => {
+    await clickButton("^(Copiar imagen|Copy image)$");
+    await waitText("Imagen copiada|Image copied", "copied notice");
+  });
+  if (process.env.PYRO_E2E_NOTEBOOK) {
+    await step("save the chart", async () => {
+      await clickButton("^(Guardar imagen|Save image)$");
+      await waitText("Imagen guardada en|Image saved to", "saved notice");
+    });
+  }
+  const explain = async (name) => {
+    await step(name, async () => {
+      const before = aiRequests.length;
+      await waitFor(() => clickButton("^(Explicar con IA|Explain with AI)$"), "AI button");
+      await waitFor(() => js("return Boolean(document.querySelector('[data-explain-profile] pre'))"), "summary");
+      if (aiRequests.length !== before) throw new Error("something was sent before asking");
+      await shot(`${name.replace(/ /g, "-")}-sent`);
+      const summary = await js("return document.querySelector('[data-explain-profile] pre').textContent");
+      await clickButton("^(Enviar y explicar|Send and explain)$");
+      await waitFor(() => js("return Boolean(document.querySelector('[data-explain-profile] strong'))"), "answer");
+      const sent = aiRequests.slice(before).join("");
+      if (!sent.includes(JSON.stringify(summary.split("\n")[1]).slice(1, -1))) throw new Error("the summary shown is not the one sent");
+      if (process.env.PYRO_E2E_SECRET && sent.includes(process.env.PYRO_E2E_SECRET)) throw new Error("a personal value reached the AI");
+      await shot(name.replace(/ /g, "-"));
+      await clickButton("^(Cerrar|Close)$", true);
+      await sleep(300);
+    });
+  };
+  await clickButton("^(Perfil|Profile)$");
+  await explain("07 explain table");
   await step("rows behind a figure", async () => {
     await clickButton("^(Perfil|Profile)$");
     await sleep(300);
@@ -280,9 +357,9 @@ try {
     await clickButton("^(Abrir en Python|Open in Python)$");
     await waitText("import pandas", "notebook preview");
     await shot("08-python");
-    if (!process.env.PYRO_E2E_NOTEBOOK) await clickButton("^(Cancelar|Cancel)$", true);
+    if (process.env.PYRO_E2E_NOTEBOOK !== "1") await clickButton("^(Cancelar|Cancel)$", true);
   });
-  if (process.env.PYRO_E2E_NOTEBOOK) {
+  if (process.env.PYRO_E2E_NOTEBOOK === "1") {
     await step("create the notebook", async () => {
       await clickButton("^(Elegir carpeta y crear|Choose folder and create)$");
       if (process.env.PYRO_E2E_FULL) { await sleep(5000); await shot("08-python-progress"); }
@@ -316,11 +393,30 @@ try {
     if (!(await clickButton("^(Graficar esta columna|Chart this column)$"))) throw new Error("chart option of the header menu not found");
   });
   await chart("^(Violín|Violin)", violin, "10 query violin");
+  if (DATE) await chart(overTime, timeline, "11 query over time");
+  await openPair("12 query");
+  await clickButton("^(Perfil|Profile)$", true);
+  await explain("13 explain query");
+  await step("query in Python", async () => {
+    await clickButton("^(Abrir en Python|Open in Python)$", true);
+    await waitText("import pandas", "notebook preview");
+    if (process.env.PYRO_E2E_SECRET) {
+      await js(`[...document.querySelectorAll('label')].find((l) => /Enmascarar|Mask/.test(l.textContent))?.querySelector('input').click()`);
+      await waitFor(() => js(`return Boolean(document.querySelector('[role=dialog] button[aria-pressed=true]'))`), "personal column of the query");
+    }
+    await shot("14-query-python");
+    if (process.env.PYRO_E2E_NOTEBOOK) {
+      await clickButton("^(Elegir carpeta y crear|Choose folder and create)$");
+      await waitFor(() => js("return Boolean(document.querySelector('[data-notebook-done]'))"), "notebook", 120_000);
+      await shot("14-query-python-done");
+    }
+  });
   console.log(`PASS ${steps.join(", ")}`);
 } catch (e) {
   console.error("FAIL", e.message);
   process.exitCode = 1;
   try { await shot("zz-failure"); } catch {}
 } finally {
+  ai.close();
   await wd("DELETE", `/session/${sid}`).catch(() => {});
 }

@@ -2,7 +2,8 @@
 
 import { toNumber } from "./chartData";
 
-export type ExploreKind = "histogram" | "scatter" | "violin";
+export type ExploreKind = "histogram" | "scatter" | "violin" | "timeline" | "correlation";
+export type TimeUnit = "auto" | "day" | "week" | "month" | "quarter" | "year";
 export type ExploreColumnKind = "number" | "date" | "text";
 
 export interface ExploreColumn {
@@ -17,6 +18,11 @@ export interface ExploreSelection {
   x: string;
   y: string;
   group: string;
+  /** Chart over time: its date, the column measured (empty counts rows) and how. */
+  date: string;
+  measure: string;
+  unit: TimeUnit;
+  operation: "sum" | "avg";
 }
 
 /** Groups drawn apart; the rest of the rows go together under `OTHER_GROUP`. */
@@ -61,12 +67,12 @@ export function inferColumns(columns: string[], rows: unknown[][]): ExploreColum
   });
 }
 
-const looksLikeKey = (name: string) => /(^|_)(id|uuid|guid)$|^id_|[a-z]Id$/i.test(name);
+export const looksLikeKey = (name: string) => /(^|_)(id|uuid|guid)$|^id_|[a-z]Id$/i.test(name);
 
 /**
  * A chart that makes sense without configuring anything. `picked` are the columns
  * the user asked for: one gives its histogram, two numbers a scatter plot, and a
- * number with a label a violin.
+ * number with a label a violin. Dates are drawn over time.
  */
 export function suggestExplore(columns: ExploreColumn[], picked: string[] = []): ExploreSelection {
   const find = (names: string[]) => names.flatMap((n) => columns.find((c) => c.name === n) ?? []);
@@ -79,7 +85,9 @@ export function suggestExplore(columns: ExploreColumn[], picked: string[] = []):
 
   const first = askedMeasures[0] ?? asked[0] ?? ordered[0] ?? columns[0];
   const second = askedMeasures[1] ?? ordered.find((c) => c !== first) ?? first;
-  const kind: ExploreKind =
+  const askedDate = asked.find((c) => c.kind === "date");
+  const askedNumber = asked.find((c) => c.kind === "number");
+  const kind: ExploreKind = askedDate && !askedLabel && askedMeasures.length <= 2 ? "timeline" :
     askedMeasures.length >= 2 ? "scatter" : askedMeasures.length === 1 && askedLabel ? "violin" : "histogram";
   const measure = first?.kind === "text" ? ordered[0] : first;
   return {
@@ -88,11 +96,26 @@ export function suggestExplore(columns: ExploreColumn[], picked: string[] = []):
     x: measure?.name ?? "",
     y: (second === measure ? ordered.find((c) => c !== measure) : second)?.name ?? "",
     group: asked.length > 1 && askedLabel && askedLabel !== first ? askedLabel.name : "",
+    date: (askedDate ?? columns.find((c) => c.kind === "date"))?.name ?? "",
+    measure: askedDate ? (askedNumber?.name ?? "") : "",
+    unit: "auto",
+    operation: "sum",
   };
 }
 
+/** Columns compared by the correlation map: more would not be readable. */
+export const MAX_CORRELATED = 12;
+
+/** Amounts that can be compared with each other; keys say nothing. */
+export function correlatedColumns(columns: ExploreColumn[]): { names: string[]; hidden: boolean } {
+  const amounts = columns.filter((c) => c.kind === "number" && !looksLikeKey(c.name)).map((c) => c.name);
+  return { names: amounts.slice(0, MAX_CORRELATED), hidden: amounts.length > MAX_CORRELATED };
+}
+
 /** Columns a chart needs, without repeating any. */
-export function neededColumns(selection: ExploreSelection): string[] {
+export function neededColumns(selection: ExploreSelection, columns: ExploreColumn[] = []): string[] {
+  if (selection.kind === "correlation") return correlatedColumns(columns).names;
+  if (selection.kind === "timeline") return [...new Set([selection.date, selection.measure].filter(Boolean))];
   const names =
     selection.kind === "scatter"
       ? [selection.x, selection.y, selection.group]
@@ -238,4 +261,20 @@ export function correlation(points: [number, number][]): number | null {
     yy += (y - my) ** 2;
   }
   return xx > 0 && yy > 0 ? xy / Math.sqrt(xx * yy) : null;
+}
+
+/** Correlation of every pair of columns, over the rows where both have a value. */
+export function correlationMatrix(series: (number | null)[][]): (number | null)[][] {
+  const matrix = series.map(() => new Array<number | null>(series.length).fill(null));
+  for (let a = 0; a < series.length; a++) {
+    for (let b = 0; b < a; b++) {
+      const points: [number, number][] = [];
+      series[a].forEach((x, i) => {
+        const y = series[b][i];
+        if (x !== null && y !== null) points.push([x, y]);
+      });
+      matrix[a][b] = matrix[b][a] = correlation(points);
+    }
+  }
+  return matrix;
 }

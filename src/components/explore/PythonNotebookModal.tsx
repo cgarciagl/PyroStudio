@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, Loader2 } from "lucide-react";
-import type { ColumnMetadata, ExportProgressEvent } from "../../types/database";
+import type { ColumnMetadata, ExportProgressEvent, MaskingRule } from "../../types/database";
 import type { NotebookPreview, NotebookRequest, NotebookSummary } from "../../types/dataProfile";
 import { dbService } from "../../services/tauriDb";
 import { formatExportProgress } from "../../utils/exportProgress";
@@ -17,8 +17,11 @@ export interface NotebookOrigin {
   name: string;
   table?: string;
   query?: string;
-  /** Columns of the table: used to find personal data. */
+  /** Columns of the table. */
   columns?: ColumnMetadata[];
+  /** Columns of the query result, and the ones that look personal. */
+  resultColumns?: string[];
+  resultRules?: MaskingRule[];
   dateColumns?: string[];
   textColumns?: string[];
 }
@@ -42,9 +45,19 @@ export function PythonNotebookModal({ origin: initialOrigin, onClose }: PythonNo
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<NotebookSummary | null>(null);
 
-  const rules = useMemo(
-    () => (origin.table && origin.columns ? suggestRulesForTable(origin.table, origin.columns) : []),
+  const suggested = useMemo(
+    () => (origin.table && origin.columns ? suggestRulesForTable(origin.table, origin.columns) : (origin.resultRules ?? [])),
     [origin],
+  );
+  const columnNames = origin.table ? (origin.columns ?? []).map((c) => c.name) : (origin.resultColumns ?? []);
+  const [masked, setMasked] = useState(() => suggested.map((r) => r.column));
+  const rules = useMemo<MaskingRule[]>(
+    () =>
+      masked.map(
+        (column) =>
+          suggested.find((r) => r.column === column) ?? { table: origin.table ?? origin.name, column, strategy: "hash" },
+      ),
+    [masked, suggested, origin],
   );
   const request = useMemo<NotebookRequest>(
     () => ({
@@ -114,7 +127,7 @@ export function PythonNotebookModal({ origin: initialOrigin, onClose }: PythonNo
               {progress ? formatExportProgress(progress) : t("python.noSecrets")}
             </span>
             <button type="button" className={secondaryBtn} onClick={close}>{t("python.cancel")}</button>
-            <button type="button" className={primaryBtn} onClick={() => void create()} disabled={isCreating || !preview}>
+            <button type="button" className={primaryBtn} onClick={() => void create()} disabled={isCreating || !preview || (mask && source === "file" && rules.length === 0)}>
               {isCreating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {isCreating ? t("python.creating") : t("python.create")}
             </button>
@@ -167,21 +180,43 @@ export function PythonNotebookModal({ origin: initialOrigin, onClose }: PythonNo
               />
               {t("python.withAnalysis")}
             </label>
-            {rules.length > 0 && source === "file" && (
-              <label className="flex items-start gap-2 text-fg cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 accent-accent"
-                  checked={mask}
-                  onChange={(e) => setMask(e.target.checked)}
-                />
-                <span>
+            {columnNames.length > 0 && source === "file" && (
+              <div>
+                <label className="flex items-start gap-2 text-fg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 accent-accent"
+                    checked={mask}
+                    onChange={(e) => setMask(e.target.checked)}
+                  />
                   {t("python.mask")}
-                  <span className="block mt-0.5 text-[11px] text-fg-muted">
-                    {t("python.maskColumns", { columns: rules.map((r) => r.column).join(", ") })}
-                  </span>
-                </span>
-              </label>
+                </label>
+                {mask && (
+                  <div role="group" aria-label={t("python.maskPick")} className="mt-1.5 ml-5">
+                    <p className="text-[11px] text-fg-muted">
+                      {suggested.length ? t("python.maskPick") : t("python.maskNone")}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1 max-h-32 overflow-y-auto">
+                      {[...new Set(columnNames)].map((name) => {
+                        const isMasked = masked.includes(name);
+                        return (
+                          <button
+                            key={name}
+                            type="button"
+                            aria-pressed={isMasked}
+                            onClick={() => setMasked(isMasked ? masked.filter((c) => c !== name) : [...masked, name])}
+                            className={`px-1.5 py-0.5 rounded border font-mono text-[11px] transition-colors ${
+                              isMasked ? "border-accent text-fg" : "border-line text-fg-muted hover:text-fg hover:bg-hover"
+                            }`}
+                          >
+                            {name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
             <p className="pt-2 text-[11px] text-fg-muted">{t("python.needsPython")}</p>
           </fieldset>

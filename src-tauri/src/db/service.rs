@@ -1073,6 +1073,23 @@ pub async fn generate_database_report_ai(
     Ok(res)
 }
 
+/// Points out what is odd in a data profile, from its summary.
+pub async fn explain_profile_ai(
+    summary: String,
+    config: crate::db::ai::AiConfig,
+    state: &DbState,
+) -> Result<String, PyroError> {
+    let session = get_session(state).await?;
+    let provider = crate::db::ai::create_ai_provider(&config)?;
+    crate::db::ai::explain_profile(
+        session.backend.engine(),
+        &summary,
+        provider.as_ref(),
+        config.language_code(),
+    )
+    .await
+}
+
 /// Tests AI provider connection and model response.
 pub async fn test_ai_provider(
     config: crate::db::ai::AiConfig,

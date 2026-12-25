@@ -200,6 +200,13 @@ export const aiService = {
   },
 
   /**
+   * Points out what is odd in a data profile, from its summary (`profileSummary`).
+   */
+  async explainProfileAi(summary: string, config: AiConfig): Promise<string> {
+    return await invoke<string>("explain_profile_ai", { summary, config: withLanguage(config) });
+  },
+
+  /**
    * Generates technical reports in Markdown, HTML, and JSON.
    */
   async generateDatabaseReportAi(

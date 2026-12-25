@@ -1,9 +1,11 @@
-import { Loader2, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DbEngine } from "../../types/database";
 import type { DataProfile } from "../../types/dataProfile";
+import { useState } from "react";
 import { ghostBtn, secondaryBtn } from "../ui/styles";
 import { DataProfilePanel } from "./DataProfilePanel";
+import { ExplainProfileModal } from "./ExplainProfileModal";
 import { formatCount } from "./profileFormat";
 import { useTableProfile } from "./useTableProfile";
 
@@ -40,6 +42,7 @@ export function TableProfileView({ database, table, engine, onShowRows, onChart,
   const { t } = useTranslation("explore");
   const { profile, isLoading, progress, error, cancelled, load, cancel } = useTableProfile(database, table, true);
   const scope = useScopeText(profile);
+  const [isExplaining, setIsExplaining] = useState(false);
 
   return (
     <div data-table-profile className="flex-1 min-h-0 flex flex-col">
@@ -77,10 +80,18 @@ export function TableProfileView({ database, table, engine, onShowRows, onChart,
               </button>
             </>
           )}
+          {profile && profile.rows > 0 && !isLoading && (
+            <button type="button" className={ghostBtn} onClick={() => setIsExplaining(true)}>
+              <Sparkles className="w-3.5 h-3.5" /> {t("ai.button")}
+            </button>
+          )}
           <button type="button" className={secondaryBtn} onClick={onOpenPython}>{t("python.open")}</button>
         </div>
       </div>
 
+      {isExplaining && profile && (
+        <ExplainProfileModal profile={profile} name={table} onClose={() => setIsExplaining(false)} />
+      )}
       {profile?.scope === "first_rows" && (
         <p className="px-4 py-1.5 border-b border-line text-[11px] text-fg-muted">{t("profile.scopeFirstHint")}</p>
       )}

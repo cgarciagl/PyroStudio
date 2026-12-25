@@ -6,6 +6,7 @@
 
 pub mod sample;
 pub mod stats;
+pub mod timeline;
 
 use super::backend::{
     json_export_cell, DatabaseBackend, EngineError, ExportCell, RowStream, RowStreamItem,
@@ -328,6 +329,13 @@ impl<'a> TableSource<'a> {
                 self.table.to_string(),
                 self.key.iter().map(|c| c.name.clone()).collect(),
             ));
+        }
+        let limit = DEFAULT_MAX_INTERACTIVE_ROWS as i64;
+        if self.over_http && self.estimated_rows.is_some_and(|rows| rows > limit) {
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.profile.tunnelNeedsKey",
+                limit = limit
+            )));
         }
         let sql = format!("SELECT {} FROM {}", self.select_list()?, self.table_ref);
         self.open_stream(&sql).await

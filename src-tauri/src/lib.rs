@@ -1,3 +1,4 @@
+mod chart_image;
 pub mod db;
 pub mod diagnostics;
 pub mod excel;
@@ -222,6 +223,10 @@ pub fn run() {
             db::profile_rows,
             db::sample_chart_rows,
             db::cancel_profile,
+            db::table_timeline,
+            db::explain_profile_ai,
+            chart_image::copy_chart_image,
+            chart_image::save_chart_image,
             notebook::preview_notebook,
             notebook::pick_notebook_folder,
             notebook::create_notebook,

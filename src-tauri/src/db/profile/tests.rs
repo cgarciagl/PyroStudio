@@ -145,3 +145,38 @@ async fn an_operation_can_be_cancelled_by_its_id() {
     assert!(result.is_err());
     assert!(!cancel("op-1"));
 }
+
+#[tokio::test]
+async fn the_timeline_adds_up_every_row_by_day() {
+    let (_dir, backend) = sqlite_table(
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, fecha TEXT, total REAL)",
+        "INSERT INTO t VALUES (1, '2026-01-02 08:00:00', 10), (2, '2026-01-02 23:59:59', NULL), \
+         (3, '2026-01-01', 2.5), (4, NULL, 99), (5, 'nunca', 99)",
+    )
+    .await;
+    let mut request = timeline::TimelineRequest {
+        operation_id: "test".into(),
+        database: "main".into(),
+        table: "t".into(),
+        date_column: "fecha".into(),
+        value_column: Some("total".into()),
+    };
+    let result = timeline::timeline(&backend, &request).await.unwrap();
+    let day = |day: &str, rows, values, sum| timeline::TimelineDay {
+        day: day.into(),
+        rows,
+        values,
+        sum,
+    };
+    assert_eq!(
+        result.days,
+        [day("2026-01-01", 1, 1, 2.5), day("2026-01-02", 2, 1, 10.0)]
+    );
+    assert!(!result.truncated);
+
+    request.value_column = None;
+    let result = timeline::timeline(&backend, &request).await.unwrap();
+    assert_eq!(result.days[1], day("2026-01-02", 2, 0, 0.0));
+    request.date_column = "otra".into();
+    assert!(timeline::timeline(&backend, &request).await.is_err());
+}

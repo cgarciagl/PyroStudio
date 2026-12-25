@@ -7,6 +7,7 @@ pub mod intelligence;
 pub mod mock;
 pub mod ollama;
 pub mod openai;
+pub mod profile;
 pub mod provider;
 pub mod reports;
 pub mod security;
@@ -16,6 +17,7 @@ pub use agent::*;
 pub use context::*;
 pub use copilot::*;
 pub use intelligence::*;
+pub use profile::*;
 pub use provider::*;
 pub use reports::*;
 

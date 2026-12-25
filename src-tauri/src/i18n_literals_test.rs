@@ -34,6 +34,7 @@ const ALLOWED_FILES: &[(&str, &str)] = &[
         "db/backend_contract.rs",
         "contract fixtures with non-ASCII sample data",
     ),
+    ("db/ai/profile.rs", "AI prompt written in both languages"),
     ("i18n_literals_test.rs", "this guard"),
 ];
 

@@ -1,6 +1,6 @@
 import type { ElementType } from "react";
 import { useTranslation } from "react-i18next";
-import { BarChart3, ChartColumnIncreasing, ChartScatter, LineChart, PieChart } from "lucide-react";
+import { BarChart3, ChartColumnIncreasing, ChartScatter, ChartSpline, Grid3x3, LineChart, PieChart } from "lucide-react";
 import type { ExploreKind } from "../../utils/exploreChart";
 
 export type ChartKind = "bar" | "line" | "pie" | ExploreKind;
@@ -21,6 +21,8 @@ const ICONS: Record<ChartKind, ElementType> = {
   histogram: ChartColumnIncreasing,
   scatter: ChartScatter,
   violin: ViolinIcon,
+  timeline: ChartSpline,
+  correlation: Grid3x3,
 };
 
 interface ChartKindButtonsProps {

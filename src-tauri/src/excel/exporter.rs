@@ -336,7 +336,15 @@ pub async fn export_to_excel(
 
     let (rows, masking_notes) = match req.masking.as_ref().filter(|m| !m.rules.is_empty()) {
         None => (rows, Vec::new()),
-        Some(_) if !is_table_export => return Err(crate::tr!("excel.exporter.__5").into()),
+        Some(masking) if !is_table_export => {
+            // The columns of a query are only known from its first item.
+            let seed = crate::db::masking::resolve_seed(masking).map_err(|e| e.to_string())?;
+            let masker =
+                crate::db::masking::Masker::new(masking, seed).map_err(|e| e.to_string())?;
+            crate::db::masking::mask_query_stream(rows, masker, req.table.clone())
+                .await
+                .map_err(|e| e.to_string())?
+        }
         Some(masking) => {
             let seed = crate::db::masking::resolve_seed(masking).map_err(|e| e.to_string())?;
             let mut masker =

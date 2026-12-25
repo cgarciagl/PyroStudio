@@ -63,22 +63,50 @@ export function axisStyle() {
   };
 }
 
+/**
+ * PNG of a chart at double resolution. It is drawn again on a canvas of that size:
+ * scaling up the one on screen leaves out the points of large scatter plots.
+ */
+export function chartPng(chart: echarts.ECharts): string {
+  const host = document.createElement("div");
+  const copy = echarts.init(host, undefined, {
+    renderer: "canvas",
+    devicePixelRatio: 2,
+    width: chart.getWidth(),
+    height: chart.getHeight(),
+  });
+  try {
+    copy.setOption({ ...chart.getOption(), animation: false });
+    return copy.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: chartColors().surface });
+  } finally {
+    copy.dispose();
+  }
+}
+
 interface EChartProps {
   option: EChartsCoreOption;
   className?: string;
   style?: React.CSSProperties;
+  /** The chart, to export its image; null when it goes away. */
+  chartRef?: React.MutableRefObject<echarts.ECharts | null>;
+  /** Position of the clicked item in its series. */
+  onItemClick?: (dataIndex: number) => void;
 }
 
 /** Minimal ECharts host: creates the instance once, updates options, resizes with its container. */
-export const EChart: React.FC<EChartProps> = ({ option, className, style }) => {
+export const EChart: React.FC<EChartProps> = ({ option, className, style, chartRef: outerRef, onItemClick }) => {
   const ref = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<echarts.ECharts | null>(null);
+  const ownRef = useRef<echarts.ECharts | null>(null);
+  const chartRef = outerRef ?? ownRef;
+  const onClickRef = useRef(onItemClick);
+  onClickRef.current = onItemClick;
   const theme = usePreferenceStore((s) => s.theme);
 
   useEffect(() => {
     if (!ref.current) return;
     const chart = echarts.init(ref.current, undefined, { renderer: "canvas" });
     chartRef.current = chart;
+    chart.on("click", (item) => onClickRef.current?.(item.dataIndex));
     const ro = new ResizeObserver(() => chart.resize());
     ro.observe(ref.current);
     return () => {
@@ -86,11 +114,11 @@ export const EChart: React.FC<EChartProps> = ({ option, className, style }) => {
       chart.dispose();
       chartRef.current = null;
     };
-  }, []);
+  }, [chartRef]);
 
   useEffect(() => {
     chartRef.current?.setOption(option, { notMerge: true });
-  }, [option, theme]);
+  }, [chartRef, option, theme]);
 
   return <div ref={ref} className={className} style={{ width: "100%", height: "100%", ...style }} />;
 };

@@ -3,7 +3,7 @@
 import type { EChartsCoreOption } from "echarts/core";
 import type { TFunction } from "i18next";
 import { axisStyle, baseOption, chartColors } from "../charts/EChart";
-import { uiLocale } from "../../i18n/format";
+import { formatDecimal, uiLocale } from "../../i18n/format";
 import {
   buildFrequencies,
   buildHistogram,
@@ -17,17 +17,29 @@ import {
   readValue,
   type ExploreColumn,
   type ExploreColumnKind,
+  correlatedColumns,
+  correlationMatrix,
+  MAX_CORRELATED,
   type ExploreSelection,
+  type TimeUnit,
 } from "../../utils/exploreChart";
+import { autoUnit, buildTimeline, daysOfRows } from "../../utils/timeline";
+import type { TimelineDay } from "../../types/dataProfile";
 
 export interface ExploreResult {
   option: EChartsCoreOption | null;
   /** Why there is nothing to draw. */
-  problem?: "needsNumber" | "needsTwo" | "empty";
+  problem?: "needsNumber" | "needsTwo" | "needsDate" | "needsNumbers" | "empty";
   hiddenOutliers: number;
   /** Set when the most frequent labels are shown, out of more. */
   shownLabels?: number;
   correlation?: number | null;
+  /** Rows added up in the chart over time. */
+  datedRows?: number;
+  /** Set when only the first columns fit in the correlation map. */
+  comparedColumns?: number;
+  /** Columns of each cell of the correlation map, by its position. */
+  pairs?: [string, string][];
 }
 
 interface ExploreInput {
@@ -35,8 +47,14 @@ interface ExploreInput {
   columns: ExploreColumn[];
   data: { columns: string[]; rows: unknown[][] };
   hideOutliers: boolean;
+  /** Totals per day of the whole table; without them, `data` is added up. */
+  days?: TimelineDay[];
   t: TFunction<"explore">;
 }
+
+/** Two decimals, and never "-0.00". */
+export const formatCorrelation = (value: number | null) =>
+  value === null ? "—" : formatDecimal(Math.round(value * 100) / 100 || 0, 2);
 
 const DAY_MS = 86_400_000;
 const ANIMATED_POINTS = 2_000;
@@ -49,7 +67,10 @@ function axisNumber(value: number, kind: ExploreColumnKind, withTime = false): s
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export function buildExplore({ selection, columns, data, hideOutliers, t }: ExploreInput): ExploreResult {
+export function buildExplore(input: ExploreInput): ExploreResult {
+  const { selection, columns, data, hideOutliers, t } = input;
+  if (selection.kind === "timeline") return timelineChart(input);
+  if (selection.kind === "correlation") return correlationMap(input);
   const kindOf = (name: string) => columns.find((c) => c.name === name)?.kind ?? "text";
   const valuesOf = (name: string) => {
     const index = data.columns.indexOf(name);
@@ -97,7 +118,7 @@ export function buildExplore({ selection, columns, data, hideOutliers, t }: Expl
       option: {
         ...base,
         animation: points.length < ANIMATED_POINTS,
-        grid: { left: 24, right: 24, top: groups ? 32 : 12, bottom: 24, containLabel: true },
+        grid: { left: 24, right: 24, top: groups ? 32 : 28, bottom: 24, containLabel: true },
         legend: { ...(base.legend as object), show: Boolean(groups), type: "scroll" },
         tooltip: {
           ...(base.tooltip as object),
@@ -120,6 +141,8 @@ export function buildExplore({ selection, columns, data, hideOutliers, t }: Expl
           symbolSize: points.length > 5_000 ? 3 : 5,
           large: true,
           largeThreshold: ANIMATED_POINTS,
+          // Points drawn in stages would be missing from the exported image.
+          progressive: 0,
           itemStyle: { opacity: points.length > 5_000 ? 0.6 : 0.8 },
         })),
       },
@@ -293,6 +316,187 @@ export function buildExplore({ selection, columns, data, hideOutliers, t }: Expl
                   type: "circle",
                   shape: { cx: center, cy: yMedian, r: 3 },
                   style: { fill: surface, stroke: fg, lineWidth: 1.5 },
+                },
+              ],
+            };
+          },
+        },
+      ],
+    },
+  };
+}
+
+function periodLabel(start: number, unit: Exclude<TimeUnit, "auto">, t: TFunction<"explore">, full = false): string {
+  const date = new Date(start);
+  const day = date.toISOString().slice(0, 10);
+  if (unit === "day") return day;
+  if (unit === "week") return full ? t("chart.weekOf", { day }) : day;
+  if (unit === "year") return String(date.getUTCFullYear());
+  if (unit === "quarter") {
+    return t("chart.quarterOf", { quarter: Math.floor(date.getUTCMonth() / 3) + 1, year: date.getUTCFullYear() });
+  }
+  return new Intl.DateTimeFormat(uiLocale(), { month: "short", year: "numeric", timeZone: "UTC" }).format(date);
+}
+
+function timelineChart({ selection, data, days: totals, t }: ExploreInput): ExploreResult {
+  if (!selection.date) return { option: null, problem: "needsDate", hiddenOutliers: 0 };
+  const valuesOf = (name: string) => data.rows.map((row) => row[data.columns.indexOf(name)]);
+  const days =
+    totals ?? daysOfRows(valuesOf(selection.date), selection.measure ? valuesOf(selection.measure) : null);
+  if (!days.length) return { option: null, problem: "empty", hiddenOutliers: 0 };
+  const unit = selection.unit === "auto" ? autoUnit(days) : selection.unit;
+  const operation = selection.measure ? selection.operation : "count";
+  const points = buildTimeline(days, unit, operation);
+  const name =
+    operation === "count"
+      ? t("chart.countRows")
+      : t(operation === "sum" ? "chart.sumOf" : "chart.avgOf", { column: selection.measure });
+  const base = baseOption();
+  const axis = axisStyle();
+  return {
+    hiddenOutliers: 0,
+    datedRows: days.reduce((sum, d) => sum + d.rows, 0),
+    option: {
+      ...base,
+      grid: { left: 8, right: 24, top: 32, bottom: 8, containLabel: true },
+      legend: { show: false },
+      tooltip: {
+        ...(base.tooltip as object),
+        trigger: "axis",
+        formatter: (items: { dataIndex: number }[]) => {
+          const point = points[items[0].dataIndex];
+          return [
+            `<b>${periodLabel(point.start, unit, t, true)}</b>`,
+            `${escapeHtml(name)}: ${point.value === null ? "—" : axisNumber(point.value, "number")}`,
+            ...(operation === "count" ? [] : [`${t("chart.count")}: ${point.rows.toLocaleString(uiLocale())}`]),
+          ].join("<br/>");
+        },
+      },
+      xAxis: {
+        type: "category",
+        data: points.map((p) => periodLabel(p.start, unit, t)),
+        ...axis,
+        splitLine: { show: false },
+        axisLabel: { ...axis.axisLabel, hideOverlap: true },
+      },
+      yAxis: {
+        type: "value",
+        scale: operation === "avg",
+        name,
+        nameTextStyle: { color: chartColors().muted, fontSize: 11, align: "left" },
+        ...axis,
+        axisLabel: { ...axis.axisLabel, formatter: (v: number) => axisNumber(v, "number") },
+      },
+      series: [
+        {
+          type: "line",
+          name,
+          data: points.map((p) => p.value),
+          showSymbol: points.length < 60,
+          connectNulls: true,
+          symbolSize: 5,
+          lineStyle: { width: 1.8 },
+        },
+      ],
+    },
+  };
+}
+
+/** One cell per pair of columns: orange when they grow together, blue when one falls. */
+function correlationMap({ columns, data, hideOutliers, t }: ExploreInput): ExploreResult {
+  const { names: candidates, hidden } = correlatedColumns(columns);
+  // Yes/no columns arrive without numbers.
+  const names = candidates.filter((name) => {
+    const index = data.columns.indexOf(name);
+    return data.rows.some((row) => readValue(row[index], "number") !== null);
+  });
+  if (names.length < 2) return { option: null, problem: "needsNumbers", hiddenOutliers: 0 };
+  let hiddenOutliers = 0;
+  const series = names.map((name) => {
+    const index = data.columns.indexOf(name);
+    const values = data.rows.map((row) => readValue(row[index], "number"));
+    const known = values.filter((v): v is number => v !== null);
+    // The rare answer of a yes/no column is not an outlier.
+    const fences = hideOutliers && new Set(known).size > 2 ? outlierFences(known) : null;
+    if (!fences) return values;
+    return values.map((v) => {
+      if (v === null || (v >= fences[0] && v <= fences[1])) return v;
+      hiddenOutliers += 1;
+      return null;
+    });
+  });
+  const matrix = correlationMatrix(series);
+  // Only half of the map: the other half would repeat it.
+  const cells = names.flatMap((_, row) => names.slice(0, row).map((_, column) => [column, row - 1] as const));
+  const { accent, fg, muted, line } = chartColors();
+  const base = baseOption();
+  const axis = axisStyle();
+  const labels = { ...axis.axisLabel, width: 130, overflow: "truncate", interval: 0 };
+  const lines = { ...axis, axisLine: { show: false }, splitLine: { show: false } };
+  return {
+    hiddenOutliers,
+    comparedColumns: hidden ? MAX_CORRELATED : undefined,
+    pairs: cells.map(([column, row]) => [names[column], names[row + 1]]),
+    option: {
+      ...base,
+      grid: { left: 8, right: 24, top: 8, bottom: 8, containLabel: true },
+      legend: { show: false },
+      tooltip: {
+        ...(base.tooltip as object),
+        trigger: "item",
+        formatter: ({ dataIndex }: { dataIndex: number }) => {
+          const [column, row] = cells[dataIndex];
+          const value = matrix[row + 1][column];
+          const pair = t("chart.pair", { a: names[row + 1], b: names[column], interpolation: { escapeValue: true } });
+          return `<b>${pair}</b><br/>${t("chart.correlationValue", { value: formatCorrelation(value) })}`;
+        },
+      },
+      xAxis: {
+        type: "category",
+        data: names.slice(0, -1),
+        ...lines,
+        axisLabel: { ...labels, rotate: names.length > 7 ? 35 : 0 },
+      },
+      yAxis: { type: "category", inverse: true, data: names.slice(1), ...lines, axisLabel: labels },
+      series: [
+        {
+          type: "custom",
+          data: cells.map(([column, row]) => [column, row]),
+          encode: { x: 0, y: 1 },
+          cursor: "pointer",
+          renderItem: (
+            params: { dataIndex: number },
+            api: { coord: (p: [number, number]) => [number, number]; size: (p: [number, number]) => [number, number] },
+          ) => {
+            const [column, row] = cells[params.dataIndex];
+            const value = matrix[row + 1][column];
+            const [x, y] = api.coord([column, row]);
+            const [width, height] = api.size([1, 1]);
+            const strength = Math.abs(value ?? 0);
+            return {
+              type: "group",
+              children: [
+                {
+                  type: "rect",
+                  shape: { x: x - width / 2 + 1, y: y - height / 2 + 1, width: width - 2, height: height - 2, r: 3 },
+                  style: {
+                    fill: value === null ? "transparent" : value >= 0 ? accent : "#38bdf8",
+                    fillOpacity: 0.06 + strength * 0.64,
+                    stroke: line,
+                    lineWidth: 1,
+                  },
+                },
+                {
+                  type: "text",
+                  style: {
+                    text: formatCorrelation(value),
+                    x,
+                    y,
+                    align: "center",
+                    verticalAlign: "middle",
+                    fill: strength > 0.25 ? fg : muted,
+                    fontSize: 12,
+                  },
                 },
               ],
             };
