@@ -228,7 +228,7 @@
     "title": "Sobre o Pyro Studio",
     "close": "Fechar",
     "version": "Versão {{version}}",
-    "tagline": "Cliente nativo e leve para MariaDB, MySQL, PostgreSQL, SQLite e Oracle",
+    "tagline": "Cliente nativo e rápido para MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird e SQLite",
     "creditsTitle": "Créditos",
     "authorLabel": "Autor",
     "licenseLabel": "Licença",
