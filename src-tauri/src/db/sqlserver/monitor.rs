@@ -228,7 +228,7 @@ fn ratio(row: &[serde_json::Value], index: usize) -> Option<f64> {
     value
         .as_f64()
         .or_else(|| value.as_str().and_then(|s| s.parse().ok()))
-        .map(|v| v.clamp(0.0, 100.0))
+        .map(|v| (v.clamp(0.0, 100.0) * 100.0).round() / 100.0)
 }
 
 /// Overview dashboard for a SQL Server schema/database.
@@ -493,4 +493,18 @@ pub async fn health_report(
             info_count,
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ratio;
+    use serde_json::json;
+
+    #[test]
+    fn ratios_are_shown_with_two_decimals() {
+        assert_eq!(ratio(&[json!(99.60097154753643)], 0), Some(99.6));
+        assert_eq!(ratio(&[json!("98.7654")], 0), Some(98.77));
+        assert_eq!(ratio(&[json!(120)], 0), Some(100.0));
+        assert_eq!(ratio(&[json!(null)], 0), None);
+    }
 }
