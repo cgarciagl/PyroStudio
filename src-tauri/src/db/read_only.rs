@@ -11,7 +11,21 @@ use super::safe_mode::{split_statements, tokenize_sql_for_engine, Token};
 
 /// Statements allowed as the leading keyword of a read-only statement.
 const READ_LEADS: &[&str] = &[
-    "SELECT", "SHOW", "DESCRIBE", "DESC", "EXPLAIN", "WITH", "VALUES", "TABLE", "USE", "PRAGMA",
+    "SELECT",
+    "SHOW",
+    "DESCRIBE",
+    "DESC",
+    "EXPLAIN",
+    "WITH",
+    "VALUES",
+    "TABLE",
+    "USE",
+    "PRAGMA",
+    // DuckDB.
+    "FROM",
+    "SUMMARIZE",
+    "PIVOT",
+    "UNPIVOT",
 ];
 
 /// Keywords that turn an otherwise read-only statement into a write or a lock.
@@ -196,6 +210,26 @@ fn check_statement(tokens: &[Token]) -> Result<(), PyroError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duckdb_queries_without_select_only_read() {
+        let check = |sql: &str| ensure_read_only_sql_for_engine(sql, DbEngine::DuckDb).is_ok();
+        assert!(check("FROM ventas"));
+        assert!(check(
+            "SUMMARIZE ventas; PIVOT ventas ON anio USING sum(monto)"
+        ));
+        assert!(check("SELECT * REPLACE (monto * 2 AS monto) FROM ventas"));
+        for sql in [
+            "COPY ventas TO 'a.csv'",
+            "EXPORT DATABASE 'x'",
+            "INSTALL httpfs",
+            "LOAD httpfs",
+            "CHECKPOINT",
+            "EXPLAIN ANALYZE DELETE FROM ventas",
+        ] {
+            assert!(!check(sql), "{sql}");
+        }
+    }
 
     fn allowed(sql: &str) -> bool {
         ensure_read_only_sql(sql).is_ok()

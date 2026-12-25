@@ -76,6 +76,7 @@ import type {
 } from "../types/database";
 import { isQueryStatement } from "../utils/queryStatement";
 import { QueryPlanViewer } from "./QueryPlanViewer";
+import { isDuckDbPlan } from "../utils/explainTreeParser";
 import { SafeExecutionModal } from "./SafeExecutionModal";
 import { QueryHistoryModal } from "./QueryHistoryModal";
 import { FavoritesModal } from "./FavoritesModal";
@@ -110,7 +111,7 @@ import { editorZoomExtension } from "./queryEditor/editorZoom";
 import { useEditableTarget } from "./queryEditor/useEditableTarget";
 
 /** Engines whose actual plan runs in a transaction that is always rolled back. */
-const ROLLED_BACK_ANALYZE_ENGINES = new Set(["postgres", "oracle", "sqlserver"]);
+const ROLLED_BACK_ANALYZE_ENGINES = new Set(["postgres", "oracle", "sqlserver", "duckdb"]);
 
 
 interface QueryEditorTabProps {
@@ -469,7 +470,8 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
         cursorOffset,
         preferredMode,
         backslashEscapes: engine === "mysql",
-        postgres: engine === "postgres",
+        // DuckDB shares its dollar-quoted strings.
+        postgres: engine === "postgres" || engine === "duckdb",
         oracle: engine === "oracle",
         firebird: engine === "firebird",
         sqlserver: engine === "sqlserver",
@@ -485,7 +487,8 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
       const engine = connectionEngine(connectionStatus.config);
       const segment = extractSqlStatements(sqlText, {
         backslashEscapes: engine === "mysql",
-        postgres: engine === "postgres",
+        // DuckDB shares its dollar-quoted strings.
+        postgres: engine === "postgres" || engine === "duckdb",
         oracle: engine === "oracle",
         firebird: engine === "firebird",
         sqlserver: engine === "sqlserver",
@@ -885,8 +888,8 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
         }
 
         // Only MySQL/MariaDB and PostgreSQL accept `EXPLAIN <query>`. Firebird
-        // (statement_plan), Oracle (EXPLAIN PLAN FOR) and SQL Server
-        // (SHOWPLAN_XML) get their plan from the backend analysis alone.
+        // (statement_plan), Oracle (EXPLAIN PLAN FOR), SQL Server
+        // (SHOWPLAN_XML) and DuckDB (EXPLAIN with FORMAT json) get their plan from the backend analysis alone.
         if (!hasPlainExplain) {
           setExplainResult(null);
           setActiveSubTab("plan");
@@ -1594,7 +1597,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
           />
         ) : activeSubTab === "plan" && (explainResult || explainAnalysis) ? (
           <QueryPlanViewer
-            initialTab={explainResult || explainAnalysis?.execution_plan?.length ? "table" : "tree"}
+            initialTab={!isDuckDbPlan(explainAnalysis?.json_plan) && (explainResult || explainAnalysis?.execution_plan?.length) ? "table" : "tree"}
             planRows={explainAnalysis?.execution_plan || []}
             rawResult={
               explainResult

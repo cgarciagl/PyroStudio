@@ -63,10 +63,11 @@ const INDEX_TYPES_BY_ENGINE: Record<DbEngine, readonly IndexTypeKey[]> = {
   firebird: FIREBIRD_INDEX_TYPE_VALUES,
   sqlite: SQLITE_INDEX_TYPE_VALUES,
   sqlserver: SQLSERVER_INDEX_TYPE_VALUES,
+  duckdb: SQLITE_INDEX_TYPE_VALUES,
 };
 
 /** Engines whose backend stores the index comment (Oracle, SQLite and SQL Server have none). */
-const ENGINES_WITH_INDEX_COMMENT: readonly DbEngine[] = ["mysql", "postgres", "firebird"];
+const ENGINES_WITH_INDEX_COMMENT: readonly DbEngine[] = ["mysql", "postgres", "firebird", "duckdb"];
 
 /** Preview of the statement the backend builds for this engine. */
 export function indexPreviewSql(
@@ -99,8 +100,8 @@ export function indexPreviewSql(
     const parts = columns.map((c) => (c.includes("(") ? c : rules.quoteIdentifier(c)));
     return `CREATE ${keyword} ${schema}${rules.quoteIdentifier(name)} ON ${qualifiedTable(rules, database, table)} (${parts.join(", ")});`;
   }
-  if (engine === "postgres") {
-    const rules = SQL_LITERALS.postgres;
+  if (engine === "postgres" || engine === "duckdb") {
+    const rules = SQL_LITERALS[engine];
     const method = ["GIN", "GIST", "BRIN", "HASH"].includes(type) ? ` USING ${type.toLowerCase()}` : "";
     const create = `CREATE ${type === "UNIQUE" ? "UNIQUE " : ""}INDEX ${rules.quoteIdentifier(name)} ON ${qualifiedTable(
       rules,

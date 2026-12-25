@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
 use crate::db::backend::RowStream;
+use crate::db::duckdb::connect::{claim_file, FileClaim};
 use crate::db::engine::DbEngine;
 use crate::db::models::{ConnectionConfig, QueryExecutionResult};
 use engine::{count_cell, error_text, path_literal, quote_ident, quote_text, read_rows};
@@ -149,7 +150,8 @@ pub struct Incoming {
 struct Open {
     conn: Connection,
     path: PathBuf,
-    saved: bool,
+    /// Of the file the user chose; `None` while it is the scratch one.
+    claim: Option<FileClaim>,
     /// Files the SQL of this analysis can read.
     files: Vec<PathBuf>,
 }
@@ -249,7 +251,7 @@ impl LocalAnalysis {
             *slot = Some(Open {
                 conn: self.connect(&path, &[])?,
                 path,
-                saved: false,
+                claim: None,
                 files: Vec::new(),
             });
         }
@@ -267,7 +269,7 @@ impl LocalAnalysis {
         let Open {
             conn,
             path,
-            saved,
+            claim,
             mut files,
         } = current;
         let before = files.clone();
@@ -286,7 +288,7 @@ impl LocalAnalysis {
                 *slot = Some(Open {
                     conn,
                     path,
-                    saved,
+                    claim,
                     files: before,
                 });
                 return Err(error);
@@ -295,7 +297,7 @@ impl LocalAnalysis {
         *slot = Some(Open {
             conn,
             path,
-            saved,
+            claim,
             files,
         });
         Ok(())
@@ -341,14 +343,14 @@ impl LocalAnalysis {
         let target = quote_ident(name);
         // A local copy has to work without the file; otherwise there is no need to
         // duplicate it.
-        let kind = if open.saved { "TABLE" } else { "VIEW" };
+        let kind = if open.is_saved() { "TABLE" } else { "VIEW" };
         open.drop_relation(name).map_err(error_text)?;
         open.conn
             .execute_batch(&format!(
                 "CREATE {kind} main.{target} AS SELECT * FROM {relation}"
             ))
             .map_err(error_text)?;
-        let rows = if open.saved {
+        let rows = if open.is_saved() {
             Some(open.rows_of(name).map_err(error_text)?)
         } else {
             None
@@ -427,7 +429,7 @@ impl LocalAnalysis {
             open.remember(&name, &origin).map_err(error_text)
         })();
         import::drop_staging(&open.conn);
-        if open.saved {
+        if open.is_saved() {
             let _ = open.conn.execute_batch("CHECKPOINT");
         }
         result.map_err(|error| self.explain(error))?;
@@ -472,6 +474,7 @@ impl LocalAnalysis {
         if same_file(&open.path, target) {
             return Err(crate::tr!("localAnalysis.sameFile"));
         }
+        let claim = claim_file(target)?;
         let draft = self.outbox().join("copy.duckdb");
         let _ = std::fs::remove_file(&draft);
         let result = open.copy_into(&draft).map_err(error_text);
@@ -483,25 +486,31 @@ impl LocalAnalysis {
             return Err(self.explain(error));
         }
         parquet::place(&draft, target, &[])?;
-        self.replace_with(&mut slot, target)
+        self.replace_with(&mut slot, target, claim)
     }
 
     /// Opens a local copy (or any DuckDB database) in place of the current analysis.
     pub fn open_copy(&self, path: &Path) -> Result<(), String> {
         let mut slot = self.lock()?;
-        self.replace_with(&mut slot, path)
-    }
-
-    fn replace_with(&self, slot: &mut Option<Open>, path: &Path) -> Result<(), String> {
-        // DuckDB would create a missing file.
-        std::fs::File::open(path)
-            .map_err(|error| crate::tr!("localAnalysis.fileError", error = error))?;
         if slot
             .as_ref()
             .is_some_and(|open| same_file(&open.path, path))
         {
             return Ok(());
         }
+        let claim = claim_file(path)?;
+        // DuckDB would create a missing file.
+        std::fs::File::open(path)
+            .map_err(|error| crate::tr!("localAnalysis.fileError", error = error))?;
+        self.replace_with(&mut slot, path, claim)
+    }
+
+    fn replace_with(
+        &self,
+        slot: &mut Option<Open>,
+        path: &Path,
+        claim: FileClaim,
+    ) -> Result<(), String> {
         // Opened before letting go of the current one: if it fails, nothing is lost.
         let conn = engine::open(path, &[], &self.outbox())
             .map_err(|error| crate::tr!("localAnalysis.openError", error = error_text(error)))?;
@@ -510,11 +519,11 @@ impl LocalAnalysis {
         *slot = Some(Open {
             conn,
             path: path.to_path_buf(),
-            saved: true,
+            claim: Some(claim),
             files: Vec::new(),
         });
         if let Some(previous) = previous {
-            let was_scratch = !previous.saved;
+            let was_scratch = previous.claim.is_none();
             drop(previous);
             if was_scratch {
                 self.remove_scratch_database();
@@ -565,6 +574,10 @@ impl LocalAnalysis {
 }
 
 impl Open {
+    fn is_saved(&self) -> bool {
+        self.claim.is_some()
+    }
+
     fn has_meta(&self) -> duckdb::Result<bool> {
         Ok(count_cell(
             &self.conn,
@@ -680,7 +693,9 @@ impl Open {
             })
             .collect();
         Ok(AnalysisState {
-            path: self.saved.then(|| self.path.to_string_lossy().to_string()),
+            path: self
+                .is_saved()
+                .then(|| self.path.to_string_lossy().to_string()),
             sources,
         })
     }

@@ -40,6 +40,7 @@ pub async fn diagnose_query_with_metadata(
         let text_search = match backend.engine() {
             DbEngine::Postgres => &crate::tr!("db.assistant.__6"),
             DbEngine::Sqlite => &crate::tr!("db.assistant.__7"),
+            DbEngine::DuckDb => &crate::tr!("db.duckdb.textSearch"),
             _ => &crate::tr!("db.assistant.__8"),
         };
         explanation_points.push(crate::tr!("db.assistant.__9", text_search = text_search));

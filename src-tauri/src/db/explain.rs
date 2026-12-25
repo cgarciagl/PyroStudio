@@ -196,10 +196,14 @@ fn validate_explain_target(sql: &str, engine: super::engine::DbEngine) -> Result
         super::safe_mode::Token::Word(w) => Some(w.to_ascii_uppercase()),
         _ => None,
     });
-    if !matches!(
-        lead.as_deref(),
-        Some("SELECT" | "WITH" | "TABLE" | "VALUES")
-    ) {
+    // DuckDB accepts a query without SELECT: `FROM sales`.
+    let from_first = engine == super::engine::DbEngine::DuckDb && lead.as_deref() == Some("FROM");
+    if !from_first
+        && !matches!(
+            lead.as_deref(),
+            Some("SELECT" | "WITH" | "TABLE" | "VALUES")
+        )
+    {
         return Err(PyroError::InvalidOperation(
             crate::tr!("db.explain.readOnlyOnly").into(),
         ));
@@ -237,6 +241,9 @@ pub async fn analyze_slow_query(
             sql,
             xml.unwrap_or_default(),
         ));
+    }
+    if backend.engine() == super::engine::DbEngine::DuckDb {
+        return super::duckdb::plan::analyze_query(backend, database, sql, trimmed).await;
     }
     let explain_sql = format!("EXPLAIN {trimmed}");
 
@@ -411,6 +418,11 @@ pub async fn execute_analyze_format_json(
     if backend.engine() == super::engine::DbEngine::SqlServer {
         // Always rolled back, so it needs no confirmation.
         return analyze_sqlserver(backend, database, sql, trimmed.trim()).await;
+    }
+    if backend.engine() == super::engine::DbEngine::DuckDb {
+        // Always rolled back, so it needs no confirmation.
+        return super::duckdb::plan::analyze_execution(backend, database, sql, trimmed.trim())
+            .await;
     }
 
     // 1. Safety check: ANALYZE executes the query!

@@ -719,22 +719,28 @@ pub async fn get_database_tables_overview(
     crate::db::health::get_database_tables_overview(&session.backend, &database).await
 }
 
-/// Backs up a local SQLite database file using VACUUM INTO.
+/// Copies the open SQLite (`VACUUM INTO`) or DuckDB database to another file.
 ///
 /// The copy is written to a temporary sibling file and renamed over the
 /// destination only after it succeeds, so a failed backup never destroys an
 /// existing file. Tunnel connections are rejected: `VACUUM INTO` would write
 /// on the remote server, not on this machine.
-pub async fn backup_sqlite(destination_path: &str, state: &DbState) -> Result<(), PyroError> {
+pub async fn backup_database_file(
+    destination_path: &str,
+    state: &DbState,
+) -> Result<(), PyroError> {
+    use crate::db::state::SessionTransport;
     let session = get_session(state).await?;
-    let crate::db::state::SessionTransport::Sqlite(backend) = &session.backend.transport else {
-        return Err(PyroError::InvalidOperation(
-            crate::tr!("db.service.__2").into(),
-        ));
+    let source_path = match &session.backend.transport {
+        SessionTransport::Sqlite(backend) => backend.file_path(),
+        SessionTransport::DuckDb(backend) => backend.file_path(),
+        _ => {
+            return Err(PyroError::InvalidOperation(crate::tr!("db.service.__2")));
+        }
     };
 
     let dest_path = std::path::Path::new(destination_path);
-    if is_same_file(dest_path, std::path::Path::new(backend.file_path())) {
+    if is_same_file(dest_path, std::path::Path::new(source_path)) {
         return Err(PyroError::InvalidOperation(
             crate::tr!("db.service.__3").into(),
         ));
@@ -746,9 +752,14 @@ pub async fn backup_sqlite(destination_path: &str, state: &DbState) -> Result<()
     let _ = std::fs::remove_file(&tmp_path);
 
     let tmp_str = tmp_path.to_string_lossy();
-    let clean_dest = sql_string_literal(session.backend.engine().dialect(), &tmp_str);
-    let sql = format!("VACUUM INTO {clean_dest};");
-    if let Err(error) = session.backend.execute_query(&sql, None).await {
+    let copied = if let SessionTransport::DuckDb(backend) = &session.backend.transport {
+        backend.copy_to_file(&tmp_str).await
+    } else {
+        let clean_dest = sql_string_literal(session.backend.engine().dialect(), &tmp_str);
+        let sql = format!("VACUUM INTO {clean_dest};");
+        session.backend.execute_query(&sql, None).await.map(drop)
+    };
+    if let Err(error) = copied {
         let _ = std::fs::remove_file(&tmp_path);
         return Err(error);
     }
@@ -1241,8 +1252,8 @@ pub async fn apply_schema_migration(
 ) -> Result<ScriptExecutionResult, PyroError> {
     let session = get_session(state).await?;
     let engine = session.backend.engine();
-    let current = super::schema_design::fetch_design_schema(&session.backend, &database).await?;
-    let migration = super::schema_design::build_migration(&database, engine, &current, &desired)?;
+    let migration =
+        super::schema_design::plan_migration(&session.backend, &database, &desired).await?;
     super::safe_mode_gate::enforce_for_engine(
         &migration.up_sql,
         engine,
@@ -1262,9 +1273,7 @@ pub async fn generate_schema_migration(
     state: &DbState,
 ) -> Result<super::schema_design::SchemaMigration, PyroError> {
     let session = get_session(state).await?;
-    let engine = session.backend.engine();
-    let current = super::schema_design::fetch_design_schema(&session.backend, &database).await?;
-    super::schema_design::build_migration(&database, engine, &current, &desired)
+    super::schema_design::plan_migration(&session.backend, &database, &desired).await
 }
 
 /// Foreign keys elsewhere in the database that reference `table`.
@@ -1693,6 +1702,11 @@ pub async fn kill_server_thread(
         return Err(PyroError::InvalidOperation(
             "SQLite no soporta terminar hilos remotos (KILL).".into(),
         ));
+    }
+    if session.backend.engine() == crate::db::engine::DbEngine::DuckDb {
+        return Err(PyroError::InvalidOperation(crate::tr!(
+            "db.duckdb.noThreads"
+        )));
     }
     let sql = crate::db::locks::build_kill_sql(session.backend.engine(), thread_id, mode)?;
     require_confirmation(confirmation_token.as_deref(), &sql)?;

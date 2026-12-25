@@ -26,7 +26,7 @@ import {
   List,
   ArrowLeftRight,
 } from "lucide-react";
-import { connectionEngine, type SavedConnection, type ConnectionConfig, type EnvironmentTag } from "../types/database";
+import { connectionEngine, isFileEngine, type SavedConnection, type ConnectionConfig, type EnvironmentTag } from "../types/database";
 import { connectionStorage } from "../services/connectionStorage";
 import { useWorkspaceStore } from "../stores/workspaceStore";
 import { folderNames, groupByFolder } from "../utils/connectionFolders";
@@ -621,7 +621,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           />
           <div className="min-w-0">
             <h1 className="text-sm font-semibold text-fg leading-tight">Pyro Studio</h1>
-            <p className="text-[11px] text-fg-subtle">MariaDB · MySQL · PostgreSQL · SQL Server · Oracle · Firebird · SQLite · v{__APP_VERSION__}</p>
+            <p className="text-[11px] text-fg-subtle">MariaDB · MySQL · PostgreSQL · SQL Server · Oracle · Firebird · SQLite · DuckDB · v{__APP_VERSION__}</p>
           </div>
           {workspaceAvailable && (
             <button
@@ -755,7 +755,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   </div>
                   <div className="mt-0.5 text-[11px] text-fg-muted font-mono truncate">
                     {resumeProfile ? connectionAddress(resumeProfile) : `${lastConnection.user}@${lastConnection.host}:${lastConnection.port}`}
-                    {resumeProfile?.engine !== "sqlite" && lastConnection.database && ` · ${lastConnection.database}`}
+                    {!(resumeProfile && isFileEngine(connectionEngine(resumeProfile))) && lastConnection.database && ` · ${lastConnection.database}`}
                     {recentWork.recentTables.length > 0 && (
                       <span className="text-fg-subtle"> · {recentWork.recentTables.slice(0, 3).map((tb) => tb.table).join(", ")}</span>
                     )}

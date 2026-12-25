@@ -27,6 +27,7 @@ import { sequenceNextValueSql } from "../utils/sequenceSql";
 import { dbService } from "../services/tauriDb";
 import { useConnectionStore } from "../stores/connectionStore";
 import { useSchemaStore } from "../stores/schemaStore";
+import { managesSchemas } from "../utils/databaseDdl";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import {
   activeSavedConnectionId,
@@ -130,7 +131,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const closeMenu = useCallback(() => setMenu(null), []);
   const closeTableMenu = useCallback(() => setTableMenu(null), []);
 
-  const usesSchemas = engine === "postgres" || engine === "oracle";
+  const usesSchemas = managesSchemas(engine);
   const switchesServerDatabase = (engine === "postgres" || engine === "sqlserver") && !!onSwitchPostgresDatabase;
 
   const copyName = (name: string): MenuAction => ({

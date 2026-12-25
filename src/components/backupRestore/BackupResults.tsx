@@ -19,7 +19,8 @@ export const BackupResults: React.FC<{ state: BackupRestoreState }> = ({ state }
     binlogBackupSummary,
     dirBackupSummary,
     openVerify,
-    sqliteBackupSuccessPath,
+    fileBackupPath,
+    isDuckDb,
   } = state;
   const number = (value: number) => value.toLocaleString(uiLocale());
 
@@ -140,11 +141,18 @@ export const BackupResults: React.FC<{ state: BackupRestoreState }> = ({ state }
         </ResultCard>
       )}
 
-      {sqliteBackupSuccessPath && (
-        <ResultCard ok title={t("backupResults.sqliteSuccess")} facts={[]}>
-          <ResultLine label={t("backupResults.savedTo")}>{sqliteBackupSuccessPath}</ResultLine>
+      {fileBackupPath && (
+        <ResultCard ok title={t("backupResults.fileCopySuccess", { engine: isDuckDb ? "DuckDB" : "SQLite" })} facts={[]}>
+          <ResultLine label={t("backupResults.savedTo")}>{fileBackupPath}</ResultLine>
           <p className="text-[11px] text-fg-muted">
-            {t("backupResults.sqliteNote1")} <code className="font-mono">VACUUM INTO</code> {t("backupResults.sqliteNote2")}
+            {isDuckDb ? (
+              t("backupResults.duckdbNote")
+            ) : (
+              <>
+                {t("backupResults.sqliteNote1")} <code className="font-mono">VACUUM INTO</code>{" "}
+                {t("backupResults.sqliteNote2")}
+              </>
+            )}
           </p>
         </ResultCard>
       )}

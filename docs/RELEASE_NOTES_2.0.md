@@ -3,8 +3,8 @@
 ## Headline feature: PostgreSQL
 
 PyroStudio 2.0 adds PostgreSQL (13 or later; tested with 16 and 17), alongside
-MariaDB/MySQL and SQLite. [Oracle](#oracle), [SQL Server](#sql-server) and
-[Firebird](#firebird) also arrive in this version.
+MariaDB/MySQL and SQLite. [Oracle](#oracle), [SQL Server](#sql-server),
+[Firebird](#firebird) and [DuckDB](#duckdb) also arrive in this version.
 
 - **Connection:** direct, over SSH, or through the new HTTP tunnel
   `tunnel/pyro_tunnel_pgsql.php` (PHP `pgsql` extension, same security as the
@@ -172,7 +172,7 @@ app: there is nothing to install, and it works without a connection.
 - The header has one search box (Ctrl+P) for tables, queries and actions, and no
   longer repeats what the explorer already shows. The table view keeps the name and its sections
   in one row, and the row count and page controls sit under the grid.
-- SQL errors say what failed in plain words on the six engines, mark the spot in the
+- SQL errors say what failed in plain words on the seven engines, mark the spot in the
   statement and suggest the name you probably meant, with a button that corrects it.
   The original server message is one click away.
 - Open tabs: the active one is always in view, and a list shows them all when they
@@ -248,6 +248,10 @@ app: there is nothing to install, and it works without a connection.
   `pyro_tunnel_sqlite.php` to your server to get it.
 - Fixed: exporting a table without a primary key to Excel or CSV failed on PostgreSQL, SQL
   Server, Oracle, Firebird and SQLite.
+- Fixed, Excel import and export: dates and empty yes/no cells could arrive wrong or be rejected.
+- Fixed: a cast such as `price::INTEGER` was taken for a variable and the editor asked for its value.
+- Fixed: the schema designer left no room for the column names, and the lists of the transfer
+  wizard covered the table names.
 - The six tunnel scripts are identical in `cgarciagl/Tunel-For-Python`.
 
 ## Oracle
@@ -302,6 +306,25 @@ app: there is nothing to install, and it works without a connection.
   inspector and slow queries (`MON$` tables), table maintenance, and users and
   roles.
 - Docker demo in `docs/demo/firebird/`.
+
+## DuckDB
+
+- Open or create `.duckdb` files as a connection, with nothing to install (DuckDB 2.0.1 comes
+  inside the app). Unlike [Local analysis](#local-analysis-sql-over-your-files-and-your-tables),
+  which is a place to explore, this works on the file itself, with all the tools below.
+- Explorer with schemas, tables, views, sequences and triggers; SQL editor with DuckDB syntax,
+  grid editing, and errors explained in plain words.
+- Lists, structs and maps are shown and edited as text, and kept as such in backups.
+- Create and change tables, indexes and relations. DuckDB cannot alter a table that others
+  reference: PyroStudio rebuilds them in one transaction and shows the SQL first.
+- Back up to a `.sql` file that restores into any schema, or copy the whole file. Transfers
+  with the other engines, Excel/CSV import and export, data compare, ER diagram, test data,
+  anonymized export and the visual plan.
+- DuckDB lets a single program write to a file. When another one has it open, such as a Python
+  notebook, PyroStudio says so and offers what to do.
+- Limits set by DuckDB: relations have no cascade actions, and in a row that other tables
+  reference, lists and unique columns cannot be changed. There are no users, routines or
+  scheduled backups, and files are opened from your computer, not through a tunnel.
 
 ## Planned after 2.0
 

@@ -4,8 +4,8 @@ use tokio::sync::RwLock;
 
 use super::audit::{self, AuditEntry};
 use super::backend::{
-    BackendTransaction, DatabaseBackend, DirectBackend, EngineError, PinnedSession, RowStream,
-    TableTransactionality, TransferRowStream, TunnelBackend,
+    AppendRows, BackendTransaction, DatabaseBackend, DirectBackend, EngineError, PinnedSession,
+    RowStream, TableTransactionality, TransferRowStream, TunnelBackend,
 };
 use super::engine::DbEngine;
 use super::error::PyroError;
@@ -22,6 +22,7 @@ use std::time::Instant;
 pub(crate) fn is_write(sql: &str) -> bool {
     read_only::ensure_read_only_sql(sql).is_err()
 }
+use super::duckdb::DuckDbBackend;
 use super::firebird::backend::FirebirdBackend;
 use super::oracle::OracleBackend;
 use super::postgres::PostgresBackend;
@@ -39,6 +40,7 @@ pub enum SessionTransport {
         tunnel: SshTunnel,
     },
     Sqlite(SqliteBackend),
+    DuckDb(DuckDbBackend),
     /// PostgreSQL pool, optionally behind an SSH tunnel kept alive with it.
     Postgres {
         backend: PostgresBackend,
@@ -69,6 +71,7 @@ impl SessionTransport {
             Self::Tunnel(backend) => backend.as_ref(),
             Self::Ssh { backend, .. } => backend,
             Self::Sqlite(backend) => backend,
+            Self::DuckDb(backend) => backend,
             Self::Postgres { backend, .. } => backend,
             Self::Oracle { backend, .. } => backend,
             Self::Firebird { backend, .. } => backend,
@@ -83,7 +86,7 @@ impl SessionTransport {
             | Self::Oracle { tunnel, .. }
             | Self::Firebird { tunnel, .. }
             | Self::SqlServer { tunnel, .. } => tunnel.as_ref(),
-            Self::Direct(_) | Self::Tunnel(_) | Self::Sqlite(_) => None,
+            Self::Direct(_) | Self::Tunnel(_) | Self::Sqlite(_) | Self::DuckDb(_) => None,
         }
     }
 
@@ -551,6 +554,21 @@ impl DatabaseBackend for SessionBackend {
             self.active().stream_rows(sql, database),
         )
         .boxed()
+    }
+
+    fn appends_rows(&self) -> bool {
+        self.active().appends_rows()
+    }
+
+    fn append_rows<'a>(
+        &'a self,
+        database: Option<&'a str>,
+        rows: AppendRows,
+    ) -> BoxFuture<'a, Result<(), PyroError>> {
+        if let Err(error) = self.guard_sql(&format!("INSERT INTO {}", rows.table)) {
+            return async move { Err(error) }.boxed();
+        }
+        self.active().append_rows(database, rows)
     }
 
     fn stream_transfer_rows<'a>(

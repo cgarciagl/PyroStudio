@@ -1,12 +1,17 @@
 export type EnvironmentTag = "local" | "development" | "staging" | "production";
 
 /** Database engine. Profiles saved before SQLite support have none: MariaDB/MySQL. */
-export type DbEngine = "mysql" | "sqlite" | "postgres" | "oracle" | "firebird" | "sqlserver";
+export type DbEngine = "mysql" | "sqlite" | "postgres" | "oracle" | "firebird" | "sqlserver" | "duckdb";
 
 export const DEFAULT_ENGINE: DbEngine = "mysql";
 
 export function connectionEngine(connection?: { engine?: DbEngine }): DbEngine {
   return connection?.engine ?? DEFAULT_ENGINE;
+}
+
+/** Engines whose database is a file, without a server, user or password. */
+export function isFileEngine(engine: DbEngine): boolean {
+  return engine === "sqlite" || engine === "duckdb";
 }
 
 /** Database a server opens when the profile names none. */
@@ -26,17 +31,17 @@ export function initialTreeDatabase(
   // Oracle and SQL Server too: the profile names the service/database and the tree lists its schemas.
   // Firebird: the tree shows one node named after the server's display db name.
   const engine = connectionEngine(config);
-  // SQLite: the file has a single schema, so the tree always starts on it.
-  if (engine === "sqlite") return serverInfo?.current_database?.trim() || "main";
+  // A file: the tree starts on its main schema (the only one in SQLite).
+  if (isFileEngine(engine)) return serverInfo?.current_database?.trim() || "main";
   if (engine === "postgres" || engine === "oracle" || engine === "firebird" || engine === "sqlserver") {
     return serverInfo?.current_database?.trim() || undefined;
   }
   return config?.database?.trim() || undefined;
 }
 
-/** Vault id of the database password; SQLite files have none. */
+/** Vault id of the database password; files have none. */
 export function databaseCredentialId(connection: SavedConnection): string | undefined {
-  if (connectionEngine(connection) === "sqlite") return undefined;
+  if (isFileEngine(connectionEngine(connection))) return undefined;
   return connection.credentialId || `cred-${connection.id}`;
 }
 
@@ -84,7 +89,7 @@ export interface SavedConnection {
   id: string;
   name: string;
   engine?: DbEngine;
-  /** SQLite database file: local path, or path on the server for the HTTP tunnel. */
+  /** SQLite or DuckDB database file: local path, or path on the server for the HTTP tunnel. */
   filePath?: string;
   host: string;
   port: number;

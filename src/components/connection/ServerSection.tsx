@@ -36,7 +36,7 @@ export function ServerSection({
   setShowPassword,
   hasSavedPassword,
   workspaceActive,
-  isSqlite,
+  isFileEngine,
   transport,
   engine,
   pgDatabases,
@@ -64,7 +64,7 @@ export function ServerSection({
   | "setShowPassword"
   | "hasSavedPassword"
   | "workspaceActive"
-  | "isSqlite"
+  | "isFileEngine"
   | "transport"
   | "engine"
   | "pgDatabases"
@@ -110,7 +110,7 @@ export function ServerSection({
 
   return (
     <>
-    {!isSqlite && (
+    {!isFileEngine && (
     <section className="space-y-3">
       <div className={sectionTitle}>
         {transport === "http" ? t("server.titleHttp") : t("server.title")}

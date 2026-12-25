@@ -1,5 +1,6 @@
 import { useConnectionStore } from "../../stores/connectionStore";
 import { connectionEngine, type DbEngine } from "../../types/database";
+import { DUCKDB_DDL } from "./duckdbDdl";
 import { FIREBIRD_DDL } from "./firebirdDdl";
 import { MYSQL_DDL } from "./mysqlDdl";
 import { ORACLE_DDL } from "./oracleDdl";
@@ -18,6 +19,7 @@ export const DDL_BUILDERS: Record<DbEngine, DdlBuilder> = {
   oracle: ORACLE_DDL,
   firebird: FIREBIRD_DDL,
   sqlserver: SQLSERVER_DDL,
+  duckdb: DUCKDB_DDL,
 };
 
 /** DDL builder of the active session's engine. */

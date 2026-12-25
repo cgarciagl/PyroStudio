@@ -717,7 +717,9 @@ fn literal(engine: super::engine::DbEngine, generator: &Generator, value: &Value
         Value::Bool(flag)
             if matches!(
                 engine,
-                super::engine::DbEngine::Postgres | super::engine::DbEngine::Firebird
+                super::engine::DbEngine::Postgres
+                    | super::engine::DbEngine::Firebird
+                    | super::engine::DbEngine::DuckDb
             ) =>
         {
             if *flag { "TRUE" } else { "FALSE" }.into()

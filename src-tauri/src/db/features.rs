@@ -81,6 +81,14 @@ impl EngineFeature {
                 LocksInspector,
             ],
             DbEngine::Sqlite => vec![FileBackup, LocksInspector],
+            DbEngine::DuckDb => vec![
+                FileBackup,
+                SqlDump,
+                Comments,
+                Sequences,
+                DatabaseManagement,
+                AnalyzeExecution,
+            ],
             // Grows phase by phase (docs/POSTGRESQL_PLAN.md): each screen is
             // listed once it speaks PostgreSQL.
             DbEngine::Postgres => vec![
@@ -180,6 +188,7 @@ mod tests {
             DbEngine::Oracle,
             DbEngine::Firebird,
             DbEngine::SqlServer,
+            DbEngine::DuckDb,
         ] {
             let features = EngineFeature::supported_by(engine);
             let unique: std::collections::HashSet<_> = features.iter().collect();

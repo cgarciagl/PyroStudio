@@ -335,7 +335,8 @@
       "steps": "Steps:",
       "indexes": "Indexes:",
       "indexActive": "Active (key assigned)",
-      "noIndex": "No index used"
+      "noIndex": "No index used",
+      "columnScan": "By columns"
     },
     "views": {
       "table": "Relational table",
@@ -366,7 +367,8 @@
       "suggestions": "Optimization suggestions",
       "baseline": "Comparing against baseline: {{count}} previous steps saved.",
       "procedureTitle": "Selectable procedure.",
-      "procedureDesc": "The query plan does not include the body of {{names}}: Firebird plans it separately. Check the queries inside the procedure to see their indexes."
+      "procedureDesc": "The query plan does not include the body of {{names}}: Firebird plans it separately. Check the queries inside the procedure to see their indexes.",
+      "columnScan": "DuckDB reads only the columns and blocks the query needs, so reading a table without an index is normal."
     },
     "table": {
       "title": "Plan Step Details (Tabular EXPLAIN)",

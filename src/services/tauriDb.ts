@@ -12,6 +12,7 @@ import type {
   ConnectionConfig,
   ConnectionStatus,
   CreateIndexRequest,
+  DbEngine,
   DatabaseDashboardInfo,
   LiveEngineMetrics,
   DatabaseSchema,
@@ -1112,14 +1113,14 @@ export const dbService = {
     });
   },
 
-  /** Native dialog to pick an existing SQLite database file. */
-  async openSqliteFileDialog(): Promise<string | null> {
-    return await safeInvoke<string | null>("open_sqlite_file_dialog");
+  /** Native dialog to pick an existing database file. */
+  async openDatabaseFileDialog(engine: DbEngine): Promise<string | null> {
+    return await safeInvoke<string | null>("open_database_file_dialog", { engine });
   },
 
-  /** Native dialog to choose where a new, empty SQLite database is created. */
-  async createSqliteFileDialog(): Promise<string | null> {
-    return await safeInvoke<string | null>("create_sqlite_file_dialog");
+  /** Native dialog to choose where a new, empty database file is created. */
+  async createDatabaseFileDialog(engine: DbEngine): Promise<string | null> {
+    return await safeInvoke<string | null>("create_database_file_dialog", { engine });
   },
 
   /** Creates (or reuses) the optional demo SQLite database; returns its path. */
@@ -1127,17 +1128,18 @@ export const dbService = {
     return await safeInvoke<string>("create_demo_database");
   },
 
-  /** Native dialog to choose destination for SQLite database backup. */
-  async saveSqliteBackupDialog(defaultFilename?: string): Promise<string | null> {
-    return await safeInvoke<string | null>("save_sqlite_backup_dialog", {
+  /** Native dialog to choose where a copy of the database file is saved. */
+  async saveFileBackupDialog(engine: DbEngine, defaultFilename?: string): Promise<string | null> {
+    return await safeInvoke<string | null>("save_file_backup_dialog", {
+      engine,
       defaultFilename,
       default_filename: defaultFilename,
     });
   },
 
-  /** Backs up the active SQLite database using VACUUM INTO to the specified destination. */
-  async backupSqlite(filePath: string): Promise<void> {
-    return await safeInvoke<void>("backup_sqlite", {
+  /** Copies the open SQLite or DuckDB database to another file. */
+  async backupDatabaseFile(filePath: string): Promise<void> {
+    return await safeInvoke<void>("backup_database_file", {
       filePath,
       file_path: filePath,
     });

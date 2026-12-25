@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::dialect::{
-    Dialect, FIREBIRD_DIALECT, MYSQL_DIALECT, ORACLE_DIALECT, POSTGRES_DIALECT, SQLITE_DIALECT,
-    SQLSERVER_DIALECT,
+    Dialect, DUCKDB_DIALECT, FIREBIRD_DIALECT, MYSQL_DIALECT, ORACLE_DIALECT, POSTGRES_DIALECT,
+    SQLITE_DIALECT, SQLSERVER_DIALECT,
 };
+use super::duckdb::introspector::DUCKDB_INTROSPECTOR;
 use super::firebird::introspector::FIREBIRD_INTROSPECTOR;
 use super::introspect::SchemaIntrospector;
 use super::mysql::introspector::MYSQL_INTROSPECTOR;
@@ -30,6 +31,8 @@ pub enum DbEngine {
     Firebird,
     /// Microsoft SQL Server 2017–2025 / Azure SQL / LocalDB (see docs/SQLSERVER_PLAN.md).
     SqlServer,
+    /// DuckDB files, opened by the DuckDB built into the app.
+    DuckDb,
 }
 
 impl DbEngine {
@@ -41,6 +44,7 @@ impl DbEngine {
             Self::Oracle => &ORACLE_DIALECT,
             Self::Firebird => &FIREBIRD_DIALECT,
             Self::SqlServer => &SQLSERVER_DIALECT,
+            Self::DuckDb => &DUCKDB_DIALECT,
         }
     }
 
@@ -52,6 +56,7 @@ impl DbEngine {
             Self::Oracle => &ORACLE_INTROSPECTOR,
             Self::Firebird => &FIREBIRD_INTROSPECTOR,
             Self::SqlServer => &SQLSERVER_INTROSPECTOR,
+            Self::DuckDb => &DUCKDB_INTROSPECTOR,
         }
     }
 
@@ -64,6 +69,7 @@ impl DbEngine {
             Self::Oracle => "SELECT banner FROM v$version WHERE ROWNUM = 1",
             Self::Firebird => "SELECT rdb$get_context('SYSTEM','ENGINE_VERSION') FROM RDB$DATABASE",
             Self::SqlServer => "SELECT @@VERSION",
+            Self::DuckDb => "SELECT 'DuckDB ' || ltrim(version(), 'v')",
         }
     }
 
@@ -75,6 +81,7 @@ impl DbEngine {
             Self::Oracle => "Oracle",
             Self::Firebird => "Firebird",
             Self::SqlServer => "SQL Server",
+            Self::DuckDb => "DuckDB",
         }
     }
 }
@@ -120,6 +127,10 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<DbEngine>("\"sqlserver\"").unwrap(),
             DbEngine::SqlServer
+        );
+        assert_eq!(
+            serde_json::to_string(&DbEngine::DuckDb).unwrap(),
+            "\"duckdb\""
         );
     }
 }

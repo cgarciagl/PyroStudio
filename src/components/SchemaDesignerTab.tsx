@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defaultName } from "../utils/defaultObjectNames";
 import { ORACLE_DATA_TYPES } from "../services/ddl/oracleDdl";
+import { DUCKDB_DATA_TYPES } from "../services/ddl/duckdbDdl";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -118,6 +119,7 @@ const TYPE_SUGGESTIONS_BY_ENGINE: Record<DbEngine, string[]> = {
   sqlite: [],
   postgres: POSTGRES_TYPE_SUGGESTIONS,
   oracle: ORACLE_DATA_TYPES,
+  duckdb: DUCKDB_DATA_TYPES,
   firebird: [
     "INTEGER",
     "BIGINT",
@@ -690,7 +692,9 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
           ? "bigint"
           : engine === "oracle"
             ? "NUMBER(19)"
-            : "bigint(20)";
+            : engine === "duckdb"
+              ? "BIGINT"
+              : "bigint(20)";
     const next: DesignTable = {
       name,
       columns: [
@@ -744,7 +748,7 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
         ...tbl.columns,
         {
           name: uniqueColumnName(t("schemaDesigner.colPrefix"), tbl.columns.map((c) => c.name)),
-          column_type: engine === "sqlite" ? "TEXT" : "varchar(255)",
+          column_type: engine === "sqlite" ? "TEXT" : engine === "duckdb" ? "VARCHAR" : "varchar(255)",
           nullable: true,
           primary_key: false,
           auto_increment: false,
@@ -1255,14 +1259,14 @@ export const SchemaDesignerTab: React.FC<SchemaDesignerTabProps> = ({
                         >
                           <div className="flex items-center gap-1.5">
                             <NameInput
-                              className={`${inputClass} flex-1`}
+                              className={`${inputClass} flex-1 min-w-0`}
                               placeholder={t("schemaDesigner.colPlaceholder")}
                               value={c.name}
                               taken={selectedTable.columns.map((col) => col.name)}
                               onCommit={(name) => renameColumn(i, name)}
                             />
                             <input
-                              className={`${inputClass} w-28`}
+                              className={`${inputClass} max-w-32 shrink-0`}
                               list="designer-type-suggestions"
                               placeholder={t("schemaDesigner.typePlaceholder")}
                               value={c.column_type}

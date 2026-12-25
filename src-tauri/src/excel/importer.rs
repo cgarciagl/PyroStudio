@@ -394,7 +394,7 @@ async fn validate_import(
                     crate::tr!("excel.importer.__9").into(),
                 );
             } else if if validation.boolean_columns.contains(excel_index) {
-                parse_boolean_cell(cell).is_none() && !matches!(cell, Data::Bool(_))
+                !import_cell_is_empty(cell) && parse_boolean_cell(cell).is_none()
             } else {
                 is_incompatible_cell(cell, &target.data_type)
             } {
@@ -468,7 +468,7 @@ fn import_row_key(
 fn is_boolean_target(engine: DbEngine, data_type: &str, new_table: bool) -> bool {
     let effective = if new_table {
         match engine {
-            DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer => {
+            DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer | DbEngine::DuckDb => {
                 crate::db::type_mapping::map_column_type(DbEngine::MySql, engine, data_type, false)
             }
             DbEngine::Postgres => postgres_import_type(data_type),
@@ -673,15 +673,15 @@ fn validation_summary(
     }
 }
 
-/// PostgreSQL upserts with `ON CONFLICT (keys)`, which needs a primary key
-/// or unique index on exactly those columns: without one the server only
+/// PostgreSQL and DuckDB upsert with `ON CONFLICT (keys)`, which needs a primary
+/// key or unique index on exactly those columns: without one PostgreSQL only
 /// says 42P10 halfway through, so the import stops before it starts.
-async fn ensure_postgres_conflict_key(
+async fn ensure_conflict_key(
     backend: &dyn DatabaseBackend,
     req: &ImportRequest,
     key_columns: &[(usize, String)],
 ) -> Result<(), String> {
-    if backend.engine() != DbEngine::Postgres
+    if !matches!(backend.engine(), DbEngine::Postgres | DbEngine::DuckDb)
         || !matches!(req.mode, ImportMode::AppendUpdate { .. })
         || key_columns.is_empty()
     {
@@ -693,6 +693,32 @@ async fn ensure_postgres_conflict_key(
         .as_ref()
         .map(|table| table.table_name.as_str())
         .unwrap_or(req.table.as_str());
+    let missing_key = || {
+        let columns = key_columns
+            .iter()
+            .map(|(_, name)| name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        Err(crate::tr!("excel.importer.__12", columns = columns))
+    };
+    if backend.engine() == DbEngine::DuckDb {
+        let wanted: HashSet<String> = key_columns
+            .iter()
+            .map(|(_, name)| name.to_lowercase())
+            .collect();
+        let indexes = crate::db::index::list_indexes(backend, &req.database, table)
+            .await
+            .map_err(|error| error.to_string())?;
+        let found = indexes.iter().filter(|index| index.is_unique).any(|index| {
+            let columns: HashSet<String> = index
+                .columns
+                .iter()
+                .map(|column| column.column_name.to_lowercase())
+                .collect();
+            columns == wanted
+        });
+        return if found { Ok(()) } else { missing_key() };
+    }
     let schema = if req.database.trim().is_empty() {
         "public"
     } else {
@@ -725,12 +751,7 @@ async fn ensure_postgres_conflict_key(
     if found {
         return Ok(());
     }
-    let columns = key_columns
-        .iter()
-        .map(|(_, name)| name.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    Err(crate::tr!("excel.importer.__12", columns = columns))
+    missing_key()
 }
 
 fn target_table_sql(dialect: &dyn Dialect, req: &ImportRequest) -> Result<String, String> {
@@ -827,7 +848,11 @@ async fn create_new_table(
 
     if matches!(
         session.backend.engine(),
-        DbEngine::Postgres | DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer
+        DbEngine::Postgres
+            | DbEngine::Oracle
+            | DbEngine::Firebird
+            | DbEngine::SqlServer
+            | DbEngine::DuckDb
     ) {
         return create_postgres_table(session, req, table).await;
     }
@@ -899,7 +924,7 @@ async fn create_new_table(
 }
 
 /// The wizard offers MySQL type names; PostgreSQL, Oracle, Firebird and SQL Server get
-/// engine-native types and identity columns instead of `AUTO_INCREMENT`.
+/// engine-native types and identity columns instead of `AUTO_INCREMENT`; DuckDB, a sequence.
 /// No storage options are applied on these engines.
 async fn create_postgres_table(
     session: &crate::db::state::ActiveSession,
@@ -920,7 +945,7 @@ async fn create_postgres_table(
             .quote_identifier(&column.name)
             .map_err(|error| error.to_string())?;
         let data_type = match session.backend.engine() {
-            DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer => {
+            DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer | DbEngine::DuckDb => {
                 crate::db::type_mapping::map_column_type(
                     DbEngine::MySql,
                     session.backend.engine(),
@@ -930,12 +955,23 @@ async fn create_postgres_table(
             }
             _ => postgres_import_type(&column.data_type),
         };
-        let identity =
-            if column.auto_increment && column.data_type.to_ascii_uppercase().contains("INT") {
-                dialect.ddl().auto_increment
-            } else {
-                ""
-            };
+        let is_numbered =
+            column.auto_increment && column.data_type.to_ascii_uppercase().contains("INT");
+        let identity = if !is_numbered {
+            String::new()
+        } else if session.backend.engine() == DbEngine::DuckDb {
+            let (create, default) = crate::db::duckdb::design::new_sequence(
+                crate::db::duckdb::backend::schema_or_main(&req.database),
+                &table.table_name,
+                &column.name,
+            );
+            crate::db::service::execute_query_session(session, &create, Some(&req.database))
+                .await
+                .map_err(|error| crate::tr!("excel.importer.__15", error = error))?;
+            format!(" DEFAULT {default}")
+        } else {
+            dialect.ddl().auto_increment.to_string()
+        };
         let nullability = if column.is_nullable && !column.is_primary_key {
             ""
         } else {
@@ -1059,6 +1095,16 @@ async fn clear_target_table(
         return Ok(());
     }
 
+    if session.backend.engine() == DbEngine::DuckDb {
+        return crate::db::duckdb::references::empty_table(
+            &session.backend,
+            &req.database,
+            &req.table,
+        )
+        .await
+        .map_err(|error| crate::tr!("excel.importer.__19", error = error));
+    }
+
     if session.backend.engine() != DbEngine::Sqlite {
         let truncate_query = format!("TRUNCATE TABLE {table_sql}");
         if crate::db::service::execute_query_session(session, &truncate_query, Some(&req.database))
@@ -1074,6 +1120,23 @@ async fn clear_target_table(
         .await
         .map_err(|error| crate::tr!("excel.importer.__19", error = error))?;
     Ok(())
+}
+
+/// DuckDB does not see the other rows of a statement when it checks a foreign key,
+/// so a table that references itself receives them one by one.
+async fn references_itself(backend: &dyn DatabaseBackend, req: &ImportRequest) -> bool {
+    use crate::db::duckdb::references::{same, self_references};
+    if backend.engine() != DbEngine::DuckDb || req.new_table_config.is_some() {
+        return false;
+    }
+    crate::db::introspect::introspector(backend)
+        .foreign_keys(backend, &req.database)
+        .await
+        .is_ok_and(|keys| {
+            keys.iter().any(|(table, keys)| {
+                same(table, &req.table) && !self_references(table, keys).is_empty()
+            })
+        })
 }
 
 async fn import_batched(
@@ -1105,8 +1168,7 @@ async fn import_batched(
     }
     create_new_table(&req, &session).await?;
     let created_new_table = req.new_table_config.is_some();
-    if let Err(message) = ensure_postgres_conflict_key(backend, &req, &validation.key_columns).await
-    {
+    if let Err(message) = ensure_conflict_key(backend, &req, &validation.key_columns).await {
         return Err(cleanup_created_table(&req, &session, created_new_table, message).await);
     }
     let is_strict = req.error_strategy == ImportErrorStrategy::Strict;
@@ -1146,7 +1208,7 @@ async fn import_batched(
         req.mode,
         ImportMode::AppendUpdate { .. } | ImportMode::AppendWithoutUpdate
     ) && backend.engine().dialect().keyed_merge_source().is_some();
-    let batch_limit = if keyed_merge {
+    let batch_limit = if keyed_merge || references_itself(backend, &req).await {
         1
     } else {
         requested_batch_size.min(parameter_limited_batch)
@@ -1294,6 +1356,14 @@ async fn import_batched(
                 let _ = backend.execute_query(&sql, None).await;
             }
         }
+    }
+    if backend.engine() == DbEngine::DuckDb && tally.imported_rows > 0 {
+        let table = req
+            .new_table_config
+            .as_ref()
+            .map_or(&req.table, |table| &table.table_name);
+        let _ =
+            crate::db::duckdb::transfer::continue_numbering(backend, &req.database, table).await;
     }
 
     async fn cleanup_created_table(
@@ -3066,6 +3136,8 @@ fn max_bound_parameters(engine: crate::db::engine::DbEngine) -> usize {
         crate::db::engine::DbEngine::Sqlite => 32_000,
         // Values are inlined as literals; keep statements a reasonable size.
         crate::db::engine::DbEngine::Postgres => 10_000,
+        // DuckDB converts the values as it reads the literals.
+        crate::db::engine::DbEngine::DuckDb => 10_000,
         // Oracle allows 65,535 binds per statement.
         crate::db::engine::DbEngine::Oracle => 30_000,
         // Firebird DSQL inserts one row per statement. Keep each prepared

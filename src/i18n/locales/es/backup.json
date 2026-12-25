@@ -52,7 +52,10 @@
     "groupWhat": "Qué respaldar",
     "groupHow": "Cómo guardarlo",
     "database": "Base de datos",
-    "schema": "Esquema"
+    "schema": "Esquema",
+    "fileCopyTitle": "Copia del archivo",
+    "fileCopyDesc": "Un archivo .duckdb idéntico, con todos los esquemas, índices y triggers. Es la opción más rápida.",
+    "duckdbSqlDesc": "Un archivo .sql legible con un esquema o las tablas que elijas. Se restaura sobre cualquier archivo de DuckDB."
   },
   "contentOptions": {
     "wholeDb": "Todas ({{count}})",
@@ -151,11 +154,12 @@
     "binlogEvents": "Cambios",
     "startCoords": "Desde",
     "endCoords": "Hasta",
-    "sqliteSuccess": "Copia de seguridad SQLite completada",
     "sqliteNote1": "El comando",
     "sqliteNote2": "generó una copia limpia, idéntica y defragmentada de la base de datos sin alterar la base de datos activa ni bloquear lecturas.",
     "duration": "Duración",
-    "binlogPosition": "Posición del binlog"
+    "binlogPosition": "Posición del binlog",
+    "fileCopySuccess": "Copia de {{engine}} completada",
+    "duckdbNote": "Es un archivo de DuckDB independiente, con todos los esquemas. Para usarlo, ábrelo como una conexión."
   },
   "restoreTab": {
     "sqliteTitle": "Restauración de SQLite",
@@ -184,7 +188,8 @@
     "groupSource": "Qué restaurar",
     "target": "Destino",
     "disableFkDesc": "Evita errores por el orden de las tablas. Se reactivan al terminar.",
-    "stopOnErrorDesc": "Si no, continúa y al final muestra lo que falló."
+    "stopOnErrorDesc": "Si no, continúa y al final muestra lo que falló.",
+    "duckdbCopyNote": "¿Tu respaldo es una copia .duckdb? No hace falta restaurarla: ábrela como una conexión."
   },
   "restoreSource": {
     "sqlFileLabel": "Archivo",
@@ -370,7 +375,6 @@
     "verifyBinlogFailed": "Error al verificar cadena binlog.",
     "selectStructuredFolder": "Por favor selecciona una carpeta de respaldo estructurado.",
     "verifyFailed": "Error al verificar el respaldo.",
-    "sqliteBackupFailed": "Ocurrió un error al generar la copia de seguridad SQLite.",
     "selectDatabase": "Por favor selecciona una base de datos para respaldar.",
     "selectTables": "Por favor selecciona al menos una tabla para el respaldo.",
     "selectBaseDifferential": "Por favor selecciona la carpeta del respaldo base para el modo diferencial.",
@@ -404,7 +408,8 @@
     "restoreFailed": "Ocurrió un error al restaurar el respaldo.",
     "profileSaved": "Se guardó el perfil \"{{name}}\".",
     "profileDeleted": "Se eliminó el perfil \"{{name}}\".",
-    "selectBaseProfile": "Elige la carpeta del respaldo base para las copias diferenciales."
+    "selectBaseProfile": "Elige la carpeta del respaldo base para las copias diferenciales.",
+    "fileBackupFailed": "No se pudo crear la copia del archivo."
   },
   "common": {
     "choose": "Elegir…",

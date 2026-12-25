@@ -59,6 +59,18 @@ export function buildExplainTree(params: {
     };
   }
 
+  // DuckDB: one node per operator, already nested by the backend.
+  if (visualNodes && visualNodes.length > 0 && isDuckDbPlan(jsonPlan)) {
+    if (visualNodes.length === 1) return buildTreeFromDuckDbNode(visualNodes[0]);
+    return {
+      id: "duckdb-root",
+      name: "Query Execution Plan",
+      operationType: "query_block",
+      flags: [],
+      children: visualNodes.map(buildTreeFromDuckDbNode),
+    };
+  }
+
   // 1. Try parsing from JSON Plan if valid. Firebird's and SQL Server's JSON
   // are not a MySQL query_block: their tree comes from visualNodes.
   if (
@@ -90,6 +102,43 @@ export function buildExplainTree(params: {
     operationType: "other",
     flags: [],
     children: [],
+  };
+}
+
+/** DuckDB's JSON: `[{ name, children, extra_info }]`, or `{ operator: [...] }` once executed. */
+export function isDuckDbPlan(jsonPlan: any): boolean {
+  const operators = Array.isArray(jsonPlan) ? jsonPlan : jsonPlan?.operator;
+  return Array.isArray(operators) && !!operators[0] && "extra_info" in operators[0];
+}
+
+/** Rows from which a sort is worth pointing out. */
+const DUCKDB_LARGE_SORT = 100_000;
+
+function duckDbOperation(node: ExplainNode): ExplainPlanTreeNode["operationType"] {
+  const operator = node.select_type.toUpperCase();
+  if (operator.includes("JOIN") || operator.includes("PRODUCT")) return "nested_loop";
+  if (operator.includes("GROUP_BY") || operator.includes("AGGREGATE")) return "aggregate";
+  if (operator.includes("ORDER_BY")) return node.estimated_rows >= DUCKDB_LARGE_SORT ? "ordering" : "other";
+  if (operator.includes("FILTER")) return "filter";
+  if (operator.includes("UNION")) return "union";
+  return "other";
+}
+
+function buildTreeFromDuckDbNode(node: ExplainNode): ExplainPlanTreeNode {
+  const isScan = node.access_type !== node.select_type;
+  // Not "table_scan", which is shown as a problem: here it is the normal way to read.
+  const byIndex = isScan && node.access_type.includes("Index");
+  return {
+    id: `duckdb-${node.id}`,
+    name: node.select_type,
+    operationType: isScan ? (byIndex ? "index_scan" : "table") : duckDbOperation(node),
+    tableName: node.table_name !== node.select_type ? node.table_name : undefined,
+    accessType: isScan ? node.access_type : undefined,
+    rowsExamined: node.estimated_rows,
+    rowsProduced: node.actual_rows,
+    flags: node.flags,
+    condition: node.attached_condition,
+    children: node.children.map(buildTreeFromDuckDbNode),
   };
 }
 

@@ -136,7 +136,7 @@ pub fn tokenize_sql_for_engine(sql: &str, engine: crate::db::engine::DbEngine) -
     match engine {
         DbEngine::MySql => tokenize_sql_with_options(sql, true),
         DbEngine::Sqlite => tokenize_sql_with_options(sql, false),
-        DbEngine::Postgres => tokenize_sql_impl(sql, false, true),
+        DbEngine::Postgres | DbEngine::DuckDb => tokenize_sql_impl(sql, false, true),
         DbEngine::Oracle | DbEngine::Firebird | DbEngine::SqlServer => {
             tokenize_sql_impl(sql, false, false)
         }
@@ -1129,7 +1129,9 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             i18n_params: i18n_params(&[("word", main_word.to_string())]),
         },
 
-        "SELECT" | "SHOW" | "DESCRIBE" | "DESC" | "EXPLAIN" | "USE" => SqlSafetyAnalysis {
+        // FROM, SUMMARIZE, PIVOT and UNPIVOT start a query in DuckDB.
+        "SELECT" | "SHOW" | "DESCRIBE" | "DESC" | "EXPLAIN" | "USE" | "TABLE" | "VALUES"
+        | "FROM" | "SUMMARIZE" | "PIVOT" | "UNPIVOT" => SqlSafetyAnalysis {
             is_destructive: false,
             danger_level: DangerLevel::Safe,
             operation: "SELECT / READ".to_string(),
@@ -1171,7 +1173,7 @@ fn classify_statement(tokens: &[Token]) -> SqlSafetyAnalysis {
             i18n_params: i18n_params(&[("word", main_word.to_string())]),
         },
 
-        "VACUUM" | "REINDEX" => SqlSafetyAnalysis {
+        "VACUUM" | "REINDEX" | "CHECKPOINT" => SqlSafetyAnalysis {
             is_destructive: false,
             danger_level: DangerLevel::Safe,
             operation: format!("MAINTENANCE ({main_word})"),

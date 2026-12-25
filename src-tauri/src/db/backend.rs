@@ -17,6 +17,21 @@ use super::tunnel::TunnelClient;
 
 pub use super::mysql::DirectBackend;
 
+/// Rows for `DatabaseBackend::append_rows`, as the text the engine reads.
+pub struct AppendRows {
+    /// Qualified and quoted.
+    pub table: String,
+    /// Quoted names.
+    pub columns: Vec<String>,
+    /// Columns whose text is the hexadecimal form of bytes.
+    pub binary: Vec<bool>,
+    pub rows: Vec<Vec<Option<String>>>,
+}
+
+fn unsupported_append() -> PyroError {
+    PyroError::Database("This engine does not append rows".into())
+}
+
 /// Unified abstraction for executing database operations.
 /// Shields higher-level services from the engine (MariaDB/MySQL, SQLite) and
 /// from the transport (Direct TCP pool vs HTTP tunnel).
@@ -178,6 +193,20 @@ pub trait DatabaseBackend: Send + Sync {
             Ok(transfer_rows_from_result(result))
         }
         .boxed()
+    }
+
+    /// Whether rows can be loaded with `append_rows`, faster than with `INSERT` text.
+    fn appends_rows(&self) -> bool {
+        false
+    }
+
+    /// Adds many rows to a table at once, all or none.
+    fn append_rows<'a>(
+        &'a self,
+        _database: Option<&'a str>,
+        _rows: AppendRows,
+    ) -> BoxFuture<'a, Result<(), PyroError>> {
+        async { Err(unsupported_append()) }.boxed()
     }
 
     /// Whether the backend supports bound parameters and real transactions

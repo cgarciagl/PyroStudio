@@ -226,11 +226,9 @@
     "rowsApprox": "~{{count}} linhas",
     "modeForTableAria": "Modo para {{table}}",
     "noViews": "Não há views disponíveis.",
-    "sqliteNoRoutines": "O SQLite não suporta funções nem procedimentos armazenados; se você os selecionar, serão ignorados.",
     "noRoutines": "Não há rotinas disponíveis.",
     "crossEngineNoTriggers": "Os triggers entre motores diferentes serão ignorados por incompatibilidade sintática.",
     "noTriggers": "Não há triggers disponíveis.",
-    "sqliteNoEvents": "O SQLite não suporta eventos agendados.",
     "noEvents": "Não há eventos disponíveis.",
     "back": "Voltar",
     "optionsAndReview": "Opções e revisão",
@@ -270,7 +268,9 @@
     "verificationSkipped": "Verificação ignorada",
     "verificationTitle": "Verificação posterior por tabela e coluna",
     "verificationRowCounts": "Origem: {{source}} · Destino: {{target}}",
-    "verificationColumnDiff": "Linha {{row}} · coluna {{column}}: origem {{source}} ≠ destino {{target}}"
+    "verificationColumnDiff": "Linha {{row}} · coluna {{column}}: origem {{source}} ≠ destino {{target}}",
+    "fileNoRoutines": "{{engine}} não oferece suporte a procedimentos armazenados; se selecionados, serão ignorados.",
+    "fileNoEvents": "{{engine}} não oferece suporte a eventos agendados."
   },
   "dataMasking": {
     "profileNameRequired": "Digite um nome para salvar o perfil.",

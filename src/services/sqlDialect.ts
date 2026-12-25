@@ -11,6 +11,13 @@ const FirebirdSQL: SQLDialect = SQLDialect.define({
   charSetCasts: true,
 });
 
+const DuckDbSQL: SQLDialect = SQLDialect.define({
+  ...PostgreSQL.spec,
+  keywords: `${PostgreSQL.spec.keywords ?? ""} summarize pivot unpivot qualify asof semi anti positional exclude attach detach use pragma macro install sample struct map describe checkpoint export import copy`,
+  types: `${PostgreSQL.spec.types ?? ""} hugeint uhugeint ubigint uinteger usmallint utinyint tinyint blob double struct map union`,
+  builtin: `${PostgreSQL.spec.builtin ?? ""} read_csv read_parquet read_json read_text glob list_aggregate list_transform list_filter strftime strptime date_trunc regexp_extract string_agg arg_max arg_min median quantile_cont approx_count_distinct`,
+});
+
 /** SQL syntax details of each engine, kept in one place for the editor. */
 export interface EngineSqlDialect extends SqlLiteralRules {
   engine: DbEngine;
@@ -79,6 +86,15 @@ export const SQL_DIALECTS: Record<DbEngine, EngineSqlDialect> = {
     sessionInfoQuery:
       "SELECT @@VERSION AS version, DB_NAME() AS current_db, SCHEMA_NAME() AS current_schema, SUSER_SNAME() AS current_user_name;",
   },
+  duckdb: {
+    ...SQL_LITERALS.duckdb,
+    engine: "duckdb",
+    codeMirror: DuckDbSQL,
+    formatterLanguage: "duckdb",
+    starterQuery:
+      "SELECT table_schema, table_name, table_type FROM information_schema.tables ORDER BY ALL LIMIT 100;",
+    sessionInfoQuery: "SELECT version(), current_database(), current_schema();",
+  },
 };
 
 /** First rows of a table: Oracle and Firebird use FETCH FIRST, SQL Server uses TOP (n). */
@@ -102,6 +118,7 @@ export function sampleAnalyzeSql(engine: DbEngine, database: string): string {
     case "sqlserver":
       return `SELECT TOP (50) o.name AS table_name FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id WHERE s.name = N'${db}' AND o.type = 'U' ORDER BY o.name;`;
     case "postgres":
+    case "duckdb":
       return `SELECT * FROM information_schema.tables WHERE table_schema = '${db}' ORDER BY table_name LIMIT 50;`;
     case "sqlite":
       return "SELECT * FROM sqlite_master WHERE type = 'table' ORDER BY name LIMIT 50;";

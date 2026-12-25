@@ -41,11 +41,11 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
   const [selectedCollationIdx, setSelectedCollationIdx] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // PostgreSQL and Oracle schemas are PyroStudio's "database" level.
+  // PostgreSQL, DuckDB and Oracle schemas are PyroStudio's "database" level.
   const engine = useCapabilitiesStore((state) => state.capabilities?.engine ?? state.engine ?? "mysql");
-  const isPostgres = engine === "postgres";
+  const isPlainSchema = engine === "postgres" || engine === "duckdb";
   const isOracle = engine === "oracle";
-  const isSchemaEngine = isPostgres || isOracle;
+  const isSchemaEngine = isPlainSchema || isOracle;
   const k = <K extends "nameRequired" | "nameInvalid" | "createError" | "title" | "subtitle" | "nameLabel" | "namePlaceholder" | "submit">(
     key: K
   ) => (isSchemaEngine ? (`createDatabase.schema.${key}` as const) : (`createDatabase.${key}` as const));

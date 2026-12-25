@@ -90,7 +90,7 @@ export const AddColumnModal: React.FC<AddColumnModalProps> = ({
     isPkPreset ? "BIGINT" : "VARCHAR",
   );
   const [length, setLength] = useState(
-    isPkPreset ? "20" : "255",
+    ddl.engine === "duckdb" ? "" : isPkPreset ? "20" : "255",
   );
   const [characterSet, setCharacterSet] = useState("");
   const [collation, setCollation] = useState("");
@@ -173,8 +173,7 @@ export const AddColumnModal: React.FC<AddColumnModalProps> = ({
   ].includes(dataType.toUpperCase());
 
   // Build the ALTER TABLE SQL statement dynamically
-  const buildSql = () =>
-    ddl.addColumn({
+  const spec = () => ({
       database,
       table,
       column: {
@@ -192,6 +191,7 @@ export const AddColumnModal: React.FC<AddColumnModalProps> = ({
       },
       position,
     });
+  const buildSql = () => ddl.addColumn(spec());
 
   /** Live preview; an engine restriction is shown instead of the SQL. */
   const previewSql = () => {
@@ -213,7 +213,8 @@ export const AddColumnModal: React.FC<AddColumnModalProps> = ({
     setError(null);
 
     try {
-      await runConfirmedDdl(ddl.engine, buildSql(), database);
+      if (ddl.applyAddColumn) await ddl.applyAddColumn(spec());
+      else await runConfirmedDdl(ddl.engine, buildSql(), database);
       onColumnAdded();
       onClose();
     } catch (err: unknown) {

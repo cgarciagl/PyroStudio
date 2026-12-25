@@ -43,8 +43,10 @@ export function useBackupRestoreState() {
   const isOracle = capabilities?.engine === "oracle";
   /** SQL Server: single-file T-SQL dumps; PyroStudio's database level is a schema. */
   const isSqlServer = capabilities?.engine === "sqlserver";
-  /** Engines whose backups are only the logical SQL dump. */
-  const sqlDumpOnly = isPostgres || isOracle || isSqlServer;
+  /** DuckDB: the SQL dump of a schema, or a copy of the whole file. */
+  const isDuckDb = capabilities?.engine === "duckdb";
+  /** Engines without folder backups: their restore only reads a SQL dump. */
+  const sqlDumpOnly = isPostgres || isOracle || isSqlServer || isDuckDb;
   /** Firebird: native gbak backups (FirebirdGbakPanel), none of the shared flows. */
   const isFirebird = capabilities?.engine === "firebird";
   const hasServerBackups = !isSqlite && !sqlDumpOnly && !isFirebird;
@@ -74,7 +76,9 @@ export function useBackupRestoreState() {
   const [isBackingUp, setIsBackingUp] = useState<boolean>(false);
   const [backupError, setBackupError] = useState<string | null>(null);
   const [backupSummary, setBackupSummary] = useState<SqlDumpSummary | null>(null);
-  const [sqliteBackupSuccessPath, setSqliteBackupSuccessPath] = useState<string | null>(null);
+  const [fileBackupPath, setFileBackupPath] = useState<string | null>(null);
+  /** DuckDB: copy the file instead of writing a SQL dump. */
+  const [copiesFile, setCopiesFile] = useState<boolean>(false);
 
   // ─── PHASE 4 STRUCTURED DIRECTORY BACKUP STATE ────────────────────────────
   const [backupFormat, setBackupFormat] = useState<"file" | "directory">("file");
@@ -179,7 +183,7 @@ export function useBackupRestoreState() {
       setBinlogBackupSummary(null);
       setPointInTimeSummary(null);
       setIncludeReplicationCoords(false);
-      setSqliteBackupSuccessPath(null);
+      setFileBackupPath(null);
       setRestoreFilePath("");
       setRestoreBackupDir("");
       setRestoreBaseBackupDir("");
@@ -279,6 +283,8 @@ export function useBackupRestoreState() {
   // The dialog outlives the connection: what the current engine lacks is never in effect.
   const effectiveBackupFormat = hasServerBackups ? backupFormat : "file";
   const effectiveRestoreFormat = hasServerBackups ? restoreFormat : "file";
+  /** The backup is a copy of the database file. */
+  const isFileCopy = isSqlite || (isDuckDb && copiesFile);
   /** Kind of folder copy, or null when the backup is a single file. */
   const folderCopyType = effectiveBackupFormat === "directory" ? structuredBackupType : null;
   // A folder backup needs the table definitions: there is no "data only".
@@ -311,6 +317,8 @@ export function useBackupRestoreState() {
     isSqlServer,
     sqlDumpOnly,
     hasServerBackups,
+    isDuckDb,
+    isFileCopy,
     hasScheduledBackups,
     databases,
     selectedDatabase,
@@ -347,8 +355,10 @@ export function useBackupRestoreState() {
     setBackupError,
     backupSummary,
     setBackupSummary,
-    sqliteBackupSuccessPath,
-    setSqliteBackupSuccessPath,
+    fileBackupPath,
+    setFileBackupPath,
+    copiesFile,
+    setCopiesFile,
     backupFormat: effectiveBackupFormat,
     folderCopyType,
     setBackupFormat,

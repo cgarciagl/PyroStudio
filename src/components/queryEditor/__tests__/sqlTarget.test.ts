@@ -16,4 +16,9 @@ describe("extractTargetTableAndDb", () => {
   it("returns nothing without a table", () => {
     expect(extractTargetTableAndDb("SELECT 1")).toEqual({ db: null, table: null });
   });
+
+  it("does not take a table function for a table", () => {
+    expect(extractTargetTableAndDb("SELECT * FROM duckdb_tables() ORDER BY 1")).toEqual({ db: null, table: null });
+    expect(extractTargetTableAndDb("INSERT INTO ventas (id) VALUES (1)")).toEqual({ db: null, table: "ventas" });
+  });
 });

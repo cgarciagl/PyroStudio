@@ -1,3 +1,4 @@
+import { isFileEngine } from "../types/database";
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -72,6 +73,7 @@ const ENGINE_LABEL: Record<DbEngine, string> = {
   oracle: "Oracle",
   firebird: "Firebird",
   sqlserver: "SQL Server",
+  duckdb: "DuckDB",
 };
 
 function profileToConfig(profile: SavedConnection, database: string): ConnectionConfig {
@@ -334,7 +336,7 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
       setSelectedViews(new Set(cat.views));
       setSelectedRoutines(
         new Set(
-          crossEngine || target.engine === "sqlite"
+          crossEngine || isFileEngine(target.engine)
             ? []
             : cat.routines.map((r) => `${r.routine_type}:${r.name}`),
         ),
@@ -343,7 +345,7 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
         new Set(crossEngine ? [] : cat.triggers.map((t) => t.name)),
       );
       setSelectedEvents(
-        new Set(crossEngine || target.engine === "sqlite" ? [] : cat.events.map((e) => e.name)),
+        new Set(crossEngine || isFileEngine(target.engine) ? [] : cat.events.map((e) => e.name)),
       );
       setActiveCategory("tables");
     } catch (err) {
@@ -608,7 +610,7 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
                   >
                     {activeConfig && (
                       <option value="">
-                        {t("dataTransfer.activeConnection", { name: activeConfig.savedConnectionName || activeConfig.host || "SQLite" })}
+                        {t("dataTransfer.activeConnection", { name: activeConfig.savedConnectionName || activeConfig.host || ENGINE_LABEL[activeConfig.engine ?? "mysql"] })}
                       </option>
                     )}
                     {profiles.map((p) => (
@@ -682,7 +684,7 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
                   >
                     {activeConfig && (
                       <option value="">
-                        {t("dataTransfer.activeConnection", { name: activeConfig.savedConnectionName || activeConfig.host || "SQLite" })}
+                        {t("dataTransfer.activeConnection", { name: activeConfig.savedConnectionName || activeConfig.host || ENGINE_LABEL[activeConfig.engine ?? "mysql"] })}
                       </option>
                     )}
                     {profiles.map((p) => (
@@ -999,10 +1001,10 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
 
                   {activeCategory === "routines" && (
                     <>
-                      {(crossEngine || target.engine === "sqlite") && (
+                      {(crossEngine || isFileEngine(target.engine)) && (
                         <div className="px-4 py-2 bg-raised text-[11px] text-warning flex items-center gap-2">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t(target.engine === "sqlite" ? "dataTransfer.sqliteNoRoutines" : "dataTransfer.crossEngineRoutines")}</span>
+                          <span>{isFileEngine(target.engine) ? t("dataTransfer.fileNoRoutines", { engine: ENGINE_LABEL[target.engine] }) : t("dataTransfer.crossEngineRoutines")}</span>
                         </div>
                       )}
                       {filteredRoutines.length === 0 ? (
@@ -1092,10 +1094,10 @@ export const DataTransferTab: React.FC<DataTransferTabProps> = ({ initialSourceD
 
                   {activeCategory === "events" && (
                     <>
-                      {(crossEngine || target.engine === "sqlite") && (
+                      {(crossEngine || isFileEngine(target.engine)) && (
                         <div className="px-4 py-2 bg-raised text-[11px] text-warning flex items-center gap-2">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t(target.engine === "sqlite" ? "dataTransfer.sqliteNoEvents" : "dataTransfer.crossEngineRoutines")}</span>
+                          <span>{isFileEngine(target.engine) ? t("dataTransfer.fileNoEvents", { engine: ENGINE_LABEL[target.engine] }) : t("dataTransfer.crossEngineRoutines")}</span>
                         </div>
                       )}
                       {filteredEvents.length === 0 ? (

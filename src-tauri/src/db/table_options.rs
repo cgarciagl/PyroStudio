@@ -83,7 +83,8 @@ fn ensure_mysql(backend: &dyn DatabaseBackend) -> Result<(), PyroError> {
         | DbEngine::Postgres
         | DbEngine::Oracle
         | DbEngine::Firebird
-        | DbEngine::SqlServer => Err(PyroError::InvalidOperation(
+        | DbEngine::SqlServer
+        | DbEngine::DuckDb => Err(PyroError::InvalidOperation(
             "Table options are only available for MariaDB/MySQL.".into(),
         )),
     }

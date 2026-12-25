@@ -4,7 +4,7 @@ pub mod assistant;
 pub mod audit;
 pub mod backend;
 #[cfg(test)]
-mod backend_contract;
+pub(crate) mod backend_contract;
 pub mod backup;
 pub mod capabilities;
 pub mod column_change;
@@ -14,6 +14,7 @@ pub mod data_compare;
 pub mod database;
 pub mod dialect;
 pub mod diff;
+pub mod duckdb;
 pub mod engine;
 pub mod er;
 pub mod error;
@@ -1055,43 +1056,61 @@ pub async fn save_sql_dialog(
     Ok(file.map(|f| crate::file_grants::grant(f.path())))
 }
 
-// ─── SQLite files ────────────────────────────────────────────────────────────
+// ─── Database files (SQLite, DuckDB) ─────────────────────────────────────────
 
-fn sqlite_filter_name() -> String {
-    crate::tr!("db._b3")
+/// Name and extensions of the files of an engine without a server.
+fn database_file_filter(engine: engine::DbEngine) -> (String, &'static [&'static str]) {
+    if engine == engine::DbEngine::DuckDb {
+        let extensions = &duckdb::connect::DUCKDB_FILE_EXTENSIONS;
+        return (crate::tr!("db.databaseFile", engine = "DuckDB"), extensions);
+    }
+    let extensions = &sqlite::connect::SQLITE_FILE_EXTENSIONS;
+    (crate::tr!("db.databaseFile", engine = "SQLite"), extensions)
 }
 
-/// Asks for an existing SQLite database file.
+/// Asks for an existing database file.
 #[tauri::command]
-pub async fn open_sqlite_file_dialog() -> Result<Option<String>, String> {
+pub async fn open_database_file_dialog(engine: engine::DbEngine) -> Result<Option<String>, String> {
+    let (name, extensions) = database_file_filter(engine);
     let file = rfd::AsyncFileDialog::new()
-        .add_filter(
-            sqlite_filter_name(),
-            &sqlite::connect::SQLITE_FILE_EXTENSIONS,
-        )
-        .set_title(&crate::tr!("db._b4"))
+        .add_filter(name, extensions)
+        .set_title(&crate::tr!(
+            "db.openDatabaseFile",
+            engine = engine.display_name()
+        ))
         .pick_file()
         .await;
     Ok(file.map(|f| crate::file_grants::grant(f.path())))
 }
 
-/// Asks where to create a new, empty SQLite database and creates it.
+/// Asks where to create a new, empty database and creates it.
 #[tauri::command]
-pub async fn create_sqlite_file_dialog() -> Result<Option<String>, PyroError> {
+pub async fn create_database_file_dialog(
+    engine: engine::DbEngine,
+) -> Result<Option<String>, PyroError> {
+    let (name, extensions) = database_file_filter(engine);
     let file = rfd::AsyncFileDialog::new()
-        .add_filter(
-            sqlite_filter_name(),
-            &sqlite::connect::SQLITE_FILE_EXTENSIONS,
-        )
-        .set_file_name("nueva.sqlite3")
-        .set_title(&crate::tr!("db._b5"))
+        .add_filter(name, extensions)
+        .set_file_name(format!(
+            "{}.{}",
+            crate::tr!("db.newDatabaseName"),
+            extensions[0]
+        ))
+        .set_title(&crate::tr!(
+            "db.createDatabaseFile",
+            engine = engine.display_name()
+        ))
         .save_file()
         .await;
     let Some(file) = file else {
         return Ok(None);
     };
     let path = crate::file_grants::grant(file.path());
-    sqlite::connect::create_database_file(&path).await?;
+    if engine == engine::DbEngine::DuckDb {
+        duckdb::connect::create_database_file(&path).await?;
+    } else {
+        sqlite::connect::create_database_file(&path).await?;
+    }
     Ok(Some(path))
 }
 
@@ -1137,27 +1156,33 @@ pub async fn save_tunnel_script(
     Ok(Some(file.path().to_string_lossy().to_string()))
 }
 
+/// Asks where to save a copy of the open database file.
 #[tauri::command]
-pub async fn save_sqlite_backup_dialog(
+pub async fn save_file_backup_dialog(
+    engine: engine::DbEngine,
     default_filename: Option<String>,
 ) -> Result<Option<String>, String> {
-    let file_name = default_filename.unwrap_or_else(|| "backup.sqlite3".to_string());
+    let (name, extensions) = database_file_filter(engine);
+    let file_name = default_filename.unwrap_or_else(|| format!("backup.{}", extensions[0]));
     let file = rfd::AsyncFileDialog::new()
-        .add_filter(
-            sqlite_filter_name(),
-            &sqlite::connect::SQLITE_FILE_EXTENSIONS,
-        )
+        .add_filter(name, extensions)
         .set_file_name(&file_name)
-        .set_title(&crate::tr!("db._b6"))
+        .set_title(&crate::tr!(
+            "db.saveFileBackup",
+            engine = engine.display_name()
+        ))
         .save_file()
         .await;
     Ok(file.map(|f| crate::file_grants::grant(f.path())))
 }
 
 #[tauri::command]
-pub async fn backup_sqlite(file_path: String, state: State<'_, DbState>) -> Result<(), PyroError> {
+pub async fn backup_database_file(
+    file_path: String,
+    state: State<'_, DbState>,
+) -> Result<(), PyroError> {
     crate::file_grants::require(&file_path).map_err(PyroError::InvalidOperation)?;
-    service::backup_sqlite(&file_path, &state).await
+    service::backup_database_file(&file_path, &state).await
 }
 
 /// Server, credentials and database of the active Firebird session, as gbak needs them.

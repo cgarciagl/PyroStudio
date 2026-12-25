@@ -9,6 +9,7 @@ import {
 import type { ColumnMetadata, DesignedSchema, MySqlColumnChangeRequest } from "../types/database";
 import { dbService } from "../services/tauriDb";
 import { useDdlBuilder, type ChangeColumnSpec } from "../services/ddl";
+import { parseDuckDbType } from "../services/ddl/duckdbDdl";
 import { parsePostgresType, postgresDefaultInput } from "../services/ddl/postgresDdl";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { PreviewStagedSqlModal } from "./PreviewStagedSqlModal";
@@ -100,10 +101,16 @@ export const EditColumnModal: React.FC<EditColumnModalProps> = ({
 }) => {
   const { t } = useTranslation("schema");
   const ddl = useDdlBuilder();
-  const isPostgres = ddl.engine === "postgres";
+  /** Engines whose form is filled from the designer model instead of the catalog text. */
+  const usesDesignModel = ddl.engine === "postgres" || ddl.engine === "duckdb";
   const rawType = column.column_type || column.data_type || "VARCHAR";
   // PostgreSQL catalog types have spaces (`character varying(80)`, `timestamp with time zone`).
-  const parsedType = isPostgres ? { ...parsePostgresType(rawType), attributes: "" } : parseColumnType(rawType);
+  const parsedType =
+    ddl.engine === "postgres"
+      ? { ...parsePostgresType(rawType), attributes: "" }
+      : ddl.engine === "duckdb"
+        ? { ...parseDuckDbType(rawType), attributes: "" }
+        : parseColumnType(rawType);
   const initialType = parsedType.base || (column.data_type || "VARCHAR").toUpperCase();
   const initialLength = parsedType.length;
   const supportsFeature = useCapabilitiesStore((state) => state.supportsFeature);
@@ -116,7 +123,7 @@ export const EditColumnModal: React.FC<EditColumnModalProps> = ({
   const [collation, setCollation] = useState(column.collation || "");
   const [isNullable, setIsNullable] = useState(column.is_nullable);
   // PostgreSQL catalog defaults carry casts ('x'::text): the design model below has the plain value.
-  const [defaultValue, setDefaultValue] = useState(isPostgres ? "" : column.column_default || "");
+  const [defaultValue, setDefaultValue] = useState(usesDesignModel ? "" : column.column_default || "");
   const [isAutoIncrement, setIsAutoIncrement] = useState(
     column.extra?.toLowerCase().includes("auto_increment") || false,
   );
@@ -148,7 +155,7 @@ export const EditColumnModal: React.FC<EditColumnModalProps> = ({
         if (!isMysql) {
           setIsAutoIncrement(!!design.auto_increment);
           setInitialAutoIncrement(!!design.auto_increment);
-          if (isPostgres) {
+          if (usesDesignModel) {
             setDefaultValue(postgresDefaultInput(design.default_value, !!design.default_is_expression));
             setIsGenerated(!!design.generated);
           }
@@ -165,7 +172,7 @@ export const EditColumnModal: React.FC<EditColumnModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, isMysql, isPostgres, database, table, column.name]);
+  }, [isOpen, isMysql, usesDesignModel, database, table, column.name]);
 
   const [isExecuting, setIsExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -385,7 +392,7 @@ export const EditColumnModal: React.FC<EditColumnModalProps> = ({
                 onChange={(e) => {
                   const t = e.target.value;
                   setDataType(t);
-                  if (t === "VARCHAR" && !length) setLength("255");
+                  if (t === "VARCHAR" && !length && ddl.engine !== "duckdb") setLength("255");
                 }}
                 className="w-full px-3 py-2 text-xs bg-canvas border border-line rounded-md text-fg focus:outline-none focus:border-accent font-mono transition-colors"
               >

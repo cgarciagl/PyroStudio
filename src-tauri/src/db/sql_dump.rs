@@ -717,6 +717,17 @@ async fn write_sql_dump(
 
     let result = if backend.engine() == DbEngine::Postgres {
         super::postgres::dump::write_dump(dump_backend, req, consistent_snapshot).await
+    } else if backend.engine() == DbEngine::DuckDb {
+        // Its temporary tables belong to one connection.
+        if consistent_snapshot {
+            super::duckdb::dump::write_dump(dump_backend, backend, req, true).await
+        } else {
+            let session = backend.open_dedicated_session().await?;
+            let dedicated = crate::db::backend::DedicatedSessionBackend::new(backend, session);
+            let result = super::duckdb::dump::write_dump(&dedicated, backend, req, false).await;
+            dedicated.release().await;
+            result
+        }
     } else if backend.engine() == DbEngine::Oracle {
         // DBMS_METADATA transforms are session settings: every query of the
         // dump must run on one connection.

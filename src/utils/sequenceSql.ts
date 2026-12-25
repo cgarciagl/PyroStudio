@@ -9,6 +9,7 @@ export function sequenceNextValueSql(engine: DbEngine | null, database: string, 
   const qualified = `${q(database)}.${q(sequence)}`;
   switch (engine) {
     case "postgres":
+    case "duckdb":
       // nextval takes the quoted name inside a string literal.
       return `SELECT nextval(${literal(qualified)}) AS next_val;`;
     case "oracle":
@@ -26,6 +27,8 @@ export function sequenceStateSql(engine: DbEngine | null, database: string, sequ
   switch (engine) {
     case "postgres":
       return `SELECT * FROM ${q(database)}.${q(sequence)};`;
+    case "duckdb":
+      return `SELECT * FROM duckdb_sequences() WHERE schema_name = ${literal(database)} AND sequence_name = ${literal(sequence)};`;
     case "oracle":
       return `SELECT * FROM all_sequences WHERE sequence_owner = ${literal(database)} AND sequence_name = ${literal(sequence)};`;
     case "sqlserver":

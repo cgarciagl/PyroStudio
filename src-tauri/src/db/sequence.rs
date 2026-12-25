@@ -18,6 +18,9 @@ pub async fn list_sequences(
     if backend.engine() == super::engine::DbEngine::Firebird {
         return super::firebird::sequences::list_sequences(backend, database).await;
     }
+    if backend.engine() == super::engine::DbEngine::DuckDb {
+        return super::duckdb::sequences::list_sequences(backend, database).await;
+    }
     if backend.engine() == super::engine::DbEngine::SqlServer {
         return super::sqlserver::sequences::list_sequences(backend, database).await;
     }
@@ -114,6 +117,10 @@ pub async fn get_sequence_definition(
         return super::firebird::sequences::sequence_definition(backend, database, sequence_name)
             .await;
     }
+    if backend.engine() == super::engine::DbEngine::DuckDb {
+        return super::duckdb::sequences::sequence_definition(backend, database, sequence_name)
+            .await;
+    }
     if backend.engine() == super::engine::DbEngine::SqlServer {
         return super::sqlserver::sequences::sequence_definition(backend, database, sequence_name)
             .await;
@@ -201,6 +208,9 @@ pub async fn drop_sequence(
     }
     if backend.engine() == super::engine::DbEngine::Firebird {
         return super::firebird::sequences::drop_sequence(backend, database, sequence_name).await;
+    }
+    if backend.engine() == super::engine::DbEngine::DuckDb {
+        return super::duckdb::sequences::drop_sequence(backend, database, sequence_name).await;
     }
     if backend.engine() == super::engine::DbEngine::SqlServer {
         return super::sqlserver::sequences::drop_sequence(backend, database, sequence_name).await;

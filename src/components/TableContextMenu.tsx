@@ -135,7 +135,8 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
         <span>{t("contextMenu.localAnalysis")}</span>
       </button>
 
-      {!isView && onGenerateRagnos && (
+      {/* Ragnos runs on CodeIgniter, which has no DuckDB driver. */}
+      {!isView && onGenerateRagnos && activeSqlDialect().engine !== "duckdb" && (
         <button onClick={run(onGenerateRagnos)} title={t("contextMenu.generateRagnosTitle")} className={itemClass}>
           <Blocks className="w-3.5 h-3.5 text-fg-muted" />
           <span>{t("contextMenu.generateRagnos")}</span>

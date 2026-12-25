@@ -52,7 +52,10 @@
     "groupWhat": "O que incluir",
     "groupHow": "Como salvar",
     "database": "Banco de dados",
-    "schema": "Esquema"
+    "schema": "Esquema",
+    "fileCopyTitle": "Cópia do arquivo",
+    "fileCopyDesc": "Um arquivo .duckdb idêntico, com todos os esquemas, índices e triggers. É a opção mais rápida.",
+    "duckdbSqlDesc": "Um arquivo .sql legível com um esquema ou as tabelas que você escolher. Pode ser restaurado em qualquer arquivo DuckDB."
   },
   "contentOptions": {
     "wholeDb": "Todas ({{count}})",
@@ -151,11 +154,12 @@
     "binlogEvents": "Alterações",
     "startCoords": "De",
     "endCoords": "Até",
-    "sqliteSuccess": "Backup SQLite concluído",
     "sqliteNote1": "O comando",
     "sqliteNote2": "gerou uma cópia limpa, idêntica e desfragmentada do banco de dados sem alterar o banco ativo nem bloquear leituras.",
     "duration": "Duração",
-    "binlogPosition": "Posição do binlog"
+    "binlogPosition": "Posição do binlog",
+    "fileCopySuccess": "Cópia do {{engine}} concluída",
+    "duckdbNote": "É um arquivo DuckDB independente, com todos os esquemas. Para usá-lo, abra-o como uma conexão."
   },
   "restoreTab": {
     "sqliteTitle": "Restauração do SQLite",
@@ -184,7 +188,8 @@
     "groupSource": "O que restaurar",
     "target": "Destino",
     "disableFkDesc": "Evita erros causados pela ordem das tabelas. São reativadas ao terminar.",
-    "stopOnErrorDesc": "Caso contrário, continua e mostra no final o que falhou."
+    "stopOnErrorDesc": "Caso contrário, continua e mostra no final o que falhou.",
+    "duckdbCopyNote": "Seu backup é uma cópia .duckdb? Não é preciso restaurá-la: abra-a como uma conexão."
   },
   "restoreSource": {
     "sqlFileLabel": "Arquivo",
@@ -370,7 +375,6 @@
     "verifyBinlogFailed": "Erro ao verificar a cadeia de binlog.",
     "selectStructuredFolder": "Selecione uma pasta de backup estruturado.",
     "verifyFailed": "Erro ao verificar o backup.",
-    "sqliteBackupFailed": "Ocorreu um erro ao gerar a cópia de segurança do SQLite.",
     "selectDatabase": "Selecione um banco de dados para fazer backup.",
     "selectTables": "Selecione pelo menos uma tabela para o backup.",
     "selectBaseDifferential": "Selecione a pasta do backup base para o modo diferencial.",
@@ -404,7 +408,8 @@
     "restoreFailed": "Ocorreu um erro ao restaurar o backup.",
     "profileSaved": "O perfil \"{{name}}\" foi salvo.",
     "profileDeleted": "O perfil \"{{name}}\" foi excluído.",
-    "selectBaseProfile": "Escolha a pasta do backup base para as cópias diferenciais."
+    "selectBaseProfile": "Escolha a pasta do backup base para as cópias diferenciais.",
+    "fileBackupFailed": "Não foi possível copiar o arquivo."
   },
   "common": {
     "choose": "Escolher…",

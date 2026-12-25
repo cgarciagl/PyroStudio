@@ -297,10 +297,12 @@ pub async fn open_rows(
         Vec::new()
     };
 
-    // SQLite answers with its hidden row id for tables without a key, and
-    // `SELECT *` does not return it.
-    let hidden_key = session.backend.engine() == DbEngine::Sqlite
-        && matches!(pk_columns.as_slice(), [key] if ROW_ID_ALIASES.contains(&key.as_str()));
+    // SQLite and DuckDB answer with their hidden row id for tables without a key,
+    // and `SELECT *` does not return it.
+    let hidden_key = matches!(
+        session.backend.engine(),
+        DbEngine::Sqlite | DbEngine::DuckDb
+    ) && matches!(pk_columns.as_slice(), [key] if ROW_ID_ALIASES.contains(&key.as_str()));
 
     let rows: RowStream = if !pk_columns.is_empty() && !hidden_key {
         spawn_keyset_row_stream(

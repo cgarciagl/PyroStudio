@@ -74,7 +74,8 @@
     "truncateConfirmButton": "Empty table",
     "truncateSuccess": "Table “{{table}}” was emptied.",
     "truncateErrorTitle": "Could not empty the table",
-    "truncateErrorMessage": "Emptying “{{table}}” in “{{db}}” failed."
+    "truncateErrorMessage": "Emptying “{{table}}” in “{{db}}” failed.",
+    "truncateConfirmDetailsDuckdb": "Every row is deleted with DELETE FROM. Automatic numbering continues where it was. Take a backup if you need to keep the data."
   },
   "structure": {
     "loading": "Inspecting columns...",

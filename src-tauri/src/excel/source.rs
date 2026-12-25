@@ -2,7 +2,8 @@
 //! CSV/TSV and JSON files are parsed into the same `Range<Data>` so preview,
 //! column mapping, validation and the import modes work unchanged.
 
-use calamine::{open_workbook_auto, Data, Range, Reader};
+use calamine::{open_workbook_auto, Data, ExcelDateTime, Range, Reader};
+use chrono::Timelike;
 
 pub struct LoadedSheet {
     /// Sheets of a workbook; a single descriptive entry for text files.
@@ -48,7 +49,7 @@ pub fn load_sheet(path: &str, sheet: Option<&str>) -> Result<LoadedSheet, String
             Ok(LoadedSheet {
                 sheets,
                 sheet,
-                range,
+                range: with_readable_dates(range),
             })
         }
         SourceKind::Delimited => {
@@ -86,6 +87,67 @@ pub fn load_sheet(path: &str, sheet: Option<&str>) -> Result<LoadedSheet, String
             })
         }
     }
+}
+
+/// A workbook keeps dates as the number of days since 1900: databases need the
+/// text of the date.
+fn with_readable_dates(mut range: Range<Data>) -> Range<Data> {
+    let Some((first_row, first_column)) = range.start() else {
+        return range;
+    };
+    let dates: Vec<(u32, u32, String)> = range
+        .used_cells()
+        .filter_map(|(row, column, cell)| match cell {
+            Data::DateTime(value) => Some((
+                first_row + row as u32,
+                first_column + column as u32,
+                date_text(value)?,
+            )),
+            _ => None,
+        })
+        .collect();
+    for (row, column, text) in dates {
+        range.set_value((row, column), Data::DateTimeIso(text));
+    }
+    range
+}
+
+/// `2024-02-29`, `2024-02-29 10:20:30`, or `10:20:30` for a time and a duration.
+fn date_text(value: &ExcelDateTime) -> Option<String> {
+    if value.is_duration() {
+        let milliseconds = value.as_duration()?.num_milliseconds();
+        let (sign, milliseconds) = if milliseconds < 0 {
+            ("-", -milliseconds)
+        } else {
+            ("", milliseconds)
+        };
+        let (seconds, rest) = (milliseconds / 1000, milliseconds % 1000);
+        let fraction = if rest == 0 {
+            String::new()
+        } else {
+            format!(".{rest:03}")
+        };
+        return Some(format!(
+            "{sign}{:02}:{:02}:{:02}{fraction}",
+            seconds / 3600,
+            seconds / 60 % 60,
+            seconds % 60
+        ));
+    }
+    let moment = value.as_datetime()?;
+    let time = if moment.nanosecond() == 0 {
+        "%H:%M:%S"
+    } else {
+        "%H:%M:%S%.3f"
+    };
+    let format = if (0.0..1.0).contains(&value.as_f64()) {
+        time.to_string()
+    } else if moment.time() == chrono::NaiveTime::MIN {
+        "%Y-%m-%d".to_string()
+    } else {
+        format!("%Y-%m-%d {time}")
+    };
+    Some(moment.format(&format).to_string())
 }
 
 /// UTF-8 (with or without BOM); anything else is read as Windows-1252, the
@@ -391,6 +453,34 @@ mod tests {
 
     fn cells(range: &Range<Data>) -> Vec<Vec<Data>> {
         range.rows().map(|r| r.to_vec()).collect()
+    }
+
+    #[test]
+    fn workbook_dates_become_texts_a_database_reads() {
+        use calamine::ExcelDateTimeType::{DateTime, TimeDelta};
+        let text = |value: f64, kind| date_text(&ExcelDateTime::new(value, kind, false)).unwrap();
+        assert_eq!(text(45351.0, DateTime), "2024-02-29");
+        assert_eq!(
+            text(45351.0 + 37230.0 / 86400.0, DateTime),
+            "2024-02-29 10:20:30"
+        );
+        assert_eq!(
+            text(45351.0 + 37230.25 / 86400.0, DateTime),
+            "2024-02-29 10:20:30.250"
+        );
+        assert_eq!(text(0.5, DateTime), "12:00:00");
+        assert_eq!(text(1.5, TimeDelta), "36:00:00");
+
+        let mut range = Range::new((2, 1), (3, 2));
+        let date = ExcelDateTime::new(45351.0, DateTime, false);
+        range.set_value((3, 2), Data::DateTime(date));
+        range.set_value((2, 1), Data::Float(45351.0));
+        let range = with_readable_dates(range);
+        assert_eq!(
+            range.get_value((3, 2)),
+            Some(&Data::DateTimeIso("2024-02-29".into()))
+        );
+        assert_eq!(range.get_value((2, 1)), Some(&Data::Float(45351.0)));
     }
 
     #[test]

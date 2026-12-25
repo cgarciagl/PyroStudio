@@ -161,6 +161,36 @@ const SQLITE_PRESETS: SqlFavorite[] = [
 }));
 PRESET_FAVORITES.push(...SQLITE_PRESETS);
 
+const DUCKDB_PRESETS: SqlFavorite[] = [
+  {
+    id: "fav-preset-duckdb-tables",
+    title: "Tablas con sus Filas",
+    category: "Diagnóstico",
+    sql: "SELECT schema_name, table_name, estimated_size AS row_count, column_count, index_count\nFROM duckdb_tables()\nORDER BY estimated_size DESC;",
+    description: "Tablas del archivo, de la más grande a la más chica.",
+  },
+  {
+    id: "fav-preset-duckdb-size",
+    title: "Tamaño del Archivo",
+    category: "Reportes",
+    sql: "SELECT database_name, database_size, wal_size, total_blocks, free_blocks, memory_usage\nFROM pragma_database_size();",
+    description: "Tamaño en disco, espacio libre y memoria en uso.",
+  },
+  {
+    id: "fav-preset-duckdb-settings",
+    title: "Configuración de DuckDB",
+    category: "Administración",
+    sql: "SELECT name, value, description\nFROM duckdb_settings()\nWHERE name IN ('threads', 'memory_limit', 'temp_directory', 'TimeZone', 'enable_external_access')\nORDER BY name;",
+    description: "Hilos, memoria, carpeta temporal y zona horaria de esta conexión.",
+  },
+].map((p, i) => ({
+  ...p,
+  engine: "duckdb" as const,
+  createdAt: Date.now() - 50000 - i * 1000,
+  updatedAt: Date.now() - 50000 - i * 1000,
+}));
+PRESET_FAVORITES.push(...DUCKDB_PRESETS);
+
 /** Built-in presets already offered to this user (so deleted ones do not come back). */
 const SEEN_PRESETS_KEY = "pyro_sql_favorites_seen_presets_v1";
 

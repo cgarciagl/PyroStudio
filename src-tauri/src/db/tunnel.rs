@@ -1157,6 +1157,7 @@ fn engine_error_label(engine: DbEngine) -> &'static str {
         DbEngine::Oracle => "Oracle",
         DbEngine::Firebird => "Firebird",
         DbEngine::SqlServer => "SQL Server",
+        DbEngine::DuckDb => "DuckDB",
     }
 }
 
@@ -1379,6 +1380,9 @@ pub fn parse_query_outcomes(
                                 } else {
                                     Value::String(text)
                                 }
+                            }
+                            DbEngine::DuckDb => {
+                                Value::String(String::from_utf8_lossy(cell_bytes).into_owned())
                             }
                             DbEngine::Postgres => crate::db::postgres::row::tunnel_cell(
                                 ftype,

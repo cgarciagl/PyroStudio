@@ -24,6 +24,7 @@ const ENGINE_MARKS: Record<DbEngine, string> = {
   oracle: "Or",
   firebird: "Fb",
   sqlite: "Sl",
+  duckdb: "Dk",
 };
 
 /** Neutral tile that opens a connection card; the engine's full name goes next to it. */

@@ -9,7 +9,7 @@
 
 PyroStudio 2.0 agrega PostgreSQL (13 o posterior; probado con 16 y 17), junto a
 MariaDB/MySQL y SQLite. También llegan en esta versión [Oracle](#oracle),
-[SQL Server](#sql-server) y [Firebird](#firebird).
+[SQL Server](#sql-server), [Firebird](#firebird) y [DuckDB](#duckdb).
 
 - **Conexión:** directa, por SSH o con el nuevo túnel HTTP
   `tunnel/pyro_tunnel_pgsql.php` (extensión `pgsql` de PHP, misma seguridad que
@@ -186,7 +186,7 @@ dentro de la app: no hay nada que instalar y funciona sin conexión.
 - La cabecera tiene un solo buscador (Ctrl+P) para tablas, consultas y acciones, y ya
   no repite lo que muestra el explorador. La vista de tabla lleva el nombre y sus
   secciones en una fila, y el total de filas y la paginación quedan bajo la rejilla.
-- Los errores de SQL dicen qué falló con palabras sencillas en los seis motores,
+- Los errores de SQL dicen qué falló con palabras sencillas en los siete motores,
   marcan el lugar en la sentencia y sugieren el nombre que probablemente querías, con
   un botón que lo corrige. El mensaje original del servidor queda a un clic.
 - Pestañas abiertas: la activa siempre queda a la vista y una lista las muestra todas
@@ -270,6 +270,12 @@ dentro de la app: no hay nada que instalar y funciona sin conexión.
   `pyro_tunnel.php` y `pyro_tunnel_sqlite.php` para tenerlo.
 - Corregido: exportar a Excel o CSV una tabla sin llave primaria fallaba en PostgreSQL, SQL
   Server, Oracle, Firebird y SQLite.
+- Corregido, importar y exportar Excel: las fechas y las celdas de sí/no vacías podían llegar
+  mal o ser rechazadas.
+- Corregido: una conversión como `precio::INTEGER` se tomaba por una variable y el editor pedía
+  su valor.
+- Corregido: el diseñador de esquemas no dejaba espacio para el nombre de las columnas, y las
+  listas del asistente de transferencia tapaban el nombre de las tablas.
 - Los seis scripts del túnel son idénticos en `cgarciagl/Tunel-For-Python`.
 
 ## Oracle
@@ -326,6 +332,26 @@ dentro de la app: no hay nada que instalar y funciona sin conexión.
   inspector de bloqueos y consultas lentas (tablas `MON$`), mantenimiento de
   tablas, y usuarios y roles.
 - Demo con Docker en `docs/demo/firebird/`.
+
+## DuckDB
+
+- Abre o crea archivos `.duckdb` como una conexión más, sin instalar nada (DuckDB 2.0.1 viene
+  dentro de la app). [Análisis local](#análisis-local-sql-sobre-tus-archivos-y-tus-tablas) es un
+  lugar para explorar; esto trabaja sobre el archivo mismo, con todas estas herramientas.
+- Explorador con esquemas, tablas, vistas, secuencias y triggers; editor con la sintaxis de
+  DuckDB, edición en la rejilla y errores explicados con palabras sencillas.
+- Las listas, estructuras y mapas se ven y se editan como texto, y se conservan en los
+  respaldos.
+- Crea y modifica tablas, índices y relaciones. DuckDB no puede alterar una tabla a la que
+  otras apuntan: PyroStudio las reconstruye en una sola transacción y antes muestra el SQL.
+- Respalda en un archivo `.sql` que se restaura en cualquier esquema, o copia el archivo
+  completo. Transferencias con los demás motores, importación y exportación de Excel/CSV,
+  comparación de datos, diagrama ER, datos de prueba, exportación anonimizada y plan visual.
+- DuckDB solo deja que un programa a la vez escriba en un archivo. Si otro lo tiene abierto,
+  como un cuaderno de Python, PyroStudio lo dice y explica qué hacer.
+- Límites que pone DuckDB: las relaciones no tienen acciones en cascada, y en una fila a la que
+  otras tablas apuntan no se pueden cambiar las listas ni las columnas únicas. No hay usuarios,
+  rutinas ni respaldos programados, y los archivos se abren en tu computadora, no por túnel.
 
 ## Planeado después de la 2.0
 

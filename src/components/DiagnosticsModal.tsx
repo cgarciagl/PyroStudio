@@ -6,7 +6,8 @@ import { dbService, type VaultKeyStorage } from "../services/tauriDb";
 import { useConnectionStore } from "../stores/connectionStore";
 import { useWorkspaceStore } from "../stores/workspaceStore";
 import { useUIStore } from "../stores/uiStore";
-import { connectionEngine } from "../types/database";
+import { connectionEngine, isFileEngine } from "../types/database";
+import { engineLabel } from "./connection/EngineChip";
 import { Modal, Spinner } from "./ui/Modal";
 import { cardClass, primaryBtn, secondaryBtn } from "./ui/styles";
 
@@ -57,7 +58,7 @@ export const DiagnosticsModal: React.FC<DiagnosticsModalProps> = ({ isOpen, onCl
     const host = (v: string) => (hideSensitive ? (v ? t("diagnosticsModal.redactedHost") : v) : v);
     const path = (v: string) => (hideSensitive ? redactValue(v, "path") : v);
     const cfg = connectionStatus.config;
-    const engine = cfg ? connectionEngine(cfg) : undefined;
+    const engine = connectionEngine(cfg);
     const sections: [string, [string, string][]][] = [
       [
         t("diagnosticsModal.sections.app"),
@@ -98,9 +99,9 @@ export const DiagnosticsModal: React.FC<DiagnosticsModalProps> = ({ isOpen, onCl
         t("diagnosticsModal.sections.connection"),
         connectionStatus.is_connected && cfg
           ? [
-              [t("diagnosticsModal.sections.engine"), engine === "sqlite" ? "SQLite" : "MariaDB / MySQL"],
+              [t("diagnosticsModal.sections.engine"), engineLabel(engine)],
               [t("diagnosticsModal.sections.server"), connectionStatus.server_info?.version ?? "—"],
-              [engine === "sqlite" ? t("diagnosticsModal.sections.file") : t("diagnosticsModal.sections.host"), engine === "sqlite" ? path(cfg.file_path ?? "") : host(`${cfg.host}:${cfg.port}`)],
+              [isFileEngine(engine) ? t("diagnosticsModal.sections.file") : t("diagnosticsModal.sections.host"), isFileEngine(engine) ? path(cfg.file_path ?? "") : host(`${cfg.host}:${cfg.port}`)],
               [t("diagnosticsModal.sections.environment"), cfg.environment ?? "local"],
               [t("diagnosticsModal.sections.readOnly"), cfg.read_only ? t("diagnosticsModal.sections.yes") : t("diagnosticsModal.sections.no")],
               [
