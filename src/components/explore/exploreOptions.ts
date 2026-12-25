@@ -120,7 +120,7 @@ export function buildExplore({ selection, columns, data, hideOutliers, t }: Expl
           symbolSize: points.length > 5_000 ? 3 : 5,
           large: true,
           largeThreshold: ANIMATED_POINTS,
-          itemStyle: { opacity: points.length > 5_000 ? 0.4 : 0.6 },
+          itemStyle: { opacity: points.length > 5_000 ? 0.6 : 0.8 },
         })),
       },
     };

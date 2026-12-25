@@ -161,7 +161,14 @@ async fn write_notebook(
                 csv_part_rows: None,
                 masking: request.masking.clone(),
             };
-            Some(crate::excel::exporter::export_to_excel(export, state, app, on_progress).await?)
+            match crate::excel::exporter::export_to_excel(export, state, app, on_progress).await {
+                Ok(summary) => Some(summary),
+                Err(error) => {
+                    // Cancelled or failed: half of the data is of no use.
+                    let _ = std::fs::remove_file(&data_path);
+                    return Err(error);
+                }
+            }
         }
     };
     let text = serde_json::to_string_pretty(&document).map_err(|e| e.to_string())?;
@@ -755,6 +762,19 @@ mod tests {
             let text = std::fs::read_to_string(&path).unwrap();
             assert!(serde_json::from_str::<Value>(&text).unwrap()["cells"].is_array());
         }
+
+        // A read that fails on its second row leaves nothing behind.
+        let files = || std::fs::read_dir(dir.path()).unwrap().count();
+        let before = files();
+        request.table = None;
+        request.query = Some(
+            "SELECT CASE id WHEN 2 THEN abs(-9223372036854775807 - 1) ELSE id END FROM pedidos"
+                .into(),
+        );
+        assert!(write_notebook(&request, dir.path(), &state, None, None)
+            .await
+            .is_err());
+        assert_eq!(files(), before);
     }
 
     /// Times the profile, the chart and the notebook on a real table of any engine:

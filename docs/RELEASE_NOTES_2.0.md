@@ -72,7 +72,8 @@ on CodeIgniter 4 by the same author.
   taken from the whole table, and say so. **Analyze the whole table** reads every row,
   with progress and Cancel. On a
   10-million-row table in a local MariaDB or PostgreSQL, the profile took 0.6 s and each
-  chart about 1 s; the whole table, 44 to 52 s.
+  chart about 1 s; the whole table, 44 to 52 s; a notebook with
+  all its rows, about 1 minute (245 MB).
 - **Open in Python**, for tables and query results: creates a Jupyter notebook with the
   data ready in pandas, in a compressed CSV next to it, and an optional first analysis.
   Connections through the HTTP tunnel can read live data instead, with

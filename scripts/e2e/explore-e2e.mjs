@@ -10,7 +10,7 @@
  * Environment:
  *   TAURI_DRIVER_URL   default http://127.0.0.1:4444
  *   PYRO_E2E_BINARY    default src-tauri/target/debug/pyro-studio
- *   PYRO_E2E_ENGINE    postgres (default), mariadb, sqlserver, oracle or sqlite
+ *   PYRO_E2E_ENGINE    postgres (default), mariadb, sqlserver, oracle, firebird or sqlite
  *   PYRO_E2E_CONN      user/password@host:port/database (service name on Oracle)
  *   PYRO_E2E_SQLITE    SQLite file, default e2e-shop.sqlite
  *   PYRO_E2E_TABLE     table with numbers and labels, default orders
@@ -20,6 +20,9 @@
  *   PYRO_E2E_FULL=1    also profiles the whole table
  *   PYRO_E2E_LANG      es (default) or en
  *   PYRO_E2E_WIDTH     window width, default the one of the app
+ *   PYRO_E2E_NOTEBOOK=1
+ *                      also creates the notebook; the folder dialog needs someone, or a
+ *                      stand-in for the desktop portal, to answer it
  *   PYRO_E2E_THEME     light or dark (default)
  *   PYRO_E2E_SHOTS     folder for screenshots, default e2e-shots-explore
  *
@@ -34,15 +37,16 @@ const DRIVER = process.env.TAURI_DRIVER_URL || "http://127.0.0.1:4444";
 const BIN = path.resolve(process.env.PYRO_E2E_BINARY || "src-tauri/target/debug/pyro-studio");
 const SHOTS = path.resolve(process.env.PYRO_E2E_SHOTS || "e2e-shots-explore");
 const LANG = process.env.PYRO_E2E_LANG === "en" ? "en" : "es";
-const ENGINE = { postgres: "pg", mysql: "my", mariadb: "my", sqlserver: "ms", oracle: "ora", sqlite: "lite" }[
+const ENGINE = { postgres: "pg", mysql: "my", mariadb: "my", sqlserver: "ms", oracle: "ora", firebird: "fb", sqlite: "lite" }[
   process.env.PYRO_E2E_ENGINE || "postgres"
 ];
-if (!ENGINE) throw new Error("PYRO_E2E_ENGINE must be postgres, mariadb, sqlserver, oracle or sqlite");
+if (!ENGINE) throw new Error("PYRO_E2E_ENGINE must be postgres, mariadb, sqlserver, oracle, firebird or sqlite");
 const DEFAULT_CONN = {
   pg: "postgres/pyro@127.0.0.1:5432/postgres",
   my: "root/pyro@127.0.0.1:3306/shop",
   ms: "sa/PyroPass123!@127.0.0.1:1433/shop",
   ora: "pyro/PyroPass1@127.0.0.1:1521/FREEPDB1",
+  fb: "SYSDBA/masterkey@127.0.0.1:3050//var/lib/firebird/data/pyro.fdb",
   lite: "-/-@-:0/-",
 }[ENGINE];
 const conn = /^([^/]+)\/([^@]*)@([^:/]+):(\d+)\/(.+)$/.exec(process.env.PYRO_E2E_CONN || DEFAULT_CONN);
@@ -195,17 +199,18 @@ try {
   await step("connect", async () => {
     await clickButton("^(Nueva conexión|New connection)$");
     await sleep(1000);
-    await clickButton(ENGINE === "pg" ? "^PostgreSQL$" : ENGINE === "my" ? "^MariaDB / MySQL$" : ENGINE === "lite" ? "^SQLite$" : ENGINE === "ora" ? "^Oracle$" : "^SQL Server$");
+    await clickButton(ENGINE === "pg" ? "^PostgreSQL$" : ENGINE === "my" ? "^MariaDB / MySQL$" : ENGINE === "lite" ? "^SQLite$" : ENGINE === "ora" ? "^Oracle$" : ENGINE === "fb" ? "^Firebird$" : "^SQL Server$");
     await sleep(500);
     if (ENGINE === "lite") { await fill("input[placeholder^='Selecciona un archivo']", SQLITE_FILE); } else {
     await fill("input[placeholder='127.0.0.1']", HOST);
     await fill("input[type=number]", PORT);
-    await fill("input[placeholder='root']", USER);
+    await fill("input[placeholder='root'], input[placeholder='SYSDBA']", USER);
     await fill("input[type=password]", PASSWORD);
-    if (!(await fillByLabel(ENGINE === "ora" ? "Servicio|Service" : "Base de datos|Database", DATABASE))) throw new Error("db field"); }
+    if (ENGINE === "fb") await fill("input[placeholder*='fdb'], input[placeholder*='employee']", DATABASE);
+    else if (!(await fillByLabel(ENGINE === "ora" ? "Servicio|Service" : "Base de datos|Database", DATABASE))) throw new Error("db field"); }
     await shot("00-form");
     await clickButton("^(Guardar y conectar|Save and connect)$", true);
-    await waitText(ENGINE === "pg" ? "PostgreSQL \\d+" : ENGINE === "my" ? "MariaDB|MySQL" : ENGINE === "lite" ? "SQLite" : ENGINE === "ora" ? "Oracle" : "SQL Server \\d+", "version", "body", 30_000);
+    await waitText(ENGINE === "pg" ? "PostgreSQL \\d+" : ENGINE === "my" ? "MariaDB|MySQL" : ENGINE === "lite" ? "SQLite" : ENGINE === "ora" ? "Oracle" : ENGINE === "fb" ? "Firebird \\d+" : "SQL Server \\d+", "version", "body", 30_000);
     await sleep(1500);
     if (!(await pageText(".cm-content"))) { await clickButton("^Nueva consulta$"); await sleep(1000); }
     await shot("00-connected");
@@ -275,8 +280,18 @@ try {
     await clickButton("^(Abrir en Python|Open in Python)$");
     await waitText("import pandas", "notebook preview");
     await shot("08-python");
-    await clickButton("^(Cancelar|Cancel)$", true);
+    if (!process.env.PYRO_E2E_NOTEBOOK) await clickButton("^(Cancelar|Cancel)$", true);
   });
+  if (process.env.PYRO_E2E_NOTEBOOK) {
+    await step("create the notebook", async () => {
+      await clickButton("^(Elegir carpeta y crear|Choose folder and create)$");
+      if (process.env.PYRO_E2E_FULL) { await sleep(5000); await shot("08-python-progress"); }
+      await waitFor(() => js("return Boolean(document.querySelector('[data-notebook-done]'))"), "notebook", 900_000);
+    });
+    console.log(`[E2E] ${(await pageText("[data-notebook-done]")).replace(/\n+/g, " ")}`);
+    await shot("08-python-done");
+    await clickButton("^(Cerrar|Close)$", true);
+  }
   await step("query result", async () => {
     await clickButton("^(Nueva consulta|New query)$");
     await waitFor(() => js("return [...document.querySelectorAll('.cm-content')].some((e) => e.getClientRects().length > 0)"), "editor");

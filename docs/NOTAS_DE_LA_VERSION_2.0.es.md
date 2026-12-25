@@ -79,7 +79,8 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   filas tomadas de toda la tabla, y lo indican. **Analizar toda la tabla** lee todas las
   filas, con avance y Cancelar. Con
   10 millones de filas en un MariaDB o PostgreSQL local, el perfil tardó 0.6 s y cada
-  gráfica cerca de 1 s; la tabla completa, de 44 a 52 s.
+  gráfica cerca de 1 s; la tabla completa, de 44 a 52 s; un cuaderno con
+  todas sus filas, cerca de 1 minuto (245 MB).
 - **Abrir en Python**, para tablas y resultados de consulta: crea un cuaderno de Jupyter
   con los datos listos en pandas, en un CSV comprimido junto a él, y un primer análisis
   opcional. Las conexiones por túnel HTTP pueden leer datos en vivo con
