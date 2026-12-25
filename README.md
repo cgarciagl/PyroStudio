@@ -51,6 +51,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 - **Hardware-accelerated Canvas Data Grid (60 FPS)** for browsing millions of cells with inline editing.
 - **Streaming Excel (`.xlsx`) & CSV import/export** directly to disk without interactive row limits, plus **schema diff, data compare, and cross-engine transfers**.
 - **Data exploration:** a profile of every column (distribution, nulls, outliers), one-click histogram, scatter, violin, over-time and correlation charts on tables and query results (copy or save them as images), an AI reading of the profile that never sends rows, and **Open in Python** (a Jupyter notebook with the data ready in pandas). Big tables are read by sampling.
+- **Backup and restore:** `.sql` files or compressed folders that can be verified, with differential and incremental copies (MariaDB/MySQL), and scheduled backups with retention (MariaDB/MySQL and PostgreSQL). SQLite and Firebird use their native formats.
 - **Performance diagnostics suite:** visual EXPLAIN, heuristic Index Advisor, `slow_log` / `pg_stat_statements` viewer, and interactive session termination.
 - **Project Workspaces:** share connections and SQL favorites per folder/team without ever exposing secrets (see [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Ragnos dataset generator:** right-click a table to produce a [Ragnos](https://github.com/cgarciagl/Ragnos) dataset spec (see [With Ragnos](#-with-ragnos)).
@@ -91,6 +92,27 @@ Unlike generic database clients, PyroStudio natively integrates:
   <tr>
     <td><b>Schema Designer</b> — editable columns, keys, and default values with live DDL preview.</td>
     <td><b>Command Palette</b> (<code>Ctrl+P</code>) — any action, table, or query a keystroke away.</td>
+  </tr>
+</table>
+
+### 🔎 Data Exploration
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/en/perfil-datos.png" alt="Profile of every column of a table" /></td>
+    <td width="50%"><img src="docs/screenshots/en/grafica-violin.png" alt="Violin chart of order totals by status" /></td>
+  </tr>
+  <tr>
+    <td><b>Column Profile</b> — distribution, nulls, distinct values, range, and outliers of every column; click a bar to see its rows.</td>
+    <td><b>Charts From Any Table</b> — histogram, scatter, violin, and correlations, ready without configuring anything; copy or save them as PNG.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/en/grafica-tiempo.png" alt="Order totals over time" /></td>
+    <td><img src="docs/screenshots/en/abrir-en-python.png" alt="Open in Python dialog with the notebook preview" /></td>
+  </tr>
+  <tr>
+    <td><b>Over Time</b> — totals per day, week, month, quarter, or year, added up by the server from every row.</td>
+    <td><b>Open in Python</b> — a Jupyter notebook with the data ready in pandas; personal data can be masked first.</td>
   </tr>
 </table>
 
@@ -227,7 +249,7 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 ### PostgreSQL Support & Features
 - **Schemas as databases:** the connection profile picks the PostgreSQL database and the explorer lists its schemas; `search_path` follows the selected schema. Schemas are created and dropped from the explorer.
 - **Editing and design:** grid edits (tables without a primary key are narrowed to one row with `ctid`; enum columns are edited from a list of their values), schema designer with transactional migrations (`ALTER COLUMN ... TYPE ... USING`, identity columns, `COMMENT ON`).
-- **Dump, restore and transfer:** schema-independent `.sql` dumps that restore without superuser rights, also as scheduled profiles with retention (while the app is open and connected), plus transfers between PostgreSQL, MariaDB/MySQL, Oracle and SQLite.
+- **Dump, restore and transfer:** schema-independent `.sql` dumps that restore without superuser rights, also as scheduled profiles with retention (while the app is open and connected), plus transfers with the other engines.
 - **Server tools:** dashboard and health monitor (`pg_stat_database`), process list with cancel/terminate, slow queries (`pg_stat_statements`), visual EXPLAIN and `EXPLAIN ANALYZE` (always rolled back, so it never leaves changes), lock inspector (`pg_blocking_pids`), VACUUM/ANALYZE/REINDEX, functions, procedures, triggers, sequences, roles and privileges.
 - **Index advisor, schema diff, test data and ER diagram:** with PostgreSQL syntax; foreign keys that point into another schema are drawn too.
 - **AI assistant:** prompts and safety rules for the PostgreSQL dialect, including EXPLAIN plans in the context.
@@ -441,7 +463,7 @@ PyroStudio implements a syntactic risk analyzer in `src-tauri/src/db/safe_mode.r
 
 - In the SQL editor (`QueryEditorTab`), each executed query receives a unique tracking ID (`query_id`).
 - You can cancel long-running queries at any time via the **Cancel** button or by setting a configurable timeout (5s, 10s, 30s, 60s, 120s, or Unlimited).
-- Cancellation propagates to the Rust backend, issuing a direct `KILL QUERY` (MariaDB/MySQL), `pg_cancel_backend` (PostgreSQL), or `ALTER SYSTEM CANCEL SQL` (Oracle) over direct connections and the PHP HTTP tunnel (where supported).
+- Cancellation propagates to the Rust backend, issuing a direct `KILL QUERY` (MariaDB/MySQL), `pg_cancel_backend` (PostgreSQL), or `ALTER SYSTEM CANCEL SQL` (Oracle), and the native cancel request of SQL Server and Firebird, over direct connections and the PHP HTTP tunnel (where supported).
 
 ---
 
@@ -449,13 +471,14 @@ PyroStudio implements a syntactic risk analyzer in `src-tauri/src/db/safe_mode.r
 
 | Shortcut (Windows / Linux) | Shortcut (macOS) | Action | Description |
 | :--- | :--- | :--- | :--- |
-| `Ctrl + K` / `Ctrl + P` | `⌘K` / `⌘P` | **Command Palette** | Global search for tables, actions, and open tabs |
+| `Ctrl + P` | `⌘P` | **Command Palette** | One search for tables, queries, tools, and actions |
+| `Ctrl + K` | `⌘K` | **Smart Search** | Finds tables and columns by meaning, with AI |
 | `Ctrl + Enter` | `⌘ + Enter` | **Run Query** | Executes the statement under the cursor or current selection |
 | `Ctrl + Shift + Enter` | `⌘ + Shift + Enter` | **EXPLAIN Plan** | Analyzes the query execution plan |
 | `Ctrl + B` | `⌘B` | **Toggle Sidebar** | Collapses or expands the schema explorer sidebar |
 | `Ctrl + H` | `⌘H` | **SQL History** | Persistent chronological query log |
 | `Ctrl + S` | `⌘S` | **Favorites / Snippets** | Categorized catalog of saved queries |
-| `Ctrl + ,` | `⌘,` | **Settings** | User preferences, editor, language, and primary key policies |
+| `Ctrl + ,` | `⌘,` | **Settings** | Every setting and shortcut, with its own search |
 | `F5` / `Ctrl + R` | `⌘R` | **Refresh Schema** | Reloads the list of databases and tables |
 
 ---
@@ -509,7 +532,7 @@ pnpm run tauri:dev
 ## ❓ FAQ & Troubleshooting
 
 #### 1. Why can't I edit cells in a specific table?
-If the table has **no Primary Key**, behavior depends on your preference (`Ctrl+,` → Database):
+If the table has **no Primary Key**, behavior depends on your preference (`Ctrl+,` → Safety):
 - **Full Row Mode (default):** Uses all row columns as a composite predicate (`WHERE col1 <=> val1 AND ... LIMIT 1`), enabling safe interactive editing and deletion.
 - **Strict Mode:** Blocks edits on tables without a primary key to prevent accidental updates of identical duplicate rows.
 

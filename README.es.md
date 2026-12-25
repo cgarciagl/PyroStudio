@@ -51,6 +51,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 - **Cuadrícula Canvas por aceleración gráfica (60 FPS)** para explorar millones de celdas con edición in-place.
 - **Importación y exportación Excel (`.xlsx`) / CSV por streaming** directo a disco sin límite interactivo de filas, además de **comparador de esquemas, comparación de datos y transferencias entre motores**.
 - **Exploración de datos:** perfil de cada columna (distribución, nulos, atípicos), histograma, dispersión, violín, gráfica en el tiempo y correlaciones con un clic en tablas y resultados (se copian o guardan como imagen), una lectura del perfil con IA que nunca envía filas, y **Abrir en Python** (un cuaderno de Jupyter con los datos listos en pandas). Las tablas grandes se leen por muestreo.
+- **Respaldo y restauración:** archivos `.sql` o carpetas comprimidas que se pueden verificar, con copias diferenciales e incrementales (MariaDB/MySQL), y respaldos programados con retención (MariaDB/MySQL y PostgreSQL). SQLite y Firebird usan sus formatos nativos.
 - **Herramientas de diagnóstico de rendimiento:** EXPLAIN visual, Asesor de Índices heurístico, visor de `slow_log` / `pg_stat_statements` y terminación interactiva de sesiones.
 - **Workspaces por proyecto:** organiza y comparte conexiones y favoritos SQL por carpeta/equipo sin exponer contraseñas (ver [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Generador de datasets de Ragnos:** clic derecho sobre una tabla para producir la spec de un dataset de [Ragnos](https://github.com/cgarciagl/Ragnos) (ver [Con Ragnos](#-con-ragnos)).
@@ -91,6 +92,27 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
   <tr>
     <td><b>Diseño de estructura</b> — columnas, llaves y valores por defecto editables con vista previa del DDL.</td>
     <td><b>Paleta de comandos</b> (<code>Ctrl+P</code>) — cualquier acción, tabla o consulta a un teclazo.</td>
+  </tr>
+</table>
+
+### 🔎 Exploración de datos
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/perfil-datos.png" alt="Perfil de cada columna de una tabla" /></td>
+    <td width="50%"><img src="docs/screenshots/grafica-violin.png" alt="Gráfica de violín del total de pedidos por estado" /></td>
+  </tr>
+  <tr>
+    <td><b>Perfil de columnas</b> — distribución, nulos, valores distintos, rango y atípicos de cada columna; un clic en una barra muestra sus filas.</td>
+    <td><b>Gráficas desde cualquier tabla</b> — histograma, dispersión, violín y correlaciones, listas sin configurar nada; se copian o guardan como PNG.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/grafica-tiempo.png" alt="Total de pedidos en el tiempo" /></td>
+    <td><img src="docs/screenshots/abrir-en-python.png" alt="Ventana Abrir en Python con la vista previa del cuaderno" /></td>
+  </tr>
+  <tr>
+    <td><b>En el tiempo</b> — totales por día, semana, mes, trimestre o año, que el servidor suma con todas las filas.</td>
+    <td><b>Abrir en Python</b> — un cuaderno de Jupyter con los datos listos en pandas; los datos personales se pueden enmascarar antes.</td>
   </tr>
 </table>
 
@@ -227,7 +249,7 @@ Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o po
 ### Soporte y Características de PostgreSQL
 - **Esquemas como bases de datos:** el perfil de conexión elige la base de PostgreSQL y el explorador muestra sus esquemas; el `search_path` sigue al esquema seleccionado. Los esquemas se crean y se borran desde el explorador.
 - **Edición y diseño:** edición en la rejilla (las tablas sin clave primaria se acotan a una fila con `ctid`; las columnas enum se editan con la lista de sus valores) y diseñador de esquemas con migraciones transaccionales (`ALTER COLUMN ... TYPE ... USING`, columnas identity, `COMMENT ON`).
-- **Volcado, restauración y transferencia:** volcados `.sql` independientes del esquema que se restauran sin superusuario, también como perfiles programados con retención (con la app abierta y conectada), y transferencias entre PostgreSQL, MariaDB/MySQL, Oracle y SQLite.
+- **Volcado, restauración y transferencia:** volcados `.sql` independientes del esquema que se restauran sin superusuario, también como perfiles programados con retención (con la app abierta y conectada), y transferencias con los demás motores.
 - **Herramientas de servidor:** dashboard y monitor de salud (`pg_stat_database`), lista de procesos con cancelar/terminar, consultas lentas (`pg_stat_statements`), EXPLAIN visual y `EXPLAIN ANALYZE` (siempre se revierte, así que no deja cambios), inspector de bloqueos (`pg_blocking_pids`), VACUUM/ANALYZE/REINDEX, funciones, procedimientos, triggers, secuencias, roles y privilegios.
 - **Asesor de índices, comparación de esquemas, datos de prueba y diagrama ER:** con sintaxis de PostgreSQL; también se dibujan las claves foráneas que apuntan a otro esquema.
 - **Asistente de IA:** instrucciones y reglas de seguridad para el dialecto de PostgreSQL, con planes EXPLAIN en el contexto.
@@ -441,7 +463,7 @@ PyroStudio implementa un parser sintáctico de análisis de riesgo en `src-tauri
 
 - En el editor SQL (`QueryEditorTab`), cada consulta ejecutada genera un identificador de rastreo único (`query_id`).
 - Puedes cancelar consultas de larga duración en cualquier momento mediante el botón **Cancelar** o estableciendo un tiempo de espera (*Timeout*) configurable (5s, 10s, 30s, 60s, 120s o Sin Límite).
-- La orden de cancelación se propaga al backend de Rust, emitiendo un `KILL QUERY` (MariaDB/MySQL), `pg_cancel_backend` (PostgreSQL) o `ALTER SYSTEM CANCEL SQL` (Oracle), tanto en conexiones directas como a través del túnel HTTP cuando está soportado.
+- La orden de cancelación se propaga al backend de Rust, emitiendo un `KILL QUERY` (MariaDB/MySQL), `pg_cancel_backend` (PostgreSQL) o `ALTER SYSTEM CANCEL SQL` (Oracle), y la cancelación nativa de SQL Server y Firebird, tanto en conexiones directas como a través del túnel HTTP cuando está soportado.
 
 ---
 
@@ -449,13 +471,14 @@ PyroStudio implementa un parser sintáctico de análisis de riesgo en `src-tauri
 
 | Atajo (Windows / Linux) | Atajo (macOS) | Acción | Descripción |
 | :--- | :--- | :--- | :--- |
-| `Ctrl + K` / `Ctrl + P` | `⌘K` / `⌘P` | **Paleta de Comandos** | Búsqueda global de tablas, acciones y pestañas abiertas |
+| `Ctrl + P` | `⌘P` | **Paleta de Comandos** | Un solo buscador para tablas, consultas, herramientas y acciones |
+| `Ctrl + K` | `⌘K` | **Búsqueda Inteligente** | Encuentra tablas y columnas por su significado, con IA |
 | `Ctrl + Enter` | `⌘ + Enter` | **Ejecutar Consulta** | Ejecuta la sentencia bajo el cursor o la selección actual |
 | `Ctrl + Shift + Enter` | `⌘ + Shift + Enter` | **EXPLAIN Plan** | Analiza el plan de ejecución de la consulta |
 | `Ctrl + B` | `⌘B` | **Colapsar Sidebar** | Oculta o expande el panel lateral de exploración |
 | `Ctrl + H` | `⌘H` | **Historial SQL** | Registro cronológico persistente de consultas |
 | `Ctrl + S` | `⌘S` | **Favoritos / Snippets** | Catálogo de consultas frecuentes categorizadas |
-| `Ctrl + ,` | `⌘,` | **Configuración** | Preferencias de usuario, editor y políticas de claves primarias |
+| `Ctrl + ,` | `⌘,` | **Configuración** | Todos los ajustes y atajos, con su propio buscador |
 | `F5` / `Ctrl + R` | `⌘R` | **Refrescar Esquema** | Recarga la lista de bases de datos y tablas |
 
 ---
@@ -509,7 +532,7 @@ pnpm run tauri:dev
 ## ❓ Preguntas Frecuentes y Solución de Problemas
 
 #### 1. ¿Por qué no puedo editar celdas en una tabla específica?
-Si la tabla **no tiene Clave Primaria (Primary Key)** definida, el comportamiento dependerá de tus preferencias (`Ctrl+,`):
+Si la tabla **no tiene Clave Primaria (Primary Key)** definida, el comportamiento dependerá de tu configuración (`Ctrl+,` → Seguridad):
 - **Modo Fila Completa (por defecto):** Trata todos los campos como criterio compuesto (`WHERE col1 <=> val1 AND ... LIMIT 1`), permitiendo la edición y eliminación segura.
 - **Modo Estricto:** Bloquea la edición para proteger contra actualizaciones accidentales de filas duplicadas idénticas.
 

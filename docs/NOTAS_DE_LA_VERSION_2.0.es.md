@@ -23,8 +23,8 @@ MariaDB/MySQL y SQLite. También llegan en esta versión [Oracle](#oracle),
   secuencias.
 - **Respaldo y migración:** volcado `.sql` que se restaura sin superusuario en
   cualquier esquema, a pedido o programado (de cada hora a cada semana, con
-  retención, mientras la app esté abierta y conectada a esa base), transferencia entre PostgreSQL, MariaDB/MySQL y SQLite, y
-  comparación de esquemas con scripts en sintaxis de PostgreSQL.
+  retención, mientras la app esté abierta y conectada a esa base), transferencias con
+  los demás motores y comparación de esquemas con scripts en sintaxis de PostgreSQL.
 - **Diagnóstico:** panel, monitor de salud, lista de procesos, consultas lentas
   (`pg_stat_statements`), EXPLAIN visual y `EXPLAIN ANALYZE` (corre dentro de una
   transacción que se revierte, así que no deja cambios), inspector de bloqueos,
@@ -169,6 +169,35 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   Exportar no respondía a Escape; el botón que inserta un registro no se leía en el
   tema claro.
 
+## Configuración, respaldos y herramientas de base de datos
+
+- **Configuración:** una sección por tema y un solo buscador que encuentra cualquier ajuste
+  o atajo; los ajustes se cambian ahí mismo, en los resultados. *Restablecer esta sección* lista lo
+  que va a cambiar antes de hacerlo y los ajustes de la rejilla tienen vista previa. Los
+  cambios sin guardar de la IA o de las variables de entorno ya no se pierden: al cerrar se
+  pregunta si guardarlos o descartarlos.
+- **Respaldar y restaurar:** un solo menú lateral para respaldo, restauración, respaldos
+  programados, historial y verificación, con un ajuste por renglón. Lo poco común está en *Opciones avanzadas* y el pie
+  dice qué falta y qué base se va a crear o a sobrescribir.
+- **Usuarios:** cada cuenta se abre donde tiene privilegios y cada alcance
+  lleva su resumen («Solo lectura», «5 de 18 privilegios»).
+- **Estructura de tabla:** los botones para editar y eliminar una columna siempre están a
+  la vista.
+- **Exportar a SQL** usa los mismos controles que el respaldo. Se quitaron tres casillas que
+  no cambiaban el archivo (llaves foráneas, transacción, INSERT de varias filas).
+- **Crear tabla:** campos más anchos y el SQL se muestra a pedido.
+- **Diagnóstico:** las herramientas comparten un encabezado de un renglón y Mantenimiento
+  dice con palabras sencillas qué hace cada acción.
+- Corregido en los respaldos en carpeta (MariaDB/MySQL): crearlos y verificarlos desde la app
+  fallaba; los triggers restaurados en otra base seguían apuntando a la original; la
+  comprobación para copias incrementales pedía `binlog_format = ROW`, el único formato que
+  no pueden usar. Se quitó la opción de restaurar hasta una fecha exacta, que siempre
+  fallaba.
+- Corregido en los respaldos programados: un perfil de MariaDB/MySQL podía correr en una
+  conexión a otro motor; se ignoraba el formato `.sql` del perfil; una antigüedad máxima de
+  0 días ahora significa sin límite; borrar copias viejas podía eliminar las de otras bases,
+  y ahora tampoco toca las que creaste a mano.
+
 ## Otras mejoras
 
 - Explorador: crear y borrar esquemas en PostgreSQL; MariaDB/MySQL gana
@@ -227,7 +256,7 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   particiones nativas y usuarios/roles.
 - Volcado `.sql` y restauración de un esquema (o de algunas tablas) sin el
   nombre del esquema, que también leen SQL*Plus y SQLcl; transferencias y
-  comparación de datos con MariaDB/MySQL, PostgreSQL y SQLite (los nombres
+  comparación de datos con los demás motores (los nombres
   en MAYÚSCULAS de Oracle llegan en minúsculas, y al revés); importación de
   Excel/CSV a tablas nuevas de Oracle.
 - Demo con Docker en `docs/demo/oracle/`.

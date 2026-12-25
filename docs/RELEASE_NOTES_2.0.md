@@ -17,8 +17,8 @@ MariaDB/MySQL and SQLite. [Oracle](#oracle), [SQL Server](#sql-server) and
   indexes, foreign keys, views, functions, procedures, triggers and sequences.
 - **Backup and migration:** `.sql` dump that restores without superuser into
   any schema, on demand or on a schedule (hourly to weekly, with retention,
-  while the app is open and connected to that database), transfer between PostgreSQL, MariaDB/MySQL and SQLite, schema
-  comparison with scripts in PostgreSQL syntax.
+  while the app is open and connected to that database), transfers with the other
+  engines, schema comparison with scripts in PostgreSQL syntax.
 - **Diagnostics:** dashboard, health monitor, process list, slow queries
   (`pg_stat_statements`), visual EXPLAIN and `EXPLAIN ANALYZE` (runs inside a
   transaction that is rolled back, so it leaves no changes), lock inspector,
@@ -154,6 +154,32 @@ on CodeIgniter 4 by the same author.
   with MariaDB types on other engines; the Import / Export menu ignored Escape; the
   button that inserts a record could not be read in the light theme.
 
+## Settings, backups and database tools
+
+- **Settings:** one section per topic and one search box that finds any setting or
+  shortcut; settings can be changed right in the results. *Reset this section* lists what will change
+  before doing it, and the grid settings show a preview. Unsaved changes to the AI or the
+  environment variables are no longer lost: closing asks to save or discard them.
+- **Back up and restore:** one side menu for backup, restore, scheduled backups, history
+  and verification, with one setting per row. Rare options are under *Advanced options*, and the footer says what is
+  still missing and which database will be created or overwritten.
+- **Users:** each account opens where it has privileges, and every scope is summed up
+  ("Read-only", "5 of 18 privileges").
+- **Table structure:** the buttons to edit and drop a column are always in view.
+- **Export to SQL** uses the same controls as the backup. Three checkboxes that did not
+  change the file (foreign keys, transaction, multi-row inserts) are gone.
+- **Create table:** wider fields, and the SQL is shown on request.
+- **Diagnostics:** the tools share a one-line header, and Maintenance says in plain words
+  what each action does.
+- Fixed, folder backups (MariaDB/MySQL): creating one and verifying it from the app failed;
+  triggers restored into another database still pointed at the original one; the check for
+  incremental copies asked for `binlog_format = ROW`, the one format they cannot use. The
+  option to restore up to an exact date, which always failed, was removed.
+- Fixed, scheduled backups: a MariaDB/MySQL profile could run on a connection to another
+  engine; the `.sql` format of a profile was ignored; a maximum age of 0 days now means no
+  limit; deleting old copies could remove those of other databases, and now it never
+  touches the ones created by hand either.
+
 ## Other improvements
 
 - Explorer: create and drop schemas in PostgreSQL; MariaDB/MySQL gains
@@ -208,7 +234,7 @@ on CodeIgniter 4 by the same author.
   (`DBMS_STATS`, `REBUILD`, `SHRINK SPACE`), native partitions, and users/roles.
 - `.sql` dump and restore of a schema (or some tables) without the schema
   name, readable by SQL*Plus and SQLcl too; transfers and data comparison with
-  MariaDB/MySQL, PostgreSQL and SQLite (UPPERCASE Oracle names arrive in
+  the other engines (UPPERCASE Oracle names arrive in
   lowercase, and lowercase names arrive in Oracle in UPPERCASE); Excel/CSV
   import into new Oracle tables.
 - Docker demo in `docs/demo/oracle/`.
