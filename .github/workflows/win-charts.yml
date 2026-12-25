@@ -24,7 +24,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             src-tauri/target/
-          key: windows-latest-cargo-charts-${{ hashFiles('src-tauri/**') }}
+          key: windows-latest-cargo-charts-${{ github.sha }}
           restore-keys: |
             windows-latest-cargo-charts-
             windows-latest-cargo-

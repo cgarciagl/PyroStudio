@@ -16,7 +16,7 @@ const calls = {
     let target;
     for (let i = 0; i < 100 && !target; i++) {
       await sleep(500);
-      target = await fetch("http://127.0.0.1:9333/json").then((r) => r.json()).then((l) => l.find((t) => t.type === "page")).catch(() => null);
+      target = await fetch("http://127.0.0.1:9333/json").then((r) => r.json()).then((l) => l.find((t) => t.type === "page" && t.url.includes("tauri"))).catch(() => null);
     }
     if (!target) throw new Error("no page; app exit code " + app.exitCode);
     ws = new WebSocket(target.webSocketDebuggerUrl);
