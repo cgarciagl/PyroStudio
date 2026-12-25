@@ -833,6 +833,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
       )}
 
       <GridViewport
+        isReadonly={isReadonly}
         isLoading={isLoading}
         dataResult={dataResult}
         columns={columns}

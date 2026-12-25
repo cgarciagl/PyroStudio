@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowLeftRight,
   Bot,
+  FileSearch,
   FileDown,
   FileText,
   Flame,
@@ -39,6 +40,7 @@ export type DbToolId =
   | "backupRestore"
   | "sqlExport"
   | "dataMasking"
+  | "localAnalysis"
   | "users"
   | "agent"
   | "reports";
@@ -74,6 +76,7 @@ export const DB_TOOL_DEFS: readonly DbToolDef[] = [
   { id: "backupRestore", group: "data", icon: Archive, label: "Respaldar / restaurar", hint: "Volcado .sql y restauración" },
   { id: "sqlExport", group: "data", icon: FileDown, label: "Exportación SQL", hint: "Exportar estructura y datos a .sql" },
   { id: "dataMasking", group: "data", icon: ShieldCheck, label: "Exportación anonimizada", hint: "Enmascarar datos personales para desarrollo" },
+  { id: "localAnalysis", group: "data", icon: FileSearch, label: "Análisis local", hint: "SQL sobre CSV y Parquet, cruzado con tus tablas" },
   { id: "users", group: "security", icon: UserCog, label: "Usuarios y privilegios", hint: "Cuentas, roles, GRANT y REVOKE" },
   { id: "agent", group: "ai", icon: Bot, label: "Agente de base de datos", hint: "Diagnóstico autónomo con IA" },
   { id: "reports", group: "ai", icon: FileText, label: "Generador de informes", hint: "Diccionario y reporte de salud (IA)" },

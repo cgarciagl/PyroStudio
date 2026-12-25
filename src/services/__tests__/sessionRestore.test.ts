@@ -50,6 +50,24 @@ describe("restauración de sesión", () => {
     expect(useUIStore.getState().activeTabId).toBe(tableTab.id);
   });
 
+  it("el análisis local no se guarda con la conexión ni impide restaurarla", () => {
+    const analysis: OpenTab = { id: "local-analysis", title: "Análisis local", type: "local_analysis", database: "" };
+    connectAs(config);
+    restoreSession(config);
+    useUIStore.setState({ tabs: [analysis, queryTab], activeTabId: queryTab.id });
+    endSession();
+
+    useUIStore.setState({ tabs: [analysis], activeTabId: null });
+    expect(restoreSession(config).tabs).toBe(1);
+    expect(useUIStore.getState().tabs.map((t) => t.id)).toEqual([analysis.id, queryTab.id]);
+    expect(useUIStore.getState().activeTabId).toBe(queryTab.id);
+
+    // Connecting from the local analysis, to bring a table, stays there.
+    useUIStore.setState({ tabs: [analysis], activeTabId: analysis.id });
+    restoreSession(config);
+    expect(useUIStore.getState().activeTabId).toBe(analysis.id);
+  });
+
   it("no pisa la sesión guardada con una barra vacía antes de restaurar", () => {
     connectAs(config);
     restoreSession(config);

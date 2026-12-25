@@ -89,7 +89,7 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   arrastra columnas a **Filas**, **Columnas** y **Valores**, como en Excel, sin escribir
   SQL. Suma, promedio, conteo, mínimo o máximo; fechas por año, trimestre, mes, día o día
   de la semana; subtotales que se pliegan y orden por cualquier columna. Un clic en una
-  cifra muestra las filas que la forman. Se copia o se guarda en Excel o CSV.
+  cifra muestra las filas que la forman. Se copia o se guarda en Excel, CSV o Parquet.
 - En una tabla, el servidor suma **todas** las filas, y cambiar de suma a promedio o girar
   la tabla no vuelve a leerla. En una consulta usa las filas cargadas en el resultado. El
   límite es de 50 000 combinaciones (4 999 por túnel HTTP).
@@ -109,6 +109,30 @@ declarativo sobre CodeIgniter 4 del mismo autor.
   pueden enmascarar antes de guardar, eligiendo las columnas, también en consultas, y el cuaderno nunca lleva contraseñas ni tokens.
   PyroStudio no necesita Python; para abrir el cuaderno hace falta Python con Jupyter.
 - Funciona en todos los motores, con conexión directa, SSH y túnel HTTP.
+
+## Análisis local: SQL sobre tus archivos y tus tablas
+
+Una pestaña nueva, **Análisis local**, hecha con [DuckDB](https://duckdb.org), que viene
+dentro de la app: no hay nada que instalar y funciona sin conexión.
+
+- **Consulta archivos CSV, TSV, Parquet y JSON con SQL**, también comprimidos con gzip. Los
+  archivos se leen donde están y nunca se modifican. Los códigos con ceros a la izquierda,
+  como los postales, se quedan como texto; los importes se suman exactos, y los CSV que
+  guarda Excel en Windows conservan sus acentos.
+- **Crúzalos con tus tablas:** **Traer a análisis local**, en el menú de una tabla o en el
+  resultado de una consulta, copia las filas a tu computadora. Elige las columnas y una
+  condición para traer solo lo que necesitas. Funciona en todos los motores, con conexión
+  directa, SSH y túnel HTTP, y se pueden cruzar tablas de servidores distintos.
+- **Copias locales:** guarda todo en un solo archivo `.duckdb` para seguir sin conexión, en
+  esta computadora o en otra. Cada tabla recuerda de dónde salió y cuándo, y se vuelve a
+  traer con **Actualizar datos**. La copia guarda los datos y el nombre de las conexiones,
+  nunca servidores, usuarios ni contraseñas. No va cifrada: cuídala como cualquier otra
+  exportación.
+- **Los resultados** tienen la misma rejilla, el perfil, las gráficas y la tabla dinámica del
+  resto de la app, y se exportan completos a Parquet o CSV.
+- **Parquet en todas las exportaciones:** las tablas y los resultados de consulta también se
+  guardan como Parquet, con los tipos de sus columnas, además de Excel y CSV.
+- El SQL que se escribe ahí no puede llegar a otros archivos, a la red ni a tus servidores.
 
 ## Idiomas de la interfaz: portugués, e inglés en todas partes
 
@@ -244,6 +268,8 @@ declarativo sobre CodeIgniter 4 del mismo autor.
 - Las conexiones de solo lectura por túnel HTTP ahora también las hacen cumplir
   los scripts de MySQL y SQLite. Sube a tu servidor los nuevos
   `pyro_tunnel.php` y `pyro_tunnel_sqlite.php` para tenerlo.
+- Corregido: exportar a Excel o CSV una tabla sin llave primaria fallaba en PostgreSQL, SQL
+  Server, Oracle, Firebird y SQLite.
 - Los seis scripts del túnel son idénticos en `cgarciagl/Tunel-For-Python`.
 
 ## Oracle

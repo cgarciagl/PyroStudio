@@ -45,7 +45,7 @@
     "shortDescription": "Modern, ultra-fast client for MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird, and SQLite",
     "macOS": {
       "frameworks": [],
-      "minimumSystemVersion": null
+      "minimumSystemVersion": "10.15"
     }
   },
   "plugins": {

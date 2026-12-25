@@ -9,12 +9,13 @@ use tokio::sync::mpsc;
 use super::models::{ExportProgressEvent, ExportRequest, ExportSummary};
 use crate::db::backend::{DatabaseBackend, EngineError, ExportCell, RowStream, RowStreamItem};
 use crate::db::dialect::Dialect;
+use crate::db::engine::DbEngine;
 use crate::db::service::get_session;
 use crate::db::sql_dump::{
     build_chunk_query_with_select_dialect, extract_key, is_binary_column_type,
 };
-use crate::db::sql_utils::qualify_table;
-use crate::db::state::SessionBackend;
+use crate::db::sqlite::introspector::ROW_ID_ALIASES;
+use crate::db::state::{ActiveSession, SessionBackend};
 use crate::db::DbState;
 use tauri::Emitter;
 
@@ -246,18 +247,13 @@ pub fn keyset_cursor_from_row(
     Ok(key)
 }
 
-pub async fn export_to_excel(
-    req: ExportRequest,
-    state: &DbState,
-    app_handle: Option<&tauri::AppHandle>,
-    channel: Option<&tauri::ipc::Channel<ExportProgressEvent>>,
-) -> Result<ExportSummary, String> {
-    let session = get_session(state).await.map_err(|e| e.to_string())?;
-    let start = Instant::now();
-    let reporter = ExportProgressReporter::new(app_handle, channel);
-    reporter.emit(0, crate::tr!("excel.exporter._b1").into());
-    tokio::task::yield_now().await;
-
+/// Starts reading the table or query of an export: whole tables by their key, in
+/// blocks with retries, and masked when the request says so. Also returns the
+/// notes of the masking.
+pub async fn open_rows(
+    req: &ExportRequest,
+    session: &ActiveSession,
+) -> Result<(RowStream, Vec<String>), String> {
     let db_arg = if req.database.trim().is_empty() {
         None
     } else {
@@ -282,33 +278,15 @@ pub async fn export_to_excel(
             query.to_string()
         }
         None => {
-            let table_ref = qualify_table(db_arg, &req.table).map_err(|error| error.to_string())?;
+            let table_ref = session
+                .backend
+                .engine()
+                .dialect()
+                .qualify_table(db_arg, &req.table)
+                .map_err(|error| error.to_string())?;
             format!("SELECT * FROM {table_ref}")
         }
     };
-
-    let filename = if let Some(path) = req.file_path {
-        path
-    } else {
-        let default_name = format!(
-            "{}_{}.xlsx",
-            req.table,
-            chrono::Local::now().format("%Y%m%d_%H%M%S")
-        );
-        if let Some(download_dir) = dirs::download_dir() {
-            download_dir
-                .join(default_name)
-                .to_string_lossy()
-                .to_string()
-        } else {
-            default_name
-        }
-    };
-
-    let mut target_path = PathBuf::from(&filename);
-    if target_path.extension().is_none() {
-        target_path.set_extension("xlsx");
-    }
 
     let pk_columns = if is_table_export {
         crate::db::table::get_table_primary_key(&session.backend, db_arg.unwrap_or(""), &req.table)
@@ -319,7 +297,12 @@ pub async fn export_to_excel(
         Vec::new()
     };
 
-    let rows: RowStream = if !pk_columns.is_empty() {
+    // SQLite answers with its hidden row id for tables without a key, and
+    // `SELECT *` does not return it.
+    let hidden_key = session.backend.engine() == DbEngine::Sqlite
+        && matches!(pk_columns.as_slice(), [key] if ROW_ID_ALIASES.contains(&key.as_str()));
+
+    let rows: RowStream = if !pk_columns.is_empty() && !hidden_key {
         spawn_keyset_row_stream(
             session.backend.clone(),
             db_arg.map(str::to_string),
@@ -389,7 +372,58 @@ pub async fn export_to_excel(
             )
         }
     };
+    Ok((rows, masking_notes))
+}
 
+pub async fn export_to_excel(
+    req: ExportRequest,
+    state: &DbState,
+    app_handle: Option<&tauri::AppHandle>,
+    channel: Option<&tauri::ipc::Channel<ExportProgressEvent>>,
+) -> Result<ExportSummary, String> {
+    let session = get_session(state).await.map_err(|e| e.to_string())?;
+    let start = Instant::now();
+    let reporter = ExportProgressReporter::new(app_handle, channel);
+    reporter.emit(0, crate::tr!("excel.exporter._b1").into());
+    tokio::task::yield_now().await;
+
+    let (rows, masking_notes) = open_rows(&req, &session).await?;
+
+    let filename = if let Some(path) = req.file_path.clone() {
+        path
+    } else {
+        let default_name = format!(
+            "{}_{}.xlsx",
+            req.table,
+            chrono::Local::now().format("%Y%m%d_%H%M%S")
+        );
+        if let Some(download_dir) = dirs::download_dir() {
+            download_dir
+                .join(default_name)
+                .to_string_lossy()
+                .to_string()
+        } else {
+            default_name
+        }
+    };
+
+    let mut target_path = PathBuf::from(&filename);
+    if target_path.extension().is_none() {
+        target_path.set_extension("xlsx");
+    }
+
+    if crate::local_analysis::parquet::is_parquet(&target_path) {
+        let total_rows = export_parquet(&req, &session, rows, &target_path, &reporter).await?;
+        return Ok(ExportSummary {
+            file_path: target_path.to_string_lossy().to_string(),
+            total_rows,
+            execution_time_ms: start.elapsed().as_millis() as u64,
+            file_size_bytes: std::fs::metadata(&target_path)
+                .map(|m| m.len())
+                .unwrap_or(0),
+            masking_notes,
+        });
+    }
     if let Some(gzip) = csv_target(&target_path) {
         let mut summary = super::csv_export::export_csv(
             rows,
@@ -482,6 +516,59 @@ pub async fn export_to_excel(
         file_size_bytes: file_size,
         masking_notes,
     })
+}
+
+/// Writes a Parquet file, with the types of the table when it is a whole table.
+async fn export_parquet(
+    req: &ExportRequest,
+    session: &ActiveSession,
+    rows: RowStream,
+    target: &std::path::Path,
+    reporter: &ExportProgressReporter<'_>,
+) -> Result<usize, String> {
+    use crate::local_analysis::{commands::declared_types, parquet, Cancellation, Incoming};
+
+    let is_table = req.query.as_deref().is_none_or(|q| q.trim().is_empty());
+    let declared = if is_table {
+        declared_types(session, &req.database, &req.table).await?
+    } else {
+        Vec::new()
+    };
+    let incoming = Incoming {
+        rows,
+        engine: session.backend.engine(),
+        declared,
+    };
+    let cancellation = std::sync::Arc::new(Cancellation::default());
+    let runtime = tokio::runtime::Handle::current();
+    let (sender, mut progress) = mpsc::unbounded_channel();
+    let mut work = {
+        let target = target.to_path_buf();
+        let cancellation = std::sync::Arc::clone(&cancellation);
+        tokio::task::spawn_blocking(move || {
+            parquet::export_rows(incoming, &target, &runtime, &cancellation, &|rows| {
+                let _ = sender.send(rows as usize);
+            })
+        })
+    };
+    reporter.reset_phase_timer();
+    let mut poll = tokio::time::interval(std::time::Duration::from_millis(150));
+    let outcome = loop {
+        tokio::select! {
+            outcome = &mut work => break outcome,
+            Some(rows) = progress.recv() => {
+                reporter.emit(rows, crate::tr!("common.excel_csv_export___1").into());
+            }
+            _ = poll.tick() => {
+                if super::CANCEL_EXCEL_OPERATION.load(Ordering::Relaxed) {
+                    cancellation.request();
+                }
+            }
+        }
+    };
+    outcome
+        .map_err(|error| error.to_string())?
+        .map(|rows| rows as usize)
 }
 
 /// `Some(gzip)` when the chosen file is a CSV (`.csv`) or compressed CSV (`.gz`).

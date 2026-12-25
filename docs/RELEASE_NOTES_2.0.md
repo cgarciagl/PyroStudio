@@ -80,7 +80,7 @@ on CodeIgniter 4 by the same author.
   **Columns** and **Values**, as in Excel, without writing SQL. Sum, average, count,
   minimum or maximum; dates by year, quarter, month, day or day of the week; subtotals
   that collapse, and sorting by any column. Clicking a figure shows the rows behind it.
-  Copy it, or save it to Excel or CSV.
+  Copy it, or save it to Excel, CSV or Parquet.
 - On a table, the server adds up **every** row, and changing from sum to average or
   swapping the table does not read it again. On a query it uses the rows loaded in the
   result. The limit is 50,000 combinations (4,999 through the HTTP tunnel).
@@ -100,6 +100,29 @@ on CodeIgniter 4 by the same author.
   masked before it is written, choosing the columns, also in queries, and the notebook never holds passwords or tokens.
   PyroStudio does not need Python; opening the notebook needs Python with Jupyter.
 - Works on every engine, over direct connections, SSH and the HTTP tunnel.
+
+## Local analysis: SQL over your files and your tables
+
+A new **Local analysis** tab, built on [DuckDB](https://duckdb.org), which comes inside the
+app: there is nothing to install, and it works without a connection.
+
+- **Query CSV, TSV, Parquet and JSON files with SQL**, also compressed with gzip. Files are
+  read in place and never changed. Codes with leading zeros, such as postal codes, stay as
+  text, amounts are added exactly, and CSV files saved by Excel on Windows keep their accents.
+- **Join them with your tables:** **Bring to local analysis** in the menu of a table, or in a
+  query result, copies the rows to your computer. Choose the columns and a condition to bring
+  only what you need. It works on every engine, over direct connections, SSH and the HTTP
+  tunnel, and tables from different servers can be joined with each other.
+- **Local copies:** save everything in a single `.duckdb` file to go on without a connection,
+  on this computer or another one. Each table remembers where it came from and when, and is
+  brought again with **Refresh data**. The copy holds the data and the names of the
+  connections, never hosts, users or passwords. It is not encrypted: treat it like any
+  other export.
+- **Results** have the same grid, profile, charts and pivot table as the rest of the app, and
+  are exported whole to Parquet or CSV.
+- **Parquet in every export:** tables and query results can also be saved as Parquet, with
+  their column types, next to Excel and CSV.
+- SQL written there cannot reach other files, the network or your servers.
 
 ## Interface languages: Portuguese, and English everywhere
 
@@ -223,6 +246,8 @@ on CodeIgniter 4 by the same author.
 - Read-only connections through the HTTP tunnel are now also enforced by the
   MySQL and SQLite scripts. Upload the new `pyro_tunnel.php` and
   `pyro_tunnel_sqlite.php` to your server to get it.
+- Fixed: exporting a table without a primary key to Excel or CSV failed on PostgreSQL, SQL
+  Server, Oracle, Firebird and SQLite.
 - The six tunnel scripts are identical in `cgarciagl/Tunel-For-Python`.
 
 ## Oracle

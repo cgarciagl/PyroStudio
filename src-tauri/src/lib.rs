@@ -4,6 +4,7 @@ pub mod diagnostics;
 pub mod excel;
 pub mod file_grants;
 pub mod i18n;
+pub mod local_analysis;
 pub mod logging;
 mod notebook;
 pub mod updater;
@@ -40,6 +41,11 @@ pub fn run() {
     updater::cleanup_old_portable_exe();
     let db_state = DbState::new();
     let scheduler_state = db_state.clone();
+    let analysis = std::sync::Arc::new(local_analysis::LocalAnalysis::new(
+        local_analysis::default_root(),
+    ));
+    let analysis_at_start = std::sync::Arc::clone(&analysis);
+    let analysis_at_exit = std::sync::Arc::clone(&analysis);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -61,6 +67,7 @@ pub fn run() {
         )
         .setup(move |app| {
             i18n::init_from_system();
+            std::thread::spawn(move || analysis_at_start.clean_orphans());
             db::script_progress::init(app.handle().clone());
             db::ssh_link::init(app.handle().clone());
             db::transfer::init_progress(app.handle().clone());
@@ -84,6 +91,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(db_state)
+        .manage(analysis)
         .manage(std::sync::Arc::new(
             workspace::service::WorkspaceManager::new(workspace::service::default_config_path()),
         ))
@@ -305,9 +313,33 @@ pub fn run() {
             workspace::workspace_list_masking_profiles,
             workspace::workspace_save_masking_profile,
             workspace::workspace_delete_masking_profile,
+            local_analysis::commands::local_analysis_state,
+            local_analysis::commands::pick_analysis_files_dialog,
+            local_analysis::commands::local_analysis_add_files,
+            local_analysis::commands::local_analysis_import,
+            local_analysis::commands::local_analysis_refresh,
+            local_analysis::commands::local_analysis_refresh_file,
+            local_analysis::commands::local_analysis_can_read,
+            local_analysis::commands::local_analysis_remove,
+            local_analysis::commands::local_analysis_query,
+            local_analysis::commands::local_analysis_cancel,
+            local_analysis::commands::save_analysis_dialog,
+            local_analysis::commands::local_analysis_save,
+            local_analysis::commands::open_analysis_dialog,
+            local_analysis::commands::local_analysis_open,
+            local_analysis::commands::local_analysis_close,
+            local_analysis::commands::save_analysis_export_dialog,
+            local_analysis::commands::local_analysis_export,
             updater::is_portable_mode,
             updater::install_portable_update,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Pyro Studio tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running Pyro Studio tauri application")
+        .run(move |_app, event| {
+            // The unsaved analysis holds copies of the user's data.
+            if matches!(event, tauri::RunEvent::Exit) {
+                analysis_at_exit.cancellation.request();
+                let _ = analysis_at_exit.close();
+            }
+        });
 }

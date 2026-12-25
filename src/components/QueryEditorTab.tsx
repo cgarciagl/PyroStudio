@@ -26,6 +26,7 @@ import {
   Database,
   Loader2,
   Activity,
+  FileSearch,
   FileSpreadsheet,
   Shield,
   ShieldAlert,
@@ -61,6 +62,7 @@ import { explainSqlError } from "../services/sqlErrorInsight";
 import { usePreferenceStore } from "../stores/preferenceStore";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { useConnectionStore } from "../stores/connectionStore";
+import { useLocalAnalysisStore } from "../stores/localAnalysisStore";
 import { useUIStore } from "../stores/uiStore";
 import { useEnvVariablesStore } from "../stores/envVariablesStore";
 import { applyEnvVariables } from "../utils/envVariables";
@@ -1514,6 +1516,21 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
               >
                 {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSpreadsheet className="w-3.5 h-3.5" />}
                 {t("editor.excel")}
+              </button>
+              <button
+                onClick={() =>
+                  useLocalAnalysisStore.getState().openBring({
+                    database,
+                    query: resultSql ?? "",
+                    name: detectedTarget.table || queryName,
+                  })
+                }
+                disabled={!resultSql}
+                title={t("editor.localAnalysisTooltip")}
+                className={ghostBtn}
+              >
+                <FileSearch className="w-3.5 h-3.5" />
+                {t("editor.localAnalysis")}
               </button>
               <button onClick={openInPython} disabled={!resultSql} className={ghostBtn}>
                 <NotebookPen className="w-3.5 h-3.5" />

@@ -1,0 +1,102 @@
+{
+  "title": "Local analysis",
+  "loading": "Opening the local analysis…",
+  "sources": "Files and tables",
+  "editorPlaceholder": "Write SQL over the files and tables on the left. You can combine them with JOIN.",
+  "empty": {
+    "title": "Query files and tables together, on your computer",
+    "description": "Open a CSV or Parquet file and query it with SQL, join it with tables from your connections, and save everything as a local copy to keep working offline. The server is read only once, and your files are never changed.",
+    "formats": "Reads CSV, TSV, Parquet and JSON, also compressed (.gz)."
+  },
+  "toolbar": {
+    "run": "Run",
+    "runTitle": "Run everything or the selection (Ctrl+Enter)",
+    "cancel": "Cancel",
+    "addFiles": "Open files",
+    "bringTable": "Bring table",
+    "saveCopy": "Save copy",
+    "saveAs": "Save as",
+    "saveCopyTitle": "Saves the data of every file and table in a single .duckdb file",
+    "openCopy": "Open copy",
+    "startOver": "Start over"
+  },
+  "copy": {
+    "defaultName": "analysis.duckdb",
+    "open": "Local copy: {{file}}",
+    "unsaved": "Not saved"
+  },
+  "notice": {
+    "saved": "Copy saved to {{file}}. Changes are saved automatically.",
+    "exported": "{{rows}} rows exported to {{file}}"
+  },
+  "tasks": {
+    "files": "Reading files…",
+    "import": "Bringing rows…",
+    "refresh": "Refreshing…",
+    "query": "Running…",
+    "save": "Saving the copy…",
+    "open": "Opening the copy…",
+    "export": "Exporting…",
+    "close": "Closing…",
+    "remove": "Removing…",
+    "rows": "{{rows}} rows"
+  },
+  "source": {
+    "createdHere": "Created here with SQL",
+    "live": "{{file}} · read on each query",
+    "copied": "{{from}} · {{when}}",
+    "aQuery": "query",
+    "filter": "Filter: {{filter}}",
+    "columns": "Show the columns of {{name}}",
+    "actions": "Actions of {{name}}",
+    "preview": "Show the first rows",
+    "refresh": "Refresh data",
+    "asText": "Read everything as text",
+    "asTextHint": "Useful when the type of a column was guessed wrong",
+    "detectTypes": "Detect the types",
+    "remove": "Remove from the analysis",
+    "insertColumn": "Insert in the query",
+    "zeroDates": "0000-00-00 dates were left empty in: {{columns}}"
+  },
+  "remove": {
+    "title": "Remove “{{name}}” from the analysis?",
+    "fileMessage": "The original file is not deleted.",
+    "tableMessage": "The rows stored here are deleted. The original table is not touched."
+  },
+  "discard": {
+    "title": "The analysis is not saved",
+    "message_one": "{{count}} table brought to this analysis will be lost. To keep it, save a local copy first.",
+    "message_other": "{{count}} tables brought to this analysis will be lost. To keep them, save a local copy first.",
+    "confirm": "Continue without saving"
+  },
+  "results": {
+    "tab": "Results ({{rows}})",
+    "none": "Run the query to see the rows here.",
+    "limited": "Showing the first {{rows}} rows",
+    "export": "Export",
+    "exportTitle": "Exports every row of the query to Parquet or CSV",
+    "fileName": "result"
+  },
+  "bring": {
+    "title": "Bring a table",
+    "queryTitle": "Bring the query result",
+    "intro": "Copies the rows of the table to your computer, to join them with others. The server only gets one read.",
+    "queryIntro": "The whole query runs, with no row limit, and the result is copied to your computer.",
+    "notConnected": "To bring a table, connect to its database first. What you already have in the analysis is kept.",
+    "connect": "Connect",
+    "cancel": "Cancel",
+    "action": "Bring",
+    "database": "Database or schema",
+    "table": "Table",
+    "searchTable": "Search table",
+    "noTables": "There are no tables to show.",
+    "name": "Name in the analysis",
+    "columns": "Columns ({{chosen}} of {{total}})",
+    "all": "All",
+    "none": "None",
+    "filter": "Only the rows that match (optional)",
+    "filterPlaceholder": "created >= '2026-01-01'",
+    "filterHint": "It is the condition of a WHERE, written as your server expects it.",
+    "progress": "{{rows}} rows brought"
+  }
+}

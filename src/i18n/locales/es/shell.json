@@ -43,6 +43,7 @@
     "pendingChanges": "Cambios pendientes",
     "closePinnedTitle": "Cerrar pestaña fijada",
     "closeTabTitle": "Cerrar pestaña (o botón central)",
+    "home": "Conexiones",
     "newQueryTabTitle": "Nueva pestaña de consulta SQL",
     "unpinTab": "Desfijar pestaña",
     "pinTab": "Fijar pestaña",
@@ -262,7 +263,7 @@
       "createTableSubtitle": "Asistente visual de creación de tabla en '{{db}}'",
       "importExcelTitle": "Importar archivo Excel...",
       "importExcelSubtitle": "Cargar datos desde hoja de cálculo .xlsx / .xls",
-      "exportQuickTitle": "Exportar resultados (Excel o CSV)...",
+      "exportQuickTitle": "Exportar resultados (Excel, CSV o Parquet)...",
       "exportQuickSubtitle": "Exportar datos actuales a archivo Excel nativo",
       "exportSqlTitle": "Exportar base de datos a SQL...",
       "exportSqlSubtitle": "Generar archivo .sql con DDL e INSERTs",
@@ -416,6 +417,8 @@
     "closeConfirmTitle": "Cerrar PyroStudio",
     "closeReasonStaged": "{{count}} pestaña(s) con cambios del grid sin aplicar",
     "closeReasonOpenTx": "{{count}} transacción(es) sin COMMIT, que se desharán",
+    "closeReasonAnalysis_one": "{{count}} tabla del análisis local sin guardar",
+    "closeReasonAnalysis_other": "{{count}} tablas del análisis local sin guardar",
     "closeReasonJoin": " y ",
     "closeConfirmMessage": "Hay {{reasons}}. ¿Cerrar de todos modos?",
     "closeConfirmButton": "Cerrar sin guardar",
@@ -426,6 +429,7 @@
     "dropTableErrorMessage": "No se pudo eliminar la tabla '{{table}}' de la base de datos '{{db}}'.",
     "queryTabTitle": "Consulta {{n}}",
     "tabTitles": {
+      "localAnalysis": "Análisis local",
       "dashboard": "Panel de control",
       "health": "Salud",
       "indexAdvisor": "Asesor de índices",
@@ -456,6 +460,7 @@
     "switchConnectionErrorTitle": "No se pudo conectar con «{{name}}»"
   },
   "dbTools": {
+    "localAnalysis": { "label": "Análisis local", "hint": "SQL sobre CSV y Parquet, cruzado con tus tablas" },
     "groups": {
       "diagnostics": "Diagnóstico",
       "schema": "Esquema",

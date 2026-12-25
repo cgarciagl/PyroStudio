@@ -20,7 +20,7 @@ use crate::db::query::value_to_i64;
 
 /// Names that address the implicit row id, in order of preference: a real
 /// column with the same name hides the alias.
-const ROW_ID_ALIASES: [&str; 3] = ["rowid", "_rowid_", "oid"];
+pub(crate) const ROW_ID_ALIASES: [&str; 3] = ["rowid", "_rowid_", "oid"];
 
 /// Schema that a blank database name refers to.
 const MAIN_SCHEMA: &str = "main";

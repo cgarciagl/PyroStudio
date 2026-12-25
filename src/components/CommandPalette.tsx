@@ -6,6 +6,7 @@ import {
   Terminal,
   Table as TableIcon,
   Eye,
+  FileSearch,
   Settings,
   FunctionSquare,
   Zap,
@@ -47,6 +48,7 @@ import {
 import { INSERT_SNIPPET_EVENT, useSnippets } from "../services/snippetsStorage";
 import { DiagnosticsModal } from "./DiagnosticsModal";
 import { iconBtn } from "./ui/styles";
+import { showLocalAnalysis } from "../stores/localAnalysisStore";
 import { useUIStore } from "../stores/uiStore";
 import { useSchemaStore } from "../stores/schemaStore";
 import { usePreferenceStore } from "../stores/preferenceStore";
@@ -172,6 +174,15 @@ export const CommandPalette: React.FC = () => {
           queryContent: formatGeneratedSql(dialect.starterQuery),
         });
       },
+    });
+
+    list.push({
+      id: "action-local-analysis",
+      category: catActions,
+      title: t("dbTools.localAnalysis.label"),
+      subtitle: t("dbTools.localAnalysis.hint"),
+      icon: <FileSearch className="w-4 h-4 text-fg-muted" />,
+      action: showLocalAnalysis,
     });
 
     list.push({

@@ -480,6 +480,8 @@ export const useUIStore = create<UIState>((set, get) => ({
     const targetIdx = tabs.findIndex((t) => t.id === id);
     if (targetIdx === -1) return;
     const sourceTab = tabs[targetIdx];
+    // There is only one local analysis.
+    if (sourceTab.type === "local_analysis") return;
     const newId = `${sourceTab.type}-${uid()}`;
     const duplicatedTab: OpenTab = {
       ...sourceTab,
@@ -523,7 +525,13 @@ export const useUIStore = create<UIState>((set, get) => ({
     }));
   },
 
-  resetTabs: () => set({ tabs: [], activeTabId: null, recentlyClosedTabs: [] }),
+  // The local analysis does not belong to the connection: it stays open.
+  resetTabs: () =>
+    set((state) => {
+      const tabs = state.tabs.filter((tab) => tab.type === "local_analysis");
+      const isActive = tabs.some((tab) => tab.id === state.activeTabId);
+      return { tabs, activeTabId: isActive ? state.activeTabId : null, recentlyClosedTabs: [] };
+    }),
 
   clearTabs: () => {
     const { tabs, recentlyClosedTabs } = get();

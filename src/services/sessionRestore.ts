@@ -69,9 +69,12 @@ function readSession(key: string, config: ConnectionConfig | ConnectionInfo): Sa
   return legacy;
 }
 
+/** The local analysis is not part of any connection. */
+const isSessionTab = (tab: OpenTab) => tab.type !== "local_analysis";
+
 /** Tabs worth reopening; pinned ones first, as the tab bar shows them. */
 export function serializableTabs(tabs: OpenTab[]): OpenTab[] {
-  return tabs.slice(0, MAX_TABS).map((t) => ({ ...t }));
+  return tabs.filter(isSessionTab).slice(0, MAX_TABS).map((t) => ({ ...t }));
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -132,11 +135,17 @@ export function restoreSession(config: ConnectionConfig | ConnectionInfo | undef
   if (!key || !config) return { tabs: 0, drafts: 0 };
   const ui = useUIStore.getState();
   const saved = readSession(key, config);
-  if (!saved || saved.tabs.length === 0 || ui.tabs.length > 0) return { tabs: 0, drafts: 0 };
+  if (!saved || saved.tabs.length === 0 || ui.tabs.some(isSessionTab)) return { tabs: 0, drafts: 0 };
 
   const tabs = serializableTabs(saved.tabs);
   const activeTabId = tabs.some((t) => t.id === saved.activeTabId) ? saved.activeTabId : tabs[0].id;
-  useUIStore.setState({ tabs, activeTabId });
+  const analysis = ui.tabs.filter((tab) => !isSessionTab(tab));
+  // Whoever connects from the local analysis goes on there.
+  const staysInAnalysis = analysis.some((tab) => tab.id === ui.activeTabId);
+  useUIStore.setState({
+    tabs: [...analysis, ...tabs],
+    activeTabId: staysInAnalysis ? ui.activeTabId : activeTabId,
+  });
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const database = (activeTab?.database || tabs.find((t) => t.database)?.database)?.trim() || undefined;
   return {

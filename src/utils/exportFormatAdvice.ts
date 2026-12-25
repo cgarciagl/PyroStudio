@@ -13,7 +13,7 @@ export const LARGE_EXPORT_ROWS = 500_000;
 export function exportFormatAdvice(estimatedRows: number | null | undefined, filePath: string): string | null {
   if (!estimatedRows || estimatedRows < LARGE_EXPORT_ROWS) return null;
   const lower = filePath.toLowerCase();
-  if (lower.endsWith(".csv") || lower.endsWith(".gz")) return null;
+  if (lower.endsWith(".csv") || lower.endsWith(".gz") || lower.endsWith(".parquet")) return null;
   const locale = i18n.language || "es";
   const rows = `~${estimatedRows.toLocaleString(locale)}`;
   if (estimatedRows > EXCEL_MAX_ROWS) {

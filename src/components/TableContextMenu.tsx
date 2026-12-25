@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from "react";
 import { MENU_MARGIN, useFittedMenu } from "./ui/useFittedMenu";
 import { useTranslation } from "react-i18next";
-import { Blocks, CopyPlus, Copy, Edit3, Eraser, FileCode2, FileSpreadsheet, History, Layers, Table as TableIcon, Trash2, Zap } from "lucide-react";
+import { Blocks, CopyPlus, Copy, Edit3, Eraser, FileCode2, FileSearch, FileSpreadsheet, History, Layers, Table as TableIcon, Trash2, Zap } from "lucide-react";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
+import { useLocalAnalysisStore } from "../stores/localAnalysisStore";
 import { activeSqlDialect } from "../services/sqlDialect";
 
 /** Actions offered for a table, shared by the explorer and the object browser. */
@@ -125,6 +126,14 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
           <span>{t("contextMenu.exportSql")}</span>
         </button>
       )}
+
+      <button
+        onClick={run((database, table) => useLocalAnalysisStore.getState().openBring({ database, table }))}
+        className={itemClass}
+      >
+        <FileSearch className="w-3.5 h-3.5 text-fg-muted" />
+        <span>{t("contextMenu.localAnalysis")}</span>
+      </button>
 
       {!isView && onGenerateRagnos && (
         <button onClick={run(onGenerateRagnos)} title={t("contextMenu.generateRagnosTitle")} className={itemClass}>

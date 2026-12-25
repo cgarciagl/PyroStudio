@@ -40,6 +40,9 @@ const DatabaseTablesOverviewTab = React.lazy(() => import("./components/Database
 const DatabaseAgentTab = React.lazy(() => import("./components/DatabaseAgentTab").then(m => ({ default: m.DatabaseAgentTab })));
 const ObjectBrowserTab = React.lazy(() => import("./components/ObjectBrowserTab").then(m => ({ default: m.ObjectBrowserTab })));
 
+const LocalAnalysisTab = React.lazy(() => import("./components/LocalAnalysisTab").then(m => ({ default: m.LocalAnalysisTab })));
+const BringRowsModal = React.lazy(() => import("./components/localAnalysis/BringRowsModal").then(m => ({ default: m.BringRowsModal })));
+
 // Lazy-loaded dialogs & wizards (loaded on demand when triggered)
 const OnboardingWizard = React.lazy(() => import("./components/OnboardingWizard").then(m => ({ default: m.OnboardingWizard })));
 const CreateTableModal = React.lazy(() => import("./components/CreateTableModal").then(m => ({ default: m.CreateTableModal })));
@@ -68,6 +71,7 @@ import { useConnectionStore } from "./stores/connectionStore";
 import { useManualTxStore } from "./stores/manualTxStore";
 import { useSchemaStore } from "./stores/schemaStore";
 import { useUIStore } from "./stores/uiStore";
+import { showLocalAnalysis, unsavedTables, useLocalAnalysisStore } from "./stores/localAnalysisStore";
 import { useWorkspaceStore } from "./stores/workspaceStore";
 import { useEnvVariablesStore } from "./stores/envVariablesStore";
 import { activeSavedConnectionId, connectionEngine, defaultServerDatabase, initialTreeDatabase } from "./types/database";
@@ -433,11 +437,13 @@ export const App: React.FC = () => {
         const { tabs } = useUIStore.getState();
         const staged = tabsWithStagedChanges().length;
         const openTx = tabs.filter((tab) => pendingStatements(tab.id) > 0).length;
-        if (staged === 0 && openTx === 0) return;
+        const localTables = unsavedTables(useLocalAnalysisStore.getState());
+        if (staged === 0 && openTx === 0 && localTables === 0) return;
         event.preventDefault();
         const reasons = [
           staged > 0 ? i18n.t("shell:app.closeReasonStaged", { count: staged }) : "",
           openTx > 0 ? i18n.t("shell:app.closeReasonOpenTx", { count: openTx }) : "",
+          localTables > 0 ? i18n.t("shell:app.closeReasonAnalysis", { count: localTables }) : "",
         ].filter(Boolean);
         useUIStore.getState().showConfirm({
           title: i18n.t("shell:app.closeConfirmTitle"),
@@ -1009,12 +1015,14 @@ export const App: React.FC = () => {
     backupRestore: (db) => openBackupRestoreModal({ targetDatabase: db, tab: "backup" }),
     sqlExport: gate("sqlDump", (db: string) => openSqlExportModal({ database: db })),
     dataMasking: gate("sqlDump", (db: string) => useUIStore.getState().openDataMaskingModal(db)),
+    localAnalysis: showLocalAnalysis,
     users: gate("users", handleOpenUsers),
     agent: gate("databaseAgent", handleOpenAgent),
     reports: gate("databaseReports", handleOpenReports),
   });
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
+  const bringTarget = useLocalAnalysisStore((state) => state.bring);
 
   return (
     <div
@@ -1133,13 +1141,15 @@ export const App: React.FC = () => {
               onReorderTabs={reorderTabs}
               onDuplicateTab={duplicateTab}
               onRenameTab={renameTab}
-              onNewQueryTab={() => handleNewQueryTab()}
+              onNewQueryTab={connectionStatus.is_connected ? () => handleNewQueryTab() : undefined}
+              onShowHome={!connectionStatus.is_connected && activeTab ? () => setActiveTabId(null) : undefined}
             />
           )}
 
           {/* Tab Content or Welcome Screen */}
           <main className={`flex-1 overflow-hidden relative flex ${isSplitView ? "flex-row" : "flex-col"}`}>
-            {tabs.length === 0 ? (
+            {/* The local analysis stays open while the connections are on screen. */}
+            {!activeTab && (
               <WelcomeView
                 onOpenConnectModal={(p) => openConnectModal(p)}
                 isConnected={connectionStatus.is_connected}
@@ -1148,8 +1158,8 @@ export const App: React.FC = () => {
                 profilesVersion={profilesVersion}
                 onNewQuery={() => handleNewQueryTab()}
               />
-            ) : (
-              tabs.map((tab) => {
+            )}
+            {tabs.map((tab) => {
                 const isActive = tab.id === activeTabId;
                 const isSplit = isSplitView && tab.id === splitTabId;
                 const tabTableMeta =
@@ -1324,6 +1334,7 @@ export const App: React.FC = () => {
                             onRefreshDatabase={() => loadSchemaObjects(tab.database, true)}
                           />
                         )}
+                        {tab.type === "local_analysis" && <LocalAnalysisTab />}
                         {tab.type === "agent" && (
                           <DatabaseAgentTab
                             database={tab.database}
@@ -1335,8 +1346,7 @@ export const App: React.FC = () => {
                     </TabIdContext.Provider>
                   </div>
                 );
-              })
-            )}
+              })}
           </main>
         </div>
       </div>
@@ -1394,6 +1404,8 @@ export const App: React.FC = () => {
             await loadSchemaObjects(database, true);
           }}
         />
+
+        {bringTarget && <BringRowsModal target={bringTarget} />}
 
         {ragnosTarget && (
           <RagnosDatasetModal target={ragnosTarget} onClose={() => setRagnosTarget(null)} />

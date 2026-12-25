@@ -56,6 +56,8 @@ tauri-plugin-window-state = "2"
 sys-locale = "0.3"
 arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }
 png = "0.18"
+# Embedded analysis engine ("Local analysis"), built from source: DuckDB 2.0.1.
+duckdb = { version = "=1.20001.0", features = ["bundled", "parquet", "json", "appender-arrow"] }
 
 [dev-dependencies]
 tempfile = "3"

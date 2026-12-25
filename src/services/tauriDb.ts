@@ -1,3 +1,4 @@
+import type { AnalysisImport, AnalysisState } from "../types/localAnalysis";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { killThreadSql } from "../utils/killSql";
 import type { RagnosDatasetDraft, RagnosMakeOutput, RagnosSpecIssue } from "../utils/ragnosSpec";
@@ -688,6 +689,86 @@ export const dbService = {
     const channel = new Channel<{ rows: number }>();
     channel.onmessage = onProgress ?? (() => {});
     return await safeInvoke<DataProfile>("profile_table", { request, onProgress: channel });
+  },
+
+  // ─── Local analysis ───────────────────────────────────────────────────────
+
+  async localAnalysisState(): Promise<AnalysisState> {
+    return await safeInvoke<AnalysisState>("local_analysis_state");
+  },
+
+  async pickAnalysisFiles(): Promise<string[]> {
+    return await safeInvoke<string[]>("pick_analysis_files_dialog");
+  },
+
+  async addAnalysisFiles(paths: string[], asText = false): Promise<AnalysisState> {
+    return await safeInvoke<AnalysisState>("local_analysis_add_files", { paths, asText });
+  },
+
+  async importToAnalysis(
+    request: AnalysisImport,
+    onProgress: (rows: number) => void,
+  ): Promise<{ name: string; state: AnalysisState }> {
+    const channel = new Channel<{ rows: number }>();
+    channel.onmessage = ({ rows }) => onProgress(rows);
+    return await safeInvoke("local_analysis_import", { request, onProgress: channel });
+  },
+
+  async refreshAnalysisSource(
+    name: string,
+    onProgress: (rows: number) => void,
+  ): Promise<{ name: string; state: AnalysisState }> {
+    const channel = new Channel<{ rows: number }>();
+    channel.onmessage = ({ rows }) => onProgress(rows);
+    return await safeInvoke("local_analysis_refresh", { name, onProgress: channel });
+  },
+
+  async refreshAnalysisFile(name: string, path: string): Promise<AnalysisState> {
+    return await safeInvoke<AnalysisState>("local_analysis_refresh_file", { name, path });
+  },
+
+  async canReadAnalysisFile(path: string): Promise<boolean> {
+    return await safeInvoke<boolean>("local_analysis_can_read", { path });
+  },
+
+  async removeAnalysisSource(name: string): Promise<AnalysisState> {
+    return await safeInvoke<AnalysisState>("local_analysis_remove", { name });
+  },
+
+  async queryAnalysis(sql: string): Promise<QueryExecutionResult> {
+    return await safeInvoke<QueryExecutionResult>("local_analysis_query", { sql });
+  },
+
+  async cancelAnalysis(): Promise<void> {
+    await safeInvoke<void>("local_analysis_cancel");
+  },
+
+  async saveAnalysisDialog(defaultName: string): Promise<string | null> {
+    return await safeInvoke<string | null>("save_analysis_dialog", { defaultName });
+  },
+
+  async saveAnalysis(path: string): Promise<AnalysisState> {
+    return await safeInvoke<AnalysisState>("local_analysis_save", { path });
+  },
+
+  async openAnalysisDialog(): Promise<string | null> {
+    return await safeInvoke<string | null>("open_analysis_dialog");
+  },
+
+  async openAnalysis(path: string): Promise<AnalysisState> {
+    return await safeInvoke<AnalysisState>("local_analysis_open", { path });
+  },
+
+  async closeAnalysis(): Promise<AnalysisState> {
+    return await safeInvoke<AnalysisState>("local_analysis_close");
+  },
+
+  async saveAnalysisExportDialog(defaultName: string): Promise<string | null> {
+    return await safeInvoke<string | null>("save_analysis_export_dialog", { defaultName });
+  },
+
+  async exportAnalysis(sql: string, path: string): Promise<{ path: string; rows: number }> {
+    return await safeInvoke("local_analysis_export", { sql, path });
   },
 
   async profileRows(columns: string[], rows: unknown[][]): Promise<DataProfile> {

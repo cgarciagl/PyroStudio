@@ -20,6 +20,7 @@ import {
   FileCode2,
   ArrowRight,
   Command,
+  FileSearch,
   FlaskConical,
   LayoutGrid,
   List,
@@ -31,6 +32,7 @@ import { useWorkspaceStore } from "../stores/workspaceStore";
 import { folderNames, groupByFolder } from "../utils/connectionFolders";
 import { configFromProfile } from "../utils/connectionConfig";
 import { useUIStore } from "../stores/uiStore";
+import { showLocalAnalysis } from "../stores/localAnalysisStore";
 import { recentWorkStorage, type RecentWorkData } from "../services/recentWorkStorage";
 import { usePreferenceStore } from "../stores/preferenceStore";
 import { ConfirmModal } from "./ConfirmModal";
@@ -695,6 +697,10 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   {t("welcome.newQuery")}
                 </button>
               )}
+              <button type="button" onClick={showLocalAnalysis} className={ghostBtn} title={t("dbTools.localAnalysis.hint")}>
+                <FileSearch className="w-3.5 h-3.5" />
+                {t("dbTools.localAnalysis.label")}
+              </button>
               <button type="button" onClick={() => useUIStore.getState().toggleCommandPalette()} className={ghostBtn}>
                 <Command className="w-3.5 h-3.5" />
                 {t("welcome.commandPalette")}
@@ -721,6 +727,10 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   <Command className="w-3.5 h-3.5" />
                   <span className="hidden md:inline">{t("welcome.commands")}</span>
                   <span className="ml-1 hidden md:flex gap-0.5"><Kbd>Ctrl</Kbd><Kbd>P</Kbd></span>
+                </button>
+                <button type="button" onClick={showLocalAnalysis} className={ghostBtn} title={t("dbTools.localAnalysis.hint")} aria-label={t("dbTools.localAnalysis.label")}>
+                  <FileSearch className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">{t("dbTools.localAnalysis.label")}</span>
                 </button>
                 <button type="button" onClick={() => useUIStore.getState().requestDemo()} className={ghostBtn} title={t("welcome.tryDemoTitle")}>
                   <FlaskConical className="w-3.5 h-3.5" />

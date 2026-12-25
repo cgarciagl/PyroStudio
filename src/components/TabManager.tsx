@@ -20,6 +20,8 @@ import {
   Bot,
   FileText,
   Copy,
+  FileSearch,
+  Home,
   Columns2,
   Pencil,
   ArrowRight,
@@ -56,6 +58,8 @@ export interface TabManagerProps {
   onDuplicateTab?: (id: string) => void;
   onRenameTab?: (id: string, newTitle: string) => void;
   onNewQueryTab?: () => void;
+  /** Without a connection: back to the list of connections. */
+  onShowHome?: () => void;
   /** Tab shown to the right of the active one (split view). */
   splitTabId?: string | null;
   /** Opens a tab in the right pane, or closes the split with `null`. Omit to disable split view. */
@@ -441,6 +445,8 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
         return <GitCompareArrows className="w-3.5 h-3.5 shrink-0 opacity-70" />;
       case "data_transfer":
         return <ArrowLeftRight className="w-3.5 h-3.5 shrink-0 opacity-70" />;
+      case "local_analysis":
+        return <FileSearch className="w-3.5 h-3.5 shrink-0 opacity-70" />;
       case "query":
       default:
         return <Terminal className="w-3.5 h-3.5 shrink-0 opacity-70" />;
@@ -590,6 +596,16 @@ export const TabManager: React.FC<TabManagerProps> = (props) => {
       })}
 
       </div>
+
+      {props.onShowHome && (
+        <button
+          type="button"
+          onClick={props.onShowHome}
+          className="mb-1 ml-1 flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+        >
+          <Home className="w-3.5 h-3.5" /> {t("tabs.home")}
+        </button>
+      )}
 
       {/* New Query Tab Button */}
       {onNewQueryTab && (

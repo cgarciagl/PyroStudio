@@ -15,8 +15,8 @@
     "applyFailedDetails": "La pestaña sigue abierta con sus cambios pendientes."
   },
   "export": {
-    "overExcelMax": "La tabla tiene {{rows}} filas: Excel admite {{maxRows}} por hoja, así que el archivo tendrá unas {{sheets}} hojas y será lento de generar y de abrir. Para este volumen se recomienda CSV.gz (comprimido) o CSV por partes (Configuración → Rejilla y exportación).",
-    "largeExcel": "La tabla tiene {{rows}} filas: un Excel de ese tamaño tarda en generarse y en abrirse. Para este volumen se recomienda CSV o CSV.gz.",
+    "overExcelMax": "La tabla tiene {{rows}} filas: Excel admite {{maxRows}} por hoja, así que el archivo tendrá unas {{sheets}} hojas y será lento de generar y de abrir. Para este volumen se recomienda Parquet, CSV.gz (comprimido) o CSV por partes (Configuración → Rejilla y exportación).",
+    "largeExcel": "La tabla tiene {{rows}} filas: un Excel de ese tamaño tarda en generarse y en abrirse. Para este volumen se recomienda CSV, CSV.gz o Parquet.",
     "etaSeconds": "~{{seconds}} s",
     "etaMinutes": "~{{minutes}} min",
     "etaHoursMinutes": "~{{hours}} h {{minutes}} min",

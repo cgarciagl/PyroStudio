@@ -51,6 +51,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 - **Hardware-accelerated Canvas Data Grid (60 FPS)** for browsing millions of cells with inline editing.
 - **Streaming Excel (`.xlsx`) & CSV import/export** directly to disk without interactive row limits, plus **schema diff, data compare, and cross-engine transfers**.
 - **Data exploration:** a profile of every column (distribution, nulls, outliers), one-click histogram, scatter, violin, over-time and correlation charts on tables and query results (copy or save them as images), a **pivot table** built by dragging columns, an AI reading of the profile that never sends rows, and **Open in Python** (a Jupyter notebook with the data ready in pandas). Big tables are read by sampling; pivot tables add up every row.
+- **Local analysis:** SQL over CSV, Parquet and JSON files, joined with tables from any of your connections and saved as a local copy that works offline. Powered by DuckDB, built into the app.
 - **Backup and restore:** `.sql` files or compressed folders that can be verified, with differential and incremental copies (MariaDB/MySQL), and scheduled backups with retention (MariaDB/MySQL and PostgreSQL). SQLite and Firebird use their native formats.
 - **Performance diagnostics suite:** visual EXPLAIN, heuristic Index Advisor, `slow_log` / `pg_stat_statements` viewer, and interactive session termination.
 - **Project Workspaces:** share connections and SQL favorites per folder/team without ever exposing secrets (see [docs/WORKSPACES.md](docs/WORKSPACES.md)).
@@ -249,6 +250,7 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 | Schema diff | ✅ | ✅ | ✅ | ✅ | — | — |
 | Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Data profile, charts, pivot table & Open in Python | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Local analysis & export to Parquet | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(by permission)* | ✅ *(V$ privileges)* | — | ✅ *(MON$)* |
 | ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 

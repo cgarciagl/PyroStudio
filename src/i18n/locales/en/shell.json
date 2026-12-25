@@ -43,6 +43,7 @@
     "pendingChanges": "Pending changes",
     "closePinnedTitle": "Close pinned tab",
     "closeTabTitle": "Close tab (or middle click)",
+    "home": "Connections",
     "newQueryTabTitle": "New SQL query tab",
     "unpinTab": "Unpin tab",
     "pinTab": "Pin tab",
@@ -262,7 +263,7 @@
       "createTableSubtitle": "Visual table creation wizard in '{{db}}'",
       "importExcelTitle": "Import Excel File...",
       "importExcelSubtitle": "Load data from .xlsx / .xls spreadsheet",
-      "exportQuickTitle": "Export results (Excel or CSV)...",
+      "exportQuickTitle": "Export results (Excel, CSV or Parquet)...",
       "exportQuickSubtitle": "Export current data to native Excel file",
       "exportSqlTitle": "Export Database to SQL...",
       "exportSqlSubtitle": "Generate .sql file with DDL and INSERTs",
@@ -416,6 +417,8 @@
     "closeConfirmTitle": "Close PyroStudio",
     "closeReasonStaged": "{{count}} tab(s) with unapplied grid changes",
     "closeReasonOpenTx": "{{count}} uncommitted transaction(s), which will be rolled back",
+    "closeReasonAnalysis_one": "{{count}} unsaved table of the local analysis",
+    "closeReasonAnalysis_other": "{{count}} unsaved tables of the local analysis",
     "closeReasonJoin": " and ",
     "closeConfirmMessage": "There are {{reasons}}. Close anyway?",
     "closeConfirmButton": "Close without saving",
@@ -426,6 +429,7 @@
     "dropTableErrorMessage": "Could not drop table '{{table}}' from database '{{db}}'.",
     "queryTabTitle": "Query {{n}}",
     "tabTitles": {
+      "localAnalysis": "Local analysis",
       "dashboard": "Dashboard",
       "health": "Health",
       "indexAdvisor": "Index Advisor",
@@ -456,6 +460,7 @@
     "switchConnectionErrorTitle": "Could not connect to “{{name}}”"
   },
   "dbTools": {
+    "localAnalysis": { "label": "Local analysis", "hint": "SQL over CSV and Parquet, joined with your tables" },
     "groups": {
       "diagnostics": "Diagnostics",
       "schema": "Schema",

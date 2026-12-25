@@ -51,6 +51,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 - **Cuadrícula Canvas por aceleración gráfica (60 FPS)** para explorar millones de celdas con edición in-place.
 - **Importación y exportación Excel (`.xlsx`) / CSV por streaming** directo a disco sin límite interactivo de filas, además de **comparador de esquemas, comparación de datos y transferencias entre motores**.
 - **Exploración de datos:** perfil de cada columna (distribución, nulos, atípicos), histograma, dispersión, violín, gráfica en el tiempo y correlaciones con un clic en tablas y resultados (se copian o guardan como imagen), una **tabla dinámica** que se arma arrastrando columnas, una lectura del perfil con IA que nunca envía filas, y **Abrir en Python** (un cuaderno de Jupyter con los datos listos en pandas). Las tablas grandes se leen por muestreo; la tabla dinámica suma todas las filas.
+- **Análisis local:** SQL sobre archivos CSV, Parquet y JSON, cruzados con tablas de cualquiera de tus conexiones y guardados como una copia local que funciona sin conexión. Con DuckDB, incluido en la app.
 - **Respaldo y restauración:** archivos `.sql` o carpetas comprimidas que se pueden verificar, con copias diferenciales e incrementales (MariaDB/MySQL), y respaldos programados con retención (MariaDB/MySQL y PostgreSQL). SQLite y Firebird usan sus formatos nativos.
 - **Herramientas de diagnóstico de rendimiento:** EXPLAIN visual, Asesor de Índices heurístico, visor de `slow_log` / `pg_stat_statements` y terminación interactiva de sesiones.
 - **Workspaces por proyecto:** organiza y comparte conexiones y favoritos SQL por carpeta/equipo sin exponer contraseñas (ver [docs/WORKSPACES.md](docs/WORKSPACES.md)).
@@ -249,6 +250,7 @@ Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o po
 | Comparación de esquemas | ✅ | ✅ | ✅ | ✅ | — | — |
 | Importación y exportación Excel (`.xlsx`) / CSV | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Perfil de datos, gráficas, tabla dinámica y Abrir en Python | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Análisis local y exportación a Parquet | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Herramientas de servidor *(panel, bloqueos, procesos, lentas)* | ✅ | ✅ | ✅ *(según permisos)* | ✅ *(permisos V$)* | — | ✅ *(MON$)* |
 | Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 

@@ -1,0 +1,102 @@
+{
+  "title": "Análise local",
+  "loading": "Abrindo a análise local…",
+  "sources": "Arquivos e tabelas",
+  "editorPlaceholder": "Escreva SQL sobre os arquivos e tabelas à esquerda. Você pode cruzá-los com JOIN.",
+  "empty": {
+    "title": "Consulte arquivos e tabelas juntos, no seu computador",
+    "description": "Abra um CSV ou um Parquet e consulte com SQL, cruze com tabelas das suas conexões e salve tudo como uma cópia local para continuar sem conexão. O servidor é lido apenas uma vez, e seus arquivos nunca são modificados.",
+    "formats": "Lê CSV, TSV, Parquet e JSON, também compactados (.gz)."
+  },
+  "toolbar": {
+    "run": "Executar",
+    "runTitle": "Executar tudo ou a seleção (Ctrl+Enter)",
+    "cancel": "Cancelar",
+    "addFiles": "Abrir arquivos",
+    "bringTable": "Trazer tabela",
+    "saveCopy": "Salvar cópia",
+    "saveAs": "Salvar como",
+    "saveCopyTitle": "Salva os dados de todos os arquivos e tabelas em um único arquivo .duckdb",
+    "openCopy": "Abrir cópia",
+    "startOver": "Começar de novo"
+  },
+  "copy": {
+    "defaultName": "analise.duckdb",
+    "open": "Cópia local: {{file}}",
+    "unsaved": "Não salva"
+  },
+  "notice": {
+    "saved": "Cópia salva em {{file}}. As mudanças são salvas sozinhas.",
+    "exported": "{{rows}} linhas exportadas para {{file}}"
+  },
+  "tasks": {
+    "files": "Lendo arquivos…",
+    "import": "Trazendo linhas…",
+    "refresh": "Atualizando…",
+    "query": "Consultando…",
+    "save": "Salvando a cópia…",
+    "open": "Abrindo a cópia…",
+    "export": "Exportando…",
+    "close": "Fechando…",
+    "remove": "Removendo…",
+    "rows": "{{rows}} linhas"
+  },
+  "source": {
+    "createdHere": "Criada aqui com SQL",
+    "live": "{{file}} · lido a cada consulta",
+    "copied": "{{from}} · {{when}}",
+    "aQuery": "consulta",
+    "filter": "Filtro: {{filter}}",
+    "columns": "Ver colunas de {{name}}",
+    "actions": "Ações de {{name}}",
+    "preview": "Ver as primeiras linhas",
+    "refresh": "Atualizar dados",
+    "asText": "Ler tudo como texto",
+    "asTextHint": "Útil quando o tipo de uma coluna foi detectado errado",
+    "detectTypes": "Detectar os tipos",
+    "remove": "Remover da análise",
+    "insertColumn": "Inserir na consulta",
+    "zeroDates": "As datas 0000-00-00 ficaram vazias em: {{columns}}"
+  },
+  "remove": {
+    "title": "Remover “{{name}}” da análise?",
+    "fileMessage": "O arquivo original não é excluído.",
+    "tableMessage": "As linhas guardadas aqui são excluídas. A tabela original não é alterada."
+  },
+  "discard": {
+    "title": "A análise não está salva",
+    "message_one": "{{count}} tabela trazida para esta análise será perdida. Para mantê-la, salve antes uma cópia local.",
+    "message_other": "{{count}} tabelas trazidas para esta análise serão perdidas. Para mantê-las, salve antes uma cópia local.",
+    "confirm": "Continuar sem salvar"
+  },
+  "results": {
+    "tab": "Resultados ({{rows}})",
+    "none": "Execute a consulta para ver as linhas aqui.",
+    "limited": "Mostrando as primeiras {{rows}} linhas",
+    "export": "Exportar",
+    "exportTitle": "Exporta todas as linhas da consulta para Parquet ou CSV",
+    "fileName": "resultado"
+  },
+  "bring": {
+    "title": "Trazer uma tabela",
+    "queryTitle": "Trazer o resultado da consulta",
+    "intro": "Copia as linhas da tabela para o seu computador, para cruzá-las com outras. O servidor recebe apenas uma leitura.",
+    "queryIntro": "A consulta inteira é executada, sem limite de linhas, e o resultado é copiado para o seu computador.",
+    "notConnected": "Para trazer uma tabela, conecte-se primeiro ao banco de dados dela. O que já está na análise é mantido.",
+    "connect": "Conectar",
+    "cancel": "Cancelar",
+    "action": "Trazer",
+    "database": "Banco de dados ou esquema",
+    "table": "Tabela",
+    "searchTable": "Buscar tabela",
+    "noTables": "Não há tabelas para mostrar.",
+    "name": "Nome na análise",
+    "columns": "Colunas ({{chosen}} de {{total}})",
+    "all": "Todas",
+    "none": "Nenhuma",
+    "filter": "Somente as linhas que atendam (opcional)",
+    "filterPlaceholder": "data >= '2026-01-01'",
+    "filterHint": "É a condição de um WHERE, escrita como o seu servidor espera.",
+    "progress": "{{rows}} linhas trazidas"
+  }
+}

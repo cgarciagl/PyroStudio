@@ -20,6 +20,8 @@ import { EmptyResultOverlay } from "./EmptyResultOverlay";
 import { provideEnumEditor } from "./EnumCellEditor";
 
 export interface GridViewportProps {
+  /** Nothing can be edited: the hint about editing is left out. */
+  isReadonly?: boolean;
   isLoading: boolean;
   dataResult: TableDataResult | null;
   columns: GridColumn[];
@@ -58,6 +60,7 @@ export interface GridViewportProps {
 }
 
 export const GridViewport: React.FC<GridViewportProps> = ({
+  isReadonly = false,
   isLoading,
   dataResult,
   columns,
@@ -180,7 +183,7 @@ export const GridViewport: React.FC<GridViewportProps> = ({
       />
     )}
 
-    {stagedChangeCount === 0 && (dataResult?.rows?.length ?? 0) > 0 && (
+    {!isReadonly && stagedChangeCount === 0 && (dataResult?.rows?.length ?? 0) > 0 && (
       <FirstTimeHint id="grid" className="absolute bottom-4 right-4 z-20 max-w-xs">
         {t("viewport.firstTimeHint")}
       </FirstTimeHint>

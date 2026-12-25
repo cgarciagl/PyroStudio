@@ -55,6 +55,7 @@ pub async fn save_excel_dialog(
         .add_filter("Excel Spreadsheet (*.xlsx)", &["xlsx"])
         .add_filter("CSV (*.csv)", &["csv"])
         .add_filter("CSV comprimido (*.csv.gz)", &["gz"])
+        .add_filter("Parquet (*.parquet)", &["parquet"])
         .set_file_name(&file_name)
         .set_title(&crate::tr!("excel._b2"))
         .save_file()
@@ -146,7 +147,35 @@ fn dataset_stream(columns: Vec<String>, rows: Vec<Vec<serde_json::Value>>) -> Ro
     futures_util::StreamExt::boxed(futures_util::stream::iter(header.chain(rows)))
 }
 
-/// Saves a table made by the interface as Excel or, by its extension, CSV.
+/// Parquet file with the rows of the interface; returns how many it holds.
+async fn dataset_to_parquet(
+    columns: Vec<String>,
+    rows: Vec<Vec<serde_json::Value>>,
+    target: std::path::PathBuf,
+) -> Result<usize, String> {
+    use crate::local_analysis::{parquet, Cancellation, Incoming};
+    let incoming = Incoming {
+        rows: dataset_stream(columns, rows),
+        // Only used to read declared types, and these rows have none.
+        engine: crate::db::engine::DbEngine::Sqlite,
+        declared: Vec::new(),
+    };
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        parquet::export_rows(
+            incoming,
+            &target,
+            &runtime,
+            &Cancellation::default(),
+            &|_| {},
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map(|rows| rows as usize)
+}
+
+/// Saves a table made by the interface as Excel or, by its extension, CSV or Parquet.
 #[tauri::command]
 pub async fn export_dataset_file(
     columns: Vec<String>,
@@ -165,6 +194,17 @@ pub async fn export_dataset_file(
         CANCEL_EXCEL_OPERATION.store(false, Ordering::Relaxed);
         let stream = dataset_stream(columns, rows);
         return csv_export::export_csv(stream, file_path.as_ref(), gzip, None, None, start).await;
+    }
+    let target = std::path::PathBuf::from(&file_path);
+    if crate::local_analysis::parquet::is_parquet(&target) {
+        let total_rows = dataset_to_parquet(columns, rows, target.clone()).await?;
+        return Ok(ExportSummary {
+            total_rows,
+            execution_time_ms: start.elapsed().as_millis() as u64,
+            file_size_bytes: std::fs::metadata(&target).map_or(0, |data| data.len()),
+            file_path,
+            masking_notes: Vec::new(),
+        });
     }
     tokio::task::spawn_blocking(move || {
         exporter::export_dataset_to_excel(columns, rows, file_path, start)
@@ -191,5 +231,32 @@ mod tests {
             text.trim_start_matches('\u{feff}'),
             "x,y,z\r\n\"a, b\",1.5,\r\n"
         );
+    }
+
+    #[tokio::test]
+    async fn a_table_of_the_interface_is_saved_as_parquet() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tabla.parquet");
+        let rows = vec![
+            vec!["a, b".into(), 1.5.into(), 7.into()],
+            vec!["c".into(), serde_json::Value::Null, 8.into()],
+        ];
+        let columns = vec!["x".into(), "y".into(), "z".into()];
+        let written = dataset_to_parquet(columns, rows, path.clone())
+            .await
+            .unwrap();
+        assert_eq!(written, 2);
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        let read: (String, String, i64) = conn
+            .query_row(
+                &format!(
+                    "SELECT max(x), typeof(max(y)), CAST(sum(z) AS BIGINT) FROM read_parquet('{}')",
+                    path.display()
+                ),
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(read, ("c".into(), "DOUBLE".into(), 15));
     }
 }

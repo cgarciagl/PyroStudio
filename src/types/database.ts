@@ -240,7 +240,8 @@ export interface OpenTab {
     | "data_diff"
     | "data_transfer"
     | "users"
-    | "locks";
+    | "locks"
+    | "local_analysis";
   database: string;
   tableName?: string;
   initialView?: "custom" | "server_log";
