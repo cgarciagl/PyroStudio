@@ -24,6 +24,7 @@ import type {
 } from "../types/database";
 import {
   buildExplainTree,
+  isDuckDbPlan,
   sqliteExplainRowToPlanRow,
   type SqliteExplainRow,
 } from "../utils/explainTreeParser";
@@ -148,6 +149,8 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
     typeof estimatedTotalRows === "number" && Number.isFinite(estimatedTotalRows)
       ? Math.round(estimatedTotalRows)
       : rows.reduce((acc, r) => acc + (r.rows || 0), 0);
+  // DuckDB answers nearly everything by scanning only the columns and blocks it needs.
+  const scansColumns = isDuckDbPlan(jsonPlan);
   const hasFullTableScan = rows.some((r) => r.type === "ALL");
   // A full scan names the clustered index it walks (SQL Server), but it
   // does not use it to find rows.
@@ -225,7 +228,13 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
             )}
             {t("plan.metrics.access")}
             <span className="font-mono text-fg">
-              {hasFullTableScan ? t("plan.metrics.fullTableScan") : t("plan.metrics.optimizedIndex")}
+              {t(
+                scansColumns
+                  ? "plan.metrics.columnScan"
+                  : hasFullTableScan
+                    ? "plan.metrics.fullTableScan"
+                    : "plan.metrics.optimizedIndex",
+              )}
             </span>
           </span>
           {hasRowEstimates && (
@@ -426,7 +435,7 @@ export const QueryPlanViewer: React.FC<QueryPlanViewerProps> = ({
                 <div className="flex items-start gap-2 text-fg-muted">
                   <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 shrink-0 text-success" />
                   <span>
-                    {t("plan.diagnostic.clean")}
+                    {t(scansColumns ? "plan.diagnostic.columnScan" : "plan.diagnostic.clean")}
                   </span>
                 </div>
               )}

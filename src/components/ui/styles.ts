@@ -47,8 +47,9 @@ export const secondaryBtn =
 export const dangerBtn =
   "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-danger-solid hover:opacity-90 text-accent-fg transition-colors disabled:opacity-50 disabled:pointer-events-none";
 
+/** `pyro-field` fills the width like `w-full`, but a `w-*` added next to it wins. */
 export const inputClass =
-  "w-full px-2.5 py-1.5 rounded-md text-xs bg-canvas border border-line text-fg placeholder:text-fg-subtle focus:outline-none focus:border-accent transition-colors disabled:opacity-50";
+  "pyro-field px-2.5 py-1.5 rounded-md text-xs bg-canvas border border-line text-fg placeholder:text-fg-subtle focus:outline-none focus:border-accent transition-colors disabled:opacity-50";
 
 export const selectClass = inputClass;
 

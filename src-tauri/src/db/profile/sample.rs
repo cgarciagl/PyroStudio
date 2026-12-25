@@ -197,6 +197,9 @@ pub fn native_sample_sql(
         DbEngine::Oracle => Some(format!(
             "SELECT {select} FROM {table_ref} SAMPLE BLOCK ({percent:.6}) SEED (1)"
         )),
+        DbEngine::DuckDb => Some(format!(
+            "SELECT {select} FROM {table_ref} TABLESAMPLE reservoir({SAMPLE_ROWS} ROWS) REPEATABLE (1)"
+        )),
         _ => None,
     }
 }

@@ -232,6 +232,49 @@ pub fn parse_type(engine: DbEngine, raw_type: &str) -> LogicalType {
                 LogicalType::Text
             }
         }
+        DbEngine::DuckDb => {
+            // `INTEGER[]`, `STRUCT(…)`, `MAP(…)` and enums travel as text.
+            if lower.ends_with(']') || matches!(base, "struct" | "map" | "union" | "enum") {
+                LogicalType::Text
+            } else if base == "boolean" {
+                LogicalType::Boolean
+            } else if matches!(base, "ubigint" | "hugeint" | "uhugeint") {
+                LogicalType::Decimal(Some(
+                    if base == "ubigint" {
+                        "(20,0)"
+                    } else {
+                        "(38,0)"
+                    }
+                    .into(),
+                ))
+            } else if matches!(
+                base,
+                "tinyint"
+                    | "smallint"
+                    | "integer"
+                    | "bigint"
+                    | "utinyint"
+                    | "usmallint"
+                    | "uinteger"
+            ) {
+                LogicalType::Integer
+            } else if matches!(base, "float" | "real" | "double") {
+                LogicalType::Float
+            } else if matches!(base, "decimal" | "numeric") {
+                LogicalType::Decimal(declared_precision(&lower))
+            } else if base == "blob" {
+                LogicalType::Binary
+            } else if base == "json" {
+                LogicalType::Json
+            } else if base == "uuid" {
+                LogicalType::Uuid
+            } else if base.starts_with("timestamp_") {
+                LogicalType::DateTime
+            } else {
+                // DuckDB does not keep the length of a text.
+                LogicalType::Text
+            }
+        }
         DbEngine::Sqlite => {
             if matches!(base, "bool" | "boolean") {
                 LogicalType::Boolean
@@ -306,6 +349,16 @@ fn precision_fits_oracle(precision: &str) -> bool {
     let digits = parts.next().unwrap_or(i64::MAX);
     let scale = parts.next().unwrap_or(0);
     (1..=38).contains(&digits) && (-84..=127).contains(&scale)
+}
+
+/// DuckDB caps DECIMAL at 38 digits.
+fn precision_fits_duckdb(precision: &str) -> bool {
+    let mut parts = precision
+        .trim_matches(|c| c == '(' || c == ')')
+        .split(',')
+        .map(|p| p.parse::<u32>().unwrap_or(u32::MAX));
+    let digits = parts.next().unwrap_or(u32::MAX);
+    digits <= 38 && parts.next().unwrap_or(0) <= digits
 }
 
 /// MySQL caps DECIMAL at 65 digits and 30 decimals.
@@ -464,6 +517,25 @@ pub fn render_type(engine: DbEngine, logical: &LogicalType, is_indexed_or_pk: bo
             LogicalType::Json => "JSONB".into(),
             LogicalType::Uuid => "UUID".into(),
         },
+        DbEngine::DuckDb => match logical {
+            LogicalType::Boolean => "BOOLEAN".into(),
+            LogicalType::Integer => "BIGINT".into(),
+            LogicalType::UnsignedBigInteger => "UBIGINT".into(),
+            LogicalType::Float => "DOUBLE".into(),
+            LogicalType::Decimal(Some(precision)) if precision_fits_duckdb(precision) => {
+                format!("DECIMAL{precision}")
+            }
+            LogicalType::Decimal(_) => "DECIMAL(38,10)".into(),
+            LogicalType::Binary => "BLOB".into(),
+            LogicalType::Char(_) | LogicalType::Text => "VARCHAR".into(),
+            LogicalType::Date => "DATE".into(),
+            LogicalType::Time => "TIME".into(),
+            LogicalType::TimeTz => "TIME WITH TIME ZONE".into(),
+            LogicalType::DateTime => "TIMESTAMP".into(),
+            LogicalType::TimestampTz => "TIMESTAMP WITH TIME ZONE".into(),
+            LogicalType::Json => "JSON".into(),
+            LogicalType::Uuid => "UUID".into(),
+        },
         DbEngine::Sqlite => match logical {
             // SQLite INTEGER is signed 64-bit, like BIGINT in PG/Firebird.
             LogicalType::Boolean | LogicalType::Integer | LogicalType::UnsignedBigInteger => {
@@ -501,7 +573,8 @@ pub fn parse_default(engine: DbEngine, value: String, is_expression: bool) -> Lo
                 }
             }
         }
-        DbEngine::Postgres => {
+        // DuckDB writes them like PostgreSQL, without the casts.
+        DbEngine::Postgres | DbEngine::DuckDb => {
             let trimmed = value.trim();
             if lower.starts_with("now()") || lower.starts_with("current_timestamp") {
                 LogicalDefault::CurrentTimestamp
@@ -643,11 +716,13 @@ pub fn render_default(engine: DbEngine, logical: LogicalDefault) -> (String, boo
         }
         (DbEngine::Sqlite, LogicalDefault::CurrentTimestamp) => ("(datetime('now'))".into(), true),
         (DbEngine::Sqlite, LogicalDefault::CurrentDate) => ("(date('now'))".into(), true),
-        (DbEngine::Postgres, LogicalDefault::CurrentTimestamp) => {
+        (DbEngine::Postgres | DbEngine::DuckDb, LogicalDefault::CurrentTimestamp) => {
             ("CURRENT_TIMESTAMP".into(), true)
         }
-        (DbEngine::Postgres, LogicalDefault::CurrentDate) => ("CURRENT_DATE".into(), true),
-        (DbEngine::Postgres, LogicalDefault::Bit(on)) => {
+        (DbEngine::Postgres | DbEngine::DuckDb, LogicalDefault::CurrentDate) => {
+            ("CURRENT_DATE".into(), true)
+        }
+        (DbEngine::Postgres | DbEngine::DuckDb, LogicalDefault::Bit(on)) => {
             (if on { "true" } else { "false" }.into(), true)
         }
         (DbEngine::Oracle, LogicalDefault::CurrentTimestamp) => ("CURRENT_TIMESTAMP".into(), true),

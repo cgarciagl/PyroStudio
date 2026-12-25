@@ -13,10 +13,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::Emitter;
 
-use super::backend::DatabaseBackend;
+use super::backend::{AppendRows, DatabaseBackend};
 use super::connection::create_standalone_session;
 use super::dialect::{Dialect, POSTGRES_DIALECT, SQLITE_DIALECT};
 use super::diff::fetch_schema_views;
+use super::duckdb::transfer::{continue_numbering, Staging};
 use super::engine::DbEngine;
 use super::error::PyroError;
 use super::event::{get_event_definition, list_events};
@@ -37,6 +38,7 @@ use super::schema_design::{
 };
 use super::sql_dump::{format_sql_value_typed_with_dialect, is_binary_column_type};
 use super::state::DbState;
+use super::table::truncate_table;
 use super::trigger::{get_trigger_definition, list_triggers};
 pub use super::type_mapping::map_column_type;
 use super::type_mapping::{parse_type, translate_default, LogicalType};
@@ -627,6 +629,25 @@ fn build_table_ddl_parts(
             .iter()
             .any(|c| c.primary_key && c.auto_increment);
 
+    if target_engine == DbEngine::DuckDb {
+        // DuckDB numbers rows with a sequence that has to exist before the table.
+        for dc in &mut design_cols {
+            let takes_numbers = dc.auto_increment
+                || dc
+                    .default_value
+                    .as_deref()
+                    .is_some_and(super::duckdb::introspector::is_sequence_default);
+            if takes_numbers {
+                let (create, default) =
+                    super::duckdb::design::new_sequence(target_db, table_name, &dc.name);
+                stmts.push(create);
+                dc.auto_increment = false;
+                dc.default_value = Some(default);
+                dc.default_is_expression = true;
+            }
+        }
+    }
+
     let mut lines: Vec<String> = design_cols
         .iter()
         .map(|c| format!("  {}", column_sql(target_engine, c, true)))
@@ -639,6 +660,20 @@ fn build_table_ddl_parts(
             .collect::<Result<Vec<_>, _>>()?
             .join(", ");
         lines.push(format!("  PRIMARY KEY ({pk_list})"));
+    }
+
+    // A foreign key of DuckDB needs a constraint: a unique index is not enough.
+    let constraints_only = target_engine == DbEngine::DuckDb;
+    for idx in indexes
+        .iter()
+        .filter(|i| constraints_only && is_plain_unique(i))
+    {
+        let columns = idx
+            .columns
+            .iter()
+            .map(|c| qi(target_engine, &c.column_name))
+            .collect::<Result<Vec<_>, _>>()?;
+        lines.push(format!("  UNIQUE ({})", columns.join(", ")));
     }
 
     // Foreign keys (group multi-column FKs by constraint name preserving order)
@@ -662,7 +697,11 @@ fn build_table_ddl_parts(
             });
         }
     }
-    let defer_fks = target_engine == DbEngine::Postgres;
+    // These engines have no switch to stop checking foreign keys.
+    let defer_fks = matches!(
+        target_engine,
+        DbEngine::Postgres | DbEngine::SqlServer | DbEngine::Oracle | DbEngine::Firebird
+    );
     for dfk in &grouped_fks {
         let clause = foreign_key_clause(target_engine, dfk);
         if defer_fks {
@@ -687,7 +726,7 @@ fn build_table_ddl_parts(
 
     // Secondary indexes
     for idx in indexes {
-        if idx.is_primary {
+        if idx.is_primary || (constraints_only && is_plain_unique(idx)) {
             continue;
         }
         // Expression entries (Oracle function-based indexes) only travel
@@ -749,9 +788,9 @@ fn build_table_ddl_parts(
                 format!("{table_name}_{}", idx.key_name)
             };
             // SQLite qualifies the index name and leaves the table bare;
-            // PostgreSQL creates the index in the table's schema and rejects
-            // a qualified index name.
-            let (q_idx, q_tbl) = if target_engine == DbEngine::Postgres {
+            // PostgreSQL and DuckDB create the index in the table's schema and
+            // reject a qualified index name.
+            let (q_idx, q_tbl) = if matches!(target_engine, DbEngine::Postgres | DbEngine::DuckDb) {
                 (qi(target_engine, &idx_name)?, table_ref.clone())
             } else {
                 (
@@ -780,6 +819,19 @@ fn build_table_ddl_parts(
         deferred = deferred.iter().map(|s| portable(s)).collect();
     }
     Ok((stmts, deferred, warnings))
+}
+
+/// Unique index over whole columns, which is the same as a `UNIQUE` constraint.
+fn is_plain_unique(index: &IndexMetadata) -> bool {
+    index.is_unique
+        && !index.is_primary
+        && !index.columns.is_empty()
+        && !index.columns.iter().any(|c| c.column_name.contains('('))
+}
+
+/// Engines whose trigger names belong to the table, not to the schema.
+fn triggers_belong_to_tables(engine: DbEngine) -> bool {
+    matches!(engine, DbEngine::Postgres | DbEngine::DuckDb)
 }
 
 /// Enums and domains to create first when copying PostgreSQL tables to
@@ -874,6 +926,10 @@ fn adapt_cross_engine_default(target_engine: DbEngine, dc: &mut DesignColumn) ->
                 dc.default_value = Some("NEWID()".into());
                 return None;
             }
+            DbEngine::DuckDb => {
+                dc.default_value = Some("uuid()".into());
+                return None;
+            }
             DbEngine::Sqlite => {}
         }
     }
@@ -919,8 +975,8 @@ fn adapt_view_sql(
     }
 
     let mut body = definition.trim().to_string();
-    // SQLite stores full `CREATE VIEW ... AS SELECT ...` in sqlite_master.sql
-    if source_engine == DbEngine::Sqlite {
+    // SQLite and DuckDB keep the full `CREATE VIEW ... AS SELECT ...`
+    if matches!(source_engine, DbEngine::Sqlite | DbEngine::DuckDb) {
         if let Some(pos) = body.to_ascii_uppercase().find(" AS ") {
             body = body[pos + 4..].trim().to_string();
         }
@@ -995,12 +1051,12 @@ fn adapt_view_sql(
 }
 
 /// Routine and trigger DDL ready for the target of a same-engine copy:
-/// MariaDB drops its `DEFINER`, PostgreSQL drops the source schema prefix
+/// MariaDB drops its `DEFINER`, PostgreSQL and DuckDB drop the source schema prefix
 /// so the object lands in the target schema of the search path.
 fn retarget_ddl(target_engine: DbEngine, ddl: &str, source_db: &str) -> String {
     match target_engine {
         DbEngine::MySql => strip_mysql_definer(ddl),
-        DbEngine::Postgres if !source_db.trim().is_empty() => {
+        DbEngine::Postgres | DbEngine::DuckDb if !source_db.trim().is_empty() => {
             super::postgres::dump::unqualify(ddl, source_db.trim())
         }
         _ => ddl.to_string(),
@@ -1060,7 +1116,7 @@ async fn build_transfer_preview(
     let mut statements = Vec::new();
 
     let src_schema = introspector(source);
-    let all_fks = src_schema
+    let mut all_fks = src_schema
         .foreign_keys(source, &request.source_database)
         .await
         .unwrap_or_default();
@@ -1072,7 +1128,19 @@ async fn build_transfer_preview(
             .map(|t| t.create),
     );
 
-    for item in &request.tables {
+    let mut tables = request.tables.clone();
+    if target_engine == DbEngine::DuckDb {
+        let plan = super::duckdb::transfer::LoadPlan::new(target, request, &all_fks).await?;
+        warnings.extend(
+            plan.tables
+                .iter()
+                .flat_map(|item| plan.warnings.get(&item.name).cloned().unwrap_or_default()),
+        );
+        tables = plan.tables;
+        all_fks = plan.foreign_keys;
+    }
+
+    for item in &tables {
         if item.mode == TableTransferMode::DataOnly {
             if request.options.truncate_before_insert {
                 let tref = qualify(
@@ -1232,6 +1300,26 @@ async fn fetch_views_for_engine(
             }
             Ok(plain(map))
         }
+        DbEngine::DuckDb => {
+            let sql = format!(
+                "SELECT view_name, sql FROM duckdb_views() WHERE NOT internal \
+                 AND database_name = current_database() AND schema_name = {}",
+                crate::db::dialect::DUCKDB_DIALECT
+                    .string_literal(super::duckdb::backend::schema_or_main(database))
+            );
+            let res = backend.execute_query(&sql, None).await?;
+            Ok(plain(
+                res.rows
+                    .iter()
+                    .filter_map(|row| {
+                        Some((
+                            row.first()?.as_str()?.to_string(),
+                            row.get(1)?.as_str()?.to_string(),
+                        ))
+                    })
+                    .collect(),
+            ))
+        }
         DbEngine::Postgres => {
             let mut map = plain(fetch_schema_views(backend, database).await?);
             // information_schema.views leaves out materialized views.
@@ -1312,6 +1400,10 @@ pub(crate) async fn run_transfer(
     request: &TransferRequest,
 ) -> Result<TransferResult, PyroError> {
     let started = Instant::now();
+    if target.engine() == DbEngine::DuckDb {
+        // It always checks foreign keys: nothing to switch off in a session.
+        return run_transfer_inner(source, target, request, started).await;
+    }
     let same_sqlite_pool = target.engine() == DbEngine::Sqlite
         && std::ptr::eq(
             source as *const dyn DatabaseBackend as *const (),
@@ -1376,13 +1468,23 @@ async fn run_transfer_inner(
     });
 
     let src_schema = introspector(source);
-    let all_fks = src_schema
+    let mut all_fks = src_schema
         .foreign_keys(source, &request.source_database)
         .await
         .unwrap_or_default();
 
     let mut abort = false;
     let mut deferred_fks: Vec<(String, String)> = Vec::new();
+
+    let mut tables = request.tables.clone();
+    let mut plan_warnings: HashMap<String, Vec<String>> = HashMap::new();
+    if target_engine == DbEngine::DuckDb && !tables.is_empty() {
+        let plan = super::duckdb::transfer::LoadPlan::new(target, request, &all_fks).await?;
+        plan.clear_target(target, request).await;
+        tables = plan.tables;
+        all_fks = plan.foreign_keys;
+        plan_warnings = plan.warnings;
+    }
 
     // 0. Enums and domains the PostgreSQL tables may use.
     for schema_type in postgres_type_statements(source, target_engine, request).await {
@@ -1404,12 +1506,12 @@ async fn run_transfer_inner(
     }
 
     // 1. Tables (structure + data)
-    for item in &request.tables {
+    for item in &tables {
         if abort {
             break;
         }
         let mut table_rows = 0u64;
-        let mut table_warnings: Vec<String> = Vec::new();
+        let mut table_warnings = plan_warnings.remove(&item.name).unwrap_or_default();
         let mut table_err: Option<String> = None;
 
         emit_progress(TransferProgressEvent {
@@ -1486,6 +1588,13 @@ async fn run_transfer_inner(
                     &request.target_database,
                     &target_case(source_engine, target_engine, &item.name),
                 ) {
+                    Ok(_) if target_engine == DbEngine::DuckDb => {
+                        if let Err(err) =
+                            truncate_table(target, &request.target_database, &item.name).await
+                        {
+                            table_err = Some(crate::tr!("db.transfer.__10", err = err));
+                        }
+                    }
                     Ok(tref) => {
                         let trunc_sql = target_engine.dialect().truncate_table(&tref);
                         if let Err(err) = target.execute_query(&trunc_sql, target_db_arg).await {
@@ -1574,7 +1683,7 @@ async fn run_transfer_inner(
         });
     }
 
-    // 1b. Foreign keys that had to wait for every table (PostgreSQL).
+    // 1b. Foreign keys that had to wait for every table and its rows.
     for (table, sql) in &deferred_fks {
         if let Err(err) = target.execute_query(sql, target_db_arg).await {
             let message = crate::tr!("db.transfer.__12", err = err);
@@ -1742,10 +1851,10 @@ async fn run_transfer_inner(
         });
     }
 
-    // 4. Triggers. PostgreSQL trigger names are only unique per table, so a
+    // 4. Triggers. PostgreSQL and DuckDB trigger names are only unique per table, so a
     // name stands for every trigger that carries it (pagila has one
     // `last_updated` per table).
-    let source_triggers = if !cross_engine && source_engine == DbEngine::Postgres {
+    let source_triggers = if !cross_engine && triggers_belong_to_tables(source_engine) {
         list_triggers(source, &request.source_database, None)
             .await
             .unwrap_or_default()
@@ -1757,26 +1866,27 @@ async fn run_transfer_inner(
         if !seen_triggers.insert(trig_name.as_str()) {
             continue;
         }
-        let tables: Vec<Option<String>> = if source_engine == DbEngine::Postgres && !cross_engine {
-            let found: Vec<Option<String>> = source_triggers
-                .iter()
-                .filter(|t| &t.name == trig_name)
-                .map(|t| Some(t.table_name.clone()))
-                .collect();
-            if found.is_empty() {
-                vec![None]
+        let tables: Vec<Option<String>> =
+            if triggers_belong_to_tables(source_engine) && !cross_engine {
+                let found: Vec<Option<String>> = source_triggers
+                    .iter()
+                    .filter(|t| &t.name == trig_name)
+                    .map(|t| Some(t.table_name.clone()))
+                    .collect();
+                if found.is_empty() {
+                    vec![None]
+                } else {
+                    found
+                }
             } else {
-                found
-            }
-        } else {
-            vec![None]
-        };
+                vec![None]
+            };
         for trig_table in tables {
             if abort {
                 break;
             }
             let label = match &trig_table {
-                Some(table) if source_engine == DbEngine::Postgres => {
+                Some(table) if triggers_belong_to_tables(source_engine) => {
                     format!("{trig_name} ({table})")
                 }
                 _ => trig_name.clone(),
@@ -1794,8 +1904,7 @@ async fn run_transfer_inner(
                 {
                     Ok(detail) => {
                         if request.options.drop_existing {
-                            let drop_sql = if target_engine == DbEngine::Postgres {
-                                // PostgreSQL trigger names belong to their table.
+                            let drop_sql = if triggers_belong_to_tables(target_engine) {
                                 format!(
                                     "DROP TRIGGER IF EXISTS {} ON {}",
                                     qi(target_engine, trig_name)?,
@@ -2268,7 +2377,7 @@ pub(crate) async fn verify_transferred_table(
         .enumerate()
         .map(|(idx, c)| {
             let quoted = qi(src_engine, &c.name)?;
-            if is_binary_column_type(&column_type_of(c)) {
+            if is_binary_column_type(&transfer_column_type(src_engine, c)) {
                 Ok(format!(
                     "{} AS {}",
                     src_engine.dialect().hex_expression(&quoted),
@@ -2285,7 +2394,7 @@ pub(crate) async fn verify_transferred_table(
         .map(|(idx, c)| {
             let name = verify_rename(src_engine, tgt_engine, &c.name);
             let quoted = qi(tgt_engine, &name)?;
-            if is_binary_column_type(&column_type_of(c)) {
+            if is_binary_column_type(&transfer_column_type(src_engine, c)) {
                 Ok(format!(
                     "{} AS {}",
                     tgt_engine.dialect().hex_expression(&quoted),
@@ -2417,6 +2526,61 @@ async fn transfer_table_rows(
     total_objects: usize,
     total_rows_so_far: u64,
 ) -> Result<u64, PyroError> {
+    let copy = |destination: Option<String>| async move {
+        copy_table_rows(
+            source,
+            target,
+            request,
+            table_name,
+            columns,
+            batch_size,
+            completed_objects,
+            total_objects,
+            total_rows_so_far,
+            destination.as_deref(),
+        )
+        .await
+    };
+    if target.engine() != DbEngine::DuckDb {
+        return copy(None).await;
+    }
+    let insertable: Vec<String> = columns
+        .iter()
+        .filter(|column| !is_generated_extra(&column.extra))
+        .map(|column| {
+            qi(
+                DbEngine::DuckDb,
+                &target_case(source.engine(), DbEngine::DuckDb, &column.name),
+            )
+        })
+        .collect::<Result<_, _>>()?;
+    let schema = &request.target_database;
+    let table_name = &target_case(source.engine(), DbEngine::DuckDb, table_name);
+    let staging = Staging::open(target, schema, table_name, &insertable.join(", ")).await?;
+    let copied = copy(staging.as_ref().map(|staging| staging.table_ref.clone())).await;
+    if let Some(staging) = staging {
+        staging.close(target, copied.is_ok()).await?;
+    }
+    if copied.is_ok() {
+        continue_numbering(target, schema, table_name).await?;
+    }
+    copied
+}
+
+/// Copies the rows to `destination`, which is the table itself unless told otherwise.
+#[allow(clippy::too_many_arguments)]
+async fn copy_table_rows(
+    source: &dyn DatabaseBackend,
+    target: &dyn DatabaseBackend,
+    request: &TransferRequest,
+    table_name: &str,
+    columns: &[ColumnMetadata],
+    batch_size: usize,
+    completed_objects: usize,
+    total_objects: usize,
+    total_rows_so_far: u64,
+    destination: Option<&str>,
+) -> Result<u64, PyroError> {
     let source_engine = source.engine();
     let target_engine = target.engine();
     let src_db_arg = target_database(&request.source_database);
@@ -2431,11 +2595,14 @@ async fn transfer_table_rows(
     }
 
     let src_table_ref = qualify(source_engine, &request.source_database, table_name)?;
-    let tgt_table_ref = qualify(
-        target_engine,
-        &request.target_database,
-        &target_case(source_engine, target_engine, table_name),
-    )?;
+    let tgt_table_ref = match destination {
+        Some(destination) => destination.to_string(),
+        None => qualify(
+            target_engine,
+            &request.target_database,
+            &target_case(source_engine, target_engine, table_name),
+        )?,
+    };
 
     let col_types: Vec<String> = insertable_cols
         .iter()
@@ -2464,7 +2631,7 @@ async fn transfer_table_rows(
         .collect::<Result<Vec<_>, PyroError>>()?
         .join(", ");
 
-    let tgt_insert_cols = insertable_cols
+    let tgt_columns = insertable_cols
         .iter()
         .map(|c| {
             qi(
@@ -2472,8 +2639,8 @@ async fn transfer_table_rows(
                 &target_case(source_engine, target_engine, &c.name),
             )
         })
-        .collect::<Result<Vec<_>, _>>()?
-        .join(", ");
+        .collect::<Result<Vec<_>, _>>()?;
+    let tgt_insert_cols = tgt_columns.join(", ");
 
     let pk_cols: Vec<String> = insertable_cols
         .iter()
@@ -2481,7 +2648,9 @@ async fn transfer_table_rows(
         .map(|c| qi(source_engine, &c.name))
         .collect::<Result<Vec<_>, _>>()?;
 
-    let order_clause = if pk_cols.is_empty() && source_engine == DbEngine::Oracle {
+    let order_clause = if pk_cols.is_empty() && source_engine == DbEngine::DuckDb {
+        " ORDER BY rowid".to_string()
+    } else if pk_cols.is_empty() && source_engine == DbEngine::Oracle {
         // LOB columns cannot be sorted; the physical order is stable.
         " ORDER BY ROWID".to_string()
     } else if pk_cols.is_empty() {
@@ -2689,6 +2858,34 @@ async fn transfer_table_rows(
                 .commit()
                 .await
                 .map_err(|error| PyroError::Database(error.to_string()))?;
+        } else if target.appends_rows() {
+            let binary: Vec<bool> = col_types
+                .iter()
+                .map(|ty| is_binary_column_type(ty))
+                .collect();
+            let text = |idx: usize, value: &Value| match value {
+                Value::Null => None,
+                Value::String(text) if utc_columns[idx] => {
+                    Some(timestamptz_to_utc(text).unwrap_or_else(|| text.clone()))
+                }
+                Value::String(text) => Some(text.clone()),
+                other => Some(other.to_string()),
+            };
+            let rows = rows
+                .iter()
+                .map(|row| {
+                    (0..insertable_cols.len())
+                        .map(|idx| text(idx, row.get(idx).unwrap_or(&Value::Null)))
+                        .collect()
+                })
+                .collect();
+            let batch = AppendRows {
+                table: tgt_table_ref.clone(),
+                columns: tgt_columns.clone(),
+                binary,
+                rows,
+            };
+            target.append_rows(tgt_db_arg, batch).await?;
         } else {
             let mut values_sql = Vec::with_capacity(row_count);
             for row in &rows {
@@ -2811,6 +3008,11 @@ fn transfer_column_type(engine: DbEngine, column: &ColumnMetadata) -> String {
     let ty = column_type_of(column);
     if engine == DbEngine::Postgres && ty.trim().to_ascii_lowercase().starts_with("bit") {
         return "text".into();
+    }
+    // A single bit is a yes/no value in SQL Server and MySQL, not binary data.
+    let declared = column.column_type.trim().to_ascii_lowercase();
+    if declared.starts_with("bit") && parse_type(engine, &declared) == LogicalType::Boolean {
+        return "boolean".into();
     }
     ty
 }

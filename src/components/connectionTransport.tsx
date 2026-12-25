@@ -5,7 +5,7 @@ import i18n from "../i18n";
 import { useConnectionStore } from "../stores/connectionStore";
 import { useManualTxStore } from "../stores/manualTxStore";
 import { useUIStore } from "../stores/uiStore";
-import { connectionEngine, type ConnectionConfig, type ConnectionInfo, type SavedConnection } from "../types/database";
+import { connectionEngine, isFileEngine, type ConnectionConfig, type ConnectionInfo, type SavedConnection } from "../types/database";
 import { errorText } from "../utils/errors";
 
 export type ConnectionTransport = "direct" | "http" | "ssh";
@@ -110,7 +110,7 @@ export const databaseEndpoint = (p: SavedConnection): { host: string; port: numb
 /** One-line address: where the client actually connects to, then the DB endpoint. */
 export const connectionAddress = (p: SavedConnection): string => {
   const { host, port } = databaseEndpoint(p);
-  const db = connectionEngine(p) === "sqlite" ? p.filePath || "" : `${p.user}@${host}:${port}`;
+  const db = isFileEngine(connectionEngine(p)) ? p.filePath || "" : `${p.user}@${host}:${port}`;
   switch (connectionTransport(p)) {
     case "http":
       return `${urlHost(p.tunnel?.url)} → ${db}`;

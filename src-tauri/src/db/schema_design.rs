@@ -61,7 +61,7 @@ pub struct DesignColumn {
     pub generated: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct DesignForeignKey {
     /// Constraint name; generated when empty.
     pub name: String,
@@ -99,6 +99,10 @@ pub struct DesignTable {
     /// Name of the primary key constraint (PostgreSQL drops it by name).
     #[serde(default)]
     pub primary_key_name: Option<String>,
+    /// DuckDB: indexes, constraints and sequences to keep when the table is
+    /// created again.
+    #[serde(skip)]
+    pub duckdb: Option<super::duckdb::design::TableExtras>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -577,6 +581,11 @@ pub async fn fetch_design_schema(
         DbEngine::SqlServer => sqlserver_primary_key_names(backend, database).await?,
         _ => HashMap::new(),
     };
+    let mut duckdb_extras = if engine == DbEngine::DuckDb {
+        super::duckdb::design::table_extras(backend, database).await?
+    } else {
+        HashMap::new()
+    };
     let mut tables = Vec::new();
     for meta in schema.list_tables(backend, database).await? {
         if meta.table_type.to_ascii_uppercase().contains("VIEW") {
@@ -603,6 +612,7 @@ pub async fn fetch_design_schema(
         tables.push(DesignTable {
             original_name: Some(meta.name.clone()),
             primary_key_name: primary_key_names.remove(&meta.name),
+            duckdb: duckdb_extras.remove(&key(&meta.name)),
             name: meta.name,
             columns,
             foreign_keys: Vec::new(),
@@ -647,30 +657,30 @@ pub async fn fetch_design_schema(
 // ---------------------------------------------------------------------------
 
 /// A column type as SQL text: letters, digits, `_`, spaces, commas and parentheses,
-/// plus quoted values (`enum('sí','no')`) that may hold any character but a backslash.
+/// plus quoted values and names (`enum('sí','no')`, `STRUCT("a b" INTEGER)`) that may hold any character but a backslash.
 pub(crate) fn is_safe_column_type(column_type: &str) -> bool {
     let t = column_type.trim();
     if t.is_empty() || t.len() > 2000 {
         return false;
     }
-    let mut in_quotes = false;
+    let mut quote = None;
     for c in t.chars() {
-        if in_quotes {
+        if let Some(open) = quote {
             match c {
-                '\'' => in_quotes = false,
                 '\\' => return false,
+                c if c == open => quote = None,
                 _ => {}
             }
         } else {
             match c {
-                '\'' => in_quotes = true,
+                '\'' | '"' => quote = Some(c),
                 c if c.is_ascii_alphanumeric()
                     || matches!(c, ' ' | ',' | '(' | ')' | '_' | '[' | ']' | '.') => {}
                 _ => return false,
             }
         }
     }
-    !in_quotes
+    quote.is_none()
 }
 
 /// Expressions are copied verbatim, so they must stay one SQL fragment.
@@ -1015,7 +1025,7 @@ pub(crate) fn foreign_key_clause(engine: DbEngine, fk: &DesignForeignKey) -> Str
     )
 }
 
-fn primary_key_columns(table: &DesignTable) -> Vec<String> {
+pub(crate) fn primary_key_columns(table: &DesignTable) -> Vec<String> {
     table
         .columns
         .iter()
@@ -1076,7 +1086,9 @@ pub(crate) fn statement(
 
 /// Orders tables so each one comes after the tables its foreign keys reference.
 /// Self references are ignored; a longer cycle is an error.
-fn creation_order<'a>(tables: &[&'a DesignTable]) -> Result<Vec<&'a DesignTable>, PyroError> {
+pub(crate) fn creation_order<'a>(
+    tables: &[&'a DesignTable],
+) -> Result<Vec<&'a DesignTable>, PyroError> {
     let names: HashSet<String> = tables.iter().map(|t| key(&t.name)).collect();
     let mut remaining: Vec<&DesignTable> = tables.to_vec();
     remaining.sort_by_key(|t| key(&t.name));
@@ -1398,7 +1410,7 @@ pub(crate) fn data_loss_risks(from: &DesignColumn, to: &DesignColumn) -> Vec<Str
 // Diff
 // ---------------------------------------------------------------------------
 
-fn foreign_keys_equal(a: &DesignForeignKey, b: &DesignForeignKey) -> bool {
+pub(crate) fn foreign_keys_equal(a: &DesignForeignKey, b: &DesignForeignKey) -> bool {
     let lower = |names: &[String]| names.iter().map(|n| key(n)).collect::<Vec<_>>();
     lower(&a.columns) == lower(&b.columns)
         && key(&a.referenced_table) == key(&b.referenced_table)
@@ -1432,7 +1444,7 @@ fn bare_expression(expression: &str) -> &str {
     e
 }
 
-fn same_default(a: &DesignColumn, b: &DesignColumn) -> bool {
+pub(crate) fn same_default(a: &DesignColumn, b: &DesignColumn) -> bool {
     a.default_is_expression == b.default_is_expression
         && match (&a.default_value, &b.default_value) {
             (Some(x), Some(y)) if a.default_is_expression => {
@@ -1452,7 +1464,7 @@ fn columns_equal(a: &DesignColumn, b: &DesignColumn) -> bool {
         && a.collation.as_deref().map(key) == b.collation.as_deref().map(key)
 }
 
-fn key_set(names: &[String]) -> Vec<String> {
+pub(crate) fn key_set(names: &[String]) -> Vec<String> {
     let mut keys: Vec<String> = names.iter().map(|n| key(n)).collect();
     keys.sort();
     keys
@@ -1950,7 +1962,7 @@ pub(crate) fn mentions_identifier(sql: &str, name: &str) -> bool {
     })
 }
 
-fn source_name(original: &Option<String>, name: &str) -> String {
+pub(crate) fn source_name(original: &Option<String>, name: &str) -> String {
     key(original.as_deref().unwrap_or(name))
 }
 
@@ -2685,6 +2697,10 @@ fn reverse_for_down(
         .flatten();
         designed.rebuild_blocker = original.rebuild_blocker.clone();
         designed.create_sql = None;
+        designed.duckdb = original
+            .duckdb
+            .is_some()
+            .then(|| super::duckdb::design::extras_after(original, designed));
         if source != key(&designed.name) {
             original.original_name = Some(designed.name.clone());
         }
@@ -2944,6 +2960,42 @@ fn prepare_uppercase_design(
     })
 }
 
+/// DuckDB foreign keys only refuse the change: any other action is dropped,
+/// with a warning.
+fn prepare_duckdb_design(desired: &mut DesignedSchema) -> Vec<String> {
+    let mut changed = Vec::new();
+    for table in &mut desired.tables {
+        for fk in &mut table.foreign_keys {
+            let acts = |action: &str| !matches!(action, "RESTRICT" | "NO ACTION");
+            if acts(&fk.on_delete) || acts(&fk.on_update) {
+                changed.push(format!("{}.{}", table.name, fk.columns.join(", ")));
+            }
+            fk.on_delete = "NO ACTION".into();
+            fk.on_update = "NO ACTION".into();
+        }
+    }
+    if changed.is_empty() {
+        return Vec::new();
+    }
+    vec![crate::tr!(
+        "db.duckdb.design.foreignKeyActions",
+        v0 = changed.join(", ")
+    )]
+}
+
+/// Migration from the schema as it is now to `desired`.
+pub async fn plan_migration(
+    backend: &dyn DatabaseBackend,
+    database: &str,
+    desired: &DesignedSchema,
+) -> Result<SchemaMigration, PyroError> {
+    let mut current = fetch_design_schema(backend, database).await?;
+    if backend.engine() == DbEngine::DuckDb {
+        super::duckdb::design::measure_references(backend, database, &mut current, desired).await?;
+    }
+    build_migration(database, backend.engine(), &current, desired)
+}
+
 /// Builds the reversible migration that turns `current` into `desired`.
 pub fn build_migration(
     database: &str,
@@ -2952,7 +3004,11 @@ pub fn build_migration(
     desired: &DesignedSchema,
 ) -> Result<SchemaMigration, PyroError> {
     let _schema = TargetSchemaGuard::set(engine, database);
-    let mut desired = normalize_design(desired)?;
+    let mut desired = if engine == DbEngine::DuckDb {
+        normalize_design(&super::duckdb::design::follow_renames(desired))?
+    } else {
+        normalize_design(desired)?
+    };
     if engine == DbEngine::SqlServer {
         prepare_sqlserver_design(current, &mut desired)?;
     }
@@ -2963,7 +3019,17 @@ pub fn build_migration(
     if matches!(engine, DbEngine::Oracle | DbEngine::Firebird) {
         engine_warnings = prepare_uppercase_design(engine, current, &mut desired)?;
     }
-    let (up, mut warnings) = diff_schemas(engine, current, &desired)?;
+    if engine == DbEngine::DuckDb {
+        engine_warnings = prepare_duckdb_design(&mut desired);
+    }
+    let diff = |from: &DesignedSchema, to: &DesignedSchema| {
+        if engine == DbEngine::DuckDb {
+            super::duckdb::design::diff(database, from, to)
+        } else {
+            diff_schemas(engine, from, to)
+        }
+    };
+    let (up, mut warnings) = diff(current, &desired)?;
     warnings.extend(engine_warnings);
     if matches!(engine, DbEngine::Oracle | DbEngine::Firebird)
         && !identity_additions(&desired, current).is_empty()
@@ -2979,7 +3045,7 @@ pub fn build_migration(
         ));
     }
     let (down_from, down_to) = reverse_for_down(current, &desired);
-    let (down, down_dropped) = match diff_schemas(engine, &down_from, &down_to) {
+    let (down, down_dropped) = match diff(&down_from, &down_to) {
         Ok((statements, down_warnings)) => (
             statements,
             down_warnings.iter().any(|w| {

@@ -42,7 +42,7 @@ pub fn timeline_sql(engine: DbEngine, table_ref: &str, date: &str, value: Option
     let day = match engine {
         DbEngine::MySql | DbEngine::Sqlite => format!("DATE({date})"),
         DbEngine::Oracle => format!("TRUNC({date})"),
-        DbEngine::Postgres | DbEngine::SqlServer | DbEngine::Firebird => {
+        DbEngine::Postgres | DbEngine::SqlServer | DbEngine::Firebird | DbEngine::DuckDb => {
             format!("CAST({date} AS DATE)")
         }
     };

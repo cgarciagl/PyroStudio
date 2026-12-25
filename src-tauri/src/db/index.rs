@@ -49,6 +49,9 @@ pub async fn drop_index(
     table: &str,
     index_name: &str,
 ) -> Result<(), PyroError> {
+    if backend.engine() == super::engine::DbEngine::DuckDb {
+        return super::duckdb::design::drop_index(backend, database, table, index_name).await;
+    }
     let database = target_database(database);
     let sql = backend
         .engine()

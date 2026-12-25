@@ -5,7 +5,7 @@ import i18n from "../../i18n";
 import { InspectorLoading } from "./InspectorLoading";
 import { AlertCircle, Check, CheckCircle2, Copy, FileCode2, Link as LinkIcon, Play, Zap } from "lucide-react";
 import { primaryBtn } from "../ui/styles";
-import type { DbEngine, IndexAdvisorReport } from "../../types/database";
+import { isFileEngine, type DbEngine, type IndexAdvisorReport } from "../../types/database";
 import { useUIStore } from "../../stores/uiStore";
 import { reportError } from "../../utils/errors";
 import { uid } from "../../utils/uid";
@@ -14,7 +14,7 @@ import { formatGeneratedSql } from "../../services/generatedSql";
 /** Script opened in a query tab; USE only exists in MySQL/MariaDB. */
 export function proposalScript(database: string, tableName: string, sql: string, engine: DbEngine): string {
   const header = i18n.t("tableViewer:advisor.proposalHeader", { database, table: tableName });
-  const use = engine === "sqlite" ? "" : `USE \`${database.replace(/`/g, "``")}\`;\n`;
+  const use = isFileEngine(engine) ? "" : `USE \`${database.replace(/`/g, "``")}\`;\n`;
   return `${header}${use}${sql}\n`;
 }
 

@@ -74,11 +74,11 @@ import { useUIStore } from "./stores/uiStore";
 import { showLocalAnalysis, unsavedTables, useLocalAnalysisStore } from "./stores/localAnalysisStore";
 import { useWorkspaceStore } from "./stores/workspaceStore";
 import { useEnvVariablesStore } from "./stores/envVariablesStore";
-import { activeSavedConnectionId, connectionEngine, defaultServerDatabase, initialTreeDatabase } from "./types/database";
+import { activeSavedConnectionId, connectionEngine, defaultServerDatabase, initialTreeDatabase, isFileEngine } from "./types/database";
 import { useAiStore } from "./stores/aiStore";
 import { useFeatureGate } from "./stores/capabilitiesStore";
 import { activeSqlDialect, previewSelectSql } from "./services/sqlDialect";
-import { dropDatabaseSql } from "./utils/databaseDdl";
+import { dropDatabaseSql, managesSchemas } from "./utils/databaseDdl";
 import { qualifiedTable } from "./services/sqlLiterals";
 import { usePreferenceStore } from "./stores/preferenceStore";
 import { fontZoomStep } from "./utils/fontZoom";
@@ -530,8 +530,8 @@ export const App: React.FC = () => {
         profileId: config.savedConnectionId || `conn-${uid()}`,
         profileName: config.savedConnectionName || config.host,
         environment: config.environment || "local",
-        // SQLite's "main" schema says nothing about the file: keep it out of recent databases.
-        database: config.engine === "sqlite" ? undefined : initialDb,
+        // The "main" schema of a file says nothing about the file: keep it out of recent databases.
+        database: isFileEngine(connectionEngine(config)) ? undefined : initialDb,
         host: config.host,
         port: config.port,
         user: config.user,
@@ -709,11 +709,17 @@ export const App: React.FC = () => {
 
   /** Empties a table after an explicit, destructive confirmation (TRUNCATE has no rollback). */
   const handleTruncateTable = (dbName: string, tableName: string) => {
-    const isSqlite = activeSqlDialect().engine === "sqlite";
+    const { engine } = activeSqlDialect();
     showConfirm({
       title: tTable("contextMenu.truncateConfirmTitle"),
       message: tTable("contextMenu.truncateConfirmMessage", { table: tableName, db: dbName }),
-      details: tTable(isSqlite ? "contextMenu.truncateConfirmDetailsSqlite" : "contextMenu.truncateConfirmDetails"),
+      details: tTable(
+        engine === "sqlite"
+          ? "contextMenu.truncateConfirmDetailsSqlite"
+          : engine === "duckdb"
+            ? "contextMenu.truncateConfirmDetailsDuckdb"
+            : "contextMenu.truncateConfirmDetails",
+      ),
       confirmText: tTable("contextMenu.truncateConfirmButton"),
       variant: "danger",
       icon: "trash",
@@ -745,7 +751,7 @@ export const App: React.FC = () => {
   /** Drops a database (on PostgreSQL/Oracle, a schema/user with CASCADE) after a destructive confirmation. */
   const handleDropDatabase = (dbName: string) => {
     const engine = activeSqlDialect().engine;
-    const isSchemaEngine = engine === "postgres" || engine === "oracle";
+    const isSchemaEngine = managesSchemas(engine);
     showConfirm({
       title: t(isSchemaEngine ? "app.dropSchemaTitle" : "app.dropDatabaseTitle"),
       message: t(isSchemaEngine ? "app.dropSchemaMessage" : "app.dropDatabaseMessage", { db: dbName }),

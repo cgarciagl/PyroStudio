@@ -1,5 +1,6 @@
 use super::backend::{DatabaseBackend, TunnelBackend};
 use super::credentials;
+use super::duckdb;
 use super::engine::DbEngine;
 use super::error::PyroError;
 use super::models::{
@@ -96,7 +97,8 @@ pub async fn test_connection(mut config: ConnectionConfig) -> Result<ServerInfo,
             drop(ssh_tunnel);
             server_info
         }
-        DbEngine::Sqlite => sqlite::connect::probe_file(sqlite_file(&config)?).await,
+        DbEngine::Sqlite => sqlite::connect::probe_file(database_file(&config)?).await,
+        DbEngine::DuckDb => duckdb::connect::probe_file(database_file(&config)?).await,
         DbEngine::MySql => {
             let ssh_tunnel = open_ssh_if_configured(&mut config).await?;
             let server_info = mysql::connect::probe_server(&config).await;
@@ -286,10 +288,24 @@ pub async fn create_standalone_session(
 
     if config.engine == DbEngine::Sqlite {
         let (backend, server_info) =
-            sqlite::connect::open_backend(sqlite_file(&config)?, config.read_only).await?;
+            sqlite::connect::open_backend(database_file(&config)?, config.read_only).await?;
         return Ok(ActiveSession {
             backend: SessionBackend::new(
                 SessionTransport::Sqlite(backend),
+                config.read_only,
+                audit_label(&config),
+            ),
+            config,
+            server_info,
+        });
+    }
+
+    if config.engine == DbEngine::DuckDb {
+        let (backend, server_info) =
+            duckdb::connect::open_backend(database_file(&config)?, config.read_only).await?;
+        return Ok(ActiveSession {
+            backend: SessionBackend::new(
+                SessionTransport::DuckDb(backend),
                 config.read_only,
                 audit_label(&config),
             ),
@@ -384,13 +400,36 @@ fn audit_label(config: &ConnectionConfig) -> String {
         .clone()
         .filter(|name| !name.trim().is_empty())
         .unwrap_or_else(|| match &config.file_path {
-            Some(path) if config.engine == DbEngine::Sqlite => path.clone(),
+            Some(path) if matches!(config.engine, DbEngine::Sqlite | DbEngine::DuckDb) => {
+                path.clone()
+            }
             _ => format!("{}@{}:{}", config.user, config.host, config.port),
         })
 }
 
+/// DuckDB cannot have a file open for reading and for writing at once: to
+/// change the mode, the current session lets go of the file first.
+async fn release_duckdb_file(config: &ConnectionConfig, state: &DbState) {
+    if config.engine != DbEngine::DuckDb {
+        return;
+    }
+    let mut session = state.session.write().await;
+    let changes_mode = session.as_ref().is_some_and(|session| {
+        session.config.engine == DbEngine::DuckDb
+            && session.config.file_path == config.file_path
+            && session.config.read_only != config.read_only
+    });
+    if changes_mode {
+        super::manual_tx::end_all().await;
+        if let Some(session) = session.take() {
+            session.backend.close().await;
+        }
+    }
+}
+
 /// Connects to database and saves session in DbState.
 pub async fn connect(config: ConnectionConfig, state: &DbState) -> Result<ServerInfo, PyroError> {
+    release_duckdb_file(&config, state).await;
     let session = create_standalone_session(config).await?;
     let server_info = session.server_info.clone();
 
@@ -424,8 +463,8 @@ fn ensure_single_tunnel(config: &ConnectionConfig) -> Result<(), PyroError> {
     Ok(())
 }
 
-/// The PHP tunnel speaks MariaDB/MySQL and SQLite only.
-fn sqlite_file(config: &ConnectionConfig) -> Result<&str, PyroError> {
+/// File of a SQLite or DuckDB connection.
+fn database_file(config: &ConnectionConfig) -> Result<&str, PyroError> {
     config
         .file_path
         .as_deref()

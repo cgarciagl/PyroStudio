@@ -4,10 +4,10 @@ import { Disclosure } from "./Disclosure";
 import type { ConnectionForm } from "./useConnectionForm";
 
 /** Cifrado TLS y verificación del certificado. */
-export function TlsSection({ tlsConfigured, setTlsConfigured, tlsEnabled, setTlsEnabled, tlsCaCertPath, setTlsCaCertPath, tlsVerifyCertificate, setTlsVerifyCertificate, advancedSections, toggleSection, isSqlite, transport }: Pick<ConnectionForm, "tlsConfigured" | "setTlsConfigured" | "tlsEnabled" | "setTlsEnabled" | "tlsCaCertPath" | "setTlsCaCertPath" | "tlsVerifyCertificate" | "setTlsVerifyCertificate" | "advancedSections" | "toggleSection" | "isSqlite" | "transport">) {
+export function TlsSection({ tlsConfigured, setTlsConfigured, tlsEnabled, setTlsEnabled, tlsCaCertPath, setTlsCaCertPath, tlsVerifyCertificate, setTlsVerifyCertificate, advancedSections, toggleSection, isFileEngine, transport }: Pick<ConnectionForm, "tlsConfigured" | "setTlsConfigured" | "tlsEnabled" | "setTlsEnabled" | "tlsCaCertPath" | "setTlsCaCertPath" | "tlsVerifyCertificate" | "setTlsVerifyCertificate" | "advancedSections" | "toggleSection" | "isFileEngine" | "transport">) {
   const { t } = useTranslation("connection");
 
-  if (transport === "http" || isSqlite) return null;
+  if (transport === "http" || isFileEngine) return null;
 
   return (
     <Disclosure

@@ -15,6 +15,9 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { dbService } from "../services/tauriDb";
+import { useConnectionStore } from "../stores/connectionStore";
+import { connectionEngine } from "../types/database";
+import { engineLabel } from "./connection/EngineChip";
 import type { SqlAssistantDiagnosis, AiDatabaseContext } from "../types/database";
 import { iconBtn, modalHeader, modalTitle, secondaryBtn } from "./ui/styles";
 import { errorText } from "../utils/errors";
@@ -80,7 +83,7 @@ export const SqlAssistantModal: React.FC<SqlAssistantModalProps> = ({
 
   const handleCopyAiPrompt = () => {
     if (!aiContext) return;
-    const engine = /sqlite/i.test(aiContext.server_version) ? "SQLite" : "MariaDB / MySQL";
+    const engine = engineLabel(connectionEngine(useConnectionStore.getState().connectionStatus.config));
     const promptText = `
 ${t("assistant.prompt.header", { engine })}
 ${t("assistant.prompt.db", { db: aiContext.database_name })}

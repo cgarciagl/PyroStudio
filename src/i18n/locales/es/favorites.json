@@ -180,6 +180,18 @@
     "sqlite-databases": {
       "title": "Bases Adjuntas",
       "description": "Archivos abiertos en esta conexión (main, temp y bases adjuntas con ATTACH)."
+    },
+    "duckdb-tables": {
+      "title": "Tablas con sus Filas",
+      "description": "Tablas del archivo, de la más grande a la más chica."
+    },
+    "duckdb-size": {
+      "title": "Tamaño del Archivo",
+      "description": "Tamaño en disco, espacio libre y memoria en uso."
+    },
+    "duckdb-settings": {
+      "title": "Configuración de DuckDB",
+      "description": "Hilos, memoria, carpeta temporal y zona horaria de esta conexión."
     }
   },
   "localCopySuffix": " (copia local)",

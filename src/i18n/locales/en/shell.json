@@ -114,7 +114,7 @@
     "tryDemo": "Try demo",
     "newConnection": "New connection",
     "emptyTitle": "No saved connections yet",
-    "emptyDescription": "Add a MariaDB, MySQL, PostgreSQL, SQL Server, Oracle or Firebird server, or open a SQLite file. You can connect directly, through an SSH tunnel or through an HTTP tunnel.",
+    "emptyDescription": "Add a MariaDB, MySQL, PostgreSQL, SQL Server, Oracle or Firebird server, or open a SQLite or DuckDB file. You can connect directly, through an SSH tunnel or through an HTTP tunnel.",
     "orTryDemo": "Or try the demo database",
     "savedConnectionsAria": "Saved connections",
     "searchPlaceholder_one": "Search {{count}} connection…",

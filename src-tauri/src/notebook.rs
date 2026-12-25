@@ -412,6 +412,8 @@ fn tunnel_client(request: &NotebookRequest, config: &ConnectionConfig) -> String
         DbEngine::Oracle => "oracle",
         DbEngine::Firebird => "firebird",
         DbEngine::SqlServer => "mssql",
+        // A local file: it never goes through the tunnel.
+        DbEngine::DuckDb => "duckdb",
     };
     let password = if config.engine == DbEngine::Sqlite {
         String::new()

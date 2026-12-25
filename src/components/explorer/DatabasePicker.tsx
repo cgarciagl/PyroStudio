@@ -7,6 +7,7 @@ import { fileName } from "../connectionTransport";
 import { DatabaseList } from "./DatabaseList";
 import { useDismiss } from "./useDismiss";
 import type { DatabaseSchema, DbEngine } from "../../types/database";
+import { managesSchemas } from "../../utils/databaseDdl";
 
 interface DatabasePickerProps {
   databases: DatabaseSchema[];
@@ -27,7 +28,7 @@ export function DatabasePicker({ databases, selected, engine, filePath, onSelect
   useDismiss(ref, isOpen, close);
 
   const isFile = !!filePath && databases.length <= 1;
-  const usesSchemas = engine === "postgres" || engine === "oracle" || engine === "sqlserver";
+  const usesSchemas = managesSchemas(engine) || engine === "sqlserver";
   const placeholder = t(usesSchemas ? "sidebar.chooseSchema" : "sidebar.chooseDatabase");
 
   return (

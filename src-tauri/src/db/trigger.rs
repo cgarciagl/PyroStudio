@@ -29,7 +29,7 @@ pub async fn get_trigger_definition(
         .await
 }
 
-/// `DROP TRIGGER` for the engine. PostgreSQL names the trigger's table
+/// `DROP TRIGGER` for the engine. PostgreSQL and DuckDB name the trigger's table
 /// (`DROP TRIGGER t ON tbl`); when `table` is missing it is looked up, and
 /// a name used on several tables is refused instead of guessed.
 async fn drop_trigger_sql(
@@ -48,7 +48,7 @@ async fn drop_trigger_sql(
         // No IF EXISTS: `drop_trigger` checks the catalog first.
         return Ok(format!("DROP TRIGGER {}", dialect.quote_identifier(name)?));
     }
-    if backend.engine() != DbEngine::Postgres {
+    if !matches!(backend.engine(), DbEngine::Postgres | DbEngine::DuckDb) {
         let trigger_ref = dialect.qualify_table(db_arg, name)?;
         return Ok(format!("DROP TRIGGER IF EXISTS {trigger_ref}"));
     }

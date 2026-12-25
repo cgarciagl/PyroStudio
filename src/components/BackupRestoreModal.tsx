@@ -31,6 +31,7 @@ export const BackupRestoreModal: React.FC = () => {
     hasServerBackups,
     isBackupRestoreModalOpen,
     isBusy: sharedBusy,
+    isDuckDb,
     isOracle,
     isPostgres,
     isSqlServer,
@@ -78,6 +79,8 @@ export const BackupRestoreModal: React.FC = () => {
   };
   const engineName = isSqlite
     ? "SQLite"
+    : isDuckDb
+      ? "DuckDB"
     : isFirebird
       ? "Firebird"
       : isPostgres

@@ -12,6 +12,7 @@ pub enum ServerEngineVariant {
     PostgreSql,
     Oracle,
     SqlServer,
+    DuckDb,
     Unknown,
 }
 
@@ -32,6 +33,8 @@ impl ServerVersionInfo {
         let lower = raw.to_ascii_lowercase();
         let variant = if lower.contains("sqlite") {
             ServerEngineVariant::Sqlite
+        } else if lower.contains("duckdb") {
+            ServerEngineVariant::DuckDb
         } else if lower.contains("postgresql") {
             ServerEngineVariant::PostgreSql
         } else if lower.contains("oracle") {
@@ -87,6 +90,7 @@ impl ServerVersionInfo {
             ServerEngineVariant::PostgreSql => "PostgreSQL",
             ServerEngineVariant::Oracle => "Oracle",
             ServerEngineVariant::SqlServer => "SQL Server",
+            ServerEngineVariant::DuckDb => "DuckDB",
             ServerEngineVariant::Unknown => "Database",
         };
 
@@ -569,6 +573,7 @@ pub async fn detect_server_capabilities(
         DbEngine::Oracle => detect_oracle_capabilities(backend).await,
         DbEngine::Firebird => detect_firebird_capabilities(backend).await,
         DbEngine::SqlServer => detect_sqlserver_capabilities(backend).await,
+        DbEngine::DuckDb => detect_duckdb_capabilities(backend).await,
     }
 }
 
@@ -754,6 +759,33 @@ async fn detect_firebird_capabilities(
     // Managing users needs SYSDBA or ADMIN ROLE in the security database.
     if super::firebird::users::can_manage_users(backend).await {
         capabilities.features.push(EngineFeature::Users);
+    }
+    Ok(capabilities)
+}
+
+async fn detect_duckdb_capabilities(
+    backend: &dyn DatabaseBackend,
+) -> Result<ServerCapabilities, PyroError> {
+    let result = backend.execute_query("SELECT version()", None).await?;
+    let version = result
+        .rows
+        .first()
+        .and_then(|row| row.first())
+        .and_then(|value| value.as_str())
+        .unwrap_or_default();
+    let mut capabilities = ServerCapabilities::without_mariadb_features(
+        DbEngine::DuckDb,
+        ServerVersionInfo::parse(&format!("DuckDB {version}")),
+        String::new(),
+        Some("main".into()),
+    );
+    capabilities.sequences.status = CapabilityAvailability::Compatible;
+    capabilities.sequences.name = "Secuencias (CREATE SEQUENCE)".into();
+    let sequences = capabilities.sequences.clone();
+    for item in capabilities.items.iter_mut() {
+        if item.id == "sequences" {
+            *item = sequences.clone();
+        }
     }
     Ok(capabilities)
 }

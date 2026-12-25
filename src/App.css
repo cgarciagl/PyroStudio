@@ -986,6 +986,10 @@ html, body {
    Forja tokens remain the only source of theme colors.
    ========================================================================= */
 @layer components {
+  .pyro-field {
+    width: 100%;
+  }
+
   .pyro-workbench {
     background: var(--pyro-canvas);
     color: var(--pyro-fg);

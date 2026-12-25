@@ -61,7 +61,7 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
       dataType:
         engine === "sqlite"
           ? "TEXT"
-          : engine === "postgres"
+          : engine === "postgres" || engine === "duckdb"
             ? "UUID"
             : engine === "oracle"
               ? "RAW"
@@ -74,7 +74,7 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
       isNullable: false,
       isUnique: false,
       defaultValue:
-        engine === "postgres"
+        engine === "postgres" || engine === "duckdb"
           ? "gen_random_uuid()"
           : engine === "oracle"
             ? "SYS_GUID()"
@@ -97,7 +97,7 @@ export const PRIMARY_KEY_PRESETS: PkPreset[] = [
         return engine === "oracle" || engine === "firebird" ? base.toUpperCase() : base;
       })(),
       dataType: engine === "oracle" ? "VARCHAR2" : engine === "sqlserver" ? "NVARCHAR" : "VARCHAR",
-      length: "50",
+      length: engine === "duckdb" ? "" : "50",
       isPrimaryKey: true,
       isAutoIncrement: false,
       isNullable: false,
@@ -138,6 +138,8 @@ export function starterColumnTypes(engine: DbEngine): Record<"id" | "name" | "st
       return { id, name: type("VARCHAR2", "150"), status: type("NUMBER", "1"), created: type("TIMESTAMP") };
     case "sqlserver":
       return { id, name: type("NVARCHAR", "150"), status: type("TINYINT"), created: type("DATETIME2") };
+    case "duckdb":
+      return { id, name: type("VARCHAR"), status: type("SMALLINT"), created: type("TIMESTAMP") };
     case "postgres":
     case "firebird":
       return { id, name: type("VARCHAR", "150"), status: type("SMALLINT"), created: type("TIMESTAMP") };
@@ -275,6 +277,8 @@ export function uniqueColumnName(base: string, existing: string[]): string {
 /** Default length for a type picked in a column dialog; never carries over the old one. */
 export function defaultLengthFor(dataType: string, engine: DbEngine = "mysql"): string {
   const upper = dataType.toUpperCase();
+  // DuckDB accepts the length of a text, but does not keep or enforce it.
+  if (engine === "duckdb" && upper !== "DECIMAL") return "";
   if (engine !== "mysql" && ["INT", "BIGINT", "TINYINT"].includes(upper)) return "";
   if (engine === "postgres" && upper === "NUMERIC") return "10,2";
   switch (upper) {

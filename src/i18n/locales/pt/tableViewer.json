@@ -74,7 +74,8 @@
     "truncateConfirmButton": "Esvaziar tabela",
     "truncateSuccess": "A tabela «{{table}}» foi esvaziada com sucesso.",
     "truncateErrorTitle": "Não foi possível esvaziar a tabela",
-    "truncateErrorMessage": "Falha ao esvaziar «{{table}}» em «{{db}}»."
+    "truncateErrorMessage": "Falha ao esvaziar «{{table}}» em «{{db}}».",
+    "truncateConfirmDetailsDuckdb": "Todas as linhas serão excluídas com DELETE FROM. A numeração automática continua de onde estava. Faça um backup se precisar manter os dados."
   },
   "structure": {
     "loading": "Inspecionando as colunas...",

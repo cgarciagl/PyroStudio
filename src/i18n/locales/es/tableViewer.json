@@ -74,7 +74,8 @@
     "truncateConfirmButton": "Vaciar tabla",
     "truncateSuccess": "La tabla «{{table}}» se vació correctamente.",
     "truncateErrorTitle": "No se pudo vaciar la tabla",
-    "truncateErrorMessage": "Falló el vaciado de «{{table}}» en «{{db}}»."
+    "truncateErrorMessage": "Falló el vaciado de «{{table}}» en «{{db}}».",
+    "truncateConfirmDetailsDuckdb": "Se eliminarán todas las filas con DELETE FROM. La numeración automática continúa donde iba. Haz un respaldo si necesitas conservar los datos."
   },
   "structure": {
     "loading": "Inspeccionando las columnas...",

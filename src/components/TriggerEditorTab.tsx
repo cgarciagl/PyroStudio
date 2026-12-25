@@ -26,6 +26,7 @@ import { errorText } from "../utils/errors";
 import { useConnectionStore } from "../stores/connectionStore";
 import { connectionEngine } from "../types/database";
 import { ENGINE_OPTIONS } from "./connection/formConstants";
+import { SQL_LITERALS } from "../services/sqlLiterals";
 
 interface TriggerEditorTabProps {
   database: string;
@@ -83,6 +84,15 @@ export const TriggerEditorTab: React.FC<TriggerEditorTabProps> = ({
         const fn = `${name}_fn`;
         setCode(
           `CREATE OR REPLACE FUNCTION "${fn}"() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n -- IF NEW.${templateWord("createdColumn")} IS NULL THEN\n --   NEW.${templateWord("createdColumn")} := now();\n -- END IF;\n RETURN NEW;\nEND\n$$;\n\nCREATE TRIGGER "${name}"\n${timing} ${event} ON "${tableName}"\nFOR EACH ROW EXECUTE FUNCTION "${fn}"();`
+        );
+        return;
+      }
+      if (engine === "duckdb") {
+        // One statement per trigger; the new or old rows are read as a table.
+        const quote = SQL_LITERALS.duckdb.quoteIdentifier;
+        const rows = event === "DELETE" ? "OLD TABLE AS old_rows" : "NEW TABLE AS new_rows";
+        setCode(
+          `-- ${templateWord("triggerExample")}\nCREATE TRIGGER ${quote(name)}\nAFTER ${event} ON ${quote(database)}.${quote(tableName)}\nREFERENCING ${rows}\nFOR EACH STATEMENT\nINSERT INTO ${quote(database)}.audit_log SELECT * FROM ${event === "DELETE" ? "old_rows" : "new_rows"};`
         );
         return;
       }

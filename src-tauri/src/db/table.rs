@@ -45,7 +45,7 @@ pub async fn get_column_enum_values(
         .await?
         .into_iter()
         .collect()),
-        DbEngine::MySql => Ok(get_table_columns(backend, database, table)
+        DbEngine::MySql | DbEngine::DuckDb => Ok(get_table_columns(backend, database, table)
             .await?
             .into_iter()
             .filter_map(|column| {
@@ -58,7 +58,7 @@ pub async fn get_column_enum_values(
     }
 }
 
-/// Values of `enum('a','it''s')`; `None` for any other type.
+/// Values of `enum('a','it''s')` (DuckDB writes a space after each comma); `None` for any other type.
 fn parse_mysql_enum(column_type: &str) -> Option<Vec<String>> {
     let trimmed = column_type.trim();
     if !trimmed.get(..5)?.eq_ignore_ascii_case("enum(") || !trimmed.ends_with(')') {
@@ -354,6 +354,12 @@ pub(crate) async fn estimate_table_rows(
             sql_string_literal(dialect, target_database(database).unwrap_or("dbo")),
             sql_string_literal(dialect, table)
         ),
+        DbEngine::DuckDb => format!(
+            "SELECT estimated_size FROM duckdb_tables() \
+             WHERE database_name = current_database() AND schema_name = {} AND table_name = {}",
+            sql_string_literal(dialect, super::duckdb::backend::schema_or_main(database)),
+            sql_string_literal(dialect, table)
+        ),
         DbEngine::Sqlite | DbEngine::Firebird => return None,
     };
     let result = backend.execute_query(&sql, None).await.ok()?;
@@ -398,6 +404,9 @@ pub async fn rename_table(
     table: &str,
     new_name: &str,
 ) -> Result<(), PyroError> {
+    if backend.engine() == DbEngine::DuckDb {
+        return super::duckdb::design::rename_table(backend, database, table, new_name).await;
+    }
     let database = target_database(database);
     let sql = backend
         .engine()
@@ -428,6 +437,16 @@ pub async fn duplicate_table(
         // Columns and NOT NULL only; keys and indexes are not copied.
         DbEngine::Oracle => format!("CREATE TABLE {target} AS SELECT * FROM {source} WHERE 1 = 0"),
         DbEngine::SqlServer => format!("SELECT * INTO {target} FROM {source} WHERE 1 = 0"),
+        DbEngine::DuckDb => {
+            return super::duckdb::design::duplicate_table(
+                backend,
+                database.unwrap_or(""),
+                table,
+                new_name,
+                with_data,
+            )
+            .await
+        }
         DbEngine::Firebird => {
             let ddl: String =
                 super::firebird::introspector::build_table_ddl(backend, table, false).await?;
@@ -499,6 +518,9 @@ pub async fn truncate_table(
     database: &str,
     table: &str,
 ) -> Result<(), PyroError> {
+    if backend.engine() == DbEngine::DuckDb {
+        return super::duckdb::references::empty_table(backend, database, table).await;
+    }
     let database = target_database(database);
     let dialect = backend.engine().dialect();
     let table_ref = dialect.qualify_table(database, table)?;

@@ -114,7 +114,7 @@
     "tryDemo": "Testar a demo",
     "newConnection": "Nova conexão",
     "emptyTitle": "Ainda não há conexões salvas",
-    "emptyDescription": "Cadastre um servidor MariaDB, MySQL, PostgreSQL, SQL Server, Oracle ou Firebird, ou abra um arquivo SQLite. Você pode conectar diretamente, por túnel SSH ou por túnel HTTP.",
+    "emptyDescription": "Cadastre um servidor MariaDB, MySQL, PostgreSQL, SQL Server, Oracle ou Firebird, ou abra um arquivo SQLite ou DuckDB. Você pode conectar diretamente, por túnel SSH ou por túnel HTTP.",
     "orTryDemo": "Ou teste o banco de demonstração",
     "savedConnectionsAria": "Conexões salvas",
     "searchPlaceholder_one": "Buscar entre {{count}} conexão…",

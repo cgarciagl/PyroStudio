@@ -23,6 +23,7 @@ export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ s
     isBackingUp,
     isBusy,
     isRestoring,
+    isFileCopy,
     isSqlite,
     isVerifying,
     newDatabaseName,
@@ -61,7 +62,7 @@ export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ s
   };
 
   const missingForBackup = () => {
-    if (isSqlite) return null;
+    if (isFileCopy) return null;
     if (!backupDb) return t("runtime.selectDatabase");
     if (folderCopyType !== "incremental_binlog" && backupScope === "tables" && selectedTables.length === 0) {
       return t("footer.missing.tables");

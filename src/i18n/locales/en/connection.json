@@ -13,6 +13,7 @@
     "defaultNewName": "New Connection",
     "defaultMariaName": "MariaDB Server",
     "defaultSqliteName": "SQLite Database",
+    "defaultDuckDbName": "DuckDB database",
     "defaultPostgresName": "PostgreSQL Server",
     "thisProfileFallback": "this profile",
     "defaultOracleName": "Oracle Server",
@@ -87,6 +88,11 @@
     "placeholderLocal": "Select a .db, .sqlite, or .sqlite3 file",
     "open": "Open…",
     "new": "New…"
+  },
+  "duckdb": {
+    "title": "DuckDB file",
+    "placeholder": "Pick a .duckdb, .ddb, or .db file",
+    "oneProgram": "DuckDB lets only one program at a time write to the file. If a Python notebook has it open, close it, or open it as read-only in both."
   },
   "transport": {
     "title": "Connection type",
@@ -195,7 +201,7 @@
     "testSuccessTunnel": "Connection successful via HTTP Tunnel! ({{version}})",
     "testSuccessDirect": "Connection successful! ({{version}})",
     "connectFailed": "Connection failed",
-    "sqliteCreateError": "Could not create SQLite database",
+    "fileCreateError": "The file could not be created",
     "sqliteOpenError": "Could not open file",
     "never": "Never",
     "recent": "Recent",

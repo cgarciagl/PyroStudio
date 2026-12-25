@@ -117,7 +117,7 @@ Realizar estos pasos en orden:
 
 ## 🏛️ Arquitectura del Proyecto
 
-**PyroStudio** es un cliente moderno, ultra rápido y ligero para MariaDB y MySQL, construido sobre **Tauri v2 (Rust)** y **React 19 (TypeScript + Tailwind CSS)**.
+**PyroStudio** es un cliente moderno, nativo y rápido para MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird y SQLite, construido sobre **Tauri v2 (Rust)** y **React 19 (TypeScript + Tailwind CSS)**.
 
 Capas: comandos Tauri (`src-tauri/src/db/mod.rs`, sin lógica de negocio) → servicio (`service.rs`) → módulos de dominio → trait `DatabaseBackend` (`DirectBackend` SQLx / `TunnelBackend` HTTP-PHP).
 

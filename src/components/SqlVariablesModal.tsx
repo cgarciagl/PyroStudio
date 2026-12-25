@@ -17,6 +17,14 @@ interface SqlVariablesModalProps {
 }
 
 /**
+ * Whether the colon at `i` starts a `:name`. One that follows a colon is a cast
+ * (`x::int`), and one stuck to a value is a slice (`list[1:n]`) or a key (`{'a':x}`).
+ */
+function startsPlaceholder(sql: string, i: number): boolean {
+  return sql[i] === ":" && /[a-zA-Z_]/.test(sql[i + 1] ?? "") && !/[\w:'")\]]/.test(sql[i - 1] ?? "");
+}
+
+/**
  * Extracts named parameters like :user_id from SQL, ignoring quotes and comments.
  */
 export function extractSqlVariables(sql: string): string[] {
@@ -93,7 +101,7 @@ export function extractSqlVariables(sql: string): string[] {
     }
 
     // Check for variable placeholder :var_name (avoiding :: type casting)
-    if (ch === ":" && nextCh !== ":" && /[a-zA-Z_]/.test(nextCh)) {
+    if (startsPlaceholder(sql, i)) {
       let varName = "";
       let j = i + 1;
       while (j < len && /[a-zA-Z0-9_]/.test(sql[j])) {
@@ -225,7 +233,7 @@ export function interpolateSqlVariables(
       continue;
     }
 
-    if (ch === ":" && nextCh !== ":" && /[a-zA-Z_]/.test(nextCh)) {
+    if (startsPlaceholder(sql, i)) {
       let varName = "";
       let j = i + 1;
       while (j < len && /[a-zA-Z0-9_]/.test(sql[j])) {

@@ -102,8 +102,8 @@ export const TableViewer: React.FC<TableViewerProps> = ({
   const engine = useDdlBuilder().engine;
   const canOfferPrimaryKey = engine !== "sqlite";
   const [isPkEditorOpen, setIsPkEditorOpen] = useState(false);
-  // SQLite drops go through the designer engine (rebuild when DROP COLUMN cannot).
-  const [sqliteColumnToDrop, setSqliteColumnToDrop] = useState<string | null>(null);
+  // SQLite and DuckDB drops go through the designer engine (rebuild when DROP COLUMN cannot).
+  const [designColumnToDrop, setDesignColumnToDrop] = useState<string | null>(null);
   const [fkAction, setFkAction] = useState<{ kind: "add" } | { kind: "drop"; name: string } | null>(null);
   const [addColumnPreset, setAddColumnPreset] = useState<"auto_increment_pk" | "none">("none");
   const [editingColumn, setEditingColumn] = useState<ColumnMetadata | null>(null);
@@ -154,7 +154,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
   const openAddPrimaryKey = () => openAddColumn("auto_increment_pk");
 
   const handleDeleteColumn = (columnName: string) => {
-    if (engine === "sqlite") setSqliteColumnToDrop(columnName);
+    if (engine === "sqlite" || engine === "duckdb") setDesignColumnToDrop(columnName);
     else setColumnToDelete(columnName);
   };
 
@@ -226,7 +226,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
     },
     { id: "statistics", label: t("viewer.tabs.statistics") },
     // Engine, charset, AUTO_INCREMENT, row format…: MariaDB/MySQL base tables only.
-    ...(engine !== "sqlite" && table.table_type !== "VIEW"
+    ...(engine !== "sqlite" && engine !== "duckdb" && table.table_type !== "VIEW"
       ? [{ id: "options" as const, label: t("viewer.tabs.options") }]
       : []),
     ...(supportsFeature("indexAdvisor")
@@ -582,12 +582,12 @@ export const TableViewer: React.FC<TableViewerProps> = ({
           />
         )}
 
-        {sqliteColumnToDrop && (
+        {designColumnToDrop && (
           <DesignDropColumn
             database={database}
             table={table.name}
-            column={sqliteColumnToDrop}
-            onClose={() => setSqliteColumnToDrop(null)}
+            column={designColumnToDrop}
+            onClose={() => setDesignColumnToDrop(null)}
             onChanged={afterSchemaChange}
           />
         )}

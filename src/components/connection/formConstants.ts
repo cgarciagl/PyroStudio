@@ -1,4 +1,4 @@
-import { Database, FileText, Flame, Globe, HardDrive, KeyRound, Server } from "lucide-react";
+import { ChartColumn, Database, FileText, Flame, Globe, HardDrive, KeyRound, Server } from "lucide-react";
 import i18n from "../../i18n";
 import type { DbEngine, EnvironmentTag } from "../../types/database";
 
@@ -10,6 +10,7 @@ export const ENGINE_OPTIONS: { id: DbEngine; label: string; Icon: typeof Server 
   { id: "oracle", label: "Oracle", Icon: HardDrive },
   { id: "firebird", label: "Firebird", Icon: Flame },
   { id: "sqlite", label: "SQLite", Icon: FileText },
+  { id: "duckdb", label: "DuckDB", Icon: ChartColumn },
 ];
 
 export const DEFAULT_TUNNEL_URL: Record<DbEngine, string> = {
@@ -19,6 +20,8 @@ export const DEFAULT_TUNNEL_URL: Record<DbEngine, string> = {
   oracle: "http://localhost/tunnel/pyro_tunnel_oci.php",
   firebird: "http://localhost/tunnel/pyro_tunnel_fb.php",
   sqlserver: "http://localhost/tunnel/pyro_tunnel_mssql.php",
+  // A local file: it has no tunnel.
+  duckdb: "",
 };
 
 export const ENV_DOTS: Record<EnvironmentTag, { dot: string; label: string }> = {
@@ -37,7 +40,10 @@ export const sectionTitle = "text-[11px] font-medium text-fg-muted";
 export type Transport = "direct" | "http" | "ssh";
 
 /** Ways to reach the database, per engine. */
-export function transportOptions(isSqlite: boolean, engine?: DbEngine) {
+export function transportOptions(isFileEngine: boolean, engine?: DbEngine) {
+  if (engine === "duckdb") {
+    return [{ id: "direct" as const, label: i18n.t("connection:transport.options.sqliteDirectLabel"), Icon: FileText, hint: "" }];
+  }
   if (engine === "sqlserver") {
     return [
       { id: "direct" as const, label: i18n.t("connection:transport.options.directLabel"), Icon: Server, hint: i18n.t("connection:transport.options.sqlServerDirectHint") },
@@ -86,7 +92,7 @@ export function transportOptions(isSqlite: boolean, engine?: DbEngine) {
       { id: "ssh" as const, label: i18n.t("connection:transport.options.sshLabel"), Icon: KeyRound, hint: i18n.t("connection:transport.options.sshHint") },
     ];
   }
-  return isSqlite
+  return isFileEngine
   ? [
       { id: "direct" as const, label: i18n.t("connection:transport.options.sqliteDirectLabel"), Icon: FileText, hint: i18n.t("connection:transport.options.sqliteDirectHint") },
       {

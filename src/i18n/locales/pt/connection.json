@@ -13,6 +13,7 @@
     "defaultNewName": "Nova conexão",
     "defaultMariaName": "Servidor MariaDB",
     "defaultSqliteName": "Banco SQLite",
+    "defaultDuckDbName": "Banco DuckDB",
     "defaultPostgresName": "Servidor PostgreSQL",
     "thisProfileFallback": "este perfil",
     "defaultOracleName": "Servidor Oracle",
@@ -87,6 +88,11 @@
     "placeholderLocal": "Selecione um arquivo .db, .sqlite ou .sqlite3",
     "open": "Abrir…",
     "new": "Novo…"
+  },
+  "duckdb": {
+    "title": "Arquivo do DuckDB",
+    "placeholder": "Selecione um arquivo .duckdb, .ddb ou .db",
+    "oneProgram": "O DuckDB só deixa um programa por vez gravar no arquivo. Se um notebook Python o tiver aberto, feche-o ou abra os dois em modo somente leitura."
   },
   "transport": {
     "title": "Tipo de conexão",
@@ -195,7 +201,7 @@
     "testSuccessTunnel": "Conexão bem-sucedida via túnel HTTP! ({{version}})",
     "testSuccessDirect": "Conexão bem-sucedida! ({{version}})",
     "connectFailed": "Falha ao conectar",
-    "sqliteCreateError": "Não foi possível criar o banco SQLite",
+    "fileCreateError": "Não foi possível criar o arquivo",
     "sqliteOpenError": "Não foi possível abrir o arquivo",
     "never": "Nunca",
     "recent": "Recente",

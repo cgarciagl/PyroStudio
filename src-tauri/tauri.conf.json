@@ -42,7 +42,7 @@
       "icons/icon.png"
     ],
     "category": "DeveloperTool",
-    "shortDescription": "Modern, ultra-fast client for MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird, and SQLite",
+    "shortDescription": "Modern, ultra-fast client for MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird, SQLite, and DuckDB",
     "macOS": {
       "frameworks": [],
       "minimumSystemVersion": "10.15"

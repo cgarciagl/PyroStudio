@@ -2,7 +2,7 @@
 
 > 🇬🇧 [Read in English](CONTRIBUTING.md)
 
-¡Gracias por tu interés en **PyroStudio**! Es un cliente de escritorio rápido y ligero para **MariaDB, MySQL, PostgreSQL, Oracle y SQLite**, construido sobre **Tauri v2 (Rust)** y **React 19 (TypeScript + Tailwind CSS)**.
+¡Gracias por tu interés en **PyroStudio**! Es un cliente de escritorio nativo y rápido para **MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird y SQLite**, construido sobre **Tauri v2 (Rust)** y **React 19 (TypeScript + Tailwind CSS)**.
 
 Para mantener la seguridad, velocidad y coherencia del producto, todas las contribuciones siguen las directrices de abajo. Las reglas completas del código están en [`AGENTS.md`](AGENTS.md).
 

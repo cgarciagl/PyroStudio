@@ -1,6 +1,8 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, Copy } from "lucide-react";
+import { formatGeneratedSql } from "../../services/generatedSql";
+import { activeSqlDialect } from "../../services/sqlDialect";
 import { reportError } from "../../utils/errors";
 import { InspectorLoading } from "./InspectorLoading";
 
@@ -10,7 +12,9 @@ interface DdlPanelProps {
 }
 
 /** CREATE statement of the table, with copy. */
-export function DdlPanel({ isLoading, ddl }: DdlPanelProps) {
+export function DdlPanel({ isLoading, ddl: source }: DdlPanelProps) {
+  // DuckDB keeps the whole definition in one line.
+  const ddl = source && activeSqlDialect().engine === "duckdb" ? formatGeneratedSql(source) : source;
   const { t } = useTranslation("tableViewer");
   const [copied, setCopied] = React.useState(false);
   const copy = () => {

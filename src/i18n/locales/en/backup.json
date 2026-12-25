@@ -52,7 +52,10 @@
     "groupWhat": "What to back up",
     "groupHow": "How to save it",
     "database": "Database",
-    "schema": "Schema"
+    "schema": "Schema",
+    "fileCopyTitle": "Copy of the file",
+    "fileCopyDesc": "An identical .duckdb file, with every schema, index and trigger. It is the fastest option.",
+    "duckdbSqlDesc": "A readable .sql file with one schema or the tables you choose. It can be restored into any DuckDB file."
   },
   "contentOptions": {
     "wholeDb": "All ({{count}})",
@@ -151,11 +154,12 @@
     "binlogEvents": "Changes",
     "startCoords": "From",
     "endCoords": "To",
-    "sqliteSuccess": "SQLite backup completed",
     "sqliteNote1": "The",
     "sqliteNote2": "command generated a clean, identical, defragmented copy of the database without altering the active database or blocking reads.",
     "duration": "Duration",
-    "binlogPosition": "Binlog position"
+    "binlogPosition": "Binlog position",
+    "fileCopySuccess": "{{engine}} copy completed",
+    "duckdbNote": "It is a standalone DuckDB file with every schema. To use it, open it as a connection."
   },
   "restoreTab": {
     "sqliteTitle": "SQLite Restore",
@@ -184,7 +188,8 @@
     "groupSource": "What to restore",
     "target": "Target",
     "disableFkDesc": "Avoids errors caused by table order. They are turned back on at the end.",
-    "stopOnErrorDesc": "Otherwise it continues and shows what failed at the end."
+    "stopOnErrorDesc": "Otherwise it continues and shows what failed at the end.",
+    "duckdbCopyNote": "Is your backup a .duckdb copy? There is no need to restore it: open it as a connection."
   },
   "restoreSource": {
     "sqlFileLabel": "File",
@@ -370,7 +375,6 @@
     "verifyBinlogFailed": "Error verifying the binlog chain.",
     "selectStructuredFolder": "Please choose a structured backup folder.",
     "verifyFailed": "Error verifying the backup.",
-    "sqliteBackupFailed": "An error occurred while creating the SQLite backup.",
     "selectDatabase": "Please choose a database to back up.",
     "selectTables": "Please choose at least one table for the backup.",
     "selectBaseDifferential": "Please choose the base backup folder for differential mode.",
@@ -404,7 +408,8 @@
     "restoreFailed": "An error occurred while restoring the backup.",
     "profileSaved": "Profile \"{{name}}\" was saved.",
     "profileDeleted": "Profile \"{{name}}\" was deleted.",
-    "selectBaseProfile": "Choose the base backup folder for the differential copies."
+    "selectBaseProfile": "Choose the base backup folder for the differential copies.",
+    "fileBackupFailed": "The file could not be copied."
   },
   "common": {
     "choose": "Choose…",

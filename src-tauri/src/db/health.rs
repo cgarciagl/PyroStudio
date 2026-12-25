@@ -1042,7 +1042,10 @@ pub async fn get_live_engine_metrics(
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
 
-    if backend.engine() == crate::db::engine::DbEngine::Sqlite {
+    if matches!(
+        backend.engine(),
+        crate::db::engine::DbEngine::Sqlite | crate::db::engine::DbEngine::DuckDb
+    ) {
         return Ok(LiveEngineMetrics {
             timestamp_ms,
             uptime_seconds: 0,

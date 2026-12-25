@@ -290,6 +290,34 @@ pub static SQLITE_DDL: DdlRules = DdlRules {
     multi_row_values: true,
 };
 
+/// DuckDB. Existing tables change through `duckdb::design`, which does not
+/// use the rules of `ALTER TABLE`.
+pub static DUCKDB_DDL: DdlRules = DdlRules {
+    column_charset: false,
+    on_update: false,
+    inline_column_comments: false,
+    generated_columns: true,
+    // A sequence in the default of the column.
+    auto_increment: "",
+    auto_increment_is_primary_key: false,
+    create_table_options: "",
+    alter_strategy: AlterStrategy::InPlace,
+    column_rename: ColumnRename::RenameColumn,
+    defaults_verbatim: true,
+    index_names_per_schema: true,
+    create_or_replace_view: true,
+    column_position: false,
+    modify_column: ModifyColumn::AlterParts,
+    drop_foreign_key: "DROP CONSTRAINT",
+    transactional_ddl: true,
+    add_column: "ADD COLUMN",
+    null_after_default: true,
+    foreign_key_on_update: false,
+    combined_alter_clauses: false,
+    drop_table_suffix: "",
+    multi_row_values: true,
+};
+
 pub static POSTGRES_DDL: DdlRules = DdlRules {
     column_charset: false,
     on_update: false,
@@ -402,6 +430,7 @@ pub struct PostgresDialect;
 pub struct OracleDialect;
 pub struct FirebirdDialect;
 pub struct SqlServerDialect;
+pub struct DuckDbDialect;
 
 pub static MYSQL_DIALECT: MySqlDialect = MySqlDialect;
 pub static SQLITE_DIALECT: SqliteDialect = SqliteDialect;
@@ -409,6 +438,7 @@ pub static POSTGRES_DIALECT: PostgresDialect = PostgresDialect;
 pub static ORACLE_DIALECT: OracleDialect = OracleDialect;
 pub static FIREBIRD_DIALECT: FirebirdDialect = FirebirdDialect;
 pub static SQLSERVER_DIALECT: SqlServerDialect = SqlServerDialect;
+pub static DUCKDB_DIALECT: DuckDbDialect = DuckDbDialect;
 
 impl Dialect for MySqlDialect {
     fn quote_name(&self, name: &str) -> String {
@@ -821,6 +851,124 @@ impl Dialect for PostgresDialect {
             Value::String(text) => self.string_literal(text),
             other => self.string_literal(&other.to_string()),
         }
+    }
+}
+
+impl Dialect for DuckDbDialect {
+    fn quote_name(&self, name: &str) -> String {
+        POSTGRES_DIALECT.quote_name(name)
+    }
+
+    fn ddl(&self) -> &'static DdlRules {
+        &DUCKDB_DDL
+    }
+
+    fn identifier_quote(&self) -> char {
+        '"'
+    }
+
+    /// Foreign keys cannot be switched off: tables load in the order of their
+    /// keys. The statement does nothing.
+    fn foreign_key_checks(&self, _enabled: bool) -> &'static str {
+        "SELECT 1"
+    }
+
+    fn quote_identifier(&self, name: &str) -> Result<String, PyroError> {
+        POSTGRES_DIALECT.quote_identifier(name)
+    }
+
+    fn string_literal(&self, text: &str) -> String {
+        POSTGRES_DIALECT.string_literal(text)
+    }
+
+    /// Without digits it is the empty value; an odd digit count gets a zero.
+    fn hex_literal(&self, hex: &str) -> String {
+        let padding = if hex.len().is_multiple_of(2) { "" } else { "0" };
+        format!("from_hex('{padding}{hex}')")
+    }
+
+    fn begin_transaction(&self) -> &'static str {
+        "BEGIN"
+    }
+
+    /// Rows are identified by their primary key or by `rowid`.
+    fn single_row_limit(&self) -> &'static str {
+        ""
+    }
+
+    fn row_locator(&self) -> Option<(&'static str, &'static str)> {
+        Some(("rowid", " LIMIT 1"))
+    }
+
+    fn truncate_table(&self, table_ref: &str) -> String {
+        format!("TRUNCATE TABLE {table_ref};")
+    }
+
+    fn insert_ignore(&self) -> &'static str {
+        "INSERT OR IGNORE INTO"
+    }
+
+    fn upsert_suffix(&self, quoted_columns: &[String], quoted_key_columns: &[String]) -> String {
+        SQLITE_DIALECT.upsert_suffix(quoted_columns, quoted_key_columns)
+    }
+
+    /// The index lives in the schema of its table.
+    fn create_index(&self, req: &CreateIndexRequest) -> Result<String, PyroError> {
+        let keyword = match req.index_type.to_uppercase().as_str() {
+            "UNIQUE" => "UNIQUE INDEX",
+            "INDEX" | "ART" | "BTREE" | "" => "INDEX",
+            other => {
+                return Err(PyroError::InvalidOperation(crate::tr!(
+                    "db.duckdb.indexType",
+                    other = other
+                )))
+            }
+        };
+        let table_ref = self.qualify_table(Some(&req.database), &req.table)?;
+        let name = self.quote_identifier(&req.index_name)?;
+        let columns = quoted_index_columns(self, &req.columns)?;
+        let mut sql = format!("CREATE {keyword} {name} ON {table_ref} ({columns});");
+        if let Some(comment) = req.comment.as_deref().filter(|c| !c.is_empty()) {
+            let index = self.qualify_table(Some(&req.database), &req.index_name)?;
+            sql.push_str(&format!(
+                "\nCOMMENT ON INDEX {index} IS {};",
+                self.string_literal(comment)
+            ));
+        }
+        Ok(sql)
+    }
+
+    fn drop_index(
+        &self,
+        schema: Option<&str>,
+        _table: &str,
+        index: &str,
+    ) -> Result<String, PyroError> {
+        if index == "PRIMARY" {
+            // `duckdb::design::drop_index` drops keys creating the table again.
+            return Err(PyroError::InvalidOperation(crate::tr!(
+                "db.duckdb.indexNotFound",
+                name = index
+            )));
+        }
+        Ok(format!(
+            "DROP INDEX {};",
+            self.qualify_table(schema, index)?
+        ))
+    }
+
+    fn rename_table(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        new_name: &str,
+    ) -> Result<String, PyroError> {
+        POSTGRES_DIALECT.rename_table(schema, table, new_name)
+    }
+
+    /// DuckDB converts a quoted literal to whatever the column is.
+    fn value_literal(&self, value: &Value) -> String {
+        POSTGRES_DIALECT.value_literal(value)
     }
 }
 

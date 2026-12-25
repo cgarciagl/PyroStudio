@@ -14,12 +14,15 @@ export const BackupTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =>
     currentDbTables,
     databases,
     isBusy,
+    copiesFile,
+    isDuckDb,
     isPostgres,
     isSqlServer,
     isSqlite,
     sqlDumpOnly,
     setBackupDb,
     setBackupFormat,
+    setCopiesFile,
     setSelectedTables,
   } = state;
 
@@ -48,12 +51,32 @@ export const BackupTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =>
   }
 
   const inFolder = backupFormat === "directory";
-  const databaseLabel = t(isPostgres || isSqlServer ? "backupTab.schema" : "backupTab.database");
+  const databaseLabel = t(isPostgres || isSqlServer || isDuckDb ? "backupTab.schema" : "backupTab.database");
 
   return (
     <div className="space-y-5">
       <BackupResults state={state} />
       <fieldset disabled={isBusy} className="space-y-5 min-w-0">
+        {/* The format goes first in DuckDB: a copy of the file has nothing else to choose. */}
+        {isDuckDb && (
+          <SettingGroup title={t("backupTab.groupHow")}>
+            <SettingRow
+              title={t("backupTab.backupFormat")}
+              description={t(copiesFile ? "backupTab.fileCopyDesc" : "backupTab.duckdbSqlDesc")}
+            >
+              <Segmented
+                label={t("backupTab.backupFormat")}
+                value={copiesFile ? "copy" : "sql"}
+                options={[
+                  { value: "sql", label: t("backupTab.singleSqlTitle") },
+                  { value: "copy", label: t("backupTab.fileCopyTitle") },
+                ]}
+                onChange={(format) => setCopiesFile(format === "copy")}
+              />
+            </SettingRow>
+          </SettingGroup>
+        )}
+        {!(isDuckDb && copiesFile) && (
         <SettingGroup title={t("backupTab.groupWhat")}>
           <SettingRow title={databaseLabel}>
             <SelectControl
@@ -71,8 +94,10 @@ export const BackupTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =>
           </SettingRow>
           <BackupContentRows state={state} />
         </SettingGroup>
+        )}
 
         {/* PostgreSQL, Oracle and SQL Server only have the SQL file. */}
+        {!isDuckDb && (
         <SettingGroup title={t("backupTab.groupHow")}>
           <SettingRow
             title={t("backupTab.backupFormat")}
@@ -94,8 +119,9 @@ export const BackupTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =>
           </SettingRow>
           {!sqlDumpOnly && inFolder && <DirectoryBackupRows state={state} />}
         </SettingGroup>
+        )}
 
-        <BackupAdvancedOptions state={state} />
+        {!(isDuckDb && copiesFile) && <BackupAdvancedOptions state={state} />}
       </fieldset>
     </div>
   );

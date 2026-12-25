@@ -10,6 +10,7 @@ import {
   type SshAuthentication,
   type SshTunnelConfig,
   type TlsConfig,
+  isFileEngine as usesFile,
 } from "../../types/database";
 import { connectionStorage } from "../../services/connectionStorage";
 import { useWorkspaceStore } from "../../stores/workspaceStore";
@@ -353,8 +354,8 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     };
   };
 
-  const isSqlite = engine === "sqlite";
-  const defaultProfileName = () => (isSqlite ? fileName(filePath) : `${host}:${port}`);
+  const isFileEngine = usesFile(engine);
+  const defaultProfileName = () => (isFileEngine ? fileName(filePath) : `${host}:${port}`);
 
   /** Snapshot of the form for the pure builders (save, connect and test share it). */
   const makeDraft = (): ConnectionDraft => {
@@ -385,7 +386,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
       tunnelTimeoutSec,
       tls: getTlsConfig(),
       ssh: getSshConfig(),
-      ids: credentialIdsFor(id, isSqlite, {
+      ids: credentialIdsFor(id, isFileEngine, {
         database: currentCredentialId,
         tunnel: currentTunnelCredentialId,
         token: currentTunnelTokenCredentialId,
@@ -555,7 +556,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
       setTestResult({
         success: false,
         message:
-          !isSqlite && !password && !hasSavedPassword
+          !isFileEngine && !password && !hasSavedPassword
             ? `${errorMsg} — ${getMissingPasswordHint()}`
             : errorMsg,
       });
@@ -569,7 +570,10 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
   };
   const selectEngine = (next: DbEngine) => {
     setEngine(next);
-    if (next === "sqlite") setUseSshTunnel(false);
+    if (usesFile(next)) setUseSshTunnel(false);
+    if (next === "duckdb") setUseTunnel(false);
+    // A SQLite file is not a DuckDB one.
+    if (next !== engine && usesFile(next) && usesFile(engine)) setFilePath("");
     // Default ports follow the engine while the user has not typed another one.
     const defaultPort = (e: DbEngine) =>
       e === "postgres" ? 5432 : e === "oracle" ? 1521 : e === "firebird" ? 3050 : e === "sqlserver" ? 1433 : 3306;
@@ -577,11 +581,12 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     // Same for the administrator account each server ships with.
     const defaultUser = (e: DbEngine) =>
       e === "postgres" ? "postgres" : e === "oracle" ? "system" : e === "firebird" ? "SYSDBA" : e === "sqlserver" ? "sa" : "root";
-    if (next !== "sqlite" && user === defaultUser(engine)) setUser(defaultUser(next));
+    if (!usesFile(next) && user === defaultUser(engine)) setUser(defaultUser(next));
     // Ajusta el nombre sugerido mientras el usuario no lo haya personalizado.
     const defaultNames: Record<DbEngine, string> = {
       mysql: i18n.t("connection:form.defaultMariaName"),
       sqlite: i18n.t("connection:form.defaultSqliteName"),
+      duckdb: i18n.t("connection:form.defaultDuckDbName"),
       postgres: i18n.t("connection:form.defaultPostgresName"),
       oracle: i18n.t("connection:form.defaultOracleName"),
       firebird: i18n.t("connection:form.defaultFirebirdName"),
@@ -592,28 +597,33 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     if (!isEditingExisting && isDefaultName) setProfileName(defaultNames[next]);
     if (tunnelUrl === DEFAULT_TUNNEL_URL[engine]) setTunnelUrl(DEFAULT_TUNNEL_URL[next]);
   };
-  const pickSqliteFile = async (create: boolean) => {
+  const pickDatabaseFile = async (create: boolean) => {
     try {
       const chosen = create
-        ? await dbService.createSqliteFileDialog()
-        : await dbService.openSqliteFileDialog();
+        ? await dbService.createDatabaseFileDialog(engine)
+        : await dbService.openDatabaseFileDialog(engine);
       if (!chosen) return;
       setFilePath(chosen);
-      const defaultMaria = i18n.t("connection:form.defaultMariaName");
-      const defaultSqlite = i18n.t("connection:form.defaultSqliteName");
-      if (!isEditingExisting && (profileName === defaultMaria || profileName === defaultSqlite || profileName === "Servidor MariaDB" || profileName === "Base SQLite")) {
+      const suggested = [
+        i18n.t("connection:form.defaultMariaName"),
+        i18n.t("connection:form.defaultSqliteName"),
+        i18n.t("connection:form.defaultDuckDbName"),
+        "Servidor MariaDB",
+        "Base SQLite",
+      ];
+      if (!isEditingExisting && suggested.includes(profileName)) {
         setProfileName(fileName(chosen));
       }
     } catch (err) {
       useUIStore.getState().showAlert({
-        title: create ? i18n.t("connection:messages.sqliteCreateError") : i18n.t("connection:messages.sqliteOpenError"),
+        title: create ? i18n.t("connection:messages.fileCreateError") : i18n.t("connection:messages.sqliteOpenError"),
         message: err instanceof Error ? err.message : String(err),
         variant: "danger",
         icon: "alert",
       });
     }
   };
-  const TRANSPORT_OPTIONS = transportOptions(isSqlite, engine);
+  const TRANSPORT_OPTIONS = transportOptions(isFileEngine, engine);
 
   return {
     savedProfiles,
@@ -727,7 +737,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     resetFormToNew,
     getTlsConfig,
     getSshConfig,
-    isSqlite,
+    isFileEngine,
     defaultProfileName,
     makeDraft,
     storeSecrets,
@@ -741,7 +751,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     transport,
     setTransport,
     selectEngine,
-    pickSqliteFile,
+    pickDatabaseFile,
     TRANSPORT_OPTIONS,
   };
 }

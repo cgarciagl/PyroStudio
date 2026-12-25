@@ -10,7 +10,7 @@ export function EngineSection({ engine, selectEngine }: Pick<ConnectionForm, "en
     <>
     <section className="space-y-2.5">
       <div className={sectionTitle}>{t("engine.title")}</div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1 p-0.5 rounded-lg bg-canvas border border-line">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-0.5 rounded-lg bg-canvas border border-line">
         {ENGINE_OPTIONS.map(({ id, label, Icon }) => (
           <button
             key={id}

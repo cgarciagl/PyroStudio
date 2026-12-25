@@ -11,6 +11,7 @@ export const RestoreTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =
   const {
     databases,
     isBusy,
+    isDuckDb,
     isOracle,
     isSqlite,
     newDatabaseName,
@@ -61,6 +62,9 @@ export const RestoreTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =
             </SettingRow>
           )}
           <RestoreSourceRows state={state} />
+          {isDuckDb && (
+            <p className="px-4 py-3 text-[11px] text-fg-muted">{t("restoreTab.duckdbCopyNote")}</p>
+          )}
         </SettingGroup>
 
         <SettingGroup title={t("restoreTab.targetDbHeader")}>
@@ -107,9 +111,12 @@ export const RestoreTab: React.FC<{ state: BackupRestoreState }> = ({ state }) =
         </SettingGroup>
 
         <SettingGroup title={t("restoreTab.execControlHeader")}>
-          <SettingRow title={t("restoreTab.disableFk")} description={t("restoreTab.disableFkDesc")}>
-            <Switch label={t("restoreTab.disableFk")} checked={restoreDisableFk} onChange={setRestoreDisableFk} />
-          </SettingRow>
+          {/* DuckDB always checks them: its dumps are written in an order that works. */}
+          {!isDuckDb && (
+            <SettingRow title={t("restoreTab.disableFk")} description={t("restoreTab.disableFkDesc")}>
+              <Switch label={t("restoreTab.disableFk")} checked={restoreDisableFk} onChange={setRestoreDisableFk} />
+            </SettingRow>
+          )}
           <SettingRow title={t("restoreTab.stopOnError")} description={t("restoreTab.stopOnErrorDesc")}>
             <Switch label={t("restoreTab.stopOnError")} checked={restoreStopOnError} onChange={setRestoreStopOnError} />
           </SettingRow>

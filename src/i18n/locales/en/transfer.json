@@ -226,11 +226,9 @@
     "rowsApprox": "~{{count}} rows",
     "modeForTableAria": "Mode for {{table}}",
     "noViews": "No views available.",
-    "sqliteNoRoutines": "SQLite does not support functions or stored procedures; if selected they will be skipped.",
     "noRoutines": "No routines available.",
     "crossEngineNoTriggers": "Triggers across different engines will be skipped due to syntax incompatibility.",
     "noTriggers": "No triggers available.",
-    "sqliteNoEvents": "SQLite does not support scheduled events.",
     "noEvents": "No events available.",
     "back": "Back",
     "optionsAndReview": "Options & review",
@@ -270,7 +268,9 @@
     "verificationSkipped": "Verification skipped",
     "verificationTitle": "Post-transfer verification by table and column",
     "verificationRowCounts": "Source: {{source}} · Target: {{target}}",
-    "verificationColumnDiff": "Row {{row}} · column {{column}}: source {{source}} ≠ target {{target}}"
+    "verificationColumnDiff": "Row {{row}} · column {{column}}: source {{source}} ≠ target {{target}}",
+    "fileNoRoutines": "{{engine}} does not support stored procedures; if selected they will be skipped.",
+    "fileNoEvents": "{{engine}} does not support scheduled events."
   },
   "dataMasking": {
     "profileNameRequired": "Enter a name to save the profile.",

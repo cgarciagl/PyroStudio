@@ -335,7 +335,8 @@
       "steps": "Pasos:",
       "indexes": "Índices:",
       "indexActive": "Activo (llave asignada)",
-      "noIndex": "Sin índice utilizado"
+      "noIndex": "Sin índice utilizado",
+      "columnScan": "Por columnas"
     },
     "views": {
       "table": "Tabla relacional",
@@ -366,7 +367,8 @@
       "suggestions": "Sugerencias de optimización",
       "baseline": "Comparando con línea base: {{count}} pasos previos guardados.",
       "procedureTitle": "Procedimiento seleccionable.",
-      "procedureDesc": "El plan de la consulta no incluye el cuerpo de {{names}}: Firebird lo planea por separado. Revisa las consultas dentro del procedimiento para ver sus índices."
+      "procedureDesc": "El plan de la consulta no incluye el cuerpo de {{names}}: Firebird lo planea por separado. Revisa las consultas dentro del procedimiento para ver sus índices.",
+      "columnScan": "DuckDB lee solo las columnas y los bloques que la consulta necesita, así que leer la tabla sin índice es lo normal."
     },
     "table": {
       "title": "Detalle de pasos del plan (EXPLAIN tabular)",

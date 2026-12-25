@@ -56,7 +56,8 @@ fn is_pure_comment(s: &str, engine: DbEngine) -> bool {
             | DbEngine::Postgres
             | DbEngine::Oracle
             | DbEngine::Firebird
-            | DbEngine::SqlServer => {
+            | DbEngine::SqlServer
+            | DbEngine::DuckDb => {
                 if t.starts_with("--") {
                     continue;
                 }
@@ -129,7 +130,8 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
     // PostgreSQL: backslash escapes only inside E'...' strings.
     let mut in_escape_string = false;
     let backslash_escapes = engine == DbEngine::MySql;
-    let uses_backticks = engine != DbEngine::Postgres;
+    let postgres_syntax = matches!(engine, DbEngine::Postgres | DbEngine::DuckDb);
+    let uses_backticks = !postgres_syntax;
 
     let chars: Vec<char> = sql.chars().collect();
     let len = chars.len();
@@ -163,7 +165,7 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
 
         // Handle string quotes
         if ch == '\'' && !in_double_quote && !in_backtick && !in_line_comment && !in_block_comment {
-            if !in_single_quote && engine == DbEngine::Postgres {
+            if !in_single_quote && postgres_syntax {
                 in_escape_string = i > 0
                     && matches!(chars[i - 1], 'E' | 'e')
                     && (i < 2 || !is_identifier_char(chars[i - 2]));
@@ -210,7 +212,8 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
                     | DbEngine::Postgres
                     | DbEngine::Oracle
                     | DbEngine::Firebird
-                    | DbEngine::SqlServer => ch == '-' && next_ch == Some('-'),
+                    | DbEngine::SqlServer
+                    | DbEngine::DuckDb => ch == '-' && next_ch == Some('-'),
                 };
 
                 if is_comment {
@@ -248,9 +251,9 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
             }
         }
 
-        // PostgreSQL dollar-quoted bodies ($$ ... $$ or $tag$ ... $tag$) may
-        // hold any number of semicolons.
-        if engine == DbEngine::Postgres
+        // Dollar-quoted bodies ($$ ... $$ or $tag$ ... $tag$) of PostgreSQL and
+        // DuckDB may hold any number of semicolons.
+        if postgres_syntax
             && ch == '$'
             && !in_single_quote
             && !in_double_quote
@@ -270,7 +273,7 @@ pub fn split_sql_statements_for_engine(sql: &str, engine: DbEngine) -> Vec<Strin
         }
 
         // Check for DELIMITER change directive
-        if engine != DbEngine::Postgres
+        if !postgres_syntax
             && !in_single_quote
             && !in_double_quote
             && !in_backtick
@@ -450,8 +453,8 @@ async fn execute_sql_restore_on(
             crate::tr!("db.restore.__7").into(),
         ));
     } else if req.create_database_if_not_exists && !target_db.is_empty() {
-        // PyroStudio's database level is a schema in PostgreSQL.
-        let create_sql = if engine == DbEngine::Postgres {
+        // PyroStudio's database level is a schema in PostgreSQL and DuckDB.
+        let create_sql = if matches!(engine, DbEngine::Postgres | DbEngine::DuckDb) {
             format!(
                 "CREATE SCHEMA IF NOT EXISTS {};",
                 engine.dialect().quote_identifier(target_db)?
@@ -478,8 +481,18 @@ async fn execute_sql_restore_on(
 
     // With a missing schema the search path falls back to `public`, so the
     // file's statements would run against the wrong schema.
-    if matches!(engine, DbEngine::Postgres | DbEngine::SqlServer) && !target_db.is_empty() {
-        let check = if engine == DbEngine::Postgres {
+    if matches!(
+        engine,
+        DbEngine::Postgres | DbEngine::SqlServer | DbEngine::DuckDb
+    ) && !target_db.is_empty()
+    {
+        let check = if engine == DbEngine::DuckDb {
+            format!(
+                "SELECT 1 FROM duckdb_schemas() WHERE database_name = current_database() \
+                 AND schema_name = {}",
+                engine.dialect().string_literal(target_db)
+            )
+        } else if engine == DbEngine::Postgres {
             format!(
                 "SELECT 1 FROM pg_namespace WHERE nspname = {}",
                 engine.dialect().string_literal(target_db)
@@ -496,15 +509,10 @@ async fn execute_sql_restore_on(
             .map(|result| !result.rows.is_empty())
             .unwrap_or(false);
         if !exists {
-            let engine_name = if engine == DbEngine::Postgres {
-                "PostgreSQL"
-            } else {
-                "SQL Server"
-            };
             return Err(PyroError::InvalidOperation(crate::tr!(
                 "db.restore.__8",
                 target_db = target_db,
-                engine_name = engine_name
+                engine_name = engine.display_name()
             )));
         }
     }

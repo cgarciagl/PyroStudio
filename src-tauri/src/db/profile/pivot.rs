@@ -64,7 +64,9 @@ pub fn date_expression(engine: DbEngine, date: &str, unit: PivotUnit) -> String 
     let part = |name: &str| match engine {
         DbEngine::MySql if name == "DAY" => format!("DAYOFMONTH({date})"),
         DbEngine::MySql | DbEngine::SqlServer => format!("{name}({date})"),
-        DbEngine::Postgres => format!("CAST(EXTRACT({name} FROM {date}) AS INTEGER)"),
+        DbEngine::Postgres | DbEngine::DuckDb => {
+            format!("CAST(EXTRACT({name} FROM {date}) AS INTEGER)")
+        }
         // With a time zone, Oracle would extract the parts of its UTC time.
         DbEngine::Oracle => format!("EXTRACT({name} FROM CAST({date} AS DATE))"),
         DbEngine::Firebird => format!("EXTRACT({name} FROM {date})"),
@@ -84,6 +86,8 @@ pub fn date_expression(engine: DbEngine, date: &str, unit: PivotUnit) -> String 
             let quarter = match engine {
                 DbEngine::MySql => format!("QUARTER({date})"),
                 DbEngine::Oracle => format!("CEIL({month} / 3)"),
+                // `/` always has decimals.
+                DbEngine::DuckDb => format!("({month} + 2) // 3"),
                 _ => format!("({month} + 2) / 3"),
             };
             format!("{year} * 10 + {quarter}")
@@ -93,7 +97,9 @@ pub fn date_expression(engine: DbEngine, date: &str, unit: PivotUnit) -> String 
         PivotUnit::MonthOfYear => month,
         PivotUnit::Weekday => match engine {
             DbEngine::MySql => format!("WEEKDAY({date}) + 1"),
-            DbEngine::Postgres => format!("CAST(EXTRACT(ISODOW FROM {date}) AS INTEGER)"),
+            DbEngine::Postgres | DbEngine::DuckDb => {
+                format!("CAST(EXTRACT(ISODOW FROM {date}) AS INTEGER)")
+            }
             DbEngine::Sqlite => {
                 format!("(CAST(strftime('%w', {date}) AS INTEGER) + 6) % 7 + 1")
             }

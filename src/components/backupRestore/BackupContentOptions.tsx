@@ -129,6 +129,7 @@ export const BackupAdvancedOptions: React.FC<{ state: BackupRestoreState }> = ({
     includeTriggers,
     includeViews,
     insertBatchSize,
+    isDuckDb,
     isOracle,
     isPostgres,
     isSqlServer,
@@ -164,7 +165,7 @@ export const BackupAdvancedOptions: React.FC<{ state: BackupRestoreState }> = ({
       {!incremental && withStructure && (
         <>
           {wholeDatabase && toggle(t("contentOptions.includeViews"), includeViews, setIncludeViews)}
-          {wholeDatabase && toggle(t("contentOptions.includeRoutines"), includeRoutines, setIncludeRoutines)}
+          {wholeDatabase && !isDuckDb && toggle(t("contentOptions.includeRoutines"), includeRoutines, setIncludeRoutines)}
           {toggle(t("contentOptions.includeTriggers"), includeTriggers, setIncludeTriggers)}
         </>
       )}
@@ -175,7 +176,7 @@ export const BackupAdvancedOptions: React.FC<{ state: BackupRestoreState }> = ({
               t("contentOptions.includeCreateDb"),
               includeCreateDb,
               setIncludeCreateDb,
-              code(isPostgres || isSqlServer ? "CREATE SCHEMA IF NOT EXISTS" : "CREATE DATABASE IF NOT EXISTS"),
+              code(isPostgres || isSqlServer || isDuckDb ? "CREATE SCHEMA IF NOT EXISTS" : "CREATE DATABASE IF NOT EXISTS"),
             )}
           {withStructure &&
             toggle(

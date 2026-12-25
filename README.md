@@ -12,7 +12,7 @@
 ```
 
 <p align="center">
-  <strong>🔥 Native, Ultralight, High-Performance Client for MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird & SQLite</strong>
+  <strong>🔥 Native, High-Performance Client for MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird, SQLite & DuckDB</strong>
   <br />
   <em>Built with Tauri v2 (Rust) + React 19 (TypeScript & Tailwind CSS)</em>
   <br />
@@ -30,6 +30,7 @@
   <img src="https://img.shields.io/badge/SQL_Server-CC2927?style=for-the-badge&logo=microsoftsqlserver&logoColor=white" alt="SQL Server" />
   <img src="https://img.shields.io/badge/Oracle-F80000?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjIuMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48ZWxsaXBzZSBjeD0iMTIiIGN5PSI1IiByeD0iOSIgcnk9IjMiLz48cGF0aCBkPSJNMyA1djE0YTkgMyAwIDAgMCAxOCAwVjUiLz48cGF0aCBkPSJNMyAxMmE5IDMgMCAwIDAgMTggMCIvPjwvc3ZnPg==" alt="Oracle" />
   <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
+  <img src="https://img.shields.io/badge/DuckDB-FFF000?style=for-the-badge&logo=duckdb&logoColor=black" alt="DuckDB" />
   <a href="https://github.com/cgarciagl/PyroStudio/releases/latest"><img src="https://img.shields.io/github/v/release/cgarciagl/PyroStudio?style=for-the-badge&color=E85D04&label=Release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="MIT License" />
 </p>
@@ -42,7 +43,7 @@
 
 ## 📌 What is PyroStudio?
 
-**PyroStudio** is a native desktop GUI client purpose-built for database administrators (DBAs) and software developers who demand instant speed, strict credential security, and advanced diagnostics for **MariaDB, MySQL, PostgreSQL, SQL Server, Oracle and Firebird**, as well as **SQLite** files—without the heavy memory footprint or sluggishness of traditional Electron- or Java-based tools.
+**PyroStudio** is a native desktop GUI client purpose-built for database administrators (DBAs) and software developers who demand instant speed, strict credential security, and advanced diagnostics for **MariaDB, MySQL, PostgreSQL, SQL Server, Oracle and Firebird**, as well as **SQLite and DuckDB** files—without the sluggishness of traditional Electron- or Java-based tools.
 
 Unlike generic database clients, PyroStudio natively integrates:
 - **Hardened binary HTTP tunnel (PHP)** for servers behind strict firewalls or WAFs.
@@ -52,7 +53,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 - **Streaming Excel (`.xlsx`) & CSV import/export** directly to disk without interactive row limits, plus **schema diff, data compare, and cross-engine transfers**.
 - **Data exploration:** a profile of every column (distribution, nulls, outliers), one-click histogram, scatter, violin, over-time and correlation charts on tables and query results (copy or save them as images), a **pivot table** built by dragging columns, an AI reading of the profile that never sends rows, and **Open in Python** (a Jupyter notebook with the data ready in pandas). Big tables are read by sampling; pivot tables add up every row.
 - **Local analysis:** SQL over CSV, Parquet and JSON files, joined with tables from any of your connections and saved as a local copy that works offline. Powered by DuckDB, built into the app.
-- **Backup and restore:** `.sql` files or compressed folders that can be verified, with differential and incremental copies (MariaDB/MySQL), and scheduled backups with retention (MariaDB/MySQL and PostgreSQL). SQLite and Firebird use their native formats.
+- **Backup and restore:** `.sql` files or compressed folders that can be verified, with differential and incremental copies (MariaDB/MySQL), and scheduled backups with retention (MariaDB/MySQL and PostgreSQL). SQLite and Firebird use their native formats, and DuckDB a `.sql` file or a copy of the database.
 - **Performance diagnostics suite:** visual EXPLAIN, heuristic Index Advisor, `slow_log` / `pg_stat_statements` viewer, and interactive session termination.
 - **Project Workspaces:** share connections and SQL favorites per folder/team without ever exposing secrets (see [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Ragnos dataset generator:** right-click a table to produce a [Ragnos](https://github.com/cgarciagl/Ragnos) dataset spec (see [With Ragnos](#-with-ragnos)).
@@ -173,7 +174,7 @@ Unlike generic database clients, PyroStudio natively integrates:
   <img src="docs/screenshots/en/migracion-transferencia.png" alt="Cross-connection and cross-engine data transfer wizard" width="900" />
 </p>
 
-> **4-Step Migration Wizard** — transfers tables (structure, data, or both), views, routines, triggers, and events across databases and saved connections, with automatic type and DDL translation between **MariaDB/MySQL, PostgreSQL, SQL Server, Oracle, Firebird and SQLite**, SQL preview, and real-time progress.
+> **4-Step Migration Wizard** — transfers tables (structure, data, or both), views, routines, triggers, and events across databases and saved connections, with automatic type and DDL translation between **MariaDB/MySQL, PostgreSQL, SQL Server, Oracle, Firebird, SQLite and DuckDB**, SQL preview, and real-time progress.
 
 ---
 
@@ -229,6 +230,7 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 - **MySQL:** 5.7, 8.0, 8.4 LTS, 9.0 or newer.
 - **Percona Server / AWS Aurora MySQL:** Fully compatible over the standard MySQL protocol.
 - **SQLite:** `.db`, `.sqlite`, `.sqlite3`, and `.db3` files (bundled SQLite 3, zero system dependencies), local or via the `tunnel/pyro_tunnel_sqlite.php` HTTP tunnel.
+- **DuckDB:** `.duckdb`, `.ddb` and `.db` files (bundled DuckDB 2.0.1, nothing to install), on your computer.
 - **PostgreSQL:** 13 or newer (tested on 16 and 17), directly, through SSH or via the `tunnel/pyro_tunnel_pgsql.php` HTTP tunnel.
 - **Oracle:** 12.2 or newer (tested on 21c XE and 23ai Free), directly, through SSH or via the `tunnel/pyro_tunnel_oci.php` HTTP tunnel. No Oracle Instant Client needed for direct/SSH connections.
 - **SQL Server:** 2017 to 2025 (tested on 2022), directly, through SSH or via the `tunnel/pyro_tunnel_mssql.php` HTTP tunnel (`pdo_sqlsrv`). No ODBC driver needed for direct/SSH connections.
@@ -236,23 +238,23 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 
 #### Engine Feature Matrix
 
-| Feature | MariaDB / MySQL | PostgreSQL | SQL Server | Oracle | SQLite | Firebird |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Direct TCP / local file | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| SSH tunnel | ✅ | ✅ | ✅ | ✅ | — | ✅ |
-| HTTP tunnel (PHP) | ✅ | ✅ | ✅ *(`pdo_sqlsrv`)* | ✅ *(`oci8`)* | ✅ | ✅ *(`pdo_firebird`)* |
-| TLS / SSL | ✅ | ✅ | ✅ | — *(SSH / TCPS via tunnel)* | — | ✅ *(WireCrypt)* |
-| Data grid & inline editing | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Schema designer & indexes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| EXPLAIN plan | ✅ | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ | ✅ *(native, non-executing)* |
-| Backup & restore | ✅ | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* | ✅ *(`gbak`)* |
-| Cross-engine transfer & data compare | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Schema diff | ✅ | ✅ | ✅ | ✅ | — | — |
-| Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Data profile, charts, pivot table & Open in Python | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Local analysis & export to Parquet | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(by permission)* | ✅ *(V$ privileges)* | — | ✅ *(MON$)* |
-| ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Feature | MariaDB / MySQL | PostgreSQL | SQL Server | Oracle | SQLite | Firebird | DuckDB |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Direct TCP / local file | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| SSH tunnel | ✅ | ✅ | ✅ | ✅ | — | ✅ | — |
+| HTTP tunnel (PHP) | ✅ | ✅ | ✅ *(`pdo_sqlsrv`)* | ✅ *(`oci8`)* | ✅ | ✅ *(`pdo_firebird`)* | — |
+| TLS / SSL | ✅ | ✅ | ✅ | — *(SSH / TCPS via tunnel)* | — | ✅ *(WireCrypt)* | — |
+| Data grid & inline editing | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Schema designer & indexes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| EXPLAIN plan | ✅ | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ *(+ ANALYZE)* | ✅ | ✅ *(native, non-executing)* | ✅ |
+| Backup & restore | ✅ | ✅ | ✅ | ✅ | ✅ *(`VACUUM INTO`)* | ✅ *(`gbak`)* | ✅ *(`.sql` or file copy)* |
+| Cross-engine transfer & data compare | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Schema diff | ✅ | ✅ | ✅ | ✅ | — | — | — |
+| Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Data profile, charts, pivot table & Open in Python | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Local analysis & export to Parquet | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(by permission)* | ✅ *(V$ privileges)* | — | ✅ *(MON$)* | — |
+| ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ *(no Ragnos)* |
 
 ### PostgreSQL Support & Features
 - **Schemas as databases:** the connection profile picks the PostgreSQL database and the explorer lists its schemas; `search_path` follows the selected schema. Schemas are created and dropped from the explorer.
@@ -391,6 +393,16 @@ Connect with host `localhost`, port `1521`, user `pyro`, password `pyro` and ser
 - No users/privileges, routines, events, sequences, partitions, system-versioned tables, health monitor, process list, or schema diff: the UI automatically hides unsupported features via `ServerCapabilities`.
 - A single database connection is used per open file (to keep `ATTACH`, `TEMP` tables, and `PRAGMA` state consistent), so very long-running queries hold the connection until completed or cancelled.
 - Over the HTTP tunnel, each request opens the file independently (`ATTACH` does not persist across requests) and out-of-band cancellation is not supported.
+
+### DuckDB Support & Features
+- **Files as connections:** open or create `.duckdb` files; the explorer shows their schemas, tables, views, sequences and triggers.
+- **Editing and design:** grid edits (`rowid` for tables without a key), lists, structs and maps as text, and a schema designer that rebuilds the tables DuckDB cannot alter, in one transaction and with the SQL in view.
+- **Backup, restore and transfer:** `.sql` dumps that restore into any schema, copies of the whole file, and transfers with the other engines.
+- **Busy files:** DuckDB lets a single program write to a file; if a Python notebook has it open, PyroStudio says so and explains what to do.
+
+### DuckDB Limitations
+- Relations have no cascade actions. In a row that other tables reference, DuckDB does not allow changing lists or unique columns.
+- No users, routines, events, server tools, scheduled backups, schema diff or tunnels.
 
 ---
 

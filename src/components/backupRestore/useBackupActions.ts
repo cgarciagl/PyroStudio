@@ -5,8 +5,15 @@ import type {
 import { dbService } from "../../services/tauriDb";
 import type { BackupRestoreBaseState } from "./useBackupRestoreState";
 import type { useProfileActions } from "./useProfileActions";
+import { useConnectionStore } from "../../stores/connectionStore";
 import { errorText, reportError } from "../../utils/errors";
 import i18n from "../../i18n";
+
+/** Name of the open file, without folder or extension. */
+function connectedFileName(): string {
+  const path = useConnectionStore.getState().connectionStatus.config?.file_path ?? "";
+  return path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") || "duckdb";
+}
 
 /** Backup actions: directory pickers, binlog checks, chain verification and the SQL/directory backup run. */
 export function useBackupActions(state: BackupRestoreBaseState & ReturnType<typeof useProfileActions>) {
@@ -27,7 +34,8 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
     includeTriggers,
     includeViews,
     insertBatchSize,
-    isSqlite,
+    isDuckDb,
+    isFileCopy,
     restoreBackupDir,
     restoreBaseBackupDir,
     restoreIncrementalDirs,
@@ -48,7 +56,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
     setRestoreBaseBackupDir,
     setRestoreError,
     setRestoreIncrementalDirs,
-    setSqliteBackupSuccessPath,
+    setFileBackupPath,
     setVerifyBaseDir,
     setVerifyDir,
     setVerifyError,
@@ -211,33 +219,33 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
 
   // ─── BACKUP HANDLER ───────────────────────────────────────────────────────
   const handleStartBackup = async () => {
-    if (isSqlite) {
+    if (isFileCopy) {
       setBackupError(null);
       setBackupSummary(null);
       setDirBackupSummary(null);
-      setSqliteBackupSuccessPath(null);
+      setFileBackupPath(null);
 
       const timestamp = new Date()
         .toISOString()
         .replace(/[-:]/g, "")
         .replace("T", "_")
         .slice(0, 15);
-      const cleanDbName = (backupDb || "sqlite").replace(/[^a-zA-Z0-9_-]/g, "_");
-      const defaultFilename = `${cleanDbName}_backup_${timestamp}.sqlite3`;
+      const cleanDbName = (isDuckDb ? connectedFileName() : backupDb || "sqlite").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const defaultFilename = `${cleanDbName}_backup_${timestamp}.${isDuckDb ? "duckdb" : "sqlite3"}`;
 
       try {
-        const savePath = await dbService.saveSqliteBackupDialog(defaultFilename);
+        const savePath = await dbService.saveFileBackupDialog(isDuckDb ? "duckdb" : "sqlite", defaultFilename);
         if (!savePath) {
           return;
         }
 
         setIsBackingUp(true);
-        await dbService.backupSqlite(savePath);
-        setSqliteBackupSuccessPath(savePath);
+        await dbService.backupDatabaseFile(savePath);
+        setFileBackupPath(savePath);
       } catch (err: unknown) {
-        console.error("SQLite backup error:", err);
+        console.error("File backup error:", err);
         setBackupError(
-          errorText(err, i18n.t("backup:runtime.sqliteBackupFailed"))
+          errorText(err, i18n.t("backup:runtime.fileBackupFailed"))
         );
       } finally {
         setIsBackingUp(false);
@@ -259,7 +267,7 @@ export function useBackupActions(state: BackupRestoreBaseState & ReturnType<type
     setBackupSummary(null);
     setDirBackupSummary(null);
     setBinlogBackupSummary(null);
-    setSqliteBackupSuccessPath(null);
+    setFileBackupPath(null);
 
     // Phase 4 Directory Backup
     if (backupFormat === "directory") {

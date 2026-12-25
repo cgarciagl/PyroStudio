@@ -50,6 +50,8 @@ export interface DdlBuilder {
   createTable: (spec: CreateTableSpec) => string;
   /** Throws when the engine cannot add such a column. */
   addColumn: (spec: AddColumnSpec) => string;
+  /** Adds the column in another way when `addColumn` alone could fail on the current table. */
+  applyAddColumn?: (spec: AddColumnSpec) => Promise<void>;
   /** Live preview of a column change while it is being edited. */
   describeColumnChange: (spec: ChangeColumnSpec) => string;
   /** Statements that change a column (may read the current schema). */

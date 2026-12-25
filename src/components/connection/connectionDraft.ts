@@ -8,6 +8,7 @@ import type {
   SshTunnelConfig,
   TlsConfig,
 } from "../../types/database";
+import { isFileEngine } from "../../types/database";
 import { normalizeFolder } from "../../utils/connectionFolders";
 
 /**
@@ -49,7 +50,7 @@ export interface ConnectionDraft {
 }
 
 export interface CredentialIds {
-  /** Undefined for SQLite: files have no database password. */
+  /** Undefined for SQLite and DuckDB: files have no database password. */
   database?: string;
   tunnel: string;
   token: string;
@@ -60,11 +61,11 @@ export const clampTunnelTimeout = (sec: number) => Math.min(120, Math.max(1, Mat
 /** Vault ids of a profile's secrets (existing ids are reused). */
 export function credentialIdsFor(
   id: string,
-  isSqlite: boolean,
+  hasFile: boolean,
   current: { database?: string | null; tunnel?: string | null; token?: string | null },
 ): CredentialIds {
   return {
-    database: isSqlite ? undefined : current.database || `cred-${id}`,
+    database: hasFile ? undefined : current.database || `cred-${id}`,
     tunnel: current.tunnel || `tunnel-cred-${id}`,
     token: current.token || `tunnel-token-cred-${id}`,
   };
@@ -86,13 +87,13 @@ function storedTunnel(d: ConnectionDraft): HttpTunnelConfig | undefined {
 
 /** Saved profile for the connection list (no passwords). */
 export function buildProfile(d: ConnectionDraft, defaultName: string, now = Date.now()): SavedConnection {
-  const isSqlite = d.engine === "sqlite";
+  const hasFile = isFileEngine(d.engine);
   const isFirebird = d.engine === "firebird";
   return {
     id: d.id,
     name: d.name.trim() || defaultName,
     engine: d.engine,
-    filePath: isSqlite ? d.filePath : undefined,
+    filePath: hasFile ? d.filePath : undefined,
     host: d.host,
     port: d.port,
     user: d.user,
@@ -116,12 +117,12 @@ export function buildProfile(d: ConnectionDraft, defaultName: string, now = Date
  * A test only uses the tunnel when it is on; a real connect also keeps a disabled one.
  */
 export function buildConnectConfig(d: ConnectionDraft, purpose: "connect" | "test"): ConnectionConfig {
-  const isSqlite = d.engine === "sqlite";
+  const hasFile = isFileEngine(d.engine);
   const isFirebird = d.engine === "firebird";
   const tunnelActive = purpose === "test" ? d.useTunnel : (d.useTunnel || d.hadTunnelConfig) && !!d.tunnelUrl.trim();
   return {
     engine: d.engine,
-    file_path: isSqlite ? d.filePath : undefined,
+    file_path: hasFile ? d.filePath : undefined,
     host: d.host,
     port: d.port,
     user: d.user,
