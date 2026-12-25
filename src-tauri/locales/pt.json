@@ -1322,5 +1322,19 @@
   "db.safe_mode.unclosed.blockComment": "Comentário de bloco não fechado",
   "db.safe_mode.unclosed.dollarString": "String com $$ não fechada",
   "db.safe_mode.unclosed.stringLiteral": "Literal de string não fechado",
-  "db.safe_mode.unclosed.backtickIdentifier": "Identificador entre crases não fechado"
+  "db.safe_mode.unclosed.backtickIdentifier": "Identificador entre crases não fechado",
+  "db.profile.cancelled": "Análise cancelada.",
+  "db.profile.unknownColumn": "A coluna {column} não existe mais na tabela.",
+  "notebook.pickFolder": "Pasta para o notebook do Python",
+  "notebook.writeError": "Não foi possível salvar o notebook: {error}",
+  "notebook.defaultName": "dados",
+  "notebook.introFile": "Dados exportados com o PyroStudio. Estão em `{file}`, na mesma pasta deste notebook.",
+  "notebook.introLive": "Consulta ao vivo pelo túnel HTTP. O token e a senha não ficam salvos aqui: vêm de `TUNNEL_TOKEN` e `TUNNEL_PASSWORD`, ou são pedidos ao executar.",
+  "notebook.liveUnavailable": "Esta conexão não permite consultar ao vivo pelo Python. Use o arquivo com os dados.",
+  "notebook.summary": "Resumo",
+  "notebook.missing": "Valores ausentes (%)",
+  "notebook.distributions": "Distribuições",
+  "notebook.correlations": "Correlações",
+  "notebook.askToken": "Token do túnel: ",
+  "notebook.askPassword": "Senha do banco de dados: "
 }

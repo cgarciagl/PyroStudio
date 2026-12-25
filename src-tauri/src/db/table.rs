@@ -323,7 +323,7 @@ pub async fn count_table_rows(
 /// Instant row estimate from engine statistics: `information_schema.TABLES`
 /// in MariaDB/MySQL, `pg_class.reltuples` in PostgreSQL (-1 until the table
 /// is first analyzed). SQLite returns `None`.
-async fn estimate_table_rows(
+pub(crate) async fn estimate_table_rows(
     backend: &dyn DatabaseBackend,
     database: &str,
     table: &str,

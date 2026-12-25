@@ -83,6 +83,20 @@ export interface DataGridCanvasProps {
   extraToolbarActions?: React.ReactNode;
   /** WHERE condition active on the first load (foreign key jumps). */
   initialServerFilter?: string;
+  /** Opens a chart of these columns (column header menu). */
+  onChartColumns?: (columns: string[]) => void;
+}
+
+/** The selected columns when the menu was opened on one of them; otherwise that one. */
+export function columnsToChart(
+  menu: { col: number; colName: string } | null,
+  selection: GridSelection | undefined,
+  columnNames: string[],
+): string[] {
+  if (!menu) return [];
+  const selected = selection?.columns.toArray() ?? [];
+  if (selected.length < 2 || !selected.includes(menu.col)) return [menu.colName];
+  return selected.map((col) => columnNames[col]).filter(Boolean);
 }
 
 export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
@@ -98,6 +112,7 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
   isReadonly = false,
   extraToolbarActions,
   initialServerFilter,
+  onChartColumns,
 }) => {
   const { t } = useTranslation("dataGrid");
   const {
@@ -975,6 +990,8 @@ export const DataGridCanvas: React.FC<DataGridCanvasProps> = ({
           handleCopyColumnName,
           externalData,
           handleFilterByColumn,
+          chartColumns: columnsToChart(headerMenu, gridSelection, effectiveColumnNames),
+          onChartColumns,
         }}
       />
     </div>

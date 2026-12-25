@@ -1,26 +1,50 @@
 import React, { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BarChart3, LineChart, PieChart } from "lucide-react";
 import { EChart, axisStyle, baseOption } from "./EChart";
 import { buildSeries, MAX_CHART_POINTS, numericColumns, suggestChart } from "../../utils/chartData";
+import { inferColumns, suggestExplore, type ExploreKind } from "../../utils/exploreChart";
+import { ChartKindButtons, type ChartKind } from "../explore/ChartKindButtons";
+import { ExploreChart } from "../explore/ExploreChart";
+import { withKind } from "../explore/TableChartView";
 
-type ChartKind = "bar" | "line" | "pie";
+const KINDS: ChartKind[] = ["bar", "line", "pie", "histogram", "scatter", "violin"];
+const EXPLORE_KINDS: ChartKind[] = ["histogram", "scatter", "violin"];
 
 interface ResultChartProps {
   columns: string[];
   rows: unknown[][];
+  /** Columns chosen in the grid or the profile; empty lets the chart choose. */
+  picked?: string[];
 }
 
-/** Quick chart for a query result: label column + up to 3 numeric measures. */
-const ResultChart: React.FC<ResultChartProps> = ({ columns, rows }) => {
+const NOTHING_PICKED: string[] = [];
+
+/**
+ * Quick chart for a query result: a label column with up to 3 measures, or the
+ * histogram, scatter and violin of its rows.
+ */
+const ResultChart: React.FC<ResultChartProps> = ({ columns, rows, picked = NOTHING_PICKED }) => {
   const { t } = useTranslation("tableViewer");
   const suggestion = useMemo(() => suggestChart(columns, rows), [columns, rows]);
   const numeric = useMemo(() => numericColumns(columns, rows), [columns, rows]);
-  const [kind, setKind] = useState<ChartKind>("bar");
+  const explored = useMemo(() => inferColumns(columns, rows), [columns, rows]);
+  const [selection, setSelection] = useState(() => suggestExplore(explored, picked));
+  const data = useMemo(() => ({ columns, rows }), [columns, rows]);
+  const [kind, setKind] = useState<ChartKind>(picked.length ? selection.kind : "bar");
+  const kinds = (
+    <ChartKindButtons
+      kinds={KINDS}
+      active={kind}
+      onChange={(next) => {
+        setKind(next);
+        if (EXPLORE_KINDS.includes(next)) setSelection((s) => withKind(s, next as ExploreKind, explored));
+      }}
+    />
+  );
   const [labelIndex, setLabelIndex] = useState(suggestion?.labelIndex ?? 0);
   const [valueIndexes, setValueIndexes] = useState<number[]>(suggestion?.valueIndexes ?? []);
 
-  const data = useMemo(() => buildSeries(rows, labelIndex, valueIndexes), [rows, labelIndex, valueIndexes]);
+  const bars = useMemo(() => buildSeries(rows, labelIndex, valueIndexes), [rows, labelIndex, valueIndexes]);
 
   const option = useMemo(() => {
     const base = baseOption();
@@ -37,7 +61,7 @@ const ResultChart: React.FC<ResultChartProps> = ({ columns, rows }) => {
             top: 24,
             itemStyle: { borderColor: "transparent", borderWidth: 1 },
             label: { color: "inherit", fontSize: 11 },
-            data: data.labels.map((name, i) => ({ name, value: data.series[0]?.[i] ?? 0 })),
+            data: bars.labels.map((name, i) => ({ name, value: bars.series[0]?.[i] ?? 0 })),
             name: columns[vi],
           },
         ],
@@ -47,24 +71,39 @@ const ResultChart: React.FC<ResultChartProps> = ({ columns, rows }) => {
     return {
       ...base,
       tooltip: { ...(base.tooltip as object), trigger: "axis" },
-      xAxis: { type: "category", data: data.labels, ...axis, splitLine: { show: false } },
+      xAxis: { type: "category", data: bars.labels, ...axis, splitLine: { show: false } },
       yAxis: { type: "value", ...axis },
       series: valueIndexes.map((vi, s) => ({
         name: columns[vi],
         type: kind,
-        data: data.series[s],
+        data: bars.series[s],
         smooth: kind === "line",
-        showSymbol: data.labels.length < 60,
+        showSymbol: bars.labels.length < 60,
         barMaxWidth: 28,
       })),
     };
-  }, [kind, data, valueIndexes, columns]);
+  }, [kind, bars, valueIndexes, columns]);
+
+  if (EXPLORE_KINDS.includes(kind)) {
+    return (
+      <ExploreChart
+        kinds={kinds}
+        columns={explored}
+        selection={selection}
+        onChange={(change) => setSelection((s) => ({ ...s, ...change }))}
+        data={data}
+      />
+    );
+  }
 
   if (!suggestion) {
     return (
-      <div className="h-full flex items-center justify-center text-xs text-fg-muted p-6 text-center">
+      <div className="h-full flex flex-col">
+      <div className="px-3 py-1.5 text-[11px] border-b border-line">{kinds}</div>
+      <div className="flex-1 flex items-center justify-center text-xs text-fg-muted p-6 text-center">
         {t("charts.noNumericCols")}
         <code className="mx-1 font-mono">SELECT categoria, COUNT(*) … GROUP BY categoria</code>.
+      </div>
       </div>
     );
   }
@@ -74,25 +113,10 @@ const ResultChart: React.FC<ResultChartProps> = ({ columns, rows }) => {
       prev.includes(i) ? (prev.length > 1 ? prev.filter((x) => x !== i) : prev) : [...prev, i].slice(-5),
     );
 
-  const kindBtn = (k: ChartKind, Icon: React.ElementType, title: string) => (
-    <button
-      key={k}
-      title={title}
-      onClick={() => setKind(k)}
-      className={`p-1.5 rounded-md transition-colors ${kind === k ? "bg-hover text-fg" : "text-fg-muted hover:text-fg hover:bg-hover"}`}
-    >
-      <Icon className="w-3.5 h-3.5" />
-    </button>
-  );
-
   return (
     <div className="h-full flex flex-col min-h-0">
       <div className="px-3 py-1.5 flex flex-wrap items-center gap-3 text-[11px] text-fg-muted border-b border-line">
-        <div className="flex items-center">
-          {kindBtn("bar", BarChart3, t("charts.bars"))}
-          {kindBtn("line", LineChart, t("charts.lines"))}
-          {kindBtn("pie", PieChart, t("charts.pie"))}
-        </div>
+        {kinds}
         <label className="flex items-center gap-1">
           {t("charts.axis")}
           <select
@@ -123,7 +147,7 @@ const ResultChart: React.FC<ResultChartProps> = ({ columns, rows }) => {
               </button>
             ))}
         </div>
-        {data.truncated && <span>{t("charts.firstPoints", { count: MAX_CHART_POINTS })}</span>}
+        {bars.truncated && <span>{t("charts.firstPoints", { count: MAX_CHART_POINTS })}</span>}
       </div>
       <div className="flex-1 min-h-0 p-3">
         <EChart option={option} />

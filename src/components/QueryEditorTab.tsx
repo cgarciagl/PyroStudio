@@ -37,6 +37,7 @@ import {
   PanelBottom,
   PanelRight,
   GitCommitHorizontal,
+  NotebookPen,
 } from "lucide-react";
 import { isClientTimeoutError, isTunnelTimeoutError, liveTunnelConfig, switchLiveTransport } from "./connectionTransport";
 import { ManualTxBar } from "./ManualTxBar";
@@ -45,7 +46,11 @@ import { activeSavedConnectionId, connectionEngine } from "../types/database";
 import { uiLocale } from "../i18n/format";
 
 const ResultChart = React.lazy(() => import("./charts/ResultChart"));
+const PythonNotebookModal = React.lazy(() => import("./explore/PythonNotebookModal").then(m => ({ default: m.PythonNotebookModal })));
 
+import { ResultProfileView } from "./explore/ResultProfileView";
+import type { NotebookOrigin } from "./explore/PythonNotebookModal";
+import { inferColumns } from "../utils/exploreChart";
 import { dbService } from "../services/tauriDb";
 import { explainCache } from "../services/explainCache";
 import { queryHistoryStorage } from "../services/queryHistoryStorage";
@@ -135,7 +140,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
   onCursorChange,
   autoRun,
 }) => {
-  const { t } = useTranslation("queryEditor");
+  const { t } = useTranslation(["queryEditor", "explore"]);
   const dialect = useSqlDialect();
   const initialQuery = initialQueryProp ?? dialect.starterQuery;
   const [query, setQuery] = useState(initialQuery);
@@ -932,6 +937,31 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
     });
   }, [query, database, t]);
 
+  // Columns to chart, chosen in the grid or in the profile; `id` restarts the chart.
+  const [chartRequest, setChartRequest] = useState<{ id: number; columns: string[] }>({ id: 0, columns: [] });
+  const chartColumns = (columns: string[]) => {
+    setChartRequest((current) => ({ id: current.id + 1, columns }));
+    setActiveSubTab("chart");
+  };
+  // A new result starts with the suggested chart again.
+  useEffect(() => {
+    setChartRequest((current) => (current.columns.length ? { id: current.id + 1, columns: [] } : current));
+  }, [result]);
+
+  const [notebookOrigin, setNotebookOrigin] = useState<NotebookOrigin | null>(null);
+  const openInPython = () => {
+    if (!result || !resultSql) return;
+    const kinds = inferColumns(result.columns, result.rows);
+    const named = (kind: string) => kinds.filter((c) => c.kind === kind).map((c) => c.name);
+    setNotebookOrigin({
+      database,
+      name: t("explore:python.defaultQueryName"),
+      query: resultSql,
+      dateColumns: named("date"),
+      textColumns: named("text"),
+    });
+  };
+
   const handleExportExcel = useCallback(async () => {
     if (!result || !result.columns || result.rows.length === 0 || !resultSql) {
       setSaveStatus({
@@ -1390,9 +1420,14 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
             ) : null}
 
             {result && result.rows.length > 0 && (
-              <button onClick={() => setActiveSubTab("chart")} className={tabClass(activeSubTab === "chart")}>
-                {t("editor.chartTab")}
-              </button>
+              <>
+                <button onClick={() => setActiveSubTab("profile")} className={tabClass(activeSubTab === "profile")}>
+                  {t("explore:profile.tab")}
+                </button>
+                <button onClick={() => setActiveSubTab("chart")} className={tabClass(activeSubTab === "chart")}>
+                  {t("editor.chartTab")}
+                </button>
+              </>
             )}
 
             {(explainResult || explainAnalysis) && (
@@ -1454,6 +1489,10 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
                 {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSpreadsheet className="w-3.5 h-3.5" />}
                 {t("editor.excel")}
               </button>
+              <button onClick={openInPython} disabled={!resultSql} className={ghostBtn}>
+                <NotebookPen className="w-3.5 h-3.5" />
+                {t("explore:python.open")}
+              </button>
             </div>
           )}
         </div>
@@ -1479,8 +1518,20 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
           <ScriptMessagesPanel scriptResults={scriptResults} elapsedMs={elapsedMs} onOpenResult={showResultSet} />
         ) : error && (!scriptResults || scriptResults.length <= 1) ? null : activeSubTab === "chart" && result ? (
           <React.Suspense fallback={<div className="h-40 flex items-center justify-center text-[11px] text-fg-muted">{t("editor.loadingChart")}</div>}>
-            <ResultChart key={result.columns.join("|")} columns={result.columns} rows={result.rows} />
+            <ResultChart
+              key={`${chartRequest.id}-${result.columns.join("|")}`}
+              columns={result.columns}
+              rows={result.rows}
+              picked={chartRequest.columns}
+            />
           </React.Suspense>
+        ) : activeSubTab === "profile" && result ? (
+          <ResultProfileView
+            columns={result.columns}
+            rows={result.rows}
+            engine={dialect.engine}
+            onChart={(column) => chartColumns([column])}
+          />
         ) : activeSubTab === "plan" && (explainResult || explainAnalysis) ? (
           <QueryPlanViewer
             initialTab={explainResult || explainAnalysis?.execution_plan?.length ? "table" : "tree"}
@@ -1531,6 +1582,7 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
                   onRefresh={() => {
                     if (resultSql) void handleRunQuery(undefined, resultSql);
                   }}
+                  onChartColumns={chartColumns}
                 />
               </div>
             </div>
@@ -1691,6 +1743,12 @@ export const QueryEditorTab: React.FC<QueryEditorTabProps> = ({
           copilot
         );
       })()}
+
+      {notebookOrigin && (
+        <React.Suspense fallback={null}>
+          <PythonNotebookModal origin={notebookOrigin} onClose={() => setNotebookOrigin(null)} />
+        </React.Suspense>
+      )}
 
       {/* Dynamic Parameters Modal */}
       <SqlVariablesModal

@@ -171,9 +171,6 @@
   },
   "charts": {
     "noNumericCols": "No hay columnas numéricas para graficar. Usa una consulta con un valor agregado, por ejemplo",
-    "bars": "Barras",
-    "lines": "Líneas",
-    "pie": "Pastel (primera medida)",
     "axis": "eje",
     "values": "valores",
     "firstPoints": "· primeras {{count}} filas",

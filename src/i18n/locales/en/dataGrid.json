@@ -134,7 +134,9 @@
     "unfreeze": "Unfreeze columns",
     "freezeUpTo": "Freeze columns up to here",
     "copyName": "Copy column name",
-    "filterByColumn": "Filter by this column..."
+    "filterByColumn": "Filter by this column...",
+    "chartColumn": "Chart this column",
+    "chartColumns": "Chart the {{count}} selected columns"
   },
   "stagedBar": {
     "firstTimeHint": "Your changes are not saved to the database yet. Use “Preview SQL” to review statements and “Apply” to run them, or discard them.",

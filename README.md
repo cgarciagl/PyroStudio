@@ -50,6 +50,7 @@ Unlike generic database clients, PyroStudio natively integrates:
 - **Defense-in-depth Safe Mode** with syntactic analysis of potentially destructive statements.
 - **Hardware-accelerated Canvas Data Grid (60 FPS)** for browsing millions of cells with inline editing.
 - **Streaming Excel (`.xlsx`) & CSV import/export** directly to disk without interactive row limits, plus **schema diff, data compare, and cross-engine transfers**.
+- **Data exploration:** a profile of every column (distribution, nulls, outliers), one-click histogram, scatter and violin charts on tables and query results, and **Open in Python** (a Jupyter notebook with the data ready in pandas). Big tables are read by sampling.
 - **Performance diagnostics suite:** visual EXPLAIN, heuristic Index Advisor, `slow_log` / `pg_stat_statements` viewer, and interactive session termination.
 - **Project Workspaces:** share connections and SQL favorites per folder/team without ever exposing secrets (see [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Ragnos dataset generator:** right-click a table to produce a [Ragnos](https://github.com/cgarciagl/Ragnos) dataset spec (see [With Ragnos](#-with-ragnos)).
@@ -73,7 +74,7 @@ Unlike generic database clients, PyroStudio natively integrates:
   </tr>
   <tr>
     <td><b>Canvas Data Grid</b> — smooth navigation across thousands of rows, inline editing, and visual filters.</td>
-    <td><b>Instant Charts</b> — turn any query result into bar, line, or pie charts in one click.</td>
+    <td><b>Instant Charts</b> — turn any table or query result into histograms, scatter, violin, bar, line, or pie charts in one click.</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/en/diagrama-er.png" alt="Entity-relationship diagram" /></td>
@@ -219,6 +220,7 @@ Full guide: [docs/RAGNOS.md](docs/RAGNOS.md). Requires Ragnos 2.0 or later.
 | Cross-engine transfer & data compare | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Schema diff | ✅ | ✅ | ✅ | ✅ | — | — |
 | Excel (`.xlsx`) / CSV import & export | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Data profile, charts & Open in Python | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Server tools *(dashboard, locks, processes, slow queries)* | ✅ | ✅ | ✅ *(by permission)* | ✅ *(V$ privileges)* | — | ✅ *(MON$)* |
 | ER diagram, AI assistant & Ragnos datasets | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 

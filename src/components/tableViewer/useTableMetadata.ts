@@ -12,6 +12,8 @@ export interface TableMetadataSource {
 
 export type InspectorTab =
   | "data"
+  | "profile"
+  | "chart"
   | "structure"
   | "indexes"
   | "advisor"

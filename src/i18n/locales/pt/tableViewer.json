@@ -171,9 +171,6 @@
   },
   "charts": {
     "noNumericCols": "Não há colunas numéricas para o gráfico. Use uma consulta com um valor agregado, por exemplo",
-    "bars": "Barras",
-    "lines": "Linhas",
-    "pie": "Pizza (primeira medida)",
     "axis": "eixo",
     "values": "valores",
     "firstPoints": "· primeiras {{count}} linhas",

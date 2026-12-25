@@ -6,7 +6,7 @@ import type {
 import type { ExecutionState } from "./ExecutionStatus";
 import i18n from "../../i18n";
 
-export type ResultsSubTab = "results" | "chart" | "plan" | "messages";
+export type ResultsSubTab = "results" | "profile" | "chart" | "plan" | "messages";
 
 /**
  * Everything the results area shows about the last run. It used to be seven separate

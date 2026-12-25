@@ -16,6 +16,7 @@ import {
   ChevronDown,
   FlaskConical,
   GitCompareArrows,
+  NotebookPen,
 } from "lucide-react";
 import { useDdlBuilder } from "../services/ddl";
 import { SQL_LITERALS, qualifiedTable } from "../services/sqlLiterals";
@@ -42,9 +43,12 @@ import { StatisticsPanel } from "./tableViewer/StatisticsPanel";
 import { DdlPanel } from "./tableViewer/DdlPanel";
 import { StructurePanel } from "./tableViewer/StructurePanel";
 import { OptionsPanel } from "./tableViewer/OptionsPanel";
+import { TableProfileView } from "./explore/TableProfileView";
 import { formatGeneratedSql } from "../services/generatedSql";
 import { formatDecimal, uiLocale } from "../i18n/format";
 
+const PythonNotebookModal = React.lazy(() => import("./explore/PythonNotebookModal").then(m => ({ default: m.PythonNotebookModal })));
+const TableChartView = React.lazy(() => import("./explore/TableChartView").then(m => ({ default: m.TableChartView })));
 const ExcelImportModal = React.lazy(() => import("./ExcelImportModal").then(m => ({ default: m.ExcelImportModal })));
 const TestDataModal = React.lazy(() => import("./TestDataModal").then(m => ({ default: m.TestDataModal })));
 const AddColumnModal = React.lazy(() => import("./AddColumnModal").then(m => ({ default: m.AddColumnModal })));
@@ -76,7 +80,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
   initialFilter,
   refreshToken = 0,
 }) => {
-  const { t } = useTranslation("tableViewer");
+  const { t } = useTranslation(["tableViewer", "explore"]);
   const { openSqlExportModal, openTab } = useUIStore();
   const [activeTab, setActiveTab] = useState<InspectorTab>("data");
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -84,6 +88,13 @@ export const TableViewer: React.FC<TableViewerProps> = ({
   // Bumped to reload the data grid (generated/imported rows, structure changes).
   const [gridVersion, setGridVersion] = useState(0);
   const reloadGrid = () => setGridVersion((v) => v + 1);
+  // Condition of the grid: a foreign key jump, or the rows behind a figure of the profile.
+  const [gridFilter, setGridFilter] = useState(initialFilter);
+  // Kept mounted once opened, so going to the rows and back does not read them again.
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  // Columns to chart; `id` restarts the chart when others are asked for.
+  const [chartRequest, setChartRequest] = useState<{ id: number; columns: string[] } | null>(null);
+  const [isPythonOpen, setIsPythonOpen] = useState(false);
   const [isAddColumnOpen, setIsAddColumnOpen] = useState(false);
   // SQLite cannot add a primary key with ALTER TABLE, so the 1-click offer is MySQL-only.
   const engine = useDdlBuilder().engine;
@@ -164,6 +175,21 @@ export const TableViewer: React.FC<TableViewerProps> = ({
     }
   };
 
+  const openTabPanel = (tab: InspectorTab) => {
+    if (tab === "profile") setIsProfileOpen(true);
+    if (tab === "chart") setChartRequest((current) => current ?? { id: 0, columns: [] });
+    setActiveTab(tab);
+  };
+  const chartTheseColumns = (names: string[]) => {
+    setChartRequest((current) => ({ id: (current?.id ?? 0) + 1, columns: names }));
+    setActiveTab("chart");
+  };
+  const showRows = (filter: string) => {
+    setGridFilter(filter);
+    reloadGrid();
+    setActiveTab("data");
+  };
+
   const [openMenu, setOpenMenu] = useState<"transfer" | "more" | null>(null);
 
   useEffect(() => {
@@ -177,6 +203,8 @@ export const TableViewer: React.FC<TableViewerProps> = ({
 
   const primaryTabs: { id: InspectorTab; label: string }[] = [
     { id: "data", label: t("viewer.tabs.data") },
+    { id: "profile", label: t("explore:profile.tab") },
+    { id: "chart", label: t("explore:chart.tab") },
     { id: "structure", label: t("viewer.tabs.structure", { count: columns.length }) },
     { id: "indexes", label: t("viewer.tabs.indexes") },
     {
@@ -245,7 +273,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
         <div data-inspector-tabs className="order-last basis-full xl:order-none xl:basis-0 grow flex items-center gap-1 min-w-0">
           <div className="flex items-center gap-1 overflow-x-auto scrollbar-none min-w-0">
           {primaryTabs.map((t) => (
-            <button key={t.id} onClick={() => setActiveTab(t.id)} className={tabClass(activeTab === t.id)}>
+            <button key={t.id} onClick={() => openTabPanel(t.id)} className={tabClass(activeTab === t.id)}>
               {t.label}
             </button>
           ))}
@@ -325,6 +353,9 @@ export const TableViewer: React.FC<TableViewerProps> = ({
                   </button>
                   <button className={menuItem} onClick={() => { setOpenMenu(null); openSqlExportModal({ database, table: table.name }); }}>
                     <FileCode2 className="w-3.5 h-3.5 opacity-70" /> {t("viewer.exportSql")}
+                  </button>
+                  <button className={menuItem} onClick={() => { setOpenMenu(null); setIsPythonOpen(true); }}>
+                    <NotebookPen className="w-3.5 h-3.5 opacity-70" /> {t("explore:python.open")}
                   </button>
                   <div className={menuSeparator} />
                   <button className={menuItem} onClick={() => { setOpenMenu(null); setIsImportModalOpen(true); }}>
@@ -409,15 +440,51 @@ export const TableViewer: React.FC<TableViewerProps> = ({
         </div>
       )}
 
+      {isProfileOpen && (
+        <div className={activeTab === "profile" ? "flex-1 min-h-0 flex flex-col" : "hidden"}>
+          <TableProfileView
+            key={refreshToken}
+            database={database}
+            table={table.name}
+            engine={engine}
+            onShowRows={showRows}
+            onChart={(column) => chartTheseColumns([column])}
+            onOpenPython={() => setIsPythonOpen(true)}
+          />
+        </div>
+      )}
+      {chartRequest && columns.length > 0 && (
+        <div className={activeTab === "chart" ? "flex-1 min-h-0 flex flex-col" : "hidden"}>
+          <React.Suspense fallback={null}>
+            <TableChartView
+              key={`${chartRequest.id}-${refreshToken}`}
+              database={database}
+              table={table.name}
+              columns={columns}
+              picked={chartRequest.columns}
+            />
+          </React.Suspense>
+        </div>
+      )}
+      {isPythonOpen && (
+        <React.Suspense fallback={null}>
+          <PythonNotebookModal
+            origin={{ database, name: table.name, table: table.name, columns }}
+            onClose={() => setIsPythonOpen(false)}
+          />
+        </React.Suspense>
+      )}
+
       {/* Main Content Pane */}
-      {activeTab === "data" ? (
+      {activeTab === "profile" || activeTab === "chart" ? null : activeTab === "data" ? (
         <div className="flex-1 min-h-0 relative overflow-hidden">
           <DataGridCanvas
             key={`${gridVersion}-${refreshToken}`}
             database={database}
             table={table.name}
             primaryKeyColumns={primaryKeyColumns}
-            initialServerFilter={initialFilter}
+            initialServerFilter={gridFilter}
+            onChartColumns={chartTheseColumns}
             onAfterRefresh={onRefreshTable}
           />
         </div>

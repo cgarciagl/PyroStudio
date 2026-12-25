@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowDown,
   ArrowUp,
+  ChartColumnIncreasing,
   CheckSquare,
   Copy,
   Filter,
@@ -33,6 +34,9 @@ export interface GridHeaderMenuProps {
   handleCopyColumnName: (colName: string) => void;
   externalData: unknown;
   handleFilterByColumn: (colName: string) => void;
+  /** Columns to chart: the selected ones when this is among them. */
+  chartColumns: string[];
+  onChartColumns?: (columns: string[]) => void;
 }
 
 /** Column header dropdown: selection, sorting, widths, freezing and filters. */
@@ -50,6 +54,8 @@ export const GridHeaderMenu: React.FC<GridHeaderMenuProps> = ({
   handleCopyColumnName,
   externalData,
   handleFilterByColumn,
+  chartColumns,
+  onChartColumns,
 }) => {
   const { t } = useTranslation("dataGrid");
 
@@ -165,6 +171,24 @@ export const GridHeaderMenu: React.FC<GridHeaderMenuProps> = ({
         >
           <Filter className="w-3.5 h-3.5 text-fg-muted" />
           <span>{t("headerMenu.filterByColumn")}</span>
+        </button>
+      )}
+
+      {onChartColumns && (
+        <button
+          type="button"
+          onClick={() => {
+            setHeaderMenu(null);
+            onChartColumns(chartColumns);
+          }}
+          className="w-full px-3 py-1.5 text-left flex items-center space-x-2 hover:bg-hover hover:text-accent-text transition-colors"
+        >
+          <ChartColumnIncreasing className="w-3.5 h-3.5 text-fg-muted" />
+          <span>
+            {chartColumns.length > 1
+              ? t("headerMenu.chartColumns", { count: chartColumns.length })
+              : t("headerMenu.chartColumn")}
+          </span>
         </button>
       )}
     </div>

@@ -19,6 +19,7 @@ import esCompare from "./locales/es/compare.json";
 import esAi from "./locales/es/ai.json";
 import esErrors from "./locales/es/errors.json";
 import esMessages from "./locales/es/messages.json";
+import esExplore from "./locales/es/explore.json";
 import enCommon from "./locales/en/common.json";
 import enSettings from "./locales/en/settings.json";
 import enModals from "./locales/en/modals.json";
@@ -37,6 +38,7 @@ import enCompare from "./locales/en/compare.json";
 import enAi from "./locales/en/ai.json";
 import enErrors from "./locales/en/errors.json";
 import enMessages from "./locales/en/messages.json";
+import enExplore from "./locales/en/explore.json";
 import ptCommon from "./locales/pt/common.json";
 import ptSettings from "./locales/pt/settings.json";
 import ptModals from "./locales/pt/modals.json";
@@ -55,6 +57,7 @@ import ptCompare from "./locales/pt/compare.json";
 import ptAi from "./locales/pt/ai.json";
 import ptErrors from "./locales/pt/errors.json";
 import ptMessages from "./locales/pt/messages.json";
+import ptExplore from "./locales/pt/explore.json";
 
 export type AppLanguage = "es" | "en" | "pt" | "system";
 export type ResolvedLanguage = "es" | "en" | "pt";
@@ -82,6 +85,7 @@ export const resources = {
     ai: esAi,
     errors: esErrors,
     messages: esMessages,
+    explore: esExplore,
   },
   en: {
     common: enCommon,
@@ -102,6 +106,7 @@ export const resources = {
     ai: enAi,
     errors: enErrors,
     messages: enMessages,
+    explore: enExplore,
   },
   pt: {
     common: ptCommon,
@@ -122,6 +127,7 @@ export const resources = {
     ai: ptAi,
     errors: ptErrors,
     messages: ptMessages,
+    explore: ptExplore,
   },
 } as const;
 
@@ -204,7 +210,7 @@ if (!i18n.isInitialized) {
     lng: detectSystemLanguage(),
     fallbackLng: "en",
     defaultNS: "common",
-    ns: ["common", "settings", "modals", "shell", "connection", "favorites", "queryEditor", "dataGrid", "tableViewer", "schema", "objects", "transfer", "backup", "diagnostics", "compare", "ai", "errors", "messages"],
+    ns: ["common", "settings", "modals", "shell", "connection", "favorites", "queryEditor", "dataGrid", "tableViewer", "schema", "objects", "transfer", "backup", "diagnostics", "compare", "ai", "errors", "messages", "explore"],
     interpolation: {
       escapeValue: false,
     },

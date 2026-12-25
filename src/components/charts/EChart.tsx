@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import * as echarts from "echarts/core";
-import { BarChart, LineChart, PieChart, TreemapChart } from "echarts/charts";
+import { BarChart, CustomChart, LineChart, PieChart, ScatterChart, TreemapChart } from "echarts/charts";
 import { GridComponent, LegendComponent, TooltipComponent, DatasetComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import type { EChartsCoreOption } from "echarts/core";
@@ -12,6 +12,8 @@ echarts.use([
   LineChart,
   PieChart,
   TreemapChart,
+  ScatterChart,
+  CustomChart,
   GridComponent,
   LegendComponent,
   TooltipComponent,

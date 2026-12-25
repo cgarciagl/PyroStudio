@@ -57,6 +57,30 @@ on CodeIgniter 4 by the same author.
 - No connection data (host, user, password, tunnel) is ever written to a spec.
 - Guide: [docs/RAGNOS.md](https://github.com/cgarciagl/PyroStudio/blob/main/docs/RAGNOS.md).
 
+## Explore your data: profile, charts and Python
+
+- **Profile**, a new tab in every table and query result: for each column, its
+  distribution, nulls, distinct values, range, quartiles, outliers and most
+  frequent values. Clicking a bar, a value or *Show those rows* filters the grid
+  of the table.
+- **Histogram, scatter and violin charts**, from the new **Chart** tab of a table,
+  from a query result, or with **Chart this column** in the header menu of the grid.
+  The chart is ready without configuring anything: one number draws its histogram, two
+  numbers a scatter plot with its correlation, and a number with a label a violin per
+  label. Outliers can be hidden, and histograms can be split by another column.
+- **Fast on big tables:** the profile and the charts read a sample of up to 50,000 rows
+  taken from the whole table, and say so. **Analyze the whole table** reads every row,
+  with progress and Cancel. On a
+  10-million-row table in a local MariaDB or PostgreSQL, the profile took 0.6 s and each
+  chart about 1 s; the whole table, 44 to 52 s.
+- **Open in Python**, for tables and query results: creates a Jupyter notebook with the
+  data ready in pandas, in a compressed CSV next to it, and an optional first analysis.
+  Connections through the HTTP tunnel can read live data instead, with
+  [`tunnel_db`](https://github.com/cgarciagl/Tunel-For-Python). Personal data can be
+  masked before it is written, and the notebook never holds passwords or tokens.
+  PyroStudio does not need Python; opening the notebook needs Python with Jupyter.
+- Works on every engine, over direct connections, SSH and the HTTP tunnel.
+
 ## Interface languages: Portuguese, and English everywhere
 
 - **Português (Brasil):** new interface language, next to Spanish and English.

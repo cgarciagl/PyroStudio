@@ -38,6 +38,7 @@ pub mod partition;
 #[cfg(test)]
 mod perf_benchmarks;
 pub mod postgres;
+pub mod profile;
 pub mod query;
 pub mod ragnos;
 pub mod read_only;
@@ -1908,4 +1909,51 @@ pub async fn run_ragnos_make(
         php.as_deref(),
     )
     .await
+}
+
+/// Data profile of a table: a sample by default, every row with `full`.
+#[tauri::command]
+pub async fn profile_table(
+    request: profile::TableProfileRequest,
+    on_progress: tauri::ipc::Channel<profile::ProfileProgress>,
+    state: State<'_, DbState>,
+) -> Result<profile::DataProfile, PyroError> {
+    let session = service::get_session(&state).await?;
+    profile::cancellable(
+        &request.operation_id,
+        profile::profile_table(&session.backend, &request, |progress| {
+            let _ = on_progress.send(progress);
+        }),
+    )
+    .await
+}
+
+/// Data profile of the rows of a query result.
+#[tauri::command]
+pub async fn profile_rows(
+    columns: Vec<String>,
+    rows: Vec<Vec<serde_json::Value>>,
+) -> Result<profile::DataProfile, PyroError> {
+    tokio::task::spawn_blocking(move || profile::profile_rows(columns, &rows))
+        .await
+        .map_err(|error| PyroError::Database(error.to_string()))
+}
+
+/// Sampled values of the chosen columns of a table, for its charts.
+#[tauri::command]
+pub async fn sample_chart_rows(
+    request: profile::ChartRowsRequest,
+    state: State<'_, DbState>,
+) -> Result<profile::ChartRows, PyroError> {
+    let session = service::get_session(&state).await?;
+    profile::cancellable(
+        &request.operation_id,
+        profile::chart_rows(&session.backend, &request),
+    )
+    .await
+}
+
+#[tauri::command]
+pub fn cancel_profile(operation_id: String) -> bool {
+    profile::cancel(&operation_id)
 }

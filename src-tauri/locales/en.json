@@ -1322,5 +1322,19 @@
   "db.safe_mode.unclosed.blockComment": "Unclosed block comment",
   "db.safe_mode.unclosed.dollarString": "Unclosed $$ string",
   "db.safe_mode.unclosed.stringLiteral": "Unclosed string literal",
-  "db.safe_mode.unclosed.backtickIdentifier": "Unclosed backtick identifier"
+  "db.safe_mode.unclosed.backtickIdentifier": "Unclosed backtick identifier",
+  "db.profile.cancelled": "Analysis cancelled.",
+  "db.profile.unknownColumn": "Column {column} no longer exists in the table.",
+  "notebook.pickFolder": "Folder for the Python notebook",
+  "notebook.writeError": "The notebook could not be saved: {error}",
+  "notebook.defaultName": "data",
+  "notebook.introFile": "Data exported with PyroStudio. It is in `{file}`, in the same folder as this notebook.",
+  "notebook.introLive": "Live query through the HTTP tunnel. The token and the password are not stored here: they come from `TUNNEL_TOKEN` and `TUNNEL_PASSWORD`, or are asked for when it runs.",
+  "notebook.liveUnavailable": "This connection cannot be queried live from Python. Use the data file.",
+  "notebook.summary": "Summary",
+  "notebook.missing": "Missing values (%)",
+  "notebook.distributions": "Distributions",
+  "notebook.correlations": "Correlations",
+  "notebook.askToken": "Tunnel token: ",
+  "notebook.askPassword": "Database password: "
 }

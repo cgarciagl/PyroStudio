@@ -63,6 +63,31 @@ declarativo sobre CodeIgniter 4 del mismo autor.
 - La spec nunca lleva datos de conexión (host, usuario, contraseña, túnel).
 - Guía: [docs/RAGNOS.es.md](https://github.com/cgarciagl/PyroStudio/blob/main/docs/RAGNOS.es.md).
 
+## Explora tus datos: perfil, gráficas y Python
+
+- **Perfil**, una pestaña nueva en cada tabla y en los resultados de consulta: muestra de
+  cada columna su distribución, nulos, valores distintos, rango, cuartiles, atípicos y
+  valores más frecuentes. Un clic en una barra, en un valor o en *Ver esas filas* filtra
+  la rejilla de la tabla.
+- **Histograma, dispersión y violín**, desde la nueva pestaña **Gráfica** de una tabla,
+  desde el resultado de una consulta o con **Graficar esta columna** en el menú del
+  encabezado de la rejilla. La gráfica sale sin configurar nada: un número da su
+  histograma, dos números una dispersión con su correlación, y un número con una etiqueta
+  un violín por etiqueta. Se pueden ocultar los atípicos y separar el histograma por otra
+  columna.
+- **Rápido en tablas grandes:** el perfil y las gráficas leen una muestra de hasta 50 000
+  filas tomadas de toda la tabla, y lo indican. **Analizar toda la tabla** lee todas las
+  filas, con avance y Cancelar. Con
+  10 millones de filas en un MariaDB o PostgreSQL local, el perfil tardó 0.6 s y cada
+  gráfica cerca de 1 s; la tabla completa, de 44 a 52 s.
+- **Abrir en Python**, para tablas y resultados de consulta: crea un cuaderno de Jupyter
+  con los datos listos en pandas, en un CSV comprimido junto a él, y un primer análisis
+  opcional. Las conexiones por túnel HTTP pueden leer datos en vivo con
+  [`tunnel_db`](https://github.com/cgarciagl/Tunel-For-Python). Los datos personales se
+  pueden enmascarar antes de guardar, y el cuaderno nunca lleva contraseñas ni tokens.
+  PyroStudio no necesita Python; para abrir el cuaderno hace falta Python con Jupyter.
+- Funciona en todos los motores, con conexión directa, SSH y túnel HTTP.
+
 ## Idiomas de la interfaz: portugués, e inglés en todas partes
 
 - **Português (Brasil):** nuevo idioma de la interfaz, junto al español y el

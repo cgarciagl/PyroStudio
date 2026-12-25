@@ -50,6 +50,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
 - **Safe Mode de defensa en profundidad** con análisis de sentencias potencialmente destructivas.
 - **Cuadrícula Canvas por aceleración gráfica (60 FPS)** para explorar millones de celdas con edición in-place.
 - **Importación y exportación Excel (`.xlsx`) / CSV por streaming** directo a disco sin límite interactivo de filas, además de **comparador de esquemas, comparación de datos y transferencias entre motores**.
+- **Exploración de datos:** perfil de cada columna (distribución, nulos, atípicos), histograma, dispersión y violín con un clic en tablas y resultados, y **Abrir en Python** (un cuaderno de Jupyter con los datos listos en pandas). Las tablas grandes se leen por muestreo.
 - **Herramientas de diagnóstico de rendimiento:** EXPLAIN visual, Asesor de Índices heurístico, visor de `slow_log` / `pg_stat_statements` y terminación interactiva de sesiones.
 - **Workspaces por proyecto:** organiza y comparte conexiones y favoritos SQL por carpeta/equipo sin exponer contraseñas (ver [docs/WORKSPACES.md](docs/WORKSPACES.md)).
 - **Generador de datasets de Ragnos:** clic derecho sobre una tabla para producir la spec de un dataset de [Ragnos](https://github.com/cgarciagl/Ragnos) (ver [Con Ragnos](#-con-ragnos)).
@@ -73,7 +74,7 @@ A diferencia de clientes genéricos, PyroStudio integra de forma nativa:
   </tr>
   <tr>
     <td><b>Cuadrícula Canvas</b> — navegación fluida por miles de filas, edición in-place y filtros.</td>
-    <td><b>Gráficas al instante</b> — convierte cualquier resultado en barras, líneas o pastel con un clic.</td>
+    <td><b>Gráficas al instante</b> — convierte cualquier tabla o resultado en histograma, dispersión, violín, barras, líneas o pastel con un clic.</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/diagrama-er.png" alt="Diagrama entidad-relación" /></td>
@@ -219,6 +220,7 @@ Guía completa: [docs/RAGNOS.es.md](docs/RAGNOS.es.md). Requiere Ragnos 2.0 o po
 | Transferencia entre motores y comparación de datos | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Comparación de esquemas | ✅ | ✅ | ✅ | ✅ | — | — |
 | Importación y exportación Excel (`.xlsx`) / CSV | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Perfil de datos, gráficas y Abrir en Python | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Herramientas de servidor *(panel, bloqueos, procesos, lentas)* | ✅ | ✅ | ✅ *(según permisos)* | ✅ *(permisos V$)* | — | ✅ *(MON$)* |
 | Diagrama ER, asistente IA y datasets Ragnos | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 

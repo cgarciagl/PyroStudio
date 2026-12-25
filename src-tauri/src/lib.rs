@@ -4,6 +4,7 @@ pub mod excel;
 pub mod file_grants;
 pub mod i18n;
 pub mod logging;
+mod notebook;
 pub mod updater;
 pub mod workspace;
 
@@ -217,6 +218,13 @@ pub fn run() {
             db::generate_database_report_ai,
             db::test_ai_provider,
             db::list_local_ai_models,
+            db::profile_table,
+            db::profile_rows,
+            db::sample_chart_rows,
+            db::cancel_profile,
+            notebook::preview_notebook,
+            notebook::pick_notebook_folder,
+            notebook::create_notebook,
             db::execute_transaction,
             db::get_table_foreign_keys,
             db::get_er_schema,

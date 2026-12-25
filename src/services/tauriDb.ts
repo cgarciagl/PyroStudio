@@ -107,6 +107,13 @@ import type {
   GbakRestoreRequest,
   GbakRunResult,
 } from "../types/database";
+import type {
+  ChartRows,
+  DataProfile,
+  NotebookPreview,
+  NotebookRequest,
+  NotebookSummary,
+} from "../types/dataProfile";
 import i18n from "../i18n";
 
 export const isTauriEnvironment = (): boolean => {
@@ -667,6 +674,52 @@ export const dbService = {
       filePath,
       file_path: filePath,
     });
+  },
+
+  // ─── Data profile, charts of a table and Python notebooks ─────────────────
+
+  async profileTable(
+    request: { operationId: string; database: string; table: string; full: boolean },
+    onProgress?: (event: { rows: number }) => void,
+  ): Promise<DataProfile> {
+    const channel = new Channel<{ rows: number }>();
+    channel.onmessage = onProgress ?? (() => {});
+    return await safeInvoke<DataProfile>("profile_table", { request, onProgress: channel });
+  },
+
+  async profileRows(columns: string[], rows: unknown[][]): Promise<DataProfile> {
+    return await safeInvoke<DataProfile>("profile_rows", { columns, rows });
+  },
+
+  async sampleChartRows(request: {
+    operationId: string;
+    database: string;
+    table: string;
+    columns: string[];
+  }): Promise<ChartRows> {
+    return await safeInvoke<ChartRows>("sample_chart_rows", { request });
+  },
+
+  async cancelProfile(operationId: string): Promise<boolean> {
+    return await safeInvoke<boolean>("cancel_profile", { operationId });
+  },
+
+  async previewNotebook(request: NotebookRequest): Promise<NotebookPreview> {
+    return await safeInvoke<NotebookPreview>("preview_notebook", { request });
+  },
+
+  async pickNotebookFolder(): Promise<string | null> {
+    return await safeInvoke<string | null>("pick_notebook_folder");
+  },
+
+  async createNotebook(
+    request: NotebookRequest,
+    folder: string,
+    onProgress?: (event: ExportProgressEvent) => void,
+  ): Promise<NotebookSummary> {
+    const channel = new Channel<ExportProgressEvent>();
+    channel.onmessage = onProgress ?? (() => {});
+    return await safeInvoke<NotebookSummary>("create_notebook", { request, folder, onProgress: channel });
   },
 
   // ─── Index management ─────────────────────────────────────────────────────

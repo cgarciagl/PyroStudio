@@ -1,0 +1,311 @@
+#!/usr/bin/env node
+/**
+ * Data profile, charts and "Open in Python" journey on a real server, against the
+ * compiled PyroStudio binary (tauri-driver + Xvfb, see run-tauri-driver.sh).
+ *
+ * Opens a table, waits for its profile, follows the rows behind a figure, draws the
+ * three charts of the table and of a query result, and previews the notebook. Prints
+ * how long each read takes, so it also measures tables of millions of rows.
+ *
+ * Environment:
+ *   TAURI_DRIVER_URL   default http://127.0.0.1:4444
+ *   PYRO_E2E_BINARY    default src-tauri/target/debug/pyro-studio
+ *   PYRO_E2E_ENGINE    postgres (default), mariadb, sqlserver, oracle or sqlite
+ *   PYRO_E2E_CONN      user/password@host:port/database (service name on Oracle)
+ *   PYRO_E2E_SQLITE    SQLite file, default e2e-shop.sqlite
+ *   PYRO_E2E_TABLE     table with numbers and labels, default orders
+ *   PYRO_E2E_X, PYRO_E2E_Y, PYRO_E2E_GROUP
+ *                      its columns to chart, default id, total and status
+ *   PYRO_E2E_QUERY     query whose result is profiled, default those columns
+ *   PYRO_E2E_FULL=1    also profiles the whole table
+ *   PYRO_E2E_LANG      es (default) or en
+ *   PYRO_E2E_WIDTH     window width, default the one of the app
+ *   PYRO_E2E_THEME     light or dark (default)
+ *   PYRO_E2E_SHOTS     folder for screenshots, default e2e-shots-explore
+ *
+ * Start tauri-driver with empty XDG_DATA_HOME and XDG_CONFIG_HOME folders so
+ * the app starts cleanly.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+
+const DRIVER = process.env.TAURI_DRIVER_URL || "http://127.0.0.1:4444";
+const BIN = path.resolve(process.env.PYRO_E2E_BINARY || "src-tauri/target/debug/pyro-studio");
+const SHOTS = path.resolve(process.env.PYRO_E2E_SHOTS || "e2e-shots-explore");
+const LANG = process.env.PYRO_E2E_LANG === "en" ? "en" : "es";
+const ENGINE = { postgres: "pg", mysql: "my", mariadb: "my", sqlserver: "ms", oracle: "ora", sqlite: "lite" }[
+  process.env.PYRO_E2E_ENGINE || "postgres"
+];
+if (!ENGINE) throw new Error("PYRO_E2E_ENGINE must be postgres, mariadb, sqlserver, oracle or sqlite");
+const DEFAULT_CONN = {
+  pg: "postgres/pyro@127.0.0.1:5432/postgres",
+  my: "root/pyro@127.0.0.1:3306/shop",
+  ms: "sa/PyroPass123!@127.0.0.1:1433/shop",
+  ora: "pyro/PyroPass1@127.0.0.1:1521/FREEPDB1",
+  lite: "-/-@-:0/-",
+}[ENGINE];
+const conn = /^([^/]+)\/([^@]*)@([^:/]+):(\d+)\/(.+)$/.exec(process.env.PYRO_E2E_CONN || DEFAULT_CONN);
+if (!conn) throw new Error("PYRO_E2E_CONN must be user/password@host:port/database");
+const [, USER, PASSWORD, HOST, PORT, DATABASE] = conn;
+const SQLITE_FILE = path.resolve(process.env.PYRO_E2E_SQLITE || "e2e-shop.sqlite");
+const TABLE = process.env.PYRO_E2E_TABLE || "orders";
+const X = process.env.PYRO_E2E_X || "id";
+const Y = process.env.PYRO_E2E_Y || "total";
+const GROUP = process.env.PYRO_E2E_GROUP || "status";
+fs.mkdirSync(SHOTS, { recursive: true });
+
+async function wd(method, endpoint, body) {
+  const res = await fetch(`${DRIVER}${endpoint}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json();
+  if (!res.ok || json.value?.error) {
+    throw new Error(`WebDriver ${method} ${endpoint} failed: ${JSON.stringify(json).slice(0, 400)}`);
+  }
+  return json.value;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const session = await wd("POST", "/session", {
+  capabilities: { alwaysMatch: { "tauri:options": { application: BIN } } },
+});
+const sid = session.sessionId;
+const js = (script, ...args) => wd("POST", `/session/${sid}/execute/sync`, { script, args });
+// The walkthrough matches the interface in PYRO_E2E_LANG. A first run follows the OS
+// language, so pick that language explicitly (as a user would) and reload first.
+await js(
+  `const key = "pyro_preferences_v1";
+  const prefs = JSON.parse(localStorage.getItem(key) || "{}");
+  if (prefs.language !== arguments[0] || prefs.theme !== arguments[1]) { localStorage.setItem(key, JSON.stringify({ ...prefs, language: arguments[0], theme: arguments[1] })); location.reload(); }`,
+  LANG,
+  process.env.PYRO_E2E_THEME || "dark",
+);
+await new Promise((resolve) => setTimeout(resolve, 3000));
+
+async function waitFor(fn, label, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastErr;
+  while (Date.now() < deadline) {
+    try {
+      const val = await fn();
+      if (val) return val;
+    } catch (err) {
+      lastErr = err;
+    }
+    await sleep(300);
+  }
+  throw new Error(`Timed out waiting for ${label}${lastErr ? `: ${lastErr.message}` : ""}`);
+}
+
+/** Clicks the first button whose text (or aria-label) matches; `last` picks the last one. */
+const clickButton = (pattern, last = false) =>
+  js(
+    `const re = new RegExp(arguments[0], 'i');
+     const all = [...document.querySelectorAll('button,[role=menuitem],[role=tab]')]
+       .filter((b) => b.getClientRects().length > 0)
+       .filter((b) => re.test((b.textContent || '').trim()) || re.test(b.getAttribute('aria-label') || ''));
+     const b = arguments[1] ? all[all.length - 1] : all[0];
+     if (!b) return false;
+     b.scrollIntoView({ block: 'center' });
+     b.click();
+     return true;`,
+    pattern,
+    last,
+  );
+
+/** Clicks the innermost element whose whole text is `text` inside `scope`. */
+const clickText = (text, scope = "body") =>
+  js(
+    `const els = [...document.querySelectorAll(arguments[1] + ' *')].filter(
+       (e) => (e.textContent || '').trim() === arguments[0] &&
+         [...e.children].every((c) => (c.textContent || '').trim() !== arguments[0]));
+     const el = els[els.length - 1];
+     if (!el) return false;
+     el.scrollIntoView({ block: 'center' });
+     (el.closest('button,a,[role=treeitem],[role=tab],[role=menuitem]') || el).click();
+     return true;`,
+    text,
+    scope,
+  );
+
+/** Sets a React-controlled input through the native setter. */
+const fill = (selector, value) =>
+  js(
+    `const e = document.querySelector(arguments[0]);
+     if (!e) return false;
+     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, arguments[1]);
+     e.dispatchEvent(new Event('input', { bubbles: true }));
+     e.dispatchEvent(new Event('change', { bubbles: true }));
+     return true;`,
+    selector,
+    value,
+  );
+
+const pageText = (selector = "body") => js(`return [...document.querySelectorAll(arguments[0])].filter(e=>e.getClientRects().length>0).map(e=>e.innerText).join("\\n")`, selector);
+const waitText = (pattern, label, selector = "body", timeoutMs) =>
+  waitFor(async () => new RegExp(pattern, "i").test(await pageText(selector)), label, timeoutMs);
+
+async function shot(name) {
+  await sleep(600);
+  const b64 = await wd("GET", `/session/${sid}/screenshot`);
+  fs.writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(b64, "base64"));
+}
+
+async function noCrash(step) {
+  const crashed = await js("return Boolean(document.querySelector('[data-error-boundary]'))");
+  if (crashed) throw new Error(`ErrorBoundary shown after: ${step}`);
+}
+
+if (process.env.PYRO_E2E_WIDTH) {
+  await wd("POST", `/session/${sid}/window/rect`, { width: Number(process.env.PYRO_E2E_WIDTH), height: 800 });
+}
+const steps = [];
+async function step(name, fn) {
+  const started = Date.now();
+  await fn();
+  await noCrash(name);
+  steps.push(`${name} (${Date.now() - started} ms)`);
+  console.log(`[E2E][${ENGINE}] ok  ${name}`);
+}
+
+const setSql = (sql) => js(
+  `const ed = [...document.querySelectorAll('.cm-content')].find((e) => e.getClientRects().length > 0);
+   ed.focus(); document.execCommand('selectAll');
+   const dt = new DataTransfer(); dt.setData('text/plain', arguments[0]);
+   ed.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));`, sql);
+const fillByLabel = (labelRe, value) => js(
+  `const re = new RegExp(arguments[0], 'i');
+   const lab = [...document.querySelectorAll('label')].find(l => re.test(l.textContent||'') && l.getClientRects().length>0);
+   if (!lab) return false;
+   const e = lab.parentElement.querySelector('input');
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, arguments[1]);
+   e.dispatchEvent(new Event('input', { bubbles: true }));
+   return true;`, labelRe, value);
+try {
+  await step("app renders", async () => {
+    await waitFor(() => js("return (document.getElementById('root')?.innerHTML.length || 0) > 100"), "React root");
+    await sleep(1500);
+    await clickButton(LANG === "en" ? "^English" : "^Español");
+    await sleep(500);
+    await clickButton("^(Omitir introducción|Skip introduction)$");
+  });
+  await step("connect", async () => {
+    await clickButton("^(Nueva conexión|New connection)$");
+    await sleep(1000);
+    await clickButton(ENGINE === "pg" ? "^PostgreSQL$" : ENGINE === "my" ? "^MariaDB / MySQL$" : ENGINE === "lite" ? "^SQLite$" : ENGINE === "ora" ? "^Oracle$" : "^SQL Server$");
+    await sleep(500);
+    if (ENGINE === "lite") { await fill("input[placeholder^='Selecciona un archivo']", SQLITE_FILE); } else {
+    await fill("input[placeholder='127.0.0.1']", HOST);
+    await fill("input[type=number]", PORT);
+    await fill("input[placeholder='root']", USER);
+    await fill("input[type=password]", PASSWORD);
+    if (!(await fillByLabel(ENGINE === "ora" ? "Servicio|Service" : "Base de datos|Database", DATABASE))) throw new Error("db field"); }
+    await shot("00-form");
+    await clickButton("^(Guardar y conectar|Save and connect)$", true);
+    await waitText(ENGINE === "pg" ? "PostgreSQL \\d+" : ENGINE === "my" ? "MariaDB|MySQL" : ENGINE === "lite" ? "SQLite" : ENGINE === "ora" ? "Oracle" : "SQL Server \\d+", "version", "body", 30_000);
+    await sleep(1500);
+    if (!(await pageText(".cm-content"))) { await clickButton("^Nueva consulta$"); await sleep(1000); }
+    await shot("00-connected");
+  });
+  await step("open the table", async () => {
+    await waitFor(() => clickText(TABLE, "aside"), "table in the explorer", 30_000);
+    await waitFor(() => clickButton("^(Perfil|Profile)$"), "profile tab");
+  });
+  const panel = "[data-table-profile]";
+  const idle = (scope) => waitFor(async () => !(await js(
+    "return Boolean(document.querySelector(arguments[0] + ' .animate-spin, ' + arguments[0] + ' [role=status]'))", scope)), `${scope} to finish`, 600_000);
+  await step("table profile", async () => {
+    await waitFor(() => js("return Boolean(document.querySelector('[data-profile-panel]'))"), "profile", 120_000);
+  });
+  console.log(`[E2E] ${await pageText(`${panel} [data-inspector-actions]`)}`);
+  await js(
+    `[...document.querySelectorAll('[data-profile-panel] tbody button')].find((b) => b.textContent.startsWith(arguments[0]))?.click()`, Y);
+  await shot("01-profile");
+  if (process.env.PYRO_E2E_FULL) {
+    await step("whole table profile", async () => {
+      await clickButton("^(Analizar toda la tabla|Analyze the whole table)$");
+      await sleep(300);
+      await idle(panel);
+    });
+    await shot("02-profile-full");
+  }
+  await step("chart of the table", async () => {
+    await clickButton("^(Gráfica|Chart)$");
+    await waitFor(() => js("return Boolean(document.querySelector('[data-explore-chart] canvas'))"), "chart", 60_000);
+  });
+  await shot("03-histogram");
+  const pick = (label, value) => js(
+    `const label = [...document.querySelectorAll('[data-explore-chart] label')].find((l) => l.getClientRects().length && new RegExp(arguments[0]).test(l.textContent));
+     const select = label.querySelector('select');
+     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, arguments[1]);
+     select.dispatchEvent(new Event('change', { bubbles: true }));
+     return select.value === arguments[1];`, label, value);
+  const chart = async (kind, picks, name) => {
+    await step(name, async () => {
+      await waitFor(() => clickButton(kind), `${kind} button`);
+      for (const [label, value] of picks) {
+        await sleep(100);
+        if (!(await pick(label, value))) throw new Error(`Column ${value} not offered`);
+      }
+      await waitFor(() => js("return [...document.querySelectorAll('[data-explore-chart] canvas')].some((c) => c.getClientRects().length)"), name, 60_000);
+      await idle("[data-explore-chart]");
+    });
+    await shot(name.replace(/ /g, "-"));
+  };
+  const scatter = [["^(Horizontal)", X], ["^(Vertical)", Y], ["^(Color)", GROUP]];
+  const violin = [["^(Columna|Column)", Y], ["^(Comparar|Compare)", GROUP]];
+  await chart("^(Dispersión|Scatter)", scatter, "04 scatter");
+  await chart("^(Violín|Violin)", violin, "05 violin");
+  await chart("^(Histograma|Histogram)$", violin, "06 stacked histogram");
+  await step("rows behind a figure", async () => {
+    await clickButton("^(Perfil|Profile)$");
+    await sleep(300);
+    const clicked = await js(
+      `const link = document.querySelector('[data-profile-detail] ul button') || [...document.querySelectorAll('[data-profile-detail] button')].find((b) => /^(Ver esas filas|Show those rows)$/.test(b.textContent));
+       link?.click(); return Boolean(link);`);
+    if (!clicked) return;
+    await waitFor(() => js("return [...document.querySelectorAll('canvas')].some((c) => c.getClientRects().length && c.textContent.length > 50)"), "filtered grid", 120_000);
+    await shot("07-rows");
+  });
+  await step("open in Python", async () => {
+    await clickButton("^(Perfil|Profile)$");
+    await clickButton("^(Abrir en Python|Open in Python)$");
+    await waitText("import pandas", "notebook preview");
+    await shot("08-python");
+    await clickButton("^(Cancelar|Cancel)$", true);
+  });
+  await step("query result", async () => {
+    await clickButton("^(Nueva consulta|New query)$");
+    await waitFor(() => js("return [...document.querySelectorAll('.cm-content')].some((e) => e.getClientRects().length > 0)"), "editor");
+    await setSql(process.env.PYRO_E2E_QUERY || `SELECT ${X}, ${Y}, ${GROUP} FROM ${TABLE}`);
+    await sleep(400);
+    await clickButton("^(Ejecutar|Run)");
+    await waitFor(() => clickButton("^(Perfil|Profile)$", true), "result tabs", 60_000);
+    await waitFor(() => js("return [...document.querySelectorAll('[data-profile-panel]')].some((e) => e.getClientRects().length)"), "result profile");
+    await shot("09-query-profile");
+    // The column header menu leads to the chart of that column.
+    await clickButton("^(Resultados|Results)");
+    const header = await waitFor(() => js(
+      `const grid = [...document.querySelectorAll('canvas')].find((c) => c.getClientRects().length && c.textContent.includes(arguments[0]));
+       const box = grid?.getBoundingClientRect();
+       return box && { x: Math.round(box.x + 169), y: Math.round(box.y + 16) };`, X), "result grid");
+    await sleep(800);
+    await wd("POST", `/session/${sid}/actions`, { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [
+      { type: "pointerMove", duration: 50, x: header.x, y: header.y },
+      { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
+    await sleep(500);
+    await shot("09-header-menu");
+    if (!(await clickButton("^(Graficar esta columna|Chart this column)$"))) throw new Error("chart option of the header menu not found");
+  });
+  await chart("^(Violín|Violin)", violin, "10 query violin");
+  console.log(`PASS ${steps.join(", ")}`);
+} catch (e) {
+  console.error("FAIL", e.message);
+  process.exitCode = 1;
+  try { await shot("zz-failure"); } catch {}
+} finally {
+  await wd("DELETE", `/session/${sid}`).catch(() => {});
+}

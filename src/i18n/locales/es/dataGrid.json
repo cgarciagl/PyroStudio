@@ -134,7 +134,9 @@
     "unfreeze": "Descongelar columnas",
     "freezeUpTo": "Fijar columnas hasta aquí",
     "copyName": "Copiar nombre de columna",
-    "filterByColumn": "Filtrar por esta columna..."
+    "filterByColumn": "Filtrar por esta columna...",
+    "chartColumn": "Graficar esta columna",
+    "chartColumns": "Graficar las {{count}} columnas elegidas"
   },
   "stagedBar": {
     "firstTimeHint": "Tus cambios aún no se han guardado en la base. Usa «Vista previa SQL» para revisar las sentencias y «Aplicar» para ejecutarlas, o descártalos.",

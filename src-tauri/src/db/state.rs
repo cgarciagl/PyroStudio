@@ -338,6 +338,11 @@ impl SessionBackend {
         self.transport.ssh_tunnel()
     }
 
+    /// Whether the statements go through the PHP tunnel, which limits each answer.
+    pub fn is_http_tunnel(&self) -> bool {
+        matches!(self.transport, SessionTransport::Tunnel(_))
+    }
+
     fn audit_entry(&self, database: Option<&str>, sql: &str) -> AuditEntry {
         AuditEntry::new(&self.audit_label, database, sql)
     }

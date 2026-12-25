@@ -171,9 +171,6 @@
   },
   "charts": {
     "noNumericCols": "No numeric columns to chart. Use a query with an aggregate value, for example",
-    "bars": "Bars",
-    "lines": "Lines",
-    "pie": "Pie (first measure)",
     "axis": "axis",
     "values": "values",
     "firstPoints": "· first {{count}} rows",
