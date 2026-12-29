@@ -1895,7 +1895,7 @@
   },
   {
     "date": "2026-12-29",
-    "updatedAt": "2026-12-29T00:40:48.735Z",
+    "updatedAt": "2026-12-29T12:49:26.129Z",
     "total": 84,
     "platforms": {
       "windows": 46,
@@ -1954,8 +1954,8 @@
     "traffic": {
       "views14d": 1,
       "uniqueVisitors14d": 1,
-      "clones14d": 4967,
-      "uniqueCloners14d": 612
+      "clones14d": 3649,
+      "uniqueCloners14d": 553
     }
   }
 ]
