@@ -21,9 +21,8 @@ use tauri::{AppHandle, Emitter};
 const HOST_NAME: &str = "com.pyrostudio.bridge";
 /// Extensions allowed to send queries.
 const EXTENSION_IDS: &[&str] = &[
-    // PyroStudio Bridge: Chrome Web Store and unpacked (fixed by `key` in its manifest).
+    // PyroStudio Bridge: the same in the Chrome Web Store and unpacked (`key` in its manifest).
     "edgcghimdkppfonkpfddgiellodfemle",
-    "hlbcnjiljnmlgdchmapjdnckejflabad",
     // Ragnos: Chrome Web Store and unpacked.
     "ddngcmnjkbaoioajkidjdbkgcafnliga",
     "aljiahfgokeoenmopkcddhmabjahgfjh",
