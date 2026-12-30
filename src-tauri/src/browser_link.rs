@@ -155,6 +155,7 @@ fn start_app() -> io::Result<()> {
         use std::os::windows::process::CommandExt;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        keep_pipes_from_children();
         // Out of the browser's job, which would close PyroStudio with it.
         command.creation_flags(DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB);
         if command.spawn().is_ok() {
@@ -164,6 +165,25 @@ fn start_app() -> io::Result<()> {
         command.creation_flags(DETACHED_PROCESS);
     }
     command.spawn().map(|_| ())
+}
+
+/// On Windows a child receives every inheritable handle, not only the three it is given.
+/// PyroStudio would keep the pipes of the browser open, which could then not finish closing.
+#[cfg(windows)]
+fn keep_pipes_from_children() {
+    use std::os::windows::io::{AsRawHandle, RawHandle};
+    const HANDLE_FLAG_INHERIT: u32 = 1;
+    extern "system" {
+        fn SetHandleInformation(handle: RawHandle, mask: u32, flags: u32) -> i32;
+    }
+    for handle in [
+        io::stdin().as_raw_handle(),
+        io::stdout().as_raw_handle(),
+        io::stderr().as_raw_handle(),
+    ] {
+        // SAFETY: handles of this process; a missing one only makes the call fail.
+        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
+    }
 }
 
 // ── The folder between both processes ──

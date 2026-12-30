@@ -53,7 +53,7 @@ check("closed app starts and takes it", (await send(sw, SQL)) === null);
 p = await app(); await sleep(1500); await shot(p, "2-cold");
 check("cold start told", (await p.evaluate(() => document.body.innerText)).match(/arrived from the browser|Llegó una consulta/) !== null);
 
-await ctx.close(); await sleep(3000);
+{ const t = Date.now(); const closed = await Promise.race([ctx.close().then(() => true), sleep(20000).then(() => false)]); check("the browser closes", closed, `${Date.now() - t} ms`); console.log(sh('powershell -NoProfile -Command "@(Get-Process chrome -ErrorAction SilentlyContinue).Count"'), 'chrome processes'); await sleep(3000); }
 check("closing the browser leaves the app open", count() === "1", pids());
 
 ({ ctx, sw } = await launch());
@@ -64,6 +64,6 @@ await p.evaluate(() => 0);
 await invoke(p, "set_browser_link", { enabled: false });
 check("keys removed", sh(`reg query "${KEY}" /ve`).startsWith("ERR") && !fs.existsSync(file));
 check("extension explains it", (await send(sw, SQL)) === "errorNotLinked");
-await ctx.close();
+await Promise.race([ctx.close(), sleep(10000)]);
 console.log(bad ? `RESULT ${bad} failures` : "RESULT all passed");
 process.exit(0);
