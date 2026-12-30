@@ -24,7 +24,8 @@ const EXTENSION_IDS: &[&str] = &[
     // PyroStudio Bridge, unpacked (fixed by `key` in its manifest). The Chrome Web Store
     // assigns another ID: add it here once it is uploaded.
     "hlbcnjiljnmlgdchmapjdnckejflabad",
-    // Ragnos.
+    // Ragnos: Chrome Web Store and unpacked.
+    "ddngcmnjkbaoioajkidjdbkgcafnliga",
     "aljiahfgokeoenmopkcddhmabjahgfjh",
 ];
 const ARRIVED_EVENT: &str = "browser-query-arrived";
