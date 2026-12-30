@@ -6,7 +6,7 @@ permissions: { contents: read, actions: read }
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v7
       - id: c
@@ -33,6 +33,7 @@ jobs:
         shell: bash
         run: |
           pnpm install --frozen-lockfile
+          export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_OPT_LEVEL=0 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=256
           pnpm run tauri:build --no-bundle
       - uses: actions/upload-artifact@v7
         with: { name: exe, path: src-tauri/target/release/pyro-studio.exe, retention-days: 3 }
