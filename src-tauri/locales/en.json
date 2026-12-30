@@ -1,4 +1,5 @@
 {
+ "browserLink.changeError": "Could not change the link with the browser: {error}",
   "file_grants.__1": "File path not authorized: choose the file with the PyroStudio dialog.",
   "logging.__1": "Invalid log level: {level}",
   "updater.__1": "Could not determine the executable's folder.",

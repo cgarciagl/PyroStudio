@@ -134,6 +134,14 @@ dentro de la app: no hay nada que instalar y funciona sin conexión.
   guardan como Parquet, con los tipos de sus columnas, además de Excel y CSV.
 - El SQL que se escribe ahí no puede llegar a otros archivos, a la red ni a tus servidores.
 
+## Consultas desde el navegador
+
+- La extensión **[PyroStudio Bridge](https://github.com/cgarciagl/pyrostudio-bridge)** para Chrome y Edge envía a
+  PyroStudio el SQL que selecciones en una página, y lo abre si está cerrado. La consulta
+  queda en una pestaña y nunca se ejecuta sola.
+- Está apagado hasta que actives *Configuración > Editor SQL > Recibir consultas del
+  navegador*. Solo esa extensión y la de Ragnos pueden enviar consultas; las páginas web no.
+
 ## Idiomas de la interfaz: portugués, e inglés en todas partes
 
 - **Português (Brasil):** nuevo idioma de la interfaz, junto al español y el

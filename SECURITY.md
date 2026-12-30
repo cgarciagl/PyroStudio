@@ -57,6 +57,7 @@ Para referencia al investigar el código fuente:
 * **`withGlobalTauri: false`:** la API de Tauri no se expone como `window.__TAURI__`.
 * **Capabilities mínimas:** se eliminó el acceso IPC de URLs remotas `localhost:*` y el permiso `opener:default`, que no se usaba.
 * **Rutas de archivo autorizadas** (`src-tauri/src/file_grants.rs`): los comandos de importación/exportación Excel y de volcado/restauración SQL solo aceptan rutas devueltas por un diálogo nativo de Rust en la sesión actual. Un frontend comprometido no puede leer ni escribir archivos arbitrarios con ellos.
+* **Consultas del navegador** (`src-tauri/src/browser_link.rs`): apagado por defecto. Usa mensajería nativa, que solo acepta los identificadores de `EXTENSION_IDS`; no hay puertos ni protocolos `pyrostudio://` que una página pueda abrir. El SQL recibido se trata como no confiable: se abre en una pestaña y nunca se ejecuta solo (no usar `autoRun` con él).
 * **Workspaces:** ver `docs/WORKSPACES.md` (sin secretos en la carpeta compartida, ids validados, sin rutas desde el frontend).
 
 ### Túnel HTTP (`tunnel/pyro_tunnel.php`): seguro por defecto

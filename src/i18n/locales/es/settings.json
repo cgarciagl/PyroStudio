@@ -65,6 +65,11 @@
     "uiScaleInput": "Escala en porcentaje ({{min}}–{{max}})"
   },
   "editor": {
+    "browser": "Con el navegador",
+    "browserLink": "Recibir consultas del navegador",
+    "browserLinkHint": "La extensión PyroStudio Bridge envía aquí el SQL que selecciones en una página. Se abre en una pestaña, sin ejecutarse.",
+    "browserLinkKeywords": "extensión chrome edge bridge web",
+    "browserLinkError": "No se pudo cambiar la conexión con el navegador",
     "writing": "Al escribir",
     "running": "Al ejecutar",
     "format": "Al formatear",

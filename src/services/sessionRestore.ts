@@ -81,6 +81,9 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 /** Key whose session is on screen; null until it was restored (or found empty). */
 let activeKey: string | null = null;
 
+/** Whether the tabs of the current connection are already on screen, so others can join them. */
+export const isSessionReady = () => activeKey !== null && useConnectionStore.getState().connectionStatus.is_connected;
+
 function saveNow() {
   timer = null;
   const { connectionStatus } = useConnectionStore.getState();

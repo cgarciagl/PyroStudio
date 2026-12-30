@@ -124,6 +124,14 @@ app: there is nothing to install, and it works without a connection.
   their column types, next to Excel and CSV.
 - SQL written there cannot reach other files, the network or your servers.
 
+## Queries from your browser
+
+- The **[PyroStudio Bridge](https://github.com/cgarciagl/pyrostudio-bridge)** extension for Chrome and Edge sends the
+  SQL you select on a page to PyroStudio, which starts if it is closed. The query opens in
+  a tab and never runs on its own.
+- Off until you turn on *Settings > SQL editor > Receive queries from the browser*. Only
+  that extension and the one for Ragnos can send queries; web pages cannot.
+
 ## Interface languages: Portuguese, and English everywhere
 
 - **Português (Brasil):** new interface language, next to Spanish and English.

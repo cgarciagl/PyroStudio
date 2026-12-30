@@ -55,7 +55,7 @@ describe("Settings: every setting stays reachable", () => {
   const EXPECTED: Partial<Record<SettingsSection, string[]>> = {
     appearance: ["Tema", "Idioma", "Tamaño de la interfaz"],
     editor: ["Tamaño de letra del editor", "Números de línea", "Autocompletado", "Snippets", "Tiempo límite de una sentencia",
-      "Palabras clave", "Funciones", "Sangría", "Listas de columnas", "AND / OR", "Líneas entre sentencias", "Operadores"],
+      "Palabras clave", "Funciones", "Sangría", "Listas de columnas", "AND / OR", "Líneas entre sentencias", "Operadores", "Recibir consultas del navegador"],
     grid: ["Tamaño de letra de la rejilla", "Altura de las filas", "Filas por página", "Cargar más filas al desplazarte", "Dividir los CSV grandes"],
     safety: ["Modo seguro", "Confirmar en producción", "Tablas sin clave primaria", "Avisar si una transacción sigue abierta"],
     tunnel: ["pyro_tunnel.php", "pyro_tunnel_sqlite.php", "pyro_tunnel_pgsql.php", "pyro_tunnel_oci.php", "pyro_tunnel_fb.php", "pyro_tunnel_mssql.php"],

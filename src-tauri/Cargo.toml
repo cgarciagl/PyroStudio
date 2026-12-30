@@ -59,6 +59,9 @@ png = "0.18"
 # Embedded analysis engine ("Local analysis"), built from source: DuckDB 2.0.1.
 duckdb = { version = "=1.20001.0", features = ["bundled", "parquet", "json", "appender-arrow"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+
 [dev-dependencies]
 tempfile = "3"
 

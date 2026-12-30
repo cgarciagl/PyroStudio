@@ -70,6 +70,11 @@
     "redundantIndex": "Índice redundante",
     "missingFkIndex": "Falta índice en FK"
   },
+  "browserQuery": {
+    "tabTitle": "Consulta del navegador",
+    "waitingTitle": "Llegó una consulta del navegador",
+    "waitingMessage": "Conéctate a una base de datos y se abrirá en una pestaña, sin ejecutarse."
+  },
   "sshTunnel": {
     "failedTitle": "No se pudo reabrir el túnel SSH",
     "failedMessage": "La conexión se cortó y volver a abrirla necesita tu atención. Usa «Reconectar» en la barra de estado cuando esté resuelto.",

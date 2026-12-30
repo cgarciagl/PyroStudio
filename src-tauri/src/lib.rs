@@ -1,3 +1,4 @@
+pub mod browser_link;
 mod chart_image;
 pub mod db;
 pub mod diagnostics;
@@ -51,8 +52,10 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 reveal_main_window(&w);
+                let _ = w.unminimize();
                 let _ = w.set_focus();
             }
+            browser_link::notify_window(app);
         }))
         // Remembers size, position and maximized state between launches. The plugin
         // ignores a saved position that no longer lies on any monitor, so the window
@@ -67,6 +70,7 @@ pub fn run() {
         )
         .setup(move |app| {
             i18n::init_from_system();
+            std::thread::spawn(browser_link::refresh);
             std::thread::spawn(move || analysis_at_start.clean_orphans());
             db::script_progress::init(app.handle().clone());
             db::ssh_link::init(app.handle().clone());
@@ -97,6 +101,9 @@ pub fn run() {
         ))
         .invoke_handler(tauri::generate_handler![
             show_main_window,
+            browser_link::take_browser_queries,
+            browser_link::get_browser_link,
+            browser_link::set_browser_link,
             i18n::set_app_language,
             i18n::get_system_locale,
             db::save_credential,

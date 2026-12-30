@@ -1,4 +1,5 @@
 {
+ "browserLink.changeError": "No se pudo cambiar la conexión con el navegador: {error}",
  "file_grants.__1": "Ruta de archivo no autorizada: selecciona el archivo con el diálogo de PyroStudio.",
  "logging.__1": "Nivel de log no válido: {level}",
  "updater.__1": "No se pudo determinar la carpeta del ejecutable.",
