@@ -133,6 +133,217 @@ fn tokens_alter_session_state(tokens: &[crate::db::safe_mode::Token]) -> bool {
     }
 }
 
+/// Functions that only compute. Any other may write rows, so it has to run to the end.
+const PURE_FUNCTIONS: &[&str] = &[
+    "ABS",
+    "AVG",
+    "CAST",
+    "CEIL",
+    "CEILING",
+    "CHAR_LENGTH",
+    "COALESCE",
+    "CONCAT",
+    "CONCAT_WS",
+    "CONVERT",
+    "COUNT",
+    "DATE",
+    "DATEDIFF",
+    "DATE_FORMAT",
+    "DATE_PART",
+    "DATE_TRUNC",
+    "DAY",
+    "DENSE_RANK",
+    "EXTRACT",
+    "FIRST_VALUE",
+    "FLOOR",
+    "FORMAT",
+    "GREATEST",
+    "HOUR",
+    "IF",
+    "IFNULL",
+    "LAG",
+    "LAST_VALUE",
+    "LEAD",
+    "LEAST",
+    "LEFT",
+    "LENGTH",
+    "LOWER",
+    "LTRIM",
+    "MAX",
+    "MIN",
+    "MINUTE",
+    "MOD",
+    "MONTH",
+    "NOW",
+    "NULLIF",
+    "RANK",
+    "REPLACE",
+    "RIGHT",
+    "ROUND",
+    "ROW_NUMBER",
+    "RTRIM",
+    "SUBSTR",
+    "SUBSTRING",
+    "SUM",
+    "TO_CHAR",
+    "TO_DATE",
+    "TRIM",
+    "TRUNC",
+    "UPPER",
+    "YEAR",
+];
+/// Words that may stand before a parenthesis without being a function, and types.
+const BEFORE_PARENTHESIS: &[&str] = &[
+    "ALL",
+    "AND",
+    "ANY",
+    "AS",
+    "BY",
+    "CASE",
+    "CHAR",
+    "DECIMAL",
+    "DISTINCT",
+    "ELSE",
+    "EXCEPT",
+    "EXISTS",
+    "FROM",
+    "HAVING",
+    "IN",
+    "INTERSECT",
+    "JOIN",
+    "LIKE",
+    "LIMIT",
+    "NOT",
+    "NUMERIC",
+    "OFFSET",
+    "ON",
+    "OR",
+    "OVER",
+    "SELECT",
+    "SOME",
+    "THEN",
+    "UNION",
+    "USING",
+    "VARCHAR",
+    "WHEN",
+    "WHERE",
+];
+
+/// Words of a statement that does more than read. SQL Server needs no semicolon between
+/// two statements, so any of them may start another one.
+const OTHER_STATEMENTS: &[&str] = &[
+    "ALTER",
+    "BACKUP",
+    "BEGIN",
+    "BULK",
+    "CALL",
+    "CHECKPOINT",
+    "CLOSE",
+    "COMMIT",
+    "CREATE",
+    "DBCC",
+    "DEALLOCATE",
+    "DECLARE",
+    "DELETE",
+    "DENY",
+    "DISABLE",
+    "DROP",
+    "ENABLE",
+    "EXEC",
+    "EXECUTE",
+    "GRANT",
+    "IF",
+    "INSERT",
+    "INTO",
+    "KILL",
+    "MERGE",
+    "NEXT",
+    "OPEN",
+    "PRINT",
+    "RAISERROR",
+    "RECEIVE",
+    "RECONFIGURE",
+    "RESTORE",
+    "REVERT",
+    "REVOKE",
+    "ROLLBACK",
+    "SAVE",
+    "SEND",
+    "SET",
+    "SHUTDOWN",
+    "SQL_CALC_FOUND_ROWS",
+    "THROW",
+    "TRUNCATE",
+    "UPDATE",
+    "UPDATETEXT",
+    "USE",
+    "WAITFOR",
+    "WHILE",
+    "WRITETEXT",
+];
+
+/// Whether `sql` is one query that surely does nothing but read: leaving it half-way,
+/// once there are enough rows to show, loses nothing. When in doubt, it is not.
+pub fn only_reads(sql: &str) -> bool {
+    use crate::db::safe_mode::Token;
+    let tokens = crate::db::safe_mode::tokenize_sql(sql);
+    let mut statements = tokens
+        .split(|token| matches!(token, Token::Semicolon))
+        .filter(|statement| !statement.is_empty());
+    let (Some(statement), None) = (statements.next(), statements.next()) else {
+        return false;
+    };
+    let word = |token: &Token| match token {
+        Token::Word(word) => Some(word.to_ascii_uppercase()),
+        _ => None,
+    };
+    if !matches!(
+        statement.first().and_then(word).as_deref(),
+        Some("SELECT" | "WITH")
+    ) || tokens_alter_session_state(statement)
+    {
+        return false;
+    }
+    // A second SELECT that is neither inside parentheses nor joined by a UNION is
+    // another result set.
+    let (mut depth, mut selects) = (0_usize, 0_usize);
+    for (index, token) in statement.iter().enumerate() {
+        match token {
+            Token::ParenthesisOpen => depth += 1,
+            Token::ParenthesisClose => depth = depth.saturating_sub(1),
+            Token::Word(name) if depth == 0 && name.eq_ignore_ascii_case("SELECT") => {
+                let previous = index.checked_sub(1).and_then(|at| word(&statement[at]));
+                let is_joined = matches!(
+                    previous.as_deref(),
+                    Some("UNION" | "ALL" | "DISTINCT" | "EXCEPT" | "INTERSECT")
+                );
+                selects += usize::from(!is_joined);
+            }
+            _ => {}
+        }
+    }
+    if selects > 1 {
+        return false;
+    }
+    statement.iter().enumerate().all(|(index, token)| {
+        let is_call = matches!(statement.get(index + 1), Some(Token::ParenthesisOpen));
+        match token {
+            Token::Word(name) => {
+                let name = name.to_ascii_uppercase();
+                let is_known = |list: &[&str]| list.contains(&name.as_str());
+                let is_own = index > 0 && matches!(statement[index - 1], Token::Symbol('.'));
+                if is_call {
+                    !is_own && (is_known(PURE_FUNCTIONS) || is_known(BEFORE_PARENTHESIS))
+                } else {
+                    !is_known(OTHER_STATEMENTS)
+                }
+            }
+            Token::Symbol(_) | Token::ParenthesisOpen | Token::ParenthesisClose => true,
+            _ => !is_call,
+        }
+    })
+}
+
 /// Whether `sql` names `identifier` as a whole word, case-insensitive:
 /// `TR_A2` does not mention `TR_A`. Used to tell a renamed routine or
 /// trigger from one saved under the same name.
@@ -182,6 +393,37 @@ pub fn unqualify_trigger_ddl(ddl: &str, database: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_plain_read_can_be_left_half_way() {
+        for sql in [
+            "SELECT * FROM ventas",
+            "select a.id, count(*), 'delete' from s.ventas a where a.x in (1, 2) group by a.id;",
+            "WITH t AS (SELECT 1 AS x) SELECT x, ROUND(x, 2) FROM t -- all",
+            "SELECT id FROM a WHERE id IN (SELECT id FROM b) UNION ALL SELECT id FROM c",
+            "SELECT \"Total\" FROM \"Ventas\" ORDER BY 1",
+        ] {
+            assert!(only_reads(sql), "{sql}");
+        }
+        for sql in [
+            "SELECT archive_order(id) FROM orders",
+            "SELECT shop.round(id) FROM orders",
+            "SELECT \"writes\"(id) FROM orders",
+            "SELECT * INTO copy FROM orders",
+            "SELECT * FROM orders FOR UPDATE",
+            "WITH gone AS (DELETE FROM orders RETURNING id) SELECT * FROM gone",
+            "SELECT @n := @n + 1 FROM orders",
+            "SELECT 1; DELETE FROM orders",
+            "SELECT * FROM orders EXEC archive_orders",
+            "SELECT * FROM orders WHERE id IN (1) SELECT * FROM customers",
+            "SELECT NEXT VALUE FOR folio FROM orders",
+            "CALL report()",
+            "SHOW TABLES",
+            "",
+        ] {
+            assert!(!only_reads(sql), "{sql}");
+        }
+    }
 
     #[test]
     fn mentions_identifier_matches_whole_words() {

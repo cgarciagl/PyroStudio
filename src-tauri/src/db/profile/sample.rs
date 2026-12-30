@@ -20,17 +20,20 @@ pub fn declared_kind(column: &ColumnMetadata) -> DeclaredKind {
         &column.column_type
     };
     let full = full.trim().to_ascii_lowercase();
-    if full.starts_with("tinyint(1)") || full.starts_with("binary_") {
-        // Oracle's BINARY_FLOAT and BINARY_DOUBLE are numbers.
+    if full.starts_with("tinyint(1)") {
         return DeclaredKind::Number;
     }
-    let base: String = full
+    // Whole words: a type of the user can be called `interest_level` or `date_kind`.
+    let word: String = full
         .chars()
-        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ' ')
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
         .collect();
-    let is = |words: &[&str]| words.iter().any(|w| base.starts_with(w));
-    if full.ends_with("[]")
+    let is = |words: &[&str]| words.contains(&word.as_str());
+    let starts = |words: &[&str]| words.iter().any(|w| word.starts_with(w));
+    if full.ends_with(']')
+        || full.ends_with(" array")
         || full.contains("(max)")
+        || starts(&["multi", "sdo_", "mdsys"])
         || is(&[
             "blob",
             "tinyblob",
@@ -41,6 +44,7 @@ pub fn declared_kind(column: &ColumnMetadata) -> DeclaredKind {
             "bytea",
             "raw",
             "long",
+            "longtext",
             "mediumtext",
             "clob",
             "nclob",
@@ -48,15 +52,14 @@ pub fn declared_kind(column: &ColumnMetadata) -> DeclaredKind {
             "image",
             "bfile",
             "json",
+            "jsonb",
             "xml",
+            "xmltype",
             "geometry",
             "geography",
             "point",
             "linestring",
             "polygon",
-            "multi",
-            "sdo_",
-            "mdsys",
             "hierarchyid",
             "sql_variant",
             "vector",
@@ -68,51 +71,66 @@ pub fn declared_kind(column: &ColumnMetadata) -> DeclaredKind {
     {
         return DeclaredKind::PresenceOnly;
     }
-    if is(&["bool"]) || base.trim() == "bit" && !full.contains('(') {
+    if is(&["bool", "boolean"]) || word == "bit" && !full.contains('(') {
         return DeclaredKind::Bool;
     }
-    if is(&["interval"]) {
-        return DeclaredKind::Text;
-    }
-    if is(&["date", "timestamp", "smalldatetime"]) {
+    if is(&["date", "smalldatetime"]) || starts(&["datetime", "timestamp"]) {
         return DeclaredKind::Date;
     }
-    if is_integer_type(&base)
+    if is_integer_type(&word)
         || is(&[
             "dec",
+            "decimal",
+            "decfloat",
             "numeric",
             "number",
             "float",
+            "float4",
+            "float8",
             "double",
             "real",
             "money",
             "smallmoney",
-            "binary_",
+            "binary_float",
+            "binary_double",
+            "bignum",
             "year",
         ])
     {
         return DeclaredKind::Number;
     }
     // "NUM" is what SQLite declares in CREATE TABLE … AS SELECT, also for dates.
-    if base.is_empty() || base.trim() == "num" {
+    if word.is_empty() || word == "num" {
         return DeclaredKind::Unknown;
     }
     DeclaredKind::Text
 }
 
-fn is_integer_type(base: &str) -> bool {
-    [
-        "int",
-        "tinyint",
-        "smallint",
-        "mediumint",
-        "bigint",
-        "serial",
-        "bigserial",
-        "smallserial",
-    ]
-    .iter()
-    .any(|word| base.starts_with(word))
+fn is_integer_type(word: &str) -> bool {
+    matches!(
+        word,
+        "int"
+            | "integer"
+            | "int2"
+            | "int4"
+            | "int8"
+            | "int64"
+            | "int128"
+            | "tinyint"
+            | "smallint"
+            | "mediumint"
+            | "bigint"
+            | "serial"
+            | "bigserial"
+            | "smallserial"
+            // DuckDB
+            | "hugeint"
+            | "utinyint"
+            | "usmallint"
+            | "uinteger"
+            | "ubigint"
+            | "uhugeint"
+    )
 }
 
 /// Whether blocks of rows can be located by ranges of this key column.
@@ -127,12 +145,18 @@ pub fn is_integer_key(column: &ColumnMetadata) -> bool {
     } else {
         &column.column_type
     };
-    is_integer_type(&name.trim().to_ascii_lowercase())
+    let name = name.trim().to_ascii_lowercase();
+    let word = name
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .next()
+        .unwrap_or_default();
+    is_integer_type(word) && !name.ends_with(']')
 }
 
 /// Every column by name, except documents and binaries: moving them would cost
 /// far more than the rest of the row, so only their presence is asked for.
-pub fn select_list(dialect: &dyn Dialect, columns: &[ColumnMetadata]) -> Result<String, PyroError> {
+pub fn select_list(engine: DbEngine, columns: &[ColumnMetadata]) -> Result<String, PyroError> {
+    let dialect = engine.dialect();
     let parts = columns
         .iter()
         .map(|column| {
@@ -141,11 +165,39 @@ pub fn select_list(dialect: &dyn Dialect, columns: &[ColumnMetadata]) -> Result<
                 DeclaredKind::PresenceOnly => {
                     format!("CASE WHEN {name} IS NULL THEN 0 ELSE 1 END AS {name}")
                 }
+                _ if is_pg_money(engine, &column.data_type) => {
+                    format!("CAST({name} AS NUMERIC) AS {name}")
+                }
                 _ => name,
             })
         })
         .collect::<Result<Vec<_>, PyroError>>()?;
     Ok(parts.join(", "))
+}
+
+/// PostgreSQL writes money with its currency symbol: `$1,234.50`.
+pub fn is_pg_money(engine: DbEngine, data_type: &str) -> bool {
+    engine == DbEngine::Postgres && data_type.trim().eq_ignore_ascii_case("money")
+}
+
+/// `value` ready to be added up with every digit: some engines add in the type of
+/// the column, where a large table loses rows (`real`) or whole numbers overflow.
+pub fn addend(engine: DbEngine, value: &str, data_type: &str) -> String {
+    let data_type = data_type.trim().to_ascii_lowercase();
+    match engine {
+        DbEngine::Postgres if is_pg_money(engine, &data_type) => {
+            format!("CAST({value} AS NUMERIC)")
+        }
+        DbEngine::Postgres if matches!(data_type.as_str(), "real" | "float4") => {
+            format!("CAST({value} AS DOUBLE PRECISION)")
+        }
+        DbEngine::Oracle if data_type == "binary_float" => format!("TO_BINARY_DOUBLE({value})"),
+        DbEngine::SqlServer if data_type.contains("int") => {
+            format!("CAST({value} AS DECIMAL(38, 0))")
+        }
+        DbEngine::Firebird => format!("CAST({value} AS DECFLOAT(34))"),
+        _ => value.to_string(),
+    }
 }
 
 /// One range of the key per block, `[from, to)`, spread over the whole table.
@@ -252,6 +304,9 @@ mod tests {
                     "money",
                     "INTEGER",
                     "real",
+                    "UBIGINT",
+                    "HUGEINT",
+                    "float8",
                 ][..],
             ),
             (DeclaredKind::Bool, &["boolean", "bit", "BOOLEAN"]),
@@ -277,6 +332,13 @@ mod tests {
                     "time",
                     "interval",
                     "bit(8)",
+                    // Types of the user, and others that start like a number.
+                    "interest_level",
+                    "decision",
+                    "date_kind",
+                    "raw_material",
+                    "int4range",
+                    "STRUCT(a INTEGER)",
                 ],
             ),
             (
@@ -288,6 +350,10 @@ mod tests {
                     "jsonb",
                     "bytea",
                     "integer[]",
+                    "INTEGER[3]",
+                    "INTEGER ARRAY",
+                    "XMLTYPE",
+                    "LONG RAW",
                     "CLOB",
                     "varbinary(16)",
                     "xml",
@@ -305,7 +371,7 @@ mod tests {
     fn heavy_columns_are_only_checked_for_presence() {
         let columns = [column("id", "int"), column("foto", "longblob")];
         assert_eq!(
-            select_list(DbEngine::MySql.dialect(), &columns).unwrap(),
+            select_list(DbEngine::MySql, &columns).unwrap(),
             "`id`, CASE WHEN `foto` IS NULL THEN 0 ELSE 1 END AS `foto`"
         );
     }

@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 
 use super::backend::{EngineError, ExportCell, RowStream, RowStreamItem};
 use super::error::PyroError;
-use super::models::QueryExecutionResult;
+use super::models::{QueryExecutionResult, ScriptExecutionResult, ScriptStatementResult};
 use super::query::{max_rows, DEFAULT_MAX_INTERACTIVE_ROWS};
 
 /// Rows buffered between the export reader task and its consumer.
@@ -87,10 +87,13 @@ pub async fn collect_first_result_set<DB: Database>(
 }
 
 /// Collects every result set from a stream without discarding secondary sets.
+/// With `can_stop`, leaves the rest of the rows unread once the limit is reached:
+/// the connection still has them to deliver, so the caller must close it.
 pub async fn collect_all_result_sets<DB: Database>(
     mut stream: ResultStream<'_, DB>,
     mut row_to_json: impl FnMut(&<DB as Database>::Row) -> Vec<Value>,
     start: Instant,
+    can_stop: bool,
 ) -> Result<Vec<QueryExecutionResult>, PyroError> {
     let mut results = Vec::new();
     let mut rows = Vec::with_capacity(64);
@@ -120,6 +123,9 @@ pub async fn collect_all_result_sets<DB: Database>(
                 }
                 if rows.len() >= DEFAULT_MAX_INTERACTIVE_ROWS {
                     truncated = true;
+                    if can_stop {
+                        break;
+                    }
                     continue;
                 }
                 if rows.len() == rows.capacity() && rows.capacity() < DEFAULT_MAX_INTERACTIVE_ROWS {
@@ -163,6 +169,34 @@ pub async fn collect_all_result_sets<DB: Database>(
     }
 
     Ok(results)
+}
+
+/// Whether the only statement of a script may be left once there are enough rows to show.
+/// With others, the connection goes on: it has to finish delivering these first.
+pub fn can_stop_early(statements: &[String]) -> bool {
+    matches!(statements, [only] if crate::db::sql_utils::only_reads(only))
+}
+
+/// Whether a query that only reads was left with rows to deliver: its connection is
+/// closed, instead of reading millions of them before another query can use it.
+pub fn left_rows_unread(result: &Result<QueryExecutionResult, PyroError>, sql: &str) -> bool {
+    result
+        .as_ref()
+        .is_ok_and(|result| result.rows.len() >= max_rows())
+        && crate::db::sql_utils::only_reads(sql)
+}
+
+/// The same for a script that [`can_stop_early`].
+pub fn script_left_rows_unread(
+    result: &Result<ScriptExecutionResult, PyroError>,
+    statements: &[String],
+) -> bool {
+    let is_full =
+        |statement: &ScriptStatementResult| statement.rows.len() >= DEFAULT_MAX_INTERACTIVE_ROWS;
+    can_stop_early(statements)
+        && result
+            .as_ref()
+            .is_ok_and(|result| result.statements.iter().any(is_full))
 }
 
 pub fn result_set_message(count: u64, elapsed: u64, truncated: bool) -> String {
@@ -240,7 +274,13 @@ where
 {
     let mut rows = sqlx::query::<DB>(sql).fetch(&mut *conn);
     let mut columns_sent = false;
-    while let Some(row) = rows.next().await {
+    loop {
+        // The first row may take long: whoever cancelled does not wait for it.
+        let next = tokio::select! {
+            next = rows.next() => next,
+            _ = sender.closed() => return Ok(()),
+        };
+        let Some(row) = next else { break };
         let row = row.map_err(|error| {
             EngineError::from(error).with_context(&crate::tr!("common.db_sqlx_support___5"))
         })?;

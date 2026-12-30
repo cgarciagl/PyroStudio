@@ -468,6 +468,13 @@ async fn a_local_copy_holds_everything_and_can_be_refreshed() {
     let csv = write(&folder, "zonas.csv", b"id,zona\n1,Sur\n");
     analysis.refresh_file("zonas", &csv).unwrap();
     assert_eq!(analysis.query(joined).unwrap().rows, [[json!("Sur")]]);
+    // A damaged file does not take away the rows that the copy had.
+    let damaged = write(&folder, "zonas.parquet", b"PAR1 this is not parquet");
+    analysis.refresh_file("zonas", &damaged).unwrap_err();
+    analysis
+        .refresh_file("zonas", &folder.path().join("missing.csv"))
+        .unwrap_err();
+    assert_eq!(analysis.query(joined).unwrap().rows, [[json!("Sur")]]);
 
     // The saved copy is usable on its own, and nothing private is left behind.
     analysis.close().unwrap();

@@ -21,7 +21,7 @@ export function isArrayColumnType(type: string | undefined | null): boolean {
 }
 
 /** Whole words only, so `POINT`, `INTERVAL` or an enum named `hint` do not count. */
-const INTEGER_TYPE = /(^|[^A-Z])(TINY|SMALL|MEDIUM|BIG)?INT(EGER|128|[248])?($|[^A-Z])/;
+const INTEGER_TYPE = /(^|[^A-Z])U?(TINY|SMALL|MEDIUM|BIG|HUGE)?INT(EGER|128|[248])?($|[^A-Z])/;
 const FRACTIONAL_TYPE = /(^|[^A-Z])(DECIMAL|DECFLOAT|DEC|NUMERIC|NUMBER|FLOAT[48]?|DOUBLE|REAL|SMALLMONEY|MONEY)($|[^A-Z])/;
 /** Ranges such as `INT4RANGE` would pass the integer pattern. */
 const NOT_A_NUMBER = /RANGE/;

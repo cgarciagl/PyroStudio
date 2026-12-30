@@ -305,7 +305,7 @@ export const DataMaskingModal: React.FC<DataMaskingModalProps> = ({ isOpen, onCl
         aria-label={t("dataMasking.outputFormatAria")}
         value={effectiveFormat}
         onChange={(e) => setFormat(e.target.value as OutputFormat)}
-        className={`${selectClass.replace("w-full", "w-auto")} shrink-0`}
+        className={`${selectClass} w-auto shrink-0`}
       >
         <option value="sql">{t("dataMasking.formatSql")}</option>
         <option value="sheet" disabled={!canSheet}>

@@ -232,6 +232,10 @@ dentro de la app: no hay nada que instalar y funciona sin conexión.
 
 ## Otras mejoras
 
+- Editor: un `SELECT` sin `LIMIT` sobre una tabla enorme contesta en cuanto tiene las
+  5 000 filas que muestra, en lugar de leer las demás. Con 4 a 8 millones de filas pasó
+  de entre 9 y 40 segundos a menos de medio segundo en MariaDB/MySQL, PostgreSQL y
+  SQL Server.
 - Explorador: crear y borrar esquemas en PostgreSQL; MariaDB/MySQL gana
   "Borrar base de datos". Ambos piden confirmación.
 - Rejilla: las columnas enum (PostgreSQL y MariaDB/MySQL) se editan con una

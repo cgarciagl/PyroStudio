@@ -422,7 +422,9 @@ async fn run_script_sqlite(
         let stmt_start = Instant::now();
         let res = if crate::db::safe_mode::contains_result_set(sql) {
             let stream = conn.fetch_many(sql.as_str());
-            collect_all_result_sets::<Sqlite>(stream, row_to_json, stmt_start).await
+            // Leaving a SQLite statement half-way only resets it.
+            let can_stop = crate::db::sql_utils::only_reads(sql);
+            collect_all_result_sets::<Sqlite>(stream, row_to_json, stmt_start, can_stop).await
         } else {
             conn.execute(sql.as_str())
                 .await

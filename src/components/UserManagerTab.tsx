@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KeyRound, Lock, Plus, RefreshCw, Search, Trash2, UserPlus, Users, X } from "lucide-react";
 import type { DatabaseSchema, DatabaseUserMetadata, PrivilegeScope, UserPermissions } from "../types/database";
 import { dbService } from "../services/tauriDb";
 import { useUIStore } from "../stores/uiStore";
+import { errorText } from "../utils/errors";
 import { useCapabilitiesStore } from "../stores/capabilitiesStore";
 import { Modal, Spinner, EmptyState } from "./ui/Modal";
 import { StagedChangesActionBar } from "./StagedChangesActionBar";
@@ -91,17 +92,21 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
     try {
       setUsers(await dbService.listDatabaseUsers());
     } catch (err) {
-      setListError(String(err));
+      setListError(errorText(err));
     } finally {
       setLoadingList(false);
     }
   }, []);
 
+  // Only the account chosen last counts: a slow answer about another must not replace it.
+  const lastRequest = useRef(0);
   const loadUser = useCallback(async (user: string, host: string, keepScope = false) => {
+    const request = ++lastRequest.current;
     setLoadingUser(true);
     setUserError(null);
     try {
       const perms = await dbService.getUserPermissions(user, host);
+      if (request !== lastRequest.current) return;
       setOriginal(perms);
       setDraft(draftFrom(perms));
       // Stay on the scope being edited; otherwise open where the account can do something.
@@ -109,11 +114,12 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
         keepScope && findGrant(perms.grants, current) ? current : initialScope(perms.grants),
       );
     } catch (err) {
+      if (request !== lastRequest.current) return;
       setOriginal(null);
       setDraft(null);
-      setUserError(String(err));
+      setUserError(errorText(err));
     } finally {
-      setLoadingUser(false);
+      if (request === lastRequest.current) setLoadingUser(false);
     }
   }, []);
 
@@ -145,6 +151,8 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
 
   const startNewUser = () =>
     guardDirty(() => {
+      lastRequest.current++;
+      setLoadingUser(false);
       setSelected(null);
       setOriginal(null);
       setUserError(null);
@@ -191,7 +199,7 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
       }
       setPreview(plan);
     } catch (err) {
-      useUIStore.getState().showAlert({ title: t("users.planErrorTitle"), message: String(err), variant: "danger" });
+      useUIStore.getState().showAlert({ title: t("users.planErrorTitle"), message: errorText(err), variant: "danger" });
     } finally {
       setBusy(false);
     }
@@ -209,7 +217,7 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
       await Promise.all([loadUsers(), loadUser(user, host, true)]);
     } catch (err) {
       setPreview(null);
-      useUIStore.getState().showAlert({ title: t("users.applyErrorTitle"), message: String(err), variant: "danger" });
+      useUIStore.getState().showAlert({ title: t("users.applyErrorTitle"), message: errorText(err), variant: "danger" });
       await loadUsers();
       if (!draft.create) await loadUser(draft.user, draft.host, true);
     } finally {
@@ -236,7 +244,7 @@ export const UserManagerTab: React.FC<UserManagerTabProps> = ({ database }) => {
           setDraft(null);
           await loadUsers();
         } catch (err) {
-          useUIStore.getState().showAlert({ title: t("users.deleteErrorTitle"), message: String(err), variant: "danger" });
+          useUIStore.getState().showAlert({ title: t("users.deleteErrorTitle"), message: errorText(err), variant: "danger" });
         }
       },
     });

@@ -21,7 +21,7 @@ interface TablePivotViewProps {
   engine: DbEngine;
   columns: ColumnMetadata[];
   /** Changes when the data did. */
-  version: number;
+  version: string;
   /** Opens the "Data" tab with the rows of this condition. */
   onShowRows: (filter: string) => void;
 }

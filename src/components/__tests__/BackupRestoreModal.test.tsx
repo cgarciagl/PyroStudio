@@ -227,6 +227,21 @@ describe("BackupRestoreModal", () => {
     });
   });
 
+  it("asks before restoring to a \"new\" database that is already there", async () => {
+    vi.mocked(dbService.openSqlDialog).mockResolvedValue("/dump.sql");
+    await open("mysql", "restore");
+    await click(button(/(Archivo|File)$/));
+    await click(button(/^(Nueva|Base nueva|New).*$/));
+    const input = $<HTMLInputElement>("input[type=text]");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "CRM");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click($("[data-backup-action]"));
+    expect(dbService.executeSqlRestore).not.toHaveBeenCalled();
+    expect(useUIStore.getState().activeDialog).toBeTruthy();
+  });
+
   it("restores a folder alone or with its incrementals", async () => {
     await open("mysql", "restore");
     await click(button(/^(Carpeta comprimida|Compressed folder)$/));

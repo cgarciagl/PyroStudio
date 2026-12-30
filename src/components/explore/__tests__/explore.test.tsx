@@ -13,6 +13,7 @@ vi.mock("../../../services/tauriDb", () => ({
     copyChartImage: vi.fn(() => Promise.resolve()),
     saveChartImage: vi.fn(),
     cancelProfile: vi.fn(() => Promise.resolve()),
+    cancelQuery: vi.fn(() => Promise.resolve(true)),
     previewNotebook: vi.fn(),
     pickNotebookFolder: vi.fn(),
     createNotebook: vi.fn(),
@@ -158,10 +159,23 @@ describe("chart over time of a table", () => {
     vi.mocked(dbService.tableTimeline).mockReturnValue(new Promise(() => {}));
     await render(<TableChartView database="shop" table="orders" engine="mysql" onShowRows={vi.fn()} columns={columns} picked={["sold"]} />);
     await click(button("Cancelar"));
-    expect(dbService.cancelProfile).toHaveBeenCalled();
+    // The server stops too, not only the window.
+    expect(dbService.cancelQuery).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain("Se canceló la lectura.");
     await click(button("Volver a leer"));
     expect(dbService.tableTimeline).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads again when the data changed or when asked, with the same columns", async () => {
+    const view = (version: string) => (
+      <TableChartView database="shop" table="orders" engine="mysql" onShowRows={vi.fn()} columns={columns} picked={["total"]} version={version} />
+    );
+    vi.mocked(dbService.sampleChartRows).mockResolvedValue({ scope: "full", columns: ["total"], rows: [[1], [2], [3]] });
+    await render(view("1"));
+    await render(view("2"));
+    expect(dbService.sampleChartRows).toHaveBeenCalledTimes(2);
+    await click(host.querySelector('[aria-label="Volver a leer los datos"]') as HTMLElement);
+    expect(dbService.sampleChartRows).toHaveBeenCalledTimes(3);
   });
 });
 

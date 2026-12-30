@@ -1988,18 +1988,15 @@ pub async fn table_pivot(
     profile::pivot::pivot(&session.backend, &request).await
 }
 
-/// Totals per day of a table, for its chart over time.
+/// Totals per day of a table, for its chart over time. `cancel_query` with its
+/// operation id stops it.
 #[tauri::command]
 pub async fn table_timeline(
     request: profile::timeline::TimelineRequest,
     state: State<'_, DbState>,
 ) -> Result<profile::timeline::Timeline, PyroError> {
     let session = service::get_session(&state).await?;
-    profile::cancellable(
-        &request.operation_id,
-        profile::timeline::timeline(&session.backend, &request),
-    )
-    .await
+    profile::timeline::timeline(&session.backend, &request).await
 }
 
 #[tauri::command]

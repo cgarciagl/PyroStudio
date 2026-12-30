@@ -2993,3 +2993,28 @@ async fn backup_profile_writes_a_restorable_sql_copy() {
         .await
         .is_err());
 }
+
+/// The query never ends: it answers because reading stops with enough rows, and
+/// the next query does not wait for the rest.
+#[tokio::test]
+async fn an_endless_query_answers_with_the_first_rows() {
+    use crate::db::backend::DatabaseBackend;
+    let Some(pool) = pool().await else {
+        eprintln!("PYRO_TEST_PG_URL no definida: se omite la prueba de PostgreSQL");
+        return;
+    };
+    let backend = super::backend::PostgresBackend::new(pool);
+    let sql = "WITH RECURSIVE n AS (SELECT 1 AS x UNION ALL SELECT x + 1 FROM n) SELECT x FROM n";
+    let limit = crate::db::query::DEFAULT_MAX_INTERACTIVE_ROWS;
+    let script = [sql.to_string()];
+    for _ in 0..3 {
+        let result = backend
+            .execute_script(&script, None, None, true)
+            .await
+            .unwrap();
+        assert_eq!(result.statements[0].rows.len(), limit);
+        let result = backend.execute_query(sql, None).await.unwrap();
+        assert_eq!(result.rows.len(), limit);
+        backend.execute_query("SELECT 1", None).await.unwrap();
+    }
+}

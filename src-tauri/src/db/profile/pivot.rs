@@ -118,27 +118,21 @@ pub fn date_expression(engine: DbEngine, date: &str, unit: PivotUnit) -> String 
 /// Count, sum, minimum and maximum of `value`, a column of type `data_type`.
 fn measure_sql(engine: DbEngine, value: &str, data_type: &str) -> String {
     let count = count_function(engine);
-    let data_type = data_type.to_ascii_lowercase();
-    // PostgreSQL writes money with its currency symbol.
-    let value = if engine == DbEngine::Postgres && data_type == "money" {
-        format!("CAST({value} AS NUMERIC)")
+    let added = sample::addend(engine, value, data_type);
+    let sum = if engine == DbEngine::Firebird {
+        format!("CAST(SUM({added}) AS DOUBLE PRECISION)")
     } else {
-        value.to_string()
+        format!("SUM({added})")
     };
-    let sum = match engine {
-        // Adding up whole numbers would overflow their own type.
-        DbEngine::SqlServer if data_type.contains("int") => {
-            format!("SUM(CAST({value} AS DECIMAL(38, 0)))")
-        }
-        DbEngine::Firebird => {
-            format!("CAST(SUM(CAST({value} AS DECFLOAT(34))) AS DOUBLE PRECISION)")
-        }
-        _ => format!("SUM({value})"),
+    let value = if sample::is_pg_money(engine, data_type) {
+        &added
+    } else {
+        value
     };
     format!("{count}({value}), {sum}, MIN({value}), MAX({value})")
 }
 
-fn count_function(engine: DbEngine) -> &'static str {
+pub(super) fn count_function(engine: DbEngine) -> &'static str {
     if engine == DbEngine::SqlServer {
         "COUNT_BIG"
     } else {
@@ -292,7 +286,7 @@ fn group_of(row: Vec<Value>, fields: &[PivotField]) -> PivotGroup {
     )
 }
 
-fn number(value: &Value) -> Option<f64> {
+pub(super) fn number(value: &Value) -> Option<f64> {
     match value {
         Value::Number(number) => number.as_f64(),
         Value::String(text) => text.trim().parse().ok().filter(|n: &f64| n.is_finite()),

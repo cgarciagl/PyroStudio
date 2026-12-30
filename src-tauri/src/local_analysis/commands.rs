@@ -223,7 +223,14 @@ async fn bring(
 ) -> Result<ImportSummary, String> {
     let session = get_session(state).await.map_err(|e| e.to_string())?;
     let origin = origin_of(&request, &session);
-    let incoming = incoming(&request, &session).await?;
+    // Some engines do not answer until the query has run: it can be cancelled too.
+    analysis.expect_work();
+    let incoming = tokio::select! {
+        incoming = incoming(&request, &session) => incoming?,
+        () = analysis.cancellation.requested() => {
+            return Err(crate::tr!("localAnalysis.cancelled"));
+        }
+    };
     let runtime = tokio::runtime::Handle::current();
     blocking(analysis, move |analysis| {
         let name = analysis.import(

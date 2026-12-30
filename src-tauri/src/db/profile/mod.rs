@@ -301,7 +301,7 @@ impl<'a> TableSource<'a> {
     }
 
     fn select_list(&self) -> Result<String, PyroError> {
-        sample::select_list(self.engine.dialect(), &self.columns)
+        sample::select_list(self.engine, &self.columns)
     }
 
     /// The tunnel has no cursor and limits each answer: it is paged by key.

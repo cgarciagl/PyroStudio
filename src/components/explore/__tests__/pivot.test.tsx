@@ -90,7 +90,7 @@ describe("pivot table of a query", () => {
 describe("pivot table of a table", () => {
   const columns = [meta("id", "int"), meta("status", "varchar(20)"), meta("sold", "datetime"), meta("total", "decimal(10,2)"), meta("photo", "longblob")];
   const onShowRows = vi.fn();
-  const view = (version = 0) => (
+  const view = (version = "0") => (
     <TablePivotView database="shop" table="orders" engine="mysql" columns={columns} version={version} onShowRows={onShowRows} />
   );
   beforeEach(() => {
@@ -121,7 +121,7 @@ describe("pivot table of a table", () => {
     await click([...host.querySelectorAll("tbody tr:last-of-type td")][2]);
     expect(onShowRows).toHaveBeenLastCalledWith("(YEAR(`sold`)) = 2026 AND `status` IS NULL");
 
-    await render(view(1));
+    await render(view("1"));
     await wait();
     expect(dbService.tablePivot).toHaveBeenCalledTimes(2);
   });

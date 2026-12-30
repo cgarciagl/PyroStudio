@@ -27,8 +27,8 @@ use crate::db::row_filter::{
 };
 use crate::db::sql_utils::{qualify_table, quote_identifier};
 use crate::db::sqlx_support::{
-    collect_all_result_sets, collect_first_result_set, run_in_transaction, spawn_row_stream,
-    statement_result,
+    can_stop_early, collect_all_result_sets, collect_first_result_set, left_rows_unread,
+    run_in_transaction, script_left_rows_unread, spawn_row_stream, statement_result,
 };
 
 pub const DEFAULT_MAX_POOL_CONNECTIONS: u32 = 10;
@@ -212,7 +212,9 @@ impl DatabaseBackend for DirectBackend {
             self.unregister_cancellable(registered).await;
             // The schema chosen with `USE` is reset by `acquire_scoped` on reuse; other
             // session state (variables, temporary tables...) cannot be, so close it.
-            if crate::db::sql_utils::statement_alters_session_state(sql) {
+            if crate::db::sql_utils::statement_alters_session_state(sql)
+                || left_rows_unread(&result, sql)
+            {
                 conn.close_on_drop();
             }
             result
@@ -258,7 +260,7 @@ impl DatabaseBackend for DirectBackend {
             let alters_session = statements
                 .iter()
                 .any(|s| crate::db::sql_utils::statement_alters_session_state(s));
-            if alters_session {
+            if alters_session || script_left_rows_unread(&result, statements) {
                 let raw_conn = sqlx::pool::PoolConnection::detach(conn);
                 let _ = sqlx::Connection::close(raw_conn).await;
             }
@@ -765,8 +767,13 @@ async fn run_script_on_conn(
         let res = if crate::db::safe_mode::returns_result_set(sql) {
             let stream = sqlx::raw_sql(sql.as_str()).fetch_many(&mut *conn);
             let mut decoder = MySqlRowDecoder::new();
-            collect_all_result_sets::<MySql>(stream, move |row| decoder.decode_row(row), stmt_start)
-                .await
+            collect_all_result_sets::<MySql>(
+                stream,
+                move |row| decoder.decode_row(row),
+                stmt_start,
+                can_stop_early(statements),
+            )
+            .await
         } else {
             execute_statement(conn, sql, stmt_start)
                 .await

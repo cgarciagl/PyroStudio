@@ -5,6 +5,7 @@ import type { ChartRows, Timeline } from "../../types/dataProfile";
 import { dbService } from "../../services/tauriDb";
 import { recordFilter } from "../../utils/profileFilters";
 import { errorText } from "../../utils/errors";
+import { stopServer } from "../../utils/stopServer";
 import { uid } from "../../utils/uid";
 import { secondaryBtn } from "../ui/styles";
 import {
@@ -43,6 +44,8 @@ interface TableChartViewProps {
   columns: ColumnMetadata[];
   /** Columns to draw at first; empty lets the chart choose. */
   picked: string[];
+  /** Changes when the data did. */
+  version?: string;
   /** Opens the "Data" tab with the rows of this condition. */
   onShowRows: (filter: string) => void;
 }
@@ -51,13 +54,16 @@ interface TableChartViewProps {
  * "Chart" tab of a table. It draws a sample, so it takes the same on any size; only
  * the chart over time reads the whole table, because the server adds it up.
  */
-export function TableChartView({ database, table, engine, columns, picked, onShowRows }: TableChartViewProps) {
+export function TableChartView({ database, table, engine, columns, picked, version = "", onShowRows }: TableChartViewProps) {
   const { t } = useTranslation("explore");
   const declared = useMemo(() => chartColumns(columns), [columns]);
   const [selection, setSelection] = useState<ExploreSelection>(() => suggestExplore(declared, picked));
   const [data, setData] = useState<ChartRows | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Changes to read again, after cancelling or when asked.
+  const [attempt, setAttempt] = useState(0);
 
   const isTimeline = selection.kind === "timeline";
   const needed = isTimeline ? [] : neededColumns(selection, declared);
@@ -83,33 +89,34 @@ export function TableChartView({ database, table, engine, columns, picked, onSho
       active = false;
       void dbService.cancelProfile(operationId).catch(() => {});
     };
-  }, [database, table, key]);
+  }, [database, table, key, version, attempt]);
 
   const { date, measure } = selection;
   const [timeline, setTimeline] = useState<{ key: string; result: Timeline } | null>(null);
-  // Changes to read again after cancelling.
-  const [attempt, setAttempt] = useState(0);
   const [isCancelled, setIsCancelled] = useState(false);
   const stopTimeline = useRef<(() => void) | null>(null);
-  const timelineKey = JSON.stringify([date, measure]);
+  const timelineKey = JSON.stringify([date, measure, version, attempt]);
   const hasTimeline = timeline?.key === timelineKey;
   useEffect(() => {
-    if (!isTimeline || !date || hasTimeline) return;
+    if (!isTimeline) return;
+    setError(null);
+    if (!date || hasTimeline) return;
     const operationId = `timeline-${uid()}`;
     let active = true;
-    setError(null);
+    let isRunning = true;
     setIsCancelled(false);
     dbService
       .tableTimeline({ operationId, database, table, dateColumn: date, valueColumn: measure || undefined })
       .then((result) => active && setTimeline({ key: timelineKey, result }))
-      .catch((err) => active && setError(errorText(err)));
+      .catch((err) => active && setError(errorText(err)))
+      .finally(() => (isRunning = false));
     const stop = () => {
       active = false;
-      void dbService.cancelProfile(operationId).catch(() => {});
+      void stopServer(operationId, () => isRunning);
     };
     stopTimeline.current = stop;
     return stop;
-  }, [database, table, isTimeline, date, measure, timelineKey, hasTimeline, attempt]);
+  }, [database, table, isTimeline, date, measure, timelineKey, hasTimeline]);
 
   // SQLite may declare its dates as text or numbers: the values say what they are.
   const known = useMemo(() => {
@@ -177,6 +184,7 @@ export function TableChartView({ database, table, engine, columns, picked, onSho
       data={isTimeline ? totals : isReady ? data : null}
       isLoading={isLoading && !isTimeline}
       error={error}
+      onRefresh={() => setAttempt((n) => n + 1)}
       scope={
         !isTimeline
           ? scope

@@ -233,6 +233,7 @@ impl SqlServerBackend {
         sql_text: &str,
         query_id: Option<&str>,
         max_rows: Option<usize>,
+        can_stop: bool,
     ) -> Result<QueryExecutionResult, PyroError> {
         let start = Instant::now();
         let cancel_handle = Arc::new(CancelHandle::new());
@@ -242,11 +243,12 @@ impl SqlServerBackend {
             }
         }
 
-        let exec_result = execute_single_batch(
+        let exec_result = run_batch(
             lease,
             sql_text,
             Some(cancel_handle.as_ref()),
             max_rows,
+            can_stop,
             start,
         )
         .await;
@@ -268,6 +270,19 @@ async fn execute_single_batch(
     max_rows: Option<usize>,
     start: Instant,
 ) -> Result<QueryExecutionResult, PyroError> {
+    run_batch(lease, sql_text, cancel_handle, max_rows, false, start).await
+}
+
+/// With `can_stop`, a query with more rows than the limit is left there and its
+/// connection is closed: reading millions of rows to throw them away takes minutes.
+async fn run_batch(
+    lease: &mut Lease,
+    sql_text: &str,
+    cancel_handle: Option<&CancelHandle>,
+    max_rows: Option<usize>,
+    can_stop: bool,
+    start: Instant,
+) -> Result<QueryExecutionResult, PyroError> {
     let opts = ExecuteOptions {
         cancel: cancel_handle,
         ..Default::default()
@@ -283,7 +298,7 @@ async fn execute_single_batch(
     let mut truncated = false;
     let mut total_affected: u64 = 0;
 
-    loop {
+    'batch: loop {
         match state {
             StatementResult::Rows => {
                 saw_result_set = true;
@@ -303,6 +318,12 @@ async fn execute_single_batch(
                             if let Some(limit) = max_rows {
                                 if rows.len() >= limit {
                                     truncated = true;
+                                    if can_stop {
+                                        lease.reuse = false;
+                                        last_columns = columns;
+                                        last_rows = rows;
+                                        break 'batch;
+                                    }
                                     // Drain remaining rows of this result set so the TDS stream stays synchronized.
                                     continue;
                                 }
@@ -428,7 +449,14 @@ impl DatabaseBackend for SqlServerBackend {
     ) -> BoxFuture<'a, Result<QueryExecutionResult, PyroError>> {
         async move {
             let mut lease = self.checkout().await?;
-            let result = Self::run_on_lease(&mut lease, sql_text, query_id, Some(max_rows())).await;
+            let result = Self::run_on_lease(
+                &mut lease,
+                sql_text,
+                query_id,
+                Some(max_rows()),
+                crate::db::sql_utils::only_reads(sql_text),
+            )
+            .await;
             lease.release().await;
             result
         }
@@ -462,6 +490,7 @@ impl DatabaseBackend for SqlServerBackend {
                     stmt,
                     query_id,
                     Some(DEFAULT_MAX_INTERACTIVE_ROWS),
+                    crate::db::sqlx_support::can_stop_early(statements),
                 )
                 .await
                 {

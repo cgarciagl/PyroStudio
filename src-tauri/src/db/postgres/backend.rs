@@ -30,7 +30,8 @@ use crate::db::models::{
 use crate::db::param_query::{ParamQuery, SqlParam};
 use crate::db::row_filter::{cell_update_query_with, row_delete_query_with, target_database};
 use crate::db::sqlx_support::{
-    collect_all_result_sets, collect_first_result_set, run_in_transaction, statement_result,
+    can_stop_early, collect_all_result_sets, collect_first_result_set, left_rows_unread,
+    run_in_transaction, script_left_rows_unread, statement_result,
 };
 
 pub const DEFAULT_MAX_POOL_CONNECTIONS: u32 = 8;
@@ -188,6 +189,9 @@ impl DatabaseBackend for PostgresBackend {
             self.register(&mut conn, query_id).await;
             let result = run_query(&mut conn, sql, start).await;
             self.unregister(query_id).await;
+            if left_rows_unread(&result, sql) {
+                conn.close_on_drop();
+            }
             result
         }
         .boxed()
@@ -225,9 +229,10 @@ impl DatabaseBackend for PostgresBackend {
             self.unregister(query_id).await;
             // A script may leave an open transaction or session settings
             // behind: never hand that connection to another caller.
-            if statements
-                .iter()
-                .any(|s| crate::db::sql_utils::statement_alters_session_state(s))
+            if script_left_rows_unread(&result, statements)
+                || statements
+                    .iter()
+                    .any(|s| crate::db::sql_utils::statement_alters_session_state(s))
                 || !is_idle(&mut conn).await
             {
                 conn.close_on_drop();
@@ -680,7 +685,14 @@ async fn run_script(
         let stmt_start = Instant::now();
         let res = if crate::db::safe_mode::contains_result_set(sql) {
             let stream = conn.fetch_many(sqlx::raw_sql(sql));
-            match collect_all_result_sets::<Postgres>(stream, row_to_json, stmt_start).await {
+            match collect_all_result_sets::<Postgres>(
+                stream,
+                row_to_json,
+                stmt_start,
+                can_stop_early(statements),
+            )
+            .await
+            {
                 Ok(mut sets) => {
                     if let [only] = sets.as_mut_slice() {
                         describe_empty_result(conn, sql, only).await;

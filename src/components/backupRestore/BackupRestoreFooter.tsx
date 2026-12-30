@@ -14,6 +14,7 @@ export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ s
     backupScope,
     baseBackupDir,
     closeBackupRestoreModal,
+    databases,
     editingProfile,
     folderCopyType,
     handleSaveProfile,
@@ -43,9 +44,13 @@ export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ s
 
   const target = (restoreTargetType === "new" ? newDatabaseName : restoreTargetDb).trim();
 
+  // A "new" database may be there already: that is a restore over it.
+  const isNewTarget =
+    restoreTargetType === "new" && !databases.some((db) => db.name.toLowerCase() === target.toLowerCase());
+
   // Restoring over an existing database overwrites it: always confirm first (#57).
   const requestRestore = () => {
-    if (restoreTargetType === "new") {
+    if (isNewTarget) {
       void handleStartRestore();
       return;
     }
@@ -103,7 +108,7 @@ export const BackupRestoreFooter: React.FC<{ state: BackupRestoreState }> = ({ s
           label: t("footer.startRestore"),
           busy: isRestoring ? t("footer.restoringDb") : undefined,
           missing: missingForRestore(),
-          note: t(restoreTargetType === "new" ? "footer.creates" : "footer.overwrites", { db: target }),
+          note: t(isNewTarget ? "footer.creates" : "footer.overwrites", { db: target }),
           run: requestRestore,
         };
       case "verify":

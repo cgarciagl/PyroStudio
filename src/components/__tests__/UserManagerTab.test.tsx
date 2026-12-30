@@ -74,6 +74,24 @@ describe("UserManagerTab", () => {
     expect(checked.map((input) => input.closest("label")!.textContent)).toEqual(["SELECT", "INSERT"]);
   });
 
+  it("keeps the account chosen last when an earlier one answers late", async () => {
+    useCapabilitiesStore.setState({ engine: "mysql", capabilities: null });
+    vi.mocked(dbService.listDatabaseUsers).mockResolvedValue([
+      { user: "slow", host: "%" },
+      { user: "app", host: "%" },
+    ] as never);
+    let answer: (value: UserPermissions) => void = () => {};
+    vi.mocked(dbService.getUserPermissions).mockImplementation((user) =>
+      user === "slow" ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(permissions),
+    );
+    await act(async () => root.render(<UserManagerTab database="crm" />));
+    const [slow, app] = container.querySelectorAll<HTMLElement>("[role=option]");
+    await click(slow);
+    await click(app);
+    await act(async () => answer({ ...permissions, user: "slow", grants: [] }));
+    expect($("[data-scope='shop.*']").textContent).toContain("SELECT, INSERT");
+  });
+
   it("puts what the account can do before how it logs in", async () => {
     await open("mysql");
     expect([...container.querySelectorAll("[data-section]")].map((el) => el.getAttribute("data-section"))).toEqual([

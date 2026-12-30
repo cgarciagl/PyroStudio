@@ -68,9 +68,14 @@ export function inferColumns(columns: string[], rows: unknown[][]): ExploreColum
 }
 
 // "NUM" is what SQLite declares in CREATE TABLE … AS SELECT.
-const NUMBER = /int|serial|dec|\bnum|float|double|real|money|^year/i;
-/** "point" and "interval" contain "int". */
-export const isNumericType = (type: string) => NUMBER.test(type) && !/^(point|interval)/i.test(type);
+const NUMBER =
+  /\b(binary_(float|double)|u?(tiny|small|medium|big|huge)?int(eger|[248]|64|128)?|(big|small)?serial[248]?|dec(imal|float)?|num(eric|ber)?|bignum|float[48]?|double|real|(small)?money|year)\b/i;
+/**
+ * Only the name of the type counts: the labels of `enum('interno','externo')`, the
+ * fields of a DuckDB `STRUCT(…)`, ranges, lists and arrays are not numbers.
+ */
+export const isNumericType = (type: string) =>
+  NUMBER.test(type.replace(/\(.*$/s, "")) && !/[[\]]|\barray\b|^interval/i.test(type);
 export const isDateType = (type: string) => /^(date|timestamp|smalldatetime)/i.test(type);
 
 export const looksLikeKey = (name: string) => /(^|_)(id|uuid|guid)$|^id_|[a-z]Id$/i.test(name);

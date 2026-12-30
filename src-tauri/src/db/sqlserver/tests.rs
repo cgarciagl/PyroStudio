@@ -1460,3 +1460,29 @@ async fn ragnos_specs_from_sqlserver_tables() {
         backend.execute_query(sql, None).await.expect(sql);
     }
 }
+
+/// The rest of a large result is left unread, and the pool goes on with a new connection.
+#[tokio::test]
+#[ignore = "Requires live SQL Server (set PYRO_TEST_MSSQL_HOST)"]
+async fn a_large_read_stops_at_the_limit() {
+    let Some(cfg) = test_config() else {
+        return;
+    };
+    let (backend, _) = open_backend(&cfg).await.expect("connect to SQL Server");
+    // Reading its billions of rows would never end.
+    let sql = "SELECT a.object_id FROM sys.all_objects a \
+               CROSS JOIN sys.all_objects b CROSS JOIN sys.all_objects c";
+    let limit = crate::db::query::DEFAULT_MAX_INTERACTIVE_ROWS;
+    let script = [sql.to_string()];
+    for _ in 0..3 {
+        let result = backend
+            .execute_script(&script, None, None, true)
+            .await
+            .expect("script");
+        assert_eq!(result.statements[0].rows.len(), limit);
+        let result = backend.execute_query(sql, None).await.expect("query");
+        assert_eq!(result.rows.len(), limit);
+        let result = backend.execute_query("SELECT 7", None).await.expect("next");
+        assert_eq!(result.rows, vec![vec![serde_json::json!(7)]]);
+    }
+}

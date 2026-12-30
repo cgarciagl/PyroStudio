@@ -1,4 +1,4 @@
-import type { EnvironmentTag, OpenTab } from "../types/database";
+import type { DbEngine, EnvironmentTag, OpenTab } from "../types/database";
 
 export interface RecentTableItem {
   database: string;
@@ -16,6 +16,9 @@ export interface RecentConnectionInfo {
   profileId: string;
   profileName: string;
   environment: EnvironmentTag;
+  engine?: DbEngine;
+  /** SQLite or DuckDB database file. */
+  filePath?: string;
   database?: string;
   host: string;
   port: number;

@@ -218,6 +218,12 @@ impl LocalAnalysis {
         }
     }
 
+    /// Forgets an old cancellation before work that starts outside of [`Self::lock`],
+    /// unless the analysis is busy: then it is meant for what is running.
+    pub fn expect_work(&self) {
+        drop(self.lock());
+    }
+
     /// Folder for what DuckDB writes on its way to a file of the user.
     fn outbox(&self) -> PathBuf {
         self.scratch.join("out")
@@ -344,37 +350,45 @@ impl LocalAnalysis {
         // A local copy has to work without the file; otherwise there is no need to
         // duplicate it.
         let kind = if open.is_saved() { "TABLE" } else { "VIEW" };
-        open.drop_relation(name).map_err(error_text)?;
+        // All or nothing: a damaged file must not take the previous data with it.
         open.conn
-            .execute_batch(&format!(
-                "CREATE {kind} main.{target} AS SELECT * FROM {relation}"
-            ))
+            .execute_batch("BEGIN TRANSACTION")
             .map_err(error_text)?;
-        let rows = if open.is_saved() {
-            Some(open.rows_of(name).map_err(error_text)?)
-        } else {
-            None
-        };
-        open.remember(
-            name,
-            &Origin {
-                kind: SourceKind::File,
-                taken_at: chrono::Utc::now().timestamp_millis(),
-                rows,
-                file: Some(path.to_string_lossy().to_string()),
-                as_text,
-                connection: None,
-                connection_key: None,
-                engine: None,
-                database: None,
-                table: None,
-                query: None,
-                columns: Vec::new(),
-                filter: None,
-                zero_dates: Vec::new(),
-            },
-        )
-        .map_err(error_text)
+        let replaced = (|| {
+            open.drop_relation(name)?;
+            open.conn.execute_batch(&format!(
+                "CREATE {kind} main.{target} AS SELECT * FROM {relation}"
+            ))?;
+            let rows = if open.is_saved() {
+                Some(open.rows_of(name)?)
+            } else {
+                None
+            };
+            open.remember(
+                name,
+                &Origin {
+                    kind: SourceKind::File,
+                    taken_at: chrono::Utc::now().timestamp_millis(),
+                    rows,
+                    file: Some(path.to_string_lossy().to_string()),
+                    as_text,
+                    connection: None,
+                    connection_key: None,
+                    engine: None,
+                    database: None,
+                    table: None,
+                    query: None,
+                    columns: Vec::new(),
+                    filter: None,
+                    zero_dates: Vec::new(),
+                },
+            )?;
+            open.conn.execute_batch("COMMIT")
+        })();
+        if replaced.is_err() {
+            let _ = open.conn.execute_batch("ROLLBACK");
+        }
+        replaced.map_err(error_text)
     }
 
     /// Reads a file again, or another one in its place.

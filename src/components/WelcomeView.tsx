@@ -46,7 +46,6 @@ import {
 } from "./connectionTransport";
 import { getMissingPasswordHint, MissingPasswordIcon, useMissingCredentials } from "./missingCredential";
 import { dangerGhostBtn, ghostBtn, iconBtn, inputClass, primaryBtn, secondaryBtn, sectionLabel } from "./ui/styles";
-import { uid } from "../utils/uid";
 import { errorText } from "../utils/errors";
 
 const VIEW_MODE_KEY = "pyro_home_connection_view_v1";
@@ -372,6 +371,23 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
   const lastConnection = recentWork.lastConnection;
   const resumeProfile = lastConnection ? savedProfiles.find((p) => p.id === lastConnection.profileId) : undefined;
+  // A connection that was not saved, or was deleted since, is remembered without its password.
+  const lastProfile: SavedConnection | undefined =
+    resumeProfile ??
+    (lastConnection
+      ? {
+          id: lastConnection.profileId,
+          name: lastConnection.profileName,
+          engine: lastConnection.engine,
+          filePath: lastConnection.filePath,
+          host: lastConnection.host || "127.0.0.1",
+          port: lastConnection.port || 3306,
+          user: lastConnection.user || "root",
+          environment: lastConnection.environment,
+          database: lastConnection.database,
+          createdAt: lastConnection.connectedAt,
+        }
+      : undefined);
   const resumeEnv = resumeProfile?.environment || lastConnection?.environment || "local";
   const recentProfiles =
     isSearching || savedProfiles.length < MIN_CONNECTIONS_FOR_RECENTS
@@ -385,20 +401,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const showResume = !isSearching && !recentProfiles.some((profile) => profile.id === resumeProfile?.id);
 
   const resumeLastConnection = () => {
-    if (!lastConnection) return;
-    const profileToConnect: SavedConnection =
-      resumeProfile ||
-      ({
-        id: lastConnection.profileId || `conn-${uid()}`,
-        name: lastConnection.profileName,
-        host: lastConnection.host || "127.0.0.1",
-        port: lastConnection.port || 3306,
-        user: lastConnection.user || "root",
-        environment: resumeEnv,
-        database: lastConnection.database,
-        createdAt: Date.now(),
-      } as SavedConnection);
-    handleInitiateConnect(profileToConnect);
+    if (lastProfile) handleInitiateConnect(lastProfile);
   };
 
   /** Actions of a connection: out of sight until the pointer or the focus is on it. */
@@ -744,18 +747,18 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </header>
 
             <div className="pyro-home-main">
-            {showResume && lastConnection && (
+            {showResume && lastConnection && lastProfile && (
               <section data-home-panel="resume" aria-label={t("welcome.resumeTitle")} className="pyro-home-resume">
                 <span className={`w-2 h-2 rounded-full shrink-0 ${envMeta(resumeEnv).dot}`} title={envMeta(resumeEnv).label} aria-hidden />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 min-w-0 text-xs">
                     <span className="text-fg-muted shrink-0">{t("welcome.resumeTitle")}</span>
-                    <span className="font-medium text-fg truncate">{resumeProfile?.name || lastConnection.profileName}</span>
-                    {resumeProfile && <EngineChip connection={resumeProfile} />}
+                    <span className="font-medium text-fg truncate">{lastProfile.name}</span>
+                    <EngineChip connection={lastProfile} />
                   </div>
                   <div className="mt-0.5 text-[11px] text-fg-muted font-mono truncate">
-                    {resumeProfile ? connectionAddress(resumeProfile) : `${lastConnection.user}@${lastConnection.host}:${lastConnection.port}`}
-                    {!(resumeProfile && isFileEngine(connectionEngine(resumeProfile))) && lastConnection.database && ` · ${lastConnection.database}`}
+                    {connectionAddress(lastProfile)}
+                    {!isFileEngine(connectionEngine(lastProfile)) && lastConnection.database && ` · ${lastConnection.database}`}
                     {recentWork.recentTables.length > 0 && (
                       <span className="text-fg-subtle"> · {recentWork.recentTables.slice(0, 3).map((tb) => tb.table).join(", ")}</span>
                     )}

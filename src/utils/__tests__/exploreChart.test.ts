@@ -3,6 +3,7 @@ import {
   buildFrequencies,
   buildHistogram,
   buildViolins,
+  isNumericType,
   correlation,
   groupRows,
   inferColumns,
@@ -108,4 +109,17 @@ describe("violins and correlation", () => {
     expect(correlation([[1, 2], [2, 4], [3, 6]])).toBeCloseTo(1);
     expect(correlation([[1, 1], [2, 1], [3, 1]])).toBeNull();
   });
+});
+
+describe("numeric types", () => {
+  it.each([
+    "int(11) unsigned", "TINYINT(1)", "decimal(12,2)", "double precision", "NUMBER(10)", "BINARY_DOUBLE", "UNSIGNED BIG INT",
+    "smallmoney", "int4", "float8", "bigserial", "NUM", "year(4)", "UBIGINT", "HUGEINT", "DECFLOAT(34)", "INT64",
+  ])("%s is a number", (type) => expect(isNumericType(type)).toBe(true));
+
+  // Adding up an enum would add the positions of its labels.
+  it.each([
+    "enum('interno','externo')", "set('real','double')", "interest_level", "real_estate", "decision", "int4range", "integer[]",
+    "STRUCT(a INTEGER, b DOUBLE)", "MAP(VARCHAR, INTEGER)", "INTEGER[3]", "INTEGER ARRAY", "point", "interval", "INTERVAL YEAR TO MONTH", "varchar(20)",
+  ])("%s is not a number", (type) => expect(isNumericType(type)).toBe(false));
 });

@@ -918,3 +918,24 @@ async fn failing_trigger_edit_restores_the_original_trigger() {
     db.rows("INSERT INTO t (n) VALUES (7)").await;
     assert_eq!(db.rows("SELECT n FROM audit").await, vec![vec![json!(7)]]);
 }
+
+/// The query never ends: it answers because reading stops with enough rows, and
+/// the next query does not wait for the rest.
+#[tokio::test]
+async fn an_endless_query_answers_with_the_first_rows() {
+    let database = TempDatabase::with_schema("").await;
+    let backend = &database.backend;
+    let sql = "WITH RECURSIVE n AS (SELECT 1 AS x UNION ALL SELECT x + 1 FROM n) SELECT x FROM n";
+    let limit = crate::db::query::DEFAULT_MAX_INTERACTIVE_ROWS;
+    let script = [sql.to_string()];
+    for _ in 0..3 {
+        let result = backend
+            .execute_script(&script, None, None, true)
+            .await
+            .unwrap();
+        assert_eq!(result.statements[0].rows.len(), limit);
+        let result = backend.execute_query(sql, None).await.unwrap();
+        assert_eq!(result.rows.len(), limit);
+        backend.execute_query("SELECT 1", None).await.unwrap();
+    }
+}

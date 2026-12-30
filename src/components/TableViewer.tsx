@@ -72,6 +72,13 @@ interface TableViewerProps {
 }
 
 
+/** The value while `isActive`; out of it, the last one that was seen. */
+function useWhile<T>(isActive: boolean, value: T): T {
+  const [seen, setSeen] = useState(value);
+  if (isActive && seen !== value) setSeen(value);
+  return isActive ? value : seen;
+}
+
 export const TableViewer: React.FC<TableViewerProps> = ({
   database,
   table,
@@ -89,6 +96,12 @@ export const TableViewer: React.FC<TableViewerProps> = ({
   // Bumped to reload the data grid (generated/imported rows, structure changes).
   const [gridVersion, setGridVersion] = useState(0);
   const reloadGrid = () => setGridVersion((v) => v + 1);
+  // Bumped when the rows or the columns changed, for the views that add them up.
+  const [dataVersion, setDataVersion] = useState(0);
+  const reloadData = () => {
+    reloadGrid();
+    setDataVersion((v) => v + 1);
+  };
   // Condition of the grid: a foreign key jump, or the rows behind a figure of the profile.
   const [gridFilter, setGridFilter] = useState(initialFilter);
   // Kept mounted once opened, so going to the rows and back does not read them again.
@@ -96,6 +109,11 @@ export const TableViewer: React.FC<TableViewerProps> = ({
   // Columns to chart; `id` restarts the chart when others are asked for.
   const [chartRequest, setChartRequest] = useState<{ id: number; columns: string[] } | null>(null);
   const [isPivotOpen, setIsPivotOpen] = useState(false);
+  // A view out of sight waits to be seen: reading a large table again takes time.
+  const version = `${dataVersion}-${refreshToken}`;
+  const profileVersion = useWhile(activeTab === "profile", version);
+  const chartVersion = useWhile(activeTab === "chart", version);
+  const pivotVersion = useWhile(activeTab === "pivot", version);
   const [isPythonOpen, setIsPythonOpen] = useState(false);
   const [isAddColumnOpen, setIsAddColumnOpen] = useState(false);
   // SQLite cannot add a primary key with ALTER TABLE, so the 1-click offer is MySQL-only.
@@ -132,6 +150,8 @@ export const TableViewer: React.FC<TableViewerProps> = ({
     afterSchemaChange: refreshMetadata,
     invalidateIndexes,
   } = useTableMetadata(database, table.name, activeTab, showLoadError);
+  // Added, renamed or dropped columns: what was chosen may no longer exist.
+  const columnNames = columns.map((c) => c.name).join("\n");
 
   const { isExporting, exportProgress, exportSummary, exportTable } = useTableExport(
     database,
@@ -143,7 +163,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
   /** After any structural change: metadata, cached advice and the data grid. */
   const afterSchemaChange = () => {
     refreshMetadata();
-    reloadGrid();
+    reloadData();
     onRefreshTable?.();
   };
 
@@ -447,7 +467,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
       {isProfileOpen && (
         <div className={activeTab === "profile" ? "flex-1 min-h-0 flex flex-col" : "hidden"}>
           <TableProfileView
-            key={refreshToken}
+            key={profileVersion}
             database={database}
             table={table.name}
             engine={engine}
@@ -461,10 +481,11 @@ export const TableViewer: React.FC<TableViewerProps> = ({
         <div className={activeTab === "chart" ? "flex-1 min-h-0 flex flex-col" : "hidden"}>
           <React.Suspense fallback={null}>
             <TableChartView
-              key={`${chartRequest.id}-${refreshToken}`}
+              key={`${chartRequest.id}-${columnNames}`}
               database={database}
               table={table.name}
               columns={columns}
+              version={chartVersion}
               picked={chartRequest.columns}
               engine={engine}
               onShowRows={showRows}
@@ -476,11 +497,12 @@ export const TableViewer: React.FC<TableViewerProps> = ({
         <div className={activeTab === "pivot" ? "flex-1 min-h-0 flex flex-col" : "hidden"}>
           <React.Suspense fallback={null}>
             <TablePivotView
+              key={columnNames}
               database={database}
               table={table.name}
               columns={columns}
               engine={engine}
-              version={refreshToken}
+              version={pivotVersion}
               onShowRows={showRows}
             />
           </React.Suspense>
@@ -623,7 +645,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
           database={database}
           table={table.name}
           onGenerated={() => {
-            reloadGrid();
+            reloadData();
             onRefreshTable?.();
           }}
         />
@@ -649,7 +671,7 @@ export const TableViewer: React.FC<TableViewerProps> = ({
           dbColumns={columns}
           onImportComplete={() => {
             // Imported rows: the open data grid must reload too.
-            reloadGrid();
+            reloadData();
             fetchInspectorDetails();
             onRefreshTable?.();
           }}

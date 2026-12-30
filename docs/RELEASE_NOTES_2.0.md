@@ -213,6 +213,9 @@ app: there is nothing to install, and it works without a connection.
 
 ## Other improvements
 
+- Editor: a `SELECT` without `LIMIT` on a huge table answers as soon as it has the 5,000
+  rows it shows, instead of reading the rest. With 4 to 8 million rows it went from 9 to
+  40 seconds to under half a second on MariaDB/MySQL, PostgreSQL and SQL Server.
 - Explorer: create and drop schemas in PostgreSQL; MariaDB/MySQL gains
   "Drop database". Both ask for confirmation.
 - Grid: enum columns (PostgreSQL and MariaDB/MySQL) are edited with a list of

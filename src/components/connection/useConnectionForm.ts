@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import i18n from "../../i18n";
 import {
   connectionEngine,
@@ -185,7 +185,10 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     }
   }, [isOpen, initialProfile, startNew]);
 
+  // The vault answers later: by then the form may show another connection.
+  const lastSelection = useRef(0);
   const selectProfile = async (profile: SavedConnection) => {
+    const selection = ++lastSelection.current;
     setSelectedProfileId(profile.id);
     setIsEditingExisting(true);
     setProfileName(profile.name);
@@ -222,6 +225,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
     } catch {
       hasCred = false;
     }
+    if (selection !== lastSelection.current) return;
     setHasSavedPassword(hasCred);
 
     if (profile.tunnel && (profile.tunnel.enabled || profile.tunnel.url?.trim())) {
@@ -243,11 +247,13 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
       } catch {
         hasTCred = false;
       }
+      if (selection !== lastSelection.current) return;
       setHasSavedTunnelPassword(hasTCred);
       const tokenCredentialId =
         profile.tunnel.token_credential_id || `tunnel-token-cred-${profile.id}`;
       setCurrentTunnelTokenCredentialId(tokenCredentialId);
       const hasToken = await dbService.hasCredential(tokenCredentialId).catch(() => false);
+      if (selection !== lastSelection.current) return;
       setHasSavedTunnelToken(hasToken);
       setTunnelEncodeBase64(profile.tunnel.encode_base64 ?? true);
       setTunnelTimeoutSec(profile.tunnel.timeout_seconds ?? 30);
@@ -282,6 +288,7 @@ export function useConnectionForm({ isOpen, onConnect, onTest, initialProfile, s
   };
 
   const resetFormToNew = () => {
+    lastSelection.current++;
     const newId = `conn-${uid()}`;
     setSelectedProfileId(newId);
     setCurrentCredentialId(`cred-${newId}`);

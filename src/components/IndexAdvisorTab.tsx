@@ -255,7 +255,7 @@ export const IndexAdvisorTab: React.FC<IndexAdvisorTabProps> = ({
             aria-label={t("indexAdvisor.scopeLabel")}
             value={selectedTable}
             onChange={(e) => setSelectedTable(e.target.value)}
-            className={selectClass.replace("w-full", "w-auto")}
+            className={`${selectClass} w-auto`}
           >
             <option value="ALL">
               {t("indexAdvisor.allTablesOption", { count: report.analyzed_tables_count })}

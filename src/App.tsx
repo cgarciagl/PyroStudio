@@ -530,6 +530,8 @@ export const App: React.FC = () => {
         profileId: config.savedConnectionId || `conn-${uid()}`,
         profileName: config.savedConnectionName || config.host,
         environment: config.environment || "local",
+        engine: connectionEngine(config),
+        filePath: config.file_path,
         // The "main" schema of a file says nothing about the file: keep it out of recent databases.
         database: isFileEngine(connectionEngine(config)) ? undefined : initialDb,
         host: config.host,

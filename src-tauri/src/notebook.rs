@@ -354,9 +354,11 @@ fn read_csv(request: &NotebookRequest, context: &NotebookContext, data_name: &st
         match sample::declared_kind(column) {
             DeclaredKind::Date => dates.push(&column.name),
             DeclaredKind::Bool if strict => types.push((&column.name, "boolean")),
+            // Larger than any whole number of pandas.
+            DeclaredKind::Number if declared.contains("hugeint") => {}
             DeclaredKind::Number if strict && sample::is_integer_key(column) => types.push((
                 &column.name,
-                if declared.contains("unsigned") {
+                if declared.contains("unsigned") || declared == "ubigint" {
                     "UInt64"
                 } else {
                     "Int64"

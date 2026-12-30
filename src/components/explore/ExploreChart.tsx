@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { ECharts } from "echarts/core";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { EChart } from "../charts/EChart";
 import { usePreferenceStore } from "../../stores/preferenceStore";
 import type { TimelineDay } from "../../types/dataProfile";
 import type { ExploreColumn, ExploreSelection, TimeUnit } from "../../utils/exploreChart";
+import { iconBtn } from "../ui/styles";
 import { ChartImageButtons } from "./ChartImageButtons";
 import { buildExplore, formatCorrelation } from "./exploreOptions";
 import { formatCount } from "./profileFormat";
@@ -26,6 +27,8 @@ interface ExploreChartProps {
   /** Shown while reading, next to the message. */
   action?: ReactNode;
   loadingText?: string;
+  /** Reads the rows again; without it they are the loaded ones. */
+  onRefresh?: () => void;
   /** Name of the table or query, for the image file. */
   name: string;
   /** Columns that identify a row, shown first on its point. */
@@ -52,6 +55,7 @@ export function ExploreChart({
   days,
   action,
   loadingText,
+  onRefresh,
   name,
   keys,
   numberRows,
@@ -172,6 +176,17 @@ export function ExploreChart({
               ? [t("chart.allRowsUsed", { rows: formatCount(result.datedRows) }), scope].filter(Boolean).join(" · ")
               : (scope ?? (data ? t("chart.rowsUsed", { rows: formatCount(data.rows.length) }) : ""))}
           </span>
+          {onRefresh && (data || error) && !isLoading && (
+            <button
+              type="button"
+              className={iconBtn}
+              onClick={onRefresh}
+              title={t("pivot.refresh")}
+              aria-label={t("pivot.refresh")}
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          )}
           {result?.option && !error && (
             <ChartImageButtons chartRef={chartRef} name={`${name} ${t(`chart.${selection.kind}`)}`} />
           )}
