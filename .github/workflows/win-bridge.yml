@@ -1,0 +1,57 @@
+name: Windows bridge trial
+on:
+  push:
+    branches: [ claude/project-thread-v5l371 ]
+permissions: { contents: read, actions: read }
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - id: c
+        uses: actions/cache@v6
+        with:
+          path: src-tauri/target/release/pyro-studio.exe
+          key: win-bridge-exe-${{ hashFiles('src/**', 'src-tauri/src/**', 'src-tauri/Cargo.lock', 'src-tauri/Cargo.toml') }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - if: steps.c.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: steps.c.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            src-tauri/target/
+          key: win-bridge-target-${{ github.sha }}
+          restore-keys: win-bridge-target-
+      - if: steps.c.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run tauri:build --no-bundle
+      - uses: actions/upload-artifact@v7
+        with: { name: exe, path: src-tauri/target/release/pyro-studio.exe, retention-days: 3 }
+  walk:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { repository: cgarciagl/pyrostudio-bridge, ref: claude/project-thread-v5l371, path: bridge }
+      - uses: actions/download-artifact@v7
+        with: { name: exe, path: "C:\\pt\\Pyro Studio" }
+      - run: |
+          New-Item -ItemType Directory -Force pwtmp, C:\pt\out | Out-Null
+          cd pwtmp; npm init -y | Out-Null; npm i playwright --no-audit --no-fund; npx playwright install chromium; cd ..
+          foreach ($h in 'HKLM','HKCU') { reg add "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" /v pyro-studio.exe /t REG_SZ /d "--remote-debugging-port=9333" /f }
+          node wintest\bridge.mjs "C:\pt\Pyro Studio\pyro-studio.exe" "$pwd\bridge"; "exit $LASTEXITCODE"; exit 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: shots, path: C:\pt\out, retention-days: 3 }

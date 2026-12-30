@@ -15,6 +15,7 @@ import { dbService } from "./services/tauriDb";
 import { TabIdContext, tabsWithStagedChanges, usePendingChangesStore } from "./stores/pendingChangesStore";
 import { pendingStatements } from "./stores/manualTxStore";
 import { startSshTunnelEvents } from "./stores/sshTunnelEvents";
+import { openBrowserQueries, startBrowserQueries } from "./services/browserQueries";
 import { endSession, restoreSession, startSessionPersistence } from "./services/sessionRestore";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ConfirmModal } from "./components/ConfirmModal";
@@ -393,6 +394,9 @@ export const App: React.FC = () => {
   // The backend reopens the SSH tunnel by itself; the UI says so.
   useEffect(() => startSshTunnelEvents(), []);
 
+  // Queries sent by the browser extension open in a tab, without running.
+  useEffect(() => startBrowserQueries(), []);
+
   // Periodic background check for new releases (at most once every 24h).
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -411,6 +415,7 @@ export const App: React.FC = () => {
         void loadSchemaObjects(restored.database);
       }
     }
+    openBrowserQueries();
     if (restored.drafts > 0) {
       useUIStore.getState().showAlert({
         title: i18n.t("shell:app.sessionRestoredTitle"),
@@ -543,6 +548,7 @@ export const App: React.FC = () => {
       console.error("Connection failed:", err);
       // Still on the previous connection: keep saving its tabs.
       if (previous) restoreSession(previous);
+      openBrowserQueries();
       throw err;
     }
   };

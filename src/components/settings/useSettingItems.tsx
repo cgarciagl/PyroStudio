@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { Download, RefreshCw } from "lucide-react";
 import { detectSystemLanguage, INTERFACE_LANGUAGES } from "../../i18n";
@@ -23,6 +24,7 @@ import { useUIStore, type SettingsSection } from "../../stores/uiStore";
 import { useUpdaterStore } from "../../stores/updaterStore";
 import { TUNNEL_SCRIPT_NAMES, type TunnelScriptKind } from "../SaveTunnelScriptModal";
 import { FontSizeCombo } from "../ui/FontSizeCombo";
+import { errorText } from "../../utils/errors";
 import { primaryBtn, secondaryBtn } from "../ui/styles";
 import { Segmented, SelectControl, Switch, type Option } from "./controls";
 
@@ -66,6 +68,20 @@ export function useSettingItems({ version, onSaved, leave, saveTunnelScript }: A
   const p = usePreferenceStore();
   const updater = useUpdaterStore();
   const d = DEFAULT_PREFERENCES;
+  // Kept by the system (the browsers are told where the program is), not by the preferences.
+  const [browserLink, setBrowserLink] = useState(false);
+  useEffect(() => {
+    invoke<boolean>("get_browser_link").then((on) => setBrowserLink(on === true)).catch(() => {});
+  }, []);
+  const changeBrowserLink = async (enabled: boolean) => {
+    try {
+      await invoke("set_browser_link", { enabled });
+      setBrowserLink(enabled);
+      onSaved();
+    } catch (error) {
+      useUIStore.getState().showAlert({ title: t("settings:editor.browserLinkError"), message: errorText(error), variant: "danger", icon: "alert" });
+    }
+  };
 
   /** Builds the `reset` data and a setter that also shows the "saved" notice. */
   const bind = <T,>(value: T, original: T, set: (v: T) => void, format: (v: T) => string) => ({
@@ -251,6 +267,11 @@ export function useSettingItems({ version, onSaved, leave, saveTunnelScript }: A
       { value: false, label: "a = b" },
       { value: true, label: "a=b" },
     ]),
+    {
+      id: "browserLink", section: "editor", group: t("settings:editor.browser"),
+      title: t("settings:editor.browserLink"), description: t("settings:editor.browserLinkHint"), keywords: t("settings:editor.browserLinkKeywords"),
+      control: <Switch label={t("settings:editor.browserLink")} checked={browserLink} onChange={(on) => void changeBrowserLink(on)} />,
+    },
 
     // ── Grid and export ──
     size(

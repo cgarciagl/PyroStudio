@@ -70,6 +70,11 @@
     "redundantIndex": "Redundant index",
     "missingFkIndex": "Missing FK index"
   },
+  "browserQuery": {
+    "tabTitle": "Query from the browser",
+    "waitingTitle": "A query arrived from the browser",
+    "waitingMessage": "Connect to a database and it will open in a tab, without running."
+  },
   "sshTunnel": {
     "failedTitle": "The SSH tunnel could not be reopened",
     "failedMessage": "The connection was cut and reopening it needs your attention. Use “Reconnect” in the status bar once it is solved.",
