@@ -593,6 +593,30 @@ button {
   color: var(--pyro-fg-muted);
 }
 
+.extensions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.extension-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.extension-card .engine-head {
+  width: 100%;
+}
+
+.extension-card .btn {
+  margin-top: auto;
+}
+
+.extension-card p {
+  margin-bottom: 18px;
+}
+
 .matrix-wrap {
   background: var(--pyro-raised);
   border: 1px solid var(--pyro-line);
@@ -1237,6 +1261,7 @@ button {
   }
 
   .engines-grid,
+  .extensions-grid,
   .installer-grid,
   .footer-inner {
     grid-template-columns: minmax(0, 1fr);

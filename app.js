@@ -163,6 +163,18 @@
       'dl.copy': 'Copiar',
       'dl.copied': 'Copiado',
       'dl.allReleases': 'Ver todas las versiones, checksums SHA-256 y notas de lanzamiento en GitHub →',
+      'ext.eyebrow': 'Extensiones para el navegador',
+      'ext.title': 'Lleva tus consultas del navegador a PyroStudio.',
+      'ext.lead':
+        'Gratis en la Chrome Web Store, para Chrome y Edge. Las consultas se abren en una pestaña de PyroStudio y nunca se ejecutan solas.',
+      'ext.bridgeDesc':
+        'Selecciona SQL en cualquier página, haz clic derecho y envíalo a una pestaña nueva de PyroStudio.',
+      'ext.ragnosDesc':
+        'Panel de DevTools para aplicaciones Ragnos: módulos, campos, peticiones, permisos y consultas SQL, que también puedes enviar a PyroStudio.',
+      'ext.install': 'Instalar desde la Chrome Web Store',
+      'ext.note':
+        'Para enviar consultas necesitas PyroStudio 2.0 o posterior, con la opción activada en Configuración > Editor SQL > Recibir consultas del navegador.',
+
       'footer.tagline':
         'Cliente SQL nativo y ligero en Tauri v2 (Rust) + React 19. Código abierto bajo licencia MIT.',
       'footer.colProduct': 'Proyecto',
@@ -336,6 +348,17 @@
       'dl.copy': 'Copy',
       'dl.copied': 'Copied',
       'dl.allReleases': 'View all releases, SHA-256 checksums, and release notes on GitHub →',
+      'ext.eyebrow': 'Browser extensions',
+      'ext.title': 'Take queries from your browser to PyroStudio.',
+      'ext.lead':
+        'Free on the Chrome Web Store, for Chrome and Edge. Queries open in a PyroStudio tab and never run on their own.',
+      'ext.bridgeDesc': 'Select SQL on any page, right-click it and send it to a new PyroStudio tab.',
+      'ext.ragnosDesc':
+        'DevTools panel for Ragnos applications: modules, fields, requests, permissions and SQL queries, which you can also send to PyroStudio.',
+      'ext.install': 'Install from the Chrome Web Store',
+      'ext.note':
+        'Sending queries requires PyroStudio 2.0 or later, with the option turned on in Settings > SQL editor > Receive queries from the browser.',
+
       'footer.tagline':
         'Native, ultralight SQL client built with Tauri v2 (Rust) + React 19. Open source under the MIT License.',
       'footer.colProduct': 'Project',
@@ -508,6 +531,18 @@
       'dl.copy': 'Copiar',
       'dl.copied': 'Copiado',
       'dl.allReleases': 'Ver todas as versões, checksums SHA-256 e notas de lançamento no GitHub →',
+      'ext.eyebrow': 'Extensões para o navegador',
+      'ext.title': 'Leve suas consultas do navegador para o PyroStudio.',
+      'ext.lead':
+        'Grátis na Chrome Web Store, para Chrome e Edge. As consultas abrem em uma aba do PyroStudio e nunca são executadas sozinhas.',
+      'ext.bridgeDesc':
+        'Selecione SQL em qualquer página, clique com o botão direito e envie para uma nova aba do PyroStudio.',
+      'ext.ragnosDesc':
+        'Painel de DevTools para aplicações Ragnos: módulos, campos, requisições, permissões e consultas SQL, que você também pode enviar ao PyroStudio.',
+      'ext.install': 'Instalar pela Chrome Web Store',
+      'ext.note':
+        'Para enviar consultas você precisa do PyroStudio 2.0 ou posterior, com a opção ativada em Configurações > Editor SQL > Receber consultas do navegador.',
+
       'footer.tagline':
         'Cliente SQL nativo e ultraleve em Tauri v2 (Rust) + React 19. Código aberto sob licença MIT.',
       'footer.colProduct': 'Projeto',
