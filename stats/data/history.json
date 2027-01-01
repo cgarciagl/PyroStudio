@@ -2090,25 +2090,25 @@
   },
   {
     "date": "2027-01-01",
-    "updatedAt": "2027-01-01T12:58:06.898Z",
-    "total": 84,
+    "updatedAt": "2027-01-01T22:21:02.283Z",
+    "total": 91,
     "platforms": {
-      "windows": 46,
-      "macos": 14,
-      "linux": 24,
+      "windows": 49,
+      "macos": 15,
+      "linux": 27,
       "other": 0
     },
-    "updaterChecks": 542,
+    "updaterChecks": 543,
     "stars": 0,
     "forks": 0,
-    "openIssues": 1,
+    "openIssues": 0,
     "releases": {
       "v1.6.0": {
-        "total": 18,
-        "windows": 12,
-        "macos": 3,
-        "linux": 3,
-        "updater": 505
+        "total": 25,
+        "windows": 15,
+        "macos": 4,
+        "linux": 6,
+        "updater": 506
       },
       "v1.5.0": {
         "total": 15,
