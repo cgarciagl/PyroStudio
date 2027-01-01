@@ -6,7 +6,7 @@
   <title>PyroStudio — Cliente SQL nativo de alto rendimiento</title>
   <meta
     name="description"
-    content="PyroStudio es un cliente de escritorio nativo (Tauri v2 + Rust) para MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird y SQLite. Grid Canvas a 60 FPS, bóveda AES-256-GCM, diagnósticos en vivo y asistente de IA."
+    content="PyroStudio es un cliente de escritorio nativo (Tauri v2 + Rust) para MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird, SQLite y DuckDB. Grid Canvas a 60 FPS, bóveda AES-256-GCM, diagnósticos en vivo y asistente de IA."
   />
   <meta name="theme-color" content="#16181d" />
 
@@ -15,7 +15,7 @@
   <meta property="og:title" content="PyroStudio — Cliente SQL nativo de alto rendimiento" />
   <meta
     property="og:description"
-    content="Velocidad nativa en Rust para MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird y SQLite. Sin Electron, código abierto MIT."
+    content="Velocidad nativa en Rust para MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird, SQLite y DuckDB. Sin Electron, código abierto MIT."
   />
   <meta property="og:image" content="assets/screenshots/es/editor-sql.png" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -151,7 +151,7 @@
           </h1>
 
           <p class="hero-subtitle" data-i18n="hero.subtitle">
-            Velocidad instantánea en Rust para MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird y SQLite. Sin el peso de Electron ni Java: grid Canvas a 60 FPS, diagnósticos en vivo, bóveda AES-256-GCM y asistentes de IA con modo privado.
+            Velocidad instantánea en Rust para MariaDB, MySQL, PostgreSQL, SQL Server, Oracle, Firebird, SQLite y DuckDB. Sin el peso de Electron ni Java: grid Canvas a 60 FPS, tablas dinámicas, SQL sobre tus archivos CSV y Parquet, diagnósticos en vivo y asistentes de IA con modo privado.
           </p>
 
           <div class="hero-actions">
@@ -262,12 +262,23 @@
                 type="button"
                 class="showcase-tab"
                 role="tab"
+                id="tab-pivot"
+                aria-selected="false"
+                data-shot="tabla-dinamica.png"
+                data-caption-key="showcase.pivot"
+              >
+                <span data-i18n="tabs.pivot">Tabla dinámica</span>
+              </button>
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
                 id="tab-palette"
                 aria-selected="false"
                 data-shot="paleta-comandos.png"
                 data-caption-key="showcase.palette"
               >
-                <span data-i18n="tabs.palette">Ctrl+K</span>
+                <span data-i18n="tabs.palette">Ctrl+P</span>
               </button>
             </div>
 
@@ -300,7 +311,7 @@
               decoding="async"
             />
             <figcaption class="showcase-caption" id="showcase-caption" data-i18n="showcase.editor">
-              Editor SQL con resaltado, autocompletado de esquema, resultados instantáneos y cancelación out-of-band.
+              Editor SQL con resaltado, autocompletado de esquema, cancelación out-of-band y errores explicados con palabras sencillas, con la corrección sugerida.
             </figcaption>
           </figure>
         </div>
@@ -321,7 +332,7 @@
         </div>
 
         <div class="engines-grid">
-          <article class="engine-card">
+          <article class="engine-card engine-card-wide">
             <div class="engine-head">
               <h3>MariaDB &amp; MySQL</h3>
               <span class="mono engine-ver">10.3+ / 5.7+</span>
@@ -364,10 +375,10 @@
           <article class="engine-card">
             <div class="engine-head">
               <h3>SQL Server</h3>
-              <span class="mono engine-ver">TDS nativo</span>
+              <span class="mono engine-ver">2017 – 2025</span>
             </div>
             <p data-i18n="engines.mssqlDesc">
-              Conexión nativa a instancias de Microsoft SQL Server para exploración de esquemas, ejecución de consultas T-SQL y edición segura de registros.
+              Sin driver ODBC en conexiones directas o SSH. T-SQL con lotes GO, columnas IDENTITY, plan estimado y real, usuarios y roles, y herramientas de servidor según tus permisos.
             </p>
           </article>
 
@@ -378,6 +389,16 @@
             </div>
             <p data-i18n="engines.sqliteDesc">
               Motor integrado sin dependencias externas, archivos locales o vía túnel HTTP. Reconstrucción DDL en 12 pasos, VACUUM INTO en caliente y demo integrada.
+            </p>
+          </article>
+
+          <article class="engine-card">
+            <div class="engine-head">
+              <h3>DuckDB</h3>
+              <span class="mono engine-ver">DuckDB 2.0</span>
+            </div>
+            <p data-i18n="engines.duckdbDesc">
+              Abre o crea archivos .duckdb sin instalar nada. Edita listas, estructuras y mapas, diseña tablas y pasa datos desde y hacia los demás motores.
             </p>
           </article>
         </div>
@@ -395,14 +416,18 @@
                   <th data-i18n="matrix.colFeature">Capacidad</th>
                   <th>MariaDB / MySQL</th>
                   <th>PostgreSQL</th>
+                  <th>SQL Server</th>
                   <th>Oracle</th>
                   <th>Firebird</th>
                   <th>SQLite</th>
+                  <th>DuckDB</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td data-i18n="matrix.r1">TCP directo / archivo local</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
@@ -415,18 +440,24 @@
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-no">—</td>
                   <td class="cell-no">—</td>
                 </tr>
                 <tr>
                   <td data-i18n="matrix.r3">Túnel HTTP (PHP)</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
+                  <td class="cell-yes">● <span class="cell-hint">pdo</span></td>
                   <td class="cell-yes">● <span class="cell-hint">oci8</span></td>
                   <td class="cell-yes">● <span class="cell-hint">pdo</span></td>
                   <td class="cell-yes">●</td>
+                  <td class="cell-no">—</td>
                 </tr>
                 <tr>
                   <td data-i18n="matrix.r4">Grid 60 FPS y edición inline</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
@@ -438,11 +469,15 @@
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">● <span class="cell-hint">+ANALYZE</span></td>
                   <td class="cell-yes">● <span class="cell-hint">+ANALYZE</span></td>
+                  <td class="cell-yes">● <span class="cell-hint">+ANALYZE</span></td>
+                  <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                 </tr>
                 <tr>
                   <td data-i18n="matrix.r6">Transferencia multimotor y Data Compare</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
@@ -456,17 +491,43 @@
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
                 </tr>
                 <tr>
                   <td data-i18n="matrix.r8">Herramientas de servidor (Panel, bloqueos, lentas)</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
                   <td class="cell-yes">● <span class="cell-hint">V$</span></td>
                   <td class="cell-yes">● <span class="cell-hint">MON$</span></td>
+                  <td class="cell-no">—</td>
                   <td class="cell-no">—</td>
                 </tr>
                 <tr>
                   <td data-i18n="matrix.r9">Diagrama ER y Asistente de IA</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                </tr>
+                <tr>
+                  <td data-i18n="matrix.r10">Perfil, gráficas, tabla dinámica y Abrir en Python</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
+                </tr>
+                <tr>
+                  <td data-i18n="matrix.r11">Análisis local y exportación a Parquet</td>
+                  <td class="cell-yes">●</td>
+                  <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
                   <td class="cell-yes">●</td>
@@ -500,9 +561,9 @@
             </p>
             <ul class="feature-list">
               <li data-i18n="wf1.b1">Paridad total entre visor de tablas y resultados del editor SQL</li>
-              <li data-i18n="wf1.b2">Gráficas instantáneas (barras, líneas, pastel) en un clic</li>
+              <li data-i18n="wf1.b2">Gráficas en un clic: histograma, dispersión, violín, barras, líneas y pastel</li>
               <li data-i18n="wf1.b3">Diseñador de esquemas con vista previa de DDL en vivo</li>
-              <li data-i18n="wf1.b4">Paleta de comandos (Ctrl+K) para saltar a cualquier tabla o acción</li>
+              <li data-i18n="wf1.b4">Paleta de comandos (Ctrl+P) para saltar a cualquier tabla o acción</li>
             </ul>
           </div>
           <div class="feature-media">
@@ -528,10 +589,86 @@
           </div>
         </article>
 
-        <!-- Chapter 2: Diagnostics -->
+        <!-- Chapter 2: Data Exploration -->
         <article class="feature-row feature-row-reverse">
           <div class="feature-copy">
             <span class="chapter-index mono">02</span>
+            <h3 data-i18n="wfData.title">Entiende tus datos sin escribir SQL</h3>
+            <p data-i18n="wfData.desc">
+              Abre cualquier tabla o resultado y mira de un vistazo qué contiene: distribución, nulos, valores distintos y atípicos de cada columna. Arma una tabla dinámica arrastrando columnas o sigue el análisis en Python con los datos ya listos.
+            </p>
+            <ul class="feature-list">
+              <li data-i18n="wfData.b1">Perfil de cada columna; un clic en una barra muestra sus filas</li>
+              <li data-i18n="wfData.b2">Tabla dinámica que suma todas las filas en el servidor y se guarda en Excel, CSV o Parquet</li>
+              <li data-i18n="wfData.b3">Histogramas, violín, correlaciones y totales en el tiempo, listos para copiar como imagen</li>
+              <li data-i18n="wfData.b4">Abrir en Python: un cuaderno de Jupyter con los datos en pandas y los datos personales enmascarados si lo pides</li>
+            </ul>
+          </div>
+          <div class="feature-media">
+            <button type="button" class="shot-button" data-lightbox-shot="tabla-dinamica.png" data-lightbox-caption="wfData.shot1">
+              <img
+                src="assets/screenshots/es/tabla-dinamica.png"
+                data-i18n-shot="tabla-dinamica.png"
+                alt="Pivot table"
+                loading="lazy"
+                decoding="async"
+              />
+            </button>
+            <div class="media-thumbs">
+              <button type="button" class="thumb-btn" data-lightbox-shot="perfil-datos.png" data-lightbox-caption="wfData.shot2">
+                <img src="assets/screenshots/es/perfil-datos.png" data-i18n-shot="perfil-datos.png" alt="Column profile" loading="lazy" decoding="async" />
+                <span data-i18n="wfData.thumb1">Perfil de columnas</span>
+              </button>
+              <button type="button" class="thumb-btn" data-lightbox-shot="grafica-violin.png" data-lightbox-caption="wfData.shot3">
+                <img src="assets/screenshots/es/grafica-violin.png" data-i18n-shot="grafica-violin.png" alt="Violin chart" loading="lazy" decoding="async" />
+                <span data-i18n="wfData.thumb2">Gráfica de violín</span>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Chapter 3: Local Analysis -->
+        <article class="feature-row">
+          <div class="feature-copy">
+            <span class="chapter-index mono">03</span>
+            <h3 data-i18n="wfLocal.title">SQL sobre tus archivos, junto a tus tablas</h3>
+            <p data-i18n="wfLocal.desc">
+              Análisis local consulta archivos CSV, Parquet y JSON con SQL y los cruza con tablas de cualquiera de tus conexiones, incluso de servidores distintos. Todo ocurre en tu computadora con DuckDB, que ya viene dentro de la app.
+            </p>
+            <ul class="feature-list">
+              <li data-i18n="wfLocal.b1">Los archivos se leen donde están y nunca se modifican</li>
+              <li data-i18n="wfLocal.b2">Copias locales en un solo archivo .duckdb para seguir trabajando sin conexión</li>
+              <li data-i18n="wfLocal.b3">Exporta tablas y resultados a Parquet, además de Excel y CSV</li>
+              <li data-i18n="wfLocal.b4">DuckDB también es un motor más: conecta, edita y diseña tus archivos .duckdb</li>
+            </ul>
+          </div>
+          <div class="feature-media">
+            <button type="button" class="shot-button" data-lightbox-shot="analisis-local.png" data-lightbox-caption="wfLocal.shot1">
+              <img
+                src="assets/screenshots/es/analisis-local.png"
+                data-i18n-shot="analisis-local.png"
+                alt="Query joining a CSV file with a database table"
+                loading="lazy"
+                decoding="async"
+              />
+            </button>
+            <div class="media-thumbs">
+              <button type="button" class="thumb-btn" data-lightbox-shot="duckdb-rejilla.png" data-lightbox-caption="wfLocal.shot2">
+                <img src="assets/screenshots/es/duckdb-rejilla.png" data-i18n-shot="duckdb-rejilla.png" alt="DuckDB data grid" loading="lazy" decoding="async" />
+                <span data-i18n="wfLocal.thumb1">Archivos DuckDB</span>
+              </button>
+              <button type="button" class="thumb-btn" data-lightbox-shot="abrir-en-python.png" data-lightbox-caption="wfLocal.shot3">
+                <img src="assets/screenshots/es/abrir-en-python.png" data-i18n-shot="abrir-en-python.png" alt="Open in Python" loading="lazy" decoding="async" />
+                <span data-i18n="wfLocal.thumb2">Abrir en Python</span>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Chapter 4: Diagnostics -->
+        <article class="feature-row feature-row-reverse">
+          <div class="feature-copy">
+            <span class="chapter-index mono">04</span>
             <h3 data-i18n="wf2.title">Diagnóstico de rendimiento en tiempo real</h3>
             <p data-i18n="wf2.desc">
               Detecta cuellos de botella antes de que afecten a producción. Inspecciona QPS, aciertos del Buffer Pool, conexiones activas y contención de bloqueos en vivo, analiza planes EXPLAIN visuales y recibe propuestas de índices basadas en heurísticas reales — nunca ejecutadas automáticamente.
@@ -540,7 +677,7 @@
               <li data-i18n="wf2.b1">Inspector de bloqueos con árbol de contención y KILL QUERY / KILL CONNECTION</li>
               <li data-i18n="wf2.b2">Asesor de índices: detecta índices redundantes y FKs sin índice</li>
               <li data-i18n="wf2.b3">Visor de consultas lentas (slow_log, pg_stat_statements, V$SQL)</li>
-              <li data-i18n="wf2.b4">EXPLAIN ANALYZE con rollback automático para nunca alterar datos</li>
+              <li data-i18n="wf2.b4">EXPLAIN ANALYZE con rollback automático en PostgreSQL, SQL Server y Oracle</li>
             </ul>
           </div>
           <div class="feature-media">
@@ -566,10 +703,10 @@
           </div>
         </article>
 
-        <!-- Chapter 3: AI Assistants & DB Agent -->
+        <!-- Chapter 5: AI Assistants & DB Agent -->
         <article class="feature-row">
           <div class="feature-copy">
-            <span class="chapter-index mono">03</span>
+            <span class="chapter-index mono">05</span>
             <h3 data-i18n="wf3.title">IA con tu esquema real y modo privado local</h3>
             <p data-i18n="wf3.desc">
               Genera SQL desde lenguaje natural, optimiza consultas lentas o lanza el Agente de BD de solo lectura para auditar tablas, índices, salud del servidor y planes EXPLAIN con informes y scripts revisables. Usa tu propio proveedor o restringe todo a modelos locales con Ollama.
@@ -604,13 +741,13 @@
           </div>
         </article>
 
-        <!-- Chapter 4: Cross-Engine Migration & Workspaces -->
+        <!-- Chapter 6: Cross-Engine Migration & Workspaces -->
         <article class="feature-row feature-row-reverse">
           <div class="feature-copy">
-            <span class="chapter-index mono">04</span>
+            <span class="chapter-index mono">06</span>
             <h3 data-i18n="wf4.title">Migraciones multimotor, Schema Diff y Workspaces</h3>
             <p data-i18n="wf4.desc">
-              Transfiere tablas, vistas, rutinas, triggers y datos entre conexiones y motores distintos con traducción automática de tipos y DDL entre MariaDB/MySQL, PostgreSQL, Oracle y SQLite. Comparte perfiles y consultas favoritas por carpeta de proyecto sin exponer nunca credenciales.
+              Transfiere tablas, vistas, rutinas, triggers y datos entre conexiones y motores distintos con traducción automática de tipos y DDL entre MariaDB/MySQL, PostgreSQL, SQL Server, Oracle, Firebird, SQLite y DuckDB. Comparte perfiles y consultas favoritas por carpeta de proyecto sin exponer nunca credenciales.
             </p>
             <ul class="feature-list">
               <li data-i18n="wf4.b1">Asistente de migración en 4 pasos con vista previa SQL y progreso en vivo</li>
@@ -739,7 +876,7 @@
             Descarga PyroStudio para tu sistema.
           </h2>
           <p class="section-lead" data-i18n="download.lead">
-            Gratuito y de código abierto bajo licencia MIT. Incluye una base de datos SQLite de demostración integrada para probarlo sin configurar ningún servidor.
+            Gratuito y de código abierto bajo licencia MIT, en español, inglés y portugués. Incluye una base de datos SQLite de demostración integrada para probarlo sin configurar ningún servidor.
           </p>
         </div>
 
@@ -965,7 +1102,7 @@
           <span class="brand-name">Pyro<span class="brand-accent">Studio</span></span>
         </a>
         <p class="footer-tagline" data-i18n="footer.tagline">
-          Cliente SQL nativo y ligero en Tauri v2 (Rust) + React 19. Código abierto bajo licencia MIT.
+          Cliente SQL nativo y de alto rendimiento en Tauri v2 (Rust) + React 19. Código abierto bajo licencia MIT.
         </p>
       </div>
 

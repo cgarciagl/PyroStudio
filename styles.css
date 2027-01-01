@@ -549,7 +549,7 @@ button {
 
 .engines-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 48px;
 }
@@ -560,6 +560,10 @@ button {
   border-radius: 10px;
   padding: 22px 22px 24px;
   transition: border-color 0.15s ease;
+}
+
+.engine-card-wide {
+  grid-column: span 2;
 }
 
 .engine-card:hover {
@@ -653,7 +657,7 @@ button {
   width: 100%;
   border-collapse: collapse;
   font-size: 13.5px;
-  min-width: 660px;
+  min-width: 900px;
 }
 
 .matrix-table th,
@@ -1227,6 +1231,12 @@ button {
   }
 }
 
+@media (max-width: 900px) {
+  .header-cta {
+    display: none;
+  }
+}
+
 @media (max-width: 768px) {
   .container {
     padding: 0 16px;
@@ -1258,6 +1268,10 @@ button {
 
   .section {
     padding: 64px 0;
+  }
+
+  .engine-card-wide {
+    grid-column: auto;
   }
 
   .engines-grid,
