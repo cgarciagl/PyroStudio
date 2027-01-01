@@ -2,7 +2,7 @@
   'use strict';
 
   const REPO = 'cgarciagl/PyroStudio';
-  const FALLBACK_VERSION = 'v2.0.0';
+  const FALLBACK_VERSION = 'v1.6.0';
 
   const TRANSLATIONS = {
     es: {
@@ -1005,7 +1005,7 @@
         });
       }
     } catch (_) {
-      // Silently keep static v2.0.0 fallback links
+      // Silently keep static v1.6.0 fallback links
     }
   }
 
