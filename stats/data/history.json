@@ -2152,5 +2152,70 @@
       "clones14d": 1940,
       "uniqueCloners14d": 383
     }
+  },
+  {
+    "date": "2027-01-02",
+    "updatedAt": "2027-01-02T11:37:41.782Z",
+    "total": 91,
+    "platforms": {
+      "windows": 49,
+      "macos": 15,
+      "linux": 27,
+      "other": 0
+    },
+    "updaterChecks": 543,
+    "stars": 0,
+    "forks": 0,
+    "openIssues": 0,
+    "releases": {
+      "v1.6.0": {
+        "total": 25,
+        "windows": 15,
+        "macos": 4,
+        "linux": 6,
+        "updater": 506
+      },
+      "v1.5.0": {
+        "total": 15,
+        "windows": 9,
+        "macos": 2,
+        "linux": 4,
+        "updater": 11
+      },
+      "v1.4.0": {
+        "total": 13,
+        "windows": 6,
+        "macos": 2,
+        "linux": 5,
+        "updater": 5
+      },
+      "v1.3.0": {
+        "total": 11,
+        "windows": 5,
+        "macos": 3,
+        "linux": 3,
+        "updater": 5
+      },
+      "v1.2.0": {
+        "total": 11,
+        "windows": 6,
+        "macos": 2,
+        "linux": 3,
+        "updater": 4
+      },
+      "v1.1.0": {
+        "total": 16,
+        "windows": 8,
+        "macos": 2,
+        "linux": 6,
+        "updater": 12
+      }
+    },
+    "traffic": {
+      "views14d": 0,
+      "uniqueVisitors14d": 0,
+      "clones14d": 1747,
+      "uniqueCloners14d": 361
+    }
   }
 ]
